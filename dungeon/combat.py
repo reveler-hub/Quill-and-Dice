@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from .rules import titled
-
 import re
 
 from . import actions, rules
@@ -12,6 +10,7 @@ from .data import monsters as M
 from .data import spells as S
 from .dice import Dice, DiceError, signed
 from .encounter import Combatant, Encounter
+from .rules import titled
 from .events import Event, error, info
 from .state import GameState
 

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from ..rules import titled
-
+import re
 from pathlib import Path
 
+from rich.markup import escape
+from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Footer, Input, Label, ProgressBar, Static
@@ -15,9 +16,19 @@ from ..character import premade
 from ..data import equipment as E
 from ..dice import Dice
 from ..events import Event
+from ..gm import GameMaster, TurnResult
+from ..rules import titled
 from ..state import SAVE_DIR, GameState
 
+MODEL_NAMES = {"claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5",
+               "claude-haiku-5-5": "Haiku 5.5", "claude-fable-5-2": "Fable 5.2"}
+
 ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "gear": "•"}
+
+
+def gm_markup(text: str) -> str:
+    """Make Claude's prose safe for Rich markup, turning *emphasis* into italics."""
+    return re.sub(r"\*([^*\n]+)\*", r"[i]\1[/i]", escape(text.strip()))
 
 
 def _bar(ratio: float, width: int = 5) -> str:
@@ -150,6 +161,9 @@ class SidePanel(VerticalScroll):
 
 
 class StoryLog(VerticalScroll):
+    def on_mount(self) -> None:
+        self.anchor()  # stay pinned to the newest text as the story grows
+
     def add(self, kind: str, text: str) -> None:
         if kind == "gm":
             w = Static(f"[b]🐉 Game Master[/b]\n{text}", classes="msg msg-gm")
@@ -164,6 +178,12 @@ class StoryLog(VerticalScroll):
         self.mount(w)
         self.scroll_end(animate=False)
 
+    def start_gm(self) -> Static:
+        w = Static("[b]🐉 Game Master[/b]\n", classes="msg msg-gm")
+        self.mount(w)
+        self.scroll_end(animate=False)
+        return w
+
 
 class DungeonApp(App):
     TITLE = "Dungeon Master"
@@ -176,10 +196,15 @@ class DungeonApp(App):
         ("ctrl+q", "quit", "Quit"),
     ]
 
-    def __init__(self, state: GameState | None = None, dice: Dice | None = None):
+    def __init__(self, state: GameState | None = None, dice: Dice | None = None, gm: GameMaster | None = None):
         super().__init__()
         self.state = state or load_or_new()
         self.dice = dice or Dice()
+        self.gm = gm or GameMaster(self.state, self.dice)
+        self.held_mechanics: list[str] = []  # combat results waiting for the end of the player's turn
+        self.busy = False
+        self._gm_widget: Static | None = None
+        self._gm_buf = ""
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="topbar"):
@@ -203,8 +228,13 @@ class DungeonApp(App):
                                          "to see what you can do. Dice and rules are handled here on your computer.")
         for entry in self.state.log:
             log.add(entry["kind"], entry["text"])
+        if not self.gm.online:
+            self.show("info", "[dim]The GM is offline: set the ANTHROPIC_API_KEY environment variable to play "
+                              "with Claude. Commands like /roll and /check work without it.[/dim]")
         self.refresh_panels()
         self.query_one(Input).focus()
+        if self.gm.online and not self.state.gm_history:
+            self.ask_gm(None, opening=True)
 
     # ── Input ───────────────────────────────────────────────────────────────
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -212,18 +242,87 @@ class DungeonApp(App):
         event.input.value = ""
         if not line:
             return
+        if self.busy:
+            event.input.value = line
+            self.notify("The GM is still talking…")
+            return
         if line.startswith("/"):
             self.run_command(line)
+            return
+        self.show("player", escape(line))
+        if self.gm.online:
+            self.ask_gm(line)
         else:
-            self.show("player", line)
-            self.show("info", "[dim]The GM (Claude) isn't connected yet. That's the next step. "
-                              "Commands like /roll and /check work now.[/dim]")
+            self.show("info", "[dim]The GM is offline (no ANTHROPIC_API_KEY), so nobody hears that.[/dim]")
 
     def run_command(self, line: str) -> None:
+        if self.busy:
+            self.notify("The GM is still talking…")
+            return
         outcome = commands.handle(self.state, self.dice, line)
         self.show_events(outcome.events)
         self.state.save()
         self.refresh_panels()
+        if outcome.narrate and self.gm.online:
+            self.held_mechanics += [e.gm for e in outcome.events if e.gm]
+            if not outcome.batch:
+                self.ask_gm(None)
+
+    # ── Talking to the GM ───────────────────────────────────────────────────
+    def ask_gm(self, text: str | None, opening: bool = False) -> None:
+        mechanics, self.held_mechanics = self.held_mechanics, []
+        self.busy = True
+        inp = self.query_one(Input)
+        inp.disabled = True
+        self.query_one("#quick", Static).update("[#bb9af7]● The GM is thinking…[/]")
+        self._gm_worker(text, mechanics, opening)
+
+    @work(thread=True, exclusive=True)
+    def _gm_worker(self, text: str | None, mechanics: list[str], opening: bool) -> None:
+        callbacks = dict(
+            on_text_start=lambda: self.call_from_thread(self._gm_start),
+            on_text=lambda t: self.call_from_thread(self._gm_text, t),
+            on_events=lambda ev: self.call_from_thread(self._gm_events, ev),
+        )
+        if opening:
+            result = self.gm.opening(**callbacks)
+        else:
+            result = self.gm.turn(text, mechanics, **callbacks)
+        self.call_from_thread(self._gm_done, result, mechanics)
+
+    def _gm_start(self) -> None:
+        self._gm_finish_block()
+        self._gm_widget = self.query_one(StoryLog).start_gm()
+
+    def _gm_text(self, text: str) -> None:
+        if not self._gm_widget:
+            self._gm_start()
+        self._gm_buf += text
+        self._gm_widget.update(f"[b]🐉 Game Master[/b]\n{gm_markup(self._gm_buf)}")
+        self.query_one(StoryLog).scroll_end(animate=False)
+
+    def _gm_finish_block(self) -> None:
+        if self._gm_buf.strip():
+            self.state.add_log("gm", gm_markup(self._gm_buf))
+        self._gm_buf = ""
+        self._gm_widget = None
+
+    def _gm_events(self, events: list[Event]) -> None:
+        self._gm_finish_block()
+        self.show_events(events)
+        self.refresh_panels()
+
+    def _gm_done(self, result: TurnResult, mechanics: list[str]) -> None:
+        self._gm_finish_block()
+        if result.error:
+            self.held_mechanics = mechanics + self.held_mechanics  # not delivered; try again next time
+            self.show("error", f"[b #f7768e]✗[/] {escape(result.error)}")
+        self.busy = False
+        self.state.save()
+        self.refresh_panels()
+        inp = self.query_one(Input)
+        inp.disabled = False
+        inp.focus()
 
     def show_events(self, events: list[Event]) -> None:
         for e in events:
@@ -238,7 +337,15 @@ class DungeonApp(App):
         self.query_one(CharacterSheet).refresh(recompose=True)
         self.query_one(SidePanel).refresh(recompose=True)
         s = self.state
-        self.query_one("#meta", Label).update(f"📍 {s.location}  ·  {s.time_str}  ·  [#e0af68]● GM offline[/]")
+        if self.gm.online:
+            cost = self.gm.cost()
+            spend = f" · ${cost:.2f}" if cost is not None else ""
+            gm = f"[#9ece6a]● GM: {MODEL_NAMES.get(self.gm.model, self.gm.model)}{spend}[/]"
+        else:
+            gm = "[#e0af68]● GM offline[/]"
+        self.query_one("#meta", Label).update(f"📍 {s.location}  ·  {s.time_str}  ·  {gm}")
+        if self.busy:
+            return
         quick = self.query_one("#quick", Static)
         if s.pending_roll:
             p = s.pending_roll

@@ -8,15 +8,12 @@ back in one short line.
 
 from __future__ import annotations
 
-from .rules import titled
-
 from . import actions, combat, rules
+from .rules import titled
 from .data import monsters as M
 from .dice import Dice, DiceError
 from .events import Event, error, info
 from .state import GameState, Quest
-
-_STATS = sorted(rules.SKILLS) + [a.lower() for a in rules.ABILITIES]
 
 TOOLS: list[dict] = [
     {
@@ -69,6 +66,31 @@ TOOLS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "outcome": {"type": "string", "enum": ["enemies_fled", "enemies_surrendered", "player_fled", "other"]},
         }, "required": ["outcome"]},
+    },
+    {
+        "name": "player_attack",
+        "description": "In combat, when the player describes attacking, make the attack for them. "
+                       "The app rolls it and applies damage. Uses their action.",
+        "input_schema": {"type": "object", "properties": {
+            "target": {"type": "string", "description": "Enemy name as shown in the combat state, e.g. 'Goblin 2'."},
+            "weapon": {"type": "string", "description": "Weapon from their inventory. Omit to use the equipped one."},
+        }, "required": ["target"]},
+    },
+    {
+        "name": "player_cast",
+        "description": "When the player describes casting one of their spells, cast it for them. "
+                       "The app spends the slot and resolves everything.",
+        "input_schema": {"type": "object", "properties": {
+            "spell": {"type": "string"},
+            "targets": {"type": "array", "items": {"type": "string"}, "description": "Enemy names. Omit for self/heals."},
+            "slot_level": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Only to upcast."},
+        }, "required": ["spell"]},
+    },
+    {
+        "name": "end_player_turn",
+        "description": "In combat, end the player's turn once their message has covered everything they do. "
+                       "The app runs every enemy turn until it is the player's turn again and reports what happened.",
+        "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "damage_player",
@@ -251,9 +273,22 @@ def _set_scene(state, dice, a):
     return events or [info("", "ok")]
 
 
+def _player_attack(state, dice, a):
+    return combat.player_attack(state, dice, a.get("target"), a.get("weapon"))
+
+
+def _player_cast(state, dice, a):
+    return combat.cast_spell(state, dice, a["spell"], a.get("targets"), a.get("slot_level"))
+
+
+def _end_player_turn(state, dice, a):
+    return combat.end_turn(state, dice)
+
+
 _HANDLERS = {
     "request_roll": _request_roll, "start_combat": _start_combat, "enemy_status": _enemy_status,
-    "end_combat": _end_combat, "damage_player": _damage_player, "heal_player": _heal_player,
+    "end_combat": _end_combat, "player_attack": _player_attack, "player_cast": _player_cast,
+    "end_player_turn": _end_player_turn, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
     "update_quest": _update_quest, "set_scene": _set_scene,
 }

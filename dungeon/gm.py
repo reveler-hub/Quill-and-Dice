@@ -1,0 +1,268 @@
+"""The Game Master: Claude, connected through the Anthropic API.
+
+Claude's job is the story. Every number comes from the app. Each turn Claude
+receives the player's words, a few lines of game state (only when it has
+changed), and one-line results of any mechanics the app just resolved.
+Claude answers with narration and, when the story needs it, calls the tools
+in gm_tools.py.
+
+Token savers:
+  * automatic prompt caching, so the system prompt, tools and story so far
+    are re-read from cache each turn at a fraction of the price
+  * the state summary is only resent when something changed
+  * a whole combat round is sent as one message, not one call per roll
+  * old history is folded into a short recap once it gets long
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from . import gm_tools
+from .dice import Dice
+from .events import Event
+from .state import GameState
+
+DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_EFFORT = "low"
+MAX_TOKENS = 4096
+MAX_TOOL_ROUNDS = 8
+COMPACT_AT = 120  # messages in history before older ones are folded into a recap
+KEEP_RECENT = 40  # messages kept verbatim after compaction
+
+# $ per million tokens: (input, output). Cache writes are 1.25x input, cache reads 0.05x.
+PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0)}
+
+SYSTEM_PROMPT = """\
+You are the Game Master for a single-player Dungeons & Dragons 5th edition game played in a terminal app. \
+The player is new to D&D, so be welcoming and explain a rule in one short sentence when it first matters.
+
+How this app works:
+- The app owns ALL mechanics: dice, HP, AC, attacks, damage, spell slots, inventory, gold, XP and monster turns. \
+Never roll dice, invent numbers, or do arithmetic yourself. Never contradict the numbers the app reports.
+- To make something happen mechanically, call a tool. When the outcome of something the player tries is uncertain, \
+call request_roll and stop: the player rolls, and you get the result next turn. Don't ask for rolls on trivial actions.
+- To start a fight, call start_combat with monsters from the known list (or custom stats). The app rolls initiative \
+and runs every enemy turn. Pick fair fights for the player's level.
+- In combat, if the player describes an attack or a spell, call player_attack or player_cast for them. When their \
+message covers their whole turn, call end_player_turn: the app runs the enemies and tells you what happened.
+- Messages from the app arrive as <state> (the current situation) and <mechanics> (what was just resolved). \
+Narrate the mechanics vividly but faithfully: a miss is a miss, and damage is exactly what was reported.
+- Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct.
+
+Style:
+- Second person, present tense. Usually one or two short paragraphs. Keep combat narration to a few punchy sentences.
+- Never decide what the player character does, says, or feels. End with the situation in front of them, \
+often with "What do you do?"
+- No markdown headers or bullet lists; plain prose. You may use *italics* for emphasis or speech.
+- Keep it a fun heroic fantasy adventure. If the player dies, narrate it with dignity.
+"""
+
+OPENING = ("Begin a new adventure. Set the opening scene in two short paragraphs, near the character's "
+           "starting location, and give them a hook. Use set_scene for the location and update_quest for "
+           "the first quest.")
+
+
+@dataclass
+class TurnResult:
+    text: str = ""
+    events: list[Event] = field(default_factory=list)
+    error: str | None = None
+
+
+def api_key_available() -> bool:
+    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
+class GameMaster:
+    def __init__(self, state: GameState, dice: Dice, client=None,
+                 model: str | None = None, effort: str | None = None):
+        self.state = state
+        self.dice = dice
+        self.model = model or os.environ.get("DUNGEON_MODEL", DEFAULT_MODEL)
+        self.effort = effort or os.environ.get("DUNGEON_EFFORT", DEFAULT_EFFORT)
+        if client is None and api_key_available():
+            import anthropic
+            client = anthropic.Anthropic()
+        self.client = client
+        self._last_state_sent: str | None = None
+
+    @property
+    def online(self) -> bool:
+        return self.client is not None
+
+    # ── One player turn ─────────────────────────────────────────────────────
+    def turn(self, player_text: str | None, mechanics: list[str] | None = None,
+             on_text: Callable[[str], None] | None = None,
+             on_events: Callable[[list[Event]], None] | None = None,
+             on_text_start: Callable[[], None] | None = None) -> TurnResult:
+        """Send the player's input (and any resolved mechanics) and run Claude until it's done.
+
+        on_text_start is called before each new block of narration; on_text gets streamed
+        text; on_events gets the results of tool calls as they happen.
+        """
+        if not self.online:
+            return TurnResult(error="The GM is offline. Set ANTHROPIC_API_KEY to connect Claude.")
+        history = self.state.gm_history
+        checkpoint = len(history)
+        history.append({"role": "user", "content": self._user_blocks(player_text, mechanics)})
+        result = TurnResult()
+        try:
+            for _ in range(MAX_TOOL_ROUNDS):
+                message = self._call(on_text, on_text_start)
+                history.append({"role": "assistant", "content": [_dump(b) for b in message.content]})
+                result.text += "".join(b.text for b in message.content if b.type == "text")
+                if message.stop_reason != "tool_use":
+                    break
+                tool_results = []
+                for block in message.content:
+                    if block.type != "tool_use":
+                        continue
+                    summary, events = gm_tools.dispatch(self.state, self.dice, block.name, dict(block.input))
+                    result.events += events
+                    if on_events:
+                        on_events(events)
+                    tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": summary,
+                                         **({"is_error": True} if summary.startswith("error") else {})})
+                history.append({"role": "user", "content": tool_results})
+            else:
+                result.error = "The GM got stuck in a loop of tool calls and was stopped."
+        except Exception as e:  # network, auth, rate limits: undo the half-finished turn
+            del history[checkpoint:]
+            self._last_state_sent = None
+            result.error = _friendly_error(e)
+            return result
+        if history and history[-1]["role"] == "user":
+            # Ended on tool results (the loop limit): close the turn so the history stays valid.
+            history.append({"role": "assistant", "content": [{"type": "text", "text": "(The GM pauses.)"}]})
+        self._maybe_compact()
+        return result
+
+    def opening(self, **callbacks) -> TurnResult:
+        return self.turn(OPENING, **callbacks)
+
+    # ── Internals ───────────────────────────────────────────────────────────
+    def _user_blocks(self, player_text: str | None, mechanics: list[str] | None) -> list[dict]:
+        blocks = []
+        summary = self.state.summary_for_gm()
+        if summary != self._last_state_sent or not self.state.gm_history:
+            blocks.append({"type": "text", "text": f"<state>\n{summary}\n</state>"})
+            self._last_state_sent = summary
+        if mechanics:
+            blocks.append({"type": "text", "text": "<mechanics>\n" + "\n".join(mechanics) + "\n</mechanics>"})
+        if player_text:
+            blocks.append({"type": "text", "text": player_text})
+        elif mechanics:
+            blocks.append({"type": "text", "text": "(Narrate what just happened.)"})
+        return blocks or [{"type": "text", "text": "(Continue.)"}]
+
+    def _system(self) -> list[dict]:
+        system = [{"type": "text", "text": SYSTEM_PROMPT}]
+        if self.state.story_summary:
+            system.append({"type": "text", "text": f"Story so far:\n{self.state.story_summary}"})
+        return system
+
+    def _call(self, on_text, on_text_start):
+        kwargs = dict(
+            model=self.model, max_tokens=MAX_TOKENS, system=self._system(), tools=gm_tools.TOOLS,
+            messages=self.state.gm_history, cache_control={"type": "ephemeral"},
+            output_config={"effort": self.effort},
+        )
+        started = False
+        with self.client.messages.stream(**kwargs) as stream:
+            for text in stream.text_stream:
+                if not started and on_text_start:
+                    on_text_start()
+                started = True
+                if on_text:
+                    on_text(text)
+            message = stream.get_final_message()
+        self._track(message.usage)
+        return message
+
+    def _track(self, usage) -> None:
+        u = self.state.gm_usage
+        for key in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+            u[key] = u.get(key, 0) + (getattr(usage, key, 0) or 0)
+        u["calls"] = u.get("calls", 0) + 1
+
+    def cost(self) -> float | None:
+        """Estimated spend so far in dollars, or None for a model without a price here."""
+        price = PRICES.get(self.model)
+        if not price:
+            return None
+        u = self.state.gm_usage
+        inp, out = price
+        return (u.get("input_tokens", 0) * inp + u.get("cache_creation_input_tokens", 0) * inp * 1.25
+                + u.get("cache_read_input_tokens", 0) * inp * 0.05 + u.get("output_tokens", 0) * out) / 1e6
+
+    def _maybe_compact(self) -> None:
+        """Fold old messages into a short recap so the conversation doesn't grow forever.
+
+        This runs rarely, so the cache rebuild it causes costs little.
+        """
+        history = self.state.gm_history
+        if len(history) < COMPACT_AT:
+            return
+        # Cut at a player message (not a tool result) so the kept part starts cleanly.
+        cut = next((i for i in range(len(history) - KEEP_RECENT, len(history))
+                    if history[i]["role"] == "user" and _is_plain_user(history[i])), None)
+        if cut is None:
+            return
+        transcript = _transcript(history[:cut])
+        old = self.state.story_summary
+        prompt = ((f"Earlier recap:\n{old}\n\n" if old else "") +
+                  f"Transcript:\n{transcript}\n\nWrite a compact recap of the story so far for the Game Master: "
+                  "key events, NPCs (names, attitudes), places, open threads and promises. Under 250 words.")
+        try:
+            msg = self.client.messages.create(model=self.model, max_tokens=1024,
+                                              messages=[{"role": "user", "content": prompt}],
+                                              output_config={"effort": "low"})
+            self._track(msg.usage)
+        except Exception:
+            return  # try again next turn
+        self.state.story_summary = "".join(b.text for b in msg.content if b.type == "text").strip()
+        del history[:cut]
+        self._last_state_sent = None
+
+
+def _dump(block) -> dict:
+    return block.model_dump(mode="json", exclude_none=True) if hasattr(block, "model_dump") else dict(block)
+
+
+def _is_plain_user(msg: dict) -> bool:
+    content = msg["content"]
+    return isinstance(content, str) or all(b.get("type") == "text" for b in content)
+
+
+def _transcript(messages: list[dict]) -> str:
+    lines = []
+    for m in messages:
+        content = m["content"]
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        for b in content:
+            if b.get("type") == "text":
+                who = "Player/app" if m["role"] == "user" else "GM"
+                lines.append(f"{who}: {b['text']}")
+            elif b.get("type") == "tool_use":
+                lines.append(f"GM tool {b['name']}: {b.get('input')}")
+            elif b.get("type") == "tool_result":
+                lines.append(f"Result: {b.get('content')}")
+    return "\n".join(lines)
+
+
+def _friendly_error(e: Exception) -> str:
+    name = type(e).__name__
+    if name == "AuthenticationError":
+        return "Claude rejected the API key. Check ANTHROPIC_API_KEY."
+    if name == "RateLimitError":
+        return "Claude is rate-limited right now. Wait a moment and try again."
+    if name in ("APIConnectionError", "APITimeoutError"):
+        return "Couldn't reach Claude. Check your internet connection and try again."
+    if name == "BadRequestError":
+        return f"Claude rejected the request: {getattr(e, 'message', e)}"
+    return f"GM error ({name}): {e}"
+

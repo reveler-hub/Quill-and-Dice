@@ -31,6 +31,9 @@ class GameState:
     minutes: int = 8 * 60  # time of day, minutes after midnight
     pending_roll: dict | None = None  # a check/save the GM asked for
     log: list[dict] = field(default_factory=list)  # story entries for the TUI
+    gm_history: list[dict] = field(default_factory=list)  # the conversation with Claude
+    story_summary: str = ""  # recap of older story, once the history is compacted
+    gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
 
     # ── Time ────────────────────────────────────────────────────────────────
     def advance(self, minutes: int) -> None:
@@ -61,11 +64,18 @@ class GameState:
             lines.append(f"Concentrating on: {c.concentration}")
         lines.append(f"Where: {self.location}. {self.time_str}.")
         if self.encounter:
-            foes = "; ".join(f"{e.name} ({e.health_word()})" for e in self.encounter.enemies())
-            lines.append(f"COMBAT round {self.encounter.round}: {foes}")
+            enc = self.encounter
+            foes = "; ".join(f"{e.name} ({e.health_word()})" for e in enc.enemies())
+            turn = "player's turn" if enc.is_player_turn else f"{enc.current().name}'s turn"
+            lines.append(f"COMBAT round {enc.round}, {turn}: {foes}")
         active = [q.title for q in self.quests if q.status == "active"]
         if active:
             lines.append("Quests: " + "; ".join(active))
+        gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") for i in c.inventory)
+        lines.append(f"Gear: {gear}; {c.gold_str}")
+        if c.spells:
+            slots = "/".join(str(c.slots_left(i + 1)) for i, m in enumerate(c.slots_max) if m)
+            lines.append(f"Spells: {', '.join(c.spells)}" + (f" (slots left: {slots})" if slots else ""))
         if self.pending_roll:
             p = self.pending_roll
             lines.append(f"Waiting on player roll: {p['stat']} {p['kind']} DC {p['dc']}")
@@ -80,6 +90,7 @@ class GameState:
             "quests": [asdict(q) for q in self.quests],
             "location": self.location, "day": self.day, "minutes": self.minutes,
             "pending_roll": self.pending_roll, "log": self.log,
+            "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
         }
 
     @classmethod
@@ -90,7 +101,8 @@ class GameState:
             quests=[Quest(**q) for q in d.get("quests", [])],
             location=d.get("location", "Unknown"), day=d.get("day", 1),
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
-            log=d.get("log", []),
+            log=d.get("log", []), gm_history=d.get("gm_history", []),
+            story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
         )
 
     def save_path(self) -> Path:

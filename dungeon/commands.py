@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from .rules import titled
-
 import json
 import re
 from dataclasses import dataclass, field
 
 from . import actions, combat, rules
 from .data import spells as S
+from .rules import titled
 from .events import Event, error, info
 from .state import GameState
 from .dice import Dice
@@ -20,6 +19,9 @@ class Outcome:
     events: list[Event] = field(default_factory=list)
     # True when the GM should hear about this and respond with narration.
     narrate: bool = False
+    # True for mid-turn combat actions: hold the mechanics until the turn ends,
+    # so the GM narrates a whole round in one go.
+    batch: bool = False
 
 
 HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
@@ -138,7 +140,7 @@ def c_attack(state, dice, arg):
     if target and target.lower().startswith("with "):
         target, weapon = None, target[5:]
     events = combat.player_attack(state, dice, target, weapon)
-    return Outcome(events, narrate=not _failed(events))
+    return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 
 
 def c_cast(state, dice, arg):
@@ -151,7 +153,7 @@ def c_cast(state, dice, arg):
     spell = parts[0].strip()
     targets = [t.strip() for t in re.split(r",|\band\b", parts[1])] if len(parts) > 1 else None
     events = combat.cast_spell(state, dice, spell, [t for t in targets or [] if t] or None, slot)
-    return Outcome(events, narrate=not _failed(events))
+    return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 
 
 def c_use(state, dice, arg):
@@ -162,7 +164,7 @@ def c_use(state, dice, arg):
         if err:
             return Outcome([error(err)])
     events = actions.use_item(state, dice, arg)
-    return Outcome(events, narrate=not _failed(events))
+    return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 
 
 def c_equip(state, dice, arg):

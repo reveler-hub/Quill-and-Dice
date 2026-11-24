@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from .rules import titled
-
 from . import rules
 from .data import classes as C
 from .data import equipment as E
 from .dice import Dice, DiceError, signed
+from .rules import titled
 from .events import Event, error, info
 from .state import GameState
 
