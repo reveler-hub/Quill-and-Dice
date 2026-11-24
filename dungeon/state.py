@@ -34,6 +34,7 @@ class GameState:
     gm_history: list[dict] = field(default_factory=list)  # the conversation with Claude
     story_summary: str = ""  # recap of older story, once the history is compacted
     gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
+    gm_session_id: str | None = None  # Claude Code session, when playing through the CLI login
 
     # ── Time ────────────────────────────────────────────────────────────────
     def advance(self, minutes: int) -> None:
@@ -91,6 +92,7 @@ class GameState:
             "location": self.location, "day": self.day, "minutes": self.minutes,
             "pending_roll": self.pending_roll, "log": self.log,
             "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
+            "gm_session_id": self.gm_session_id,
         }
 
     @classmethod
@@ -103,6 +105,7 @@ class GameState:
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
             log=d.get("log", []), gm_history=d.get("gm_history", []),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
+            gm_session_id=d.get("gm_session_id"),
         )
 
     def save_path(self) -> Path:

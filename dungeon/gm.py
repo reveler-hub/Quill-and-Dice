@@ -65,6 +65,10 @@ OPENING = ("Begin a new adventure. Set the opening scene in two short paragraphs
            "the first quest.")
 
 
+MODEL_NAMES = {"claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5",
+               "claude-haiku-5-5": "Haiku 5.5", "claude-fable-5-2": "Fable 5.2"}
+
+
 @dataclass
 class TurnResult:
     text: str = ""
@@ -143,20 +147,19 @@ class GameMaster:
     def opening(self, **callbacks) -> TurnResult:
         return self.turn(OPENING, **callbacks)
 
+    backend = "api"
+    label = property(lambda self: MODEL_NAMES.get(self.model, self.model))
+    started = property(lambda self: bool(self.state.gm_history))
+
+    def close(self) -> None:
+        pass
+
     # ── Internals ───────────────────────────────────────────────────────────
     def _user_blocks(self, player_text: str | None, mechanics: list[str] | None) -> list[dict]:
-        blocks = []
-        summary = self.state.summary_for_gm()
-        if summary != self._last_state_sent or not self.state.gm_history:
-            blocks.append({"type": "text", "text": f"<state>\n{summary}\n</state>"})
-            self._last_state_sent = summary
-        if mechanics:
-            blocks.append({"type": "text", "text": "<mechanics>\n" + "\n".join(mechanics) + "\n</mechanics>"})
-        if player_text:
-            blocks.append({"type": "text", "text": player_text})
-        elif mechanics:
-            blocks.append({"type": "text", "text": "(Narrate what just happened.)"})
-        return blocks or [{"type": "text", "text": "(Continue.)"}]
+        if not self.state.gm_history:
+            self._last_state_sent = None
+        blocks, self._last_state_sent = user_blocks(self.state, self._last_state_sent, player_text, mechanics)
+        return blocks
 
     def _system(self) -> list[dict]:
         system = [{"type": "text", "text": SYSTEM_PROMPT}]
@@ -226,6 +229,37 @@ class GameMaster:
         self.state.story_summary = "".join(b.text for b in msg.content if b.type == "text").strip()
         del history[:cut]
         self._last_state_sent = None
+
+
+def user_blocks(state: GameState, last_sent: str | None, player_text: str | None,
+                mechanics: list[str] | None) -> tuple[list[dict], str | None]:
+    """Build the player's message: state (only if changed), resolved mechanics, then their words."""
+    blocks = []
+    summary = state.summary_for_gm()
+    if summary != last_sent:
+        blocks.append({"type": "text", "text": f"<state>\n{summary}\n</state>"})
+        last_sent = summary
+    if mechanics:
+        blocks.append({"type": "text", "text": "<mechanics>\n" + "\n".join(mechanics) + "\n</mechanics>"})
+    if player_text:
+        blocks.append({"type": "text", "text": player_text})
+    elif mechanics:
+        blocks.append({"type": "text", "text": "(Narrate what just happened.)"})
+    return blocks or [{"type": "text", "text": "(Continue.)"}], last_sent
+
+
+def make_game_master(state: GameState, dice: Dice):
+    """Pick how to reach Claude: an API key if there is one, otherwise your Claude Code login.
+
+    DUNGEON_BACKEND=api or DUNGEON_BACKEND=cli forces one or the other.
+    """
+    backend = os.environ.get("DUNGEON_BACKEND", "").lower()
+    if backend != "cli" and (backend == "api" or api_key_available()):
+        return GameMaster(state, dice)
+    from .gm_cli import CLIGameMaster, cli_available
+    if backend == "cli" or cli_available():
+        return CLIGameMaster(state, dice)
+    return GameMaster(state, dice)  # offline
 
 
 def _dump(block) -> dict:

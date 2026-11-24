@@ -156,3 +156,19 @@ def test_cost_estimate():
     gm.turn("y")
     # 100 in * $4 + 1000 cached * $0.20 + 20 out * $20, per million
     assert abs(gm.cost() - (100 * 4 + 1000 * 0.2 + 20 * 20) / 1e6) < 1e-12
+
+
+def test_backend_choice(monkeypatch):
+    from dungeon.gm import make_game_master
+    state = GameState(premade())
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.delenv("DUNGEON_BACKEND", raising=False)
+    assert make_game_master(state, Dice()).backend == "api"
+    monkeypatch.setenv("DUNGEON_BACKEND", "cli")
+    assert make_game_master(state, Dice()).backend == "cli"
+    monkeypatch.delenv("DUNGEON_BACKEND")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    gm = make_game_master(state, Dice())
+    assert gm.backend == "cli" and gm.online and not gm.started
+    state.gm_session_id = "abc"
+    assert gm.started

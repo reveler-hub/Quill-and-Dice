@@ -16,12 +16,9 @@ from ..character import premade
 from ..data import equipment as E
 from ..dice import Dice
 from ..events import Event
-from ..gm import GameMaster, TurnResult
+from ..gm import GameMaster, TurnResult, make_game_master
 from ..rules import titled
 from ..state import SAVE_DIR, GameState
-
-MODEL_NAMES = {"claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5",
-               "claude-haiku-5-5": "Haiku 5.5", "claude-fable-5-2": "Fable 5.2"}
 
 ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "gear": "•"}
 
@@ -200,7 +197,7 @@ class DungeonApp(App):
         super().__init__()
         self.state = state or load_or_new()
         self.dice = dice or Dice()
-        self.gm = gm or GameMaster(self.state, self.dice)
+        self.gm = gm or make_game_master(self.state, self.dice)
         self.held_mechanics: list[str] = []  # combat results waiting for the end of the player's turn
         self.busy = False
         self._gm_widget: Static | None = None
@@ -229,12 +226,15 @@ class DungeonApp(App):
         for entry in self.state.log:
             log.add(entry["kind"], entry["text"])
         if not self.gm.online:
-            self.show("info", "[dim]The GM is offline: set the ANTHROPIC_API_KEY environment variable to play "
-                              "with Claude. Commands like /roll and /check work without it.[/dim]")
+            self.show("info", "[dim]The GM is offline: log in to Claude Code (run `claude`) or set "
+                              "ANTHROPIC_API_KEY. Commands like /roll and /check work without it.[/dim]")
         self.refresh_panels()
         self.query_one(Input).focus()
-        if self.gm.online and not self.state.gm_history:
+        if self.gm.online and not self.gm.started:
             self.ask_gm(None, opening=True)
+
+    def on_unmount(self) -> None:
+        self.gm.close()
 
     # ── Input ───────────────────────────────────────────────────────────────
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -253,7 +253,7 @@ class DungeonApp(App):
         if self.gm.online:
             self.ask_gm(line)
         else:
-            self.show("info", "[dim]The GM is offline (no ANTHROPIC_API_KEY), so nobody hears that.[/dim]")
+            self.show("info", "[dim]The GM is offline, so nobody hears that.[/dim]")
 
     def run_command(self, line: str) -> None:
         if self.busy:
@@ -340,7 +340,7 @@ class DungeonApp(App):
         if self.gm.online:
             cost = self.gm.cost()
             spend = f" · ${cost:.2f}" if cost is not None else ""
-            gm = f"[#9ece6a]● GM: {MODEL_NAMES.get(self.gm.model, self.gm.model)}{spend}[/]"
+            gm = f"[#9ece6a]● GM: {escape(self.gm.label)}{spend}[/]"
         else:
             gm = "[#e0af68]● GM offline[/]"
         self.query_one("#meta", Label).update(f"📍 {s.location}  ·  {s.time_str}  ·  {gm}")

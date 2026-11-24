@@ -43,21 +43,33 @@ The top bar shows a running estimate of what you've spent.
 
 ```bash
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...      # fish: set -x ANTHROPIC_API_KEY sk-ant-...
 python -m dungeon
 ```
 
-Get an API key from https://platform.claude.com. On a new game, Claude opens the adventure.
-Then type what you do in plain English ("I sneak up and shoot the goblin"), or use `/help`
-to see the commands. Your game, including the conversation with Claude, is saved
-automatically to `saves/`.
+There are two ways to connect Claude:
+
+- **Your Claude Code login (no key needed).** If you're logged in to the `claude` CLI, the game
+  uses that through the Claude Agent SDK. Turns count against your Claude plan's usage limits.
+  Anthropic doesn't allow products offered to other people to use claude.ai logins, so treat
+  this as a personal option for playing on your own machine.
+- **An API key.** Set `ANTHROPIC_API_KEY` (get one at https://platform.claude.com) and the game
+  uses the API directly, paying per token. The top bar shows the running cost.
+
+If both are available the API key wins. Set `DUNGEON_BACKEND=cli` or `DUNGEON_BACKEND=api` to choose.
+
+On a new game, Claude opens the adventure. Then type what you do in plain English ("I sneak up and
+shoot the goblin"), or use `/help` to see the commands. Your game is saved automatically to
+`saves/`, and that includes the conversation with Claude, so you can pick up where you left off.
 
 | Setting | Default | |
 |---|---|---|
-| `DUNGEON_MODEL` | `claude-opus-5-5` | `claude-sonnet-5-5` costs half as much |
+| `DUNGEON_MODEL` | API: `claude-opus-5-5`; CLI: your Claude Code default | `claude-sonnet-5-5` is cheaper / lighter on limits |
 | `DUNGEON_EFFORT` | `low` | `medium` or `high` for more considered storytelling, at a higher price |
 
-Without an API key the game still runs, with the GM offline. You can play the GM's part
+In Claude Code mode the GM is sandboxed: Claude Code's own tools (files, shell, web) are turned
+off, your CLAUDE.md, hooks and MCP servers aren't loaded, and it can only use the game's tools.
+
+If neither is available the game still runs, with the GM offline. You can play the GM's part
 yourself with the developer command `/gm`, for example:
 
 ```
@@ -75,7 +87,8 @@ dungeon/
   actions.py     checks, saves, HP, items, rests, levelling
   combat.py      initiative, attacks, spells, monster AI
   commands.py    the player's /slash commands
-  gm.py          the Claude connection: tool loop, caching, recaps
+  gm.py          the Claude connection over the API: tool loop, caching, recaps
+  gm_cli.py      the Claude connection through your Claude Code login
   gm_tools.py    the tools Claude is allowed to call
   state.py       saved game + the summary Claude sees
   data/          classes, equipment, spells, monsters
