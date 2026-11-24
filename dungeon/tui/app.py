@@ -1,0 +1,287 @@
+"""The terminal interface. It shows the game state and sends commands to the engine."""
+
+from __future__ import annotations
+
+from ..rules import titled
+
+from pathlib import Path
+
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Footer, Input, Label, ProgressBar, Static
+
+from .. import commands, rules
+from ..character import premade
+from ..data import equipment as E
+from ..dice import Dice
+from ..events import Event
+from ..state import SAVE_DIR, GameState
+
+ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "gear": "•"}
+
+
+def _bar(ratio: float, width: int = 5) -> str:
+    full = max(0, min(width, round(ratio * width)))
+    return "■" * full + "□" * (width - full)
+
+
+class CharacterSheet(VerticalScroll):
+    def __init__(self, state: GameState):
+        super().__init__()
+        self.state = state
+        self.border_title = "Character"
+
+    def compose(self) -> ComposeResult:
+        c = self.state.character
+        yield Static(f"[b]{c.name}[/b]", classes="char-name")
+        yield Static(f"{c.race} {titled(c.cls)} · Level {c.level}", classes="muted")
+
+        temp = f" [#7dcfff]+{c.temp_hp} temp[/]" if c.temp_hp else ""
+        yield Static(f"[b]HP[/b]  {c.hp} / {c.hp_max}{temp}", classes="stat-label")
+        hp = ProgressBar(total=c.hp_max, show_eta=False, show_percentage=False, id="hp-bar")
+        hp.progress = c.hp
+        yield hp
+
+        if c.xp_next:
+            yield Static(f"[b]XP[/b]  {c.xp} / {c.xp_next}", classes="stat-label")
+            xp = ProgressBar(total=c.xp_next, show_eta=False, show_percentage=False, id="xp-bar")
+            xp.progress = c.xp
+            yield xp
+
+        with Horizontal(classes="badges"):
+            for label, val in [("AC", c.ac), ("INIT", f"{c.initiative:+d}"),
+                               ("PROF", f"+{c.prof}"), ("HD", f"{c.hit_dice}/{c.level}")]:
+                yield Static(f"[dim]{label}[/dim]\n[b]{val}[/b]", classes="badge")
+
+        yield Static("ABILITIES", classes="section-title")
+        for row in (rules.ABILITIES[:3], rules.ABILITIES[3:]):
+            with Horizontal(classes="abilities"):
+                for ab in row:
+                    star = "[#e0af68]•[/]" if ab in c.save_profs else " "
+                    yield Static(f"[dim]{ab}[/dim]{star}\n[b]{c.mod(ab):+d}[/b]\n[dim]{c.abilities[ab]}[/dim]",
+                                 classes="ability")
+
+        yield Static("SKILLS", classes="section-title")
+        for skill in c.skill_profs:
+            yield Static(f"[#e0af68]•[/] {titled(skill):<16} [b]{c.skill_bonus(skill):+d}[/b]", classes="row")
+
+        if c.conditions or c.death.successes or c.death.failures:
+            yield Static("CONDITIONS", classes="section-title")
+            for cond in c.conditions:
+                yield Static(f"☠ {titled(cond)}", classes="condition")
+            if c.hp == 0 and not c.death.dead:
+                yield Static(f"Death saves  [#9ece6a]{'●' * c.death.successes}{'○' * (3 - c.death.successes)}[/]  "
+                             f"[#f7768e]{'●' * c.death.failures}{'○' * (3 - c.death.failures)}[/]", classes="row")
+
+
+class SidePanel(VerticalScroll):
+    def __init__(self, state: GameState):
+        super().__init__()
+        self.state = state
+        self.border_title = "Adventure"
+
+    def compose(self) -> ComposeResult:
+        s = self.state
+        c = s.character
+        enc = s.encounter
+        if enc:
+            yield Static(f"⚔ COMBAT · Round {enc.round}", classes="section-title combat-title")
+            for i, cb in enumerate(enc.combatants):
+                mark = "▶" if i == enc.turn else " "
+                if cb.is_player:
+                    yield Static(f"{mark} {cb.name.split()[0]:<13}[dim]{cb.initiative:>3}[/dim]  {c.hp}/{c.hp_max}",
+                                 classes="combatant player")
+                elif cb.active:
+                    yield Static(f"{mark} {cb.name[:13]:<13}[dim]{cb.initiative:>3}[/dim]  {_bar(cb.hp / cb.hp_max)}",
+                                 classes="combatant enemy")
+                else:
+                    yield Static(f"[dim]  {cb.name[:13]:<13}     {cb.status}[/dim]", classes="combatant")
+            if enc.is_player_turn:
+                act = "[#9ece6a]●[/]" if not enc.action_used or enc.attacks_left else "[dim]○[/dim]"
+                bonus = "[#9ece6a]●[/]" if not enc.bonus_used else "[dim]○[/dim]"
+                yield Static(f"  Action {act}  Bonus {bonus}  [dim]/end when done[/dim]", classes="row")
+
+        if any(c.slots_max) or c.spells:
+            yield Static("SPELLS", classes="section-title")
+            for lvl, mx in enumerate(c.slots_max, 1):
+                if mx:
+                    left = c.slots_left(lvl)
+                    yield Static(f"L{lvl} slots  [b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]", classes="row")
+            if c.concentration:
+                yield Static(f"[#bb9af7]◎ {titled(c.concentration)}[/] [dim](concentrating)[/dim]", classes="row")
+
+        yield Static("INVENTORY", classes="section-title")
+        for item in c.inventory:
+            kind = E.kind_of(item.name)
+            equipped = item.name in (c.weapon, c.armor) or (item.name == "shield" and c.shield)
+            qty = f" ×{item.qty}" if item.qty > 1 else ""
+            eq = " [#e0af68](equipped)[/]" if equipped else ""
+            yield Static(f"{ICONS[kind]} {titled(item.name)}[dim]{qty}[/dim]{eq}", classes="row")
+        yield Static(f"[dim]🪙 {c.gold_str}[/dim]", classes="row")
+
+        if s.quests:
+            yield Static("QUESTS", classes="section-title")
+            for q in s.quests:
+                icon, style = {"active": ("◆", "b"), "completed": ("✓", "dim"), "failed": ("✗", "dim")}[q.status]
+                yield Static(f"[{style}]{icon} {q.title}[/{style}]", classes="row")
+
+        title, tip = self.tip()
+        yield Static(f"💡 {title}", classes="section-title tip-title")
+        yield Static(tip, classes="tip")
+
+    def tip(self) -> tuple[str, str]:
+        """Pick a beginner tip that fits what's happening right now. No AI needed."""
+        s = self.state
+        c = s.character
+        if s.pending_roll:
+            key = "saving throw" if s.pending_roll["kind"] == "save" else "ability check"
+            return key.upper(), rules.GLOSSARY[key] + " Press Ctrl+R to roll."
+        if c.hp == 0 and not c.death.dead:
+            return "DEATH SAVES", rules.GLOSSARY["death saves"]
+        for cond in c.conditions:
+            return cond.upper(), rules.CONDITIONS[cond]["desc"]
+        if s.encounter:
+            return "YOUR TURN", rules.GLOSSARY["turn"] + " Try /attack or /cast, then /end."
+        if c.hp < c.hp_max // 2:
+            return "LOW ON HP?", rules.GLOSSARY["short rest"] + " Type /rest short."
+        keys = sorted(rules.GLOSSARY)
+        key = keys[len(s.log) % len(keys)]
+        return key.upper(), rules.GLOSSARY[key]
+
+
+class StoryLog(VerticalScroll):
+    def add(self, kind: str, text: str) -> None:
+        if kind == "gm":
+            w = Static(f"[b]🐉 Game Master[/b]\n{text}", classes="msg msg-gm")
+        elif kind == "player":
+            w = Static(f"[b]🧝 You[/b]\n{text}", classes="msg msg-player")
+        elif kind in ("roll", "combat", "levelup"):
+            w = Static(text, classes=f"msg-{kind}")
+        elif kind == "error":
+            w = Static(text, classes="msg-error")
+        else:
+            w = Static(text, classes="msg-info")
+        self.mount(w)
+        self.scroll_end(animate=False)
+
+
+class DungeonApp(App):
+    TITLE = "Dungeon Master"
+    CSS_PATH = Path(__file__).with_name("theme.tcss")
+    BINDINGS = [
+        ("ctrl+r", "roll", "Roll"),
+        ("f2", "end_turn", "End turn"),
+        ("ctrl+s", "save", "Save"),
+        ("f1", "help", "Help"),
+        ("ctrl+q", "quit", "Quit"),
+    ]
+
+    def __init__(self, state: GameState | None = None, dice: Dice | None = None):
+        super().__init__()
+        self.state = state or load_or_new()
+        self.dice = dice or Dice()
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="topbar"):
+            yield Label("⚔  DUNGEON MASTER", classes="title")
+            yield Label("", id="meta")
+        with Horizontal(id="main"):
+            yield CharacterSheet(self.state)
+            with Vertical(id="center"):
+                log = StoryLog(id="story")
+                log.border_title = "The Story"
+                yield log
+                yield Static("", id="quick")
+                yield Input(placeholder="What do you do?  (or /help for commands)")
+            yield SidePanel(self.state)
+        yield Footer()
+
+    def on_mount(self) -> None:
+        log = self.query_one(StoryLog)
+        if not self.state.log:
+            self.state.add_log("system", f"[b]Welcome, {self.state.character.name}.[/b] Type [b #7aa2f7]/help[/] "
+                                         "to see what you can do. Dice and rules are handled here on your computer.")
+        for entry in self.state.log:
+            log.add(entry["kind"], entry["text"])
+        self.refresh_panels()
+        self.query_one(Input).focus()
+
+    # ── Input ───────────────────────────────────────────────────────────────
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        line = event.value.strip()
+        event.input.value = ""
+        if not line:
+            return
+        if line.startswith("/"):
+            self.run_command(line)
+        else:
+            self.show("player", line)
+            self.show("info", "[dim]The GM (Claude) isn't connected yet. That's the next step. "
+                              "Commands like /roll and /check work now.[/dim]")
+
+    def run_command(self, line: str) -> None:
+        outcome = commands.handle(self.state, self.dice, line)
+        self.show_events(outcome.events)
+        self.state.save()
+        self.refresh_panels()
+
+    def show_events(self, events: list[Event]) -> None:
+        for e in events:
+            if e.text:
+                self.show(e.kind, e.text)
+
+    def show(self, kind: str, text: str) -> None:
+        self.state.add_log(kind, text)
+        self.query_one(StoryLog).add(kind, text)
+
+    def refresh_panels(self) -> None:
+        self.query_one(CharacterSheet).refresh(recompose=True)
+        self.query_one(SidePanel).refresh(recompose=True)
+        s = self.state
+        self.query_one("#meta", Label).update(f"📍 {s.location}  ·  {s.time_str}  ·  [#e0af68]● GM offline[/]")
+        quick = self.query_one("#quick", Static)
+        if s.pending_roll:
+            p = s.pending_roll
+            quick.update(f"[b #e0af68]🎲 Roll {titled(p['stat'])} {p['kind']} (DC {p['dc']})[/]  "
+                         "[dim]press Ctrl+R[/dim]")
+        elif s.encounter and s.encounter.is_player_turn:
+            quick.update("Your turn: [b #7aa2f7]/attack[/] [b #7aa2f7]/cast[/] [b #7aa2f7]/use potion[/] "
+                         "[b #7aa2f7]/end[/]  [dim]or describe a move[/dim]")
+        else:
+            quick.update("Quick: [b #7aa2f7]/roll 1d20[/]  [b #7aa2f7]/check perception[/]  "
+                         "[b #7aa2f7]/rest short[/]  [b #7aa2f7]/rules[/]  [b #7aa2f7]/help[/]")
+
+    # ── Key actions ─────────────────────────────────────────────────────────
+    def action_roll(self) -> None:
+        p = self.state.pending_roll
+        if p:
+            self.run_command("/check" if p["kind"] == "check" else "/save")
+        else:
+            inp = self.query_one(Input)
+            inp.value = "/roll "
+            inp.cursor_position = len(inp.value)
+            inp.focus()
+
+    def action_end_turn(self) -> None:
+        self.run_command("/end")
+
+    def action_help(self) -> None:
+        self.run_command("/help")
+
+    def action_save(self) -> None:
+        path = self.state.save()
+        self.notify(f"Saved to {path}")
+
+
+def load_or_new() -> GameState:
+    saves = sorted(SAVE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if saves:
+        try:
+            return GameState.load(saves[0])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return GameState(premade(), location="The road to Phandal")
+
+
+def main() -> None:
+    DungeonApp().run()

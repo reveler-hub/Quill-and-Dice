@@ -1,0 +1,63 @@
+/* Dark theme for the Dungeon Master TUI */
+
+Screen { background: #0f111a; color: #c0caf5; }
+
+#topbar { height: 1; background: #1a1b26; color: #bb9af7; padding: 0 1; }
+#topbar .title { width: 1fr; text-style: bold; }
+#meta { width: auto; color: #565f89; }
+
+#main { height: 1fr; }
+
+CharacterSheet, SidePanel {
+    width: 34; background: #13141f; padding: 0 1;
+    border: round #2a2e45; border-title-color: #bb9af7;
+    scrollbar-size-vertical: 1;
+}
+SidePanel { width: 40; }
+
+#center { width: 1fr; }
+StoryLog {
+    height: 1fr; padding: 0 1; background: #0f111a;
+    border: round #2a2e45; border-title-color: #e0af68;
+    scrollbar-size-vertical: 1;
+}
+
+.char-name  { color: #e0af68; margin-top: 1; }
+.muted      { color: #565f89; margin-bottom: 1; }
+ProgressBar { margin-bottom: 1; }
+ProgressBar Bar { width: 30; }
+#hp-bar Bar > .bar--bar, #hp-bar Bar > .bar--complete { color: #f7768e; background: #2a1a22; }
+#xp-bar Bar > .bar--bar, #xp-bar Bar > .bar--complete { color: #9ece6a; background: #1c2618; }
+
+.badges { height: 4; }
+.badge {
+    width: 1fr; height: 4; content-align: center middle; text-align: center;
+    border: round #2a2e45; color: #7dcfff;
+}
+.abilities { height: 5; }
+.ability {
+    width: 1fr; height: 5; text-align: center; content-align: center middle;
+    border: round #2a2e45;
+}
+
+.section-title { color: #bb9af7; text-style: bold; margin-top: 1; }
+.combat-title  { color: #f7768e; }
+.condition     { color: #9ece6a; }
+.combatant.player { color: #7dcfff; text-style: bold; }
+.combatant.enemy  { color: #f7768e; }
+.tip-title { color: #e0af68; }
+.tip { background: #1f1d2b; color: #a9b1d6; padding: 0 1; border-left: thick #e0af68; }
+
+.msg        { margin: 1 0 0 0; padding: 0 1; }
+.msg-gm     { border-left: thick #bb9af7; }
+.msg-player { border-left: thick #7dcfff; color: #a9d8ff; background: #141a26; }
+.msg-roll   { color: #e0af68; background: #1c1a14; padding: 0 2; }
+.msg-combat { color: #c0caf5; padding: 0 1; }
+.msg-levelup { background: #2a2414; padding: 0 1; margin-top: 1; }
+.msg-info   { padding: 0 1; margin-top: 1; }
+.msg-error  { color: #f7768e; padding: 0 1; }
+
+#quick { height: 1; padding: 0 1; color: #565f89; }
+Input { background: #13141f; border: round #7aa2f7; }
+Input:focus { border: round #bb9af7; }
+Footer { background: #1a1b26; }

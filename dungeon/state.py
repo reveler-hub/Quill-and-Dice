@@ -1,0 +1,110 @@
+"""The whole saved game, plus the compact summary sent to the GM."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .character import Character
+from .encounter import Encounter
+
+SAVE_DIR = Path("saves")
+LOG_LIMIT = 300
+
+
+@dataclass
+class Quest:
+    title: str
+    status: str = "active"  # active | completed | failed
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass
+class GameState:
+    character: Character
+    encounter: Encounter | None = None
+    quests: list[Quest] = field(default_factory=list)
+    location: str = "Unknown"
+    day: int = 1
+    minutes: int = 8 * 60  # time of day, minutes after midnight
+    pending_roll: dict | None = None  # a check/save the GM asked for
+    log: list[dict] = field(default_factory=list)  # story entries for the TUI
+
+    # ── Time ────────────────────────────────────────────────────────────────
+    def advance(self, minutes: int) -> None:
+        total = self.minutes + max(0, minutes)
+        self.day += total // (24 * 60)
+        self.minutes = total % (24 * 60)
+
+    @property
+    def time_str(self) -> str:
+        h, m = divmod(self.minutes, 60)
+        part = ("Night" if h < 5 else "Morning" if h < 12 else "Afternoon" if h < 17
+                else "Evening" if h < 21 else "Night")
+        return f"Day {self.day}, {part} ({h:02d}:{m:02d})"
+
+    # ── Story log ───────────────────────────────────────────────────────────
+    def add_log(self, kind: str, text: str) -> None:
+        self.log.append({"kind": kind, "text": text})
+        del self.log[:-LOG_LIMIT]
+
+    # ── GM context ──────────────────────────────────────────────────────────
+    def summary_for_gm(self) -> str:
+        """A few compact lines of state. This is all Claude sees of the numbers."""
+        c = self.character
+        lines = [f"PC: {c.name}, {c.race} {c.cls} {c.level}. HP {c.hp}/{c.hp_max}, AC {c.ac}."]
+        if c.conditions:
+            lines.append("Conditions: " + ", ".join(c.conditions))
+        if c.concentration:
+            lines.append(f"Concentrating on: {c.concentration}")
+        lines.append(f"Where: {self.location}. {self.time_str}.")
+        if self.encounter:
+            foes = "; ".join(f"{e.name} ({e.health_word()})" for e in self.encounter.enemies())
+            lines.append(f"COMBAT round {self.encounter.round}: {foes}")
+        active = [q.title for q in self.quests if q.status == "active"]
+        if active:
+            lines.append("Quests: " + "; ".join(active))
+        if self.pending_roll:
+            p = self.pending_roll
+            lines.append(f"Waiting on player roll: {p['stat']} {p['kind']} DC {p['dc']}")
+        return "\n".join(lines)
+
+    # ── Persistence ─────────────────────────────────────────────────────────
+    def to_dict(self) -> dict:
+        return {
+            "version": 1,
+            "character": self.character.to_dict(),
+            "encounter": self.encounter.to_dict() if self.encounter else None,
+            "quests": [asdict(q) for q in self.quests],
+            "location": self.location, "day": self.day, "minutes": self.minutes,
+            "pending_roll": self.pending_roll, "log": self.log,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> GameState:
+        return cls(
+            character=Character.from_dict(d["character"]),
+            encounter=Encounter.from_dict(d["encounter"]) if d.get("encounter") else None,
+            quests=[Quest(**q) for q in d.get("quests", [])],
+            location=d.get("location", "Unknown"), day=d.get("day", 1),
+            minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
+            log=d.get("log", []),
+        )
+
+    def save_path(self) -> Path:
+        slug = re.sub(r"[^a-z0-9]+", "-", self.character.name.lower()).strip("-") or "hero"
+        return SAVE_DIR / f"{slug}.json"
+
+    def save(self, path: Path | None = None) -> Path:
+        path = path or self.save_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.to_dict(), indent=1))
+        tmp.replace(path)
+        return path
+
+    @classmethod
+    def load(cls, path: Path) -> GameState:
+        return cls.from_dict(json.loads(Path(path).read_text()))

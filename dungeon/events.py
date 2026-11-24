@@ -1,0 +1,24 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class Event:
+    """Something that happened in the game.
+
+    `text` is Rich markup shown in the TUI. `gm` is a short plain-text line
+    for the Game Master (Claude); None means the GM doesn't need to know.
+    """
+
+    kind: str  # roll | info | combat | error | system | levelup
+    text: str
+    gm: str | None = None
+
+
+def error(text: str) -> Event:
+    return Event("error", f"[b #f7768e]✗[/] {text}")
+
+
+def info(text: str, gm: str | None = None) -> Event:
+    return Event("info", text, gm)

@@ -1,0 +1,158 @@
+"""Core D&D 5e rules: abilities, skills, proficiency, XP, conditions, glossary."""
+
+from __future__ import annotations
+
+ABILITIES = ("STR", "DEX", "CON", "INT", "WIS", "CHA")
+ABILITY_NAMES = {
+    "STR": "Strength", "DEX": "Dexterity", "CON": "Constitution",
+    "INT": "Intelligence", "WIS": "Wisdom", "CHA": "Charisma",
+}
+
+SKILLS = {
+    "acrobatics": "DEX", "animal handling": "WIS", "arcana": "INT",
+    "athletics": "STR", "deception": "CHA", "history": "INT",
+    "insight": "WIS", "intimidation": "CHA", "investigation": "INT",
+    "medicine": "WIS", "nature": "INT", "perception": "WIS",
+    "performance": "CHA", "persuasion": "CHA", "religion": "INT",
+    "sleight of hand": "DEX", "stealth": "DEX", "survival": "WIS",
+}
+
+# Total XP needed to reach each level (index 0 = level 1).
+XP_THRESHOLDS = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000,
+                 85000, 100000, 120000, 140000, 165000, 195000, 225000,
+                 265000, 305000, 355000]
+
+CR_XP = {"0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200, "2": 450,
+         "3": 700, "4": 1100, "5": 1800, "6": 2300, "7": 2900, "8": 3900}
+
+
+def modifier(score: int) -> int:
+    return (score - 10) // 2
+
+
+def proficiency_bonus(level: int) -> int:
+    return 2 + (level - 1) // 4
+
+
+def level_for_xp(xp: int) -> int:
+    level = 1
+    for i, need in enumerate(XP_THRESHOLDS):
+        if xp >= need:
+            level = i + 1
+    return level
+
+
+def xp_for_next(level: int) -> int | None:
+    return XP_THRESHOLDS[level] if level < 20 else None
+
+
+def resolve_stat(text: str) -> tuple[str, str]:
+    """Turn user text into ('skill', 'stealth') or ('ability', 'DEX')."""
+    q = " ".join(text.lower().replace("_", " ").split())
+    if not q:
+        raise ValueError("Which skill or ability? e.g. stealth, perception, STR.")
+    for ab, full in ABILITY_NAMES.items():
+        if q in (ab.lower(), full.lower()):
+            return "ability", ab
+    if q in SKILLS:
+        return "skill", q
+    matches = [s for s in SKILLS if s.startswith(q)]
+    if len(matches) == 1:
+        return "skill", matches[0]
+    matches = [ab for ab, full in ABILITY_NAMES.items() if full.lower().startswith(q)]
+    if len(matches) == 1:
+        return "ability", matches[0]
+    raise ValueError(f"'{text}' isn't a skill or ability I know.")
+
+
+def stat_label(kind: str, key: str) -> str:
+    return ABILITY_NAMES[key] if kind == "ability" else titled(key)
+
+
+# ── Advantage ───────────────────────────────────────────────────────────────
+
+def combine(*sources: int) -> int:
+    """Any advantage and any disadvantage cancel out, no matter how many of each."""
+    adv = any(s > 0 for s in sources)
+    dis = any(s < 0 for s in sources)
+    return 0 if adv == dis else (1 if adv else -1)
+
+
+# ── Conditions ──────────────────────────────────────────────────────────────
+# attack:   effect on this creature's attack rolls
+# check:    effect on this creature's ability checks
+# attacked: effect on attack rolls made AGAINST this creature
+# no_actions / fail_str_dex: as named
+
+CONDITIONS: dict[str, dict] = {
+    "blinded": {"attack": -1, "attacked": 1,
+                "desc": "You can't see. Your attacks have disadvantage, and attacks against you have advantage."},
+    "charmed": {"desc": "You can't attack the charmer, and it has advantage on social checks against you."},
+    "deafened": {"desc": "You can't hear, and automatically fail checks that need hearing."},
+    "frightened": {"attack": -1, "check": -1,
+                   "desc": "Disadvantage on attacks and checks while you can see the source of your fear. You can't move closer to it."},
+    "grappled": {"desc": "Your speed is 0. Break free with an Athletics or Acrobatics check."},
+    "incapacitated": {"no_actions": True, "desc": "You can't take actions or reactions."},
+    "invisible": {"attack": 1, "attacked": -1,
+                  "desc": "You can't be seen. Your attacks have advantage, and attacks against you have disadvantage."},
+    "paralyzed": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
+                  "desc": "You can't move or act. You fail STR and DEX saves, and attacks against you have advantage."},
+    "poisoned": {"attack": -1, "check": -1,
+                 "desc": "Disadvantage on attack rolls and ability checks."},
+    "prone": {"attack": -1, "attacked": 1,
+              "desc": "You're on the ground. Your attacks have disadvantage. Melee attacks against you have advantage, ranged ones disadvantage. Standing up costs half your movement."},
+    "restrained": {"attack": -1, "attacked": 1, "dex_save": -1,
+                   "desc": "Your speed is 0. Disadvantage on attacks and DEX saves, and attacks against you have advantage."},
+    "stunned": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
+                "desc": "You can't act. You fail STR and DEX saves, and attacks against you have advantage."},
+    "unconscious": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
+                    "desc": "You're knocked out at 0 HP. You make death saving throws at the start of each turn."},
+}
+
+
+def condition_effect(conditions: list[str], key: str) -> int:
+    return combine(*(CONDITIONS.get(c, {}).get(key, 0) for c in conditions))
+
+
+def attacked_effect(conditions: list[str], ranged: bool) -> int:
+    vals = []
+    for c in conditions:
+        if c == "prone":
+            vals.append(-1 if ranged else 1)
+        else:
+            vals.append(CONDITIONS.get(c, {}).get("attacked", 0))
+    return combine(*vals)
+
+
+def cannot_act(conditions: list[str]) -> bool:
+    return any(CONDITIONS.get(c, {}).get("no_actions") for c in conditions)
+
+
+# ── Beginner glossary (answered locally, no AI needed) ──────────────────────
+
+GLOSSARY = {
+    "ability check": "Roll a d20 and add a modifier to see whether you succeed at something uncertain. Meet or beat the DC to succeed.",
+    "advantage": "Roll two d20s and keep the higher. Disadvantage: keep the lower. If you have both, they cancel out.",
+    "ac": "Armor Class. How hard you are to hit. An attack hits if its roll is equal to or higher than your AC.",
+    "attack": "Roll a d20 and add your attack bonus. If that meets the target's AC, roll damage. A natural 20 is a critical hit, which rolls double dice.",
+    "concentration": "Some spells last only while you concentrate. Casting another such spell ends the first. When you take damage you make a CON save (DC 10 or half the damage, whichever is higher) to keep concentrating.",
+    "dc": "Difficulty Class. The number you need to reach on a check or save. 10 is easy, 15 medium, 20 hard.",
+    "death saves": "At 0 HP you roll a d20 each turn. 10 or more is a success, 9 or less a failure. 3 successes and you're stable; 3 failures and you die. A natural 20 brings you back with 1 HP.",
+    "hit dice": "A pool you spend on a short rest to heal. Each one heals one die roll plus your CON modifier.",
+    "hp": "Hit Points. Damage takes them away. At 0 you fall unconscious.",
+    "initiative": "Decides turn order in combat. Everyone rolls a d20 and adds their DEX modifier.",
+    "modifier": "A bonus that comes from an ability score: (score - 10) / 2, rounded down. A 16 gives +3.",
+    "proficiency": "A bonus (+2 at levels 1-4) added to things you're trained in, such as your skills, weapons and some saving throws.",
+    "long rest": "8 hours of sleep. Restores all HP, half your hit dice and all spell slots.",
+    "saving throw": "A d20 roll to resist something bad, such as poison, a fireball or a trap.",
+    "short rest": "An hour's break. You can spend hit dice to heal.",
+    "spell slot": "Fuel for spells. Casting a spell of level 1 or higher uses up a slot. They come back after a long rest. Cantrips (level 0) are free.",
+    "turn": "On your turn you can move, take one action (attack, cast, dash, hide…) and possibly a bonus action.",
+}
+
+
+def titled(text: str) -> str:
+    """Title-case that leaves apostrophes alone: "hunter's mark" -> "Hunter's Mark"."""
+    small = {"of", "the", "and", "a", "an", "to", "in", "on"}
+    words = text.split(" ")
+    return " ".join(w if i and w in small else w[:1].upper() + w[1:] for i, w in enumerate(words))
