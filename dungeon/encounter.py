@@ -24,7 +24,33 @@ class Combatant:
     immune: list[str] = field(default_factory=list)
     vulnerable: list[str] = field(default_factory=list)
     conditions: list[str] = field(default_factory=list)
+    timers: dict[str, int] = field(default_factory=dict)  # condition -> rounds left
     status: str = "active"  # active | dead | fled | surrendered
+    range: str = "close"  # close (within reach of the player) | far
+    reaction_used: bool = False
+    prefers: str = ""  # "melee": charges in even when it could shoot
+    ctype: str = ""  # creature type: beast, fey, undead, fiend...
+    saves: dict[str, int] = field(default_factory=dict)  # save bonuses that differ from the ability modifier
+    traits: list[str] = field(default_factory=list)  # pack tactics, undead fortitude, rampage...
+    specials: list[dict] = field(default_factory=list)  # recharge abilities like a spider's Web
+    condition_immune: list[str] = field(default_factory=list)
+    flags: dict[str, list] = field(default_factory=dict)  # short effects: sapped, vexed, guided, slowed, burning...
+    used: list[str] = field(default_factory=list)  # once-per-day abilities spent
+
+    @property
+    def melee_attack(self) -> dict | None:
+        return next((a for a in self.attacks if not a.get("ranged")), None)
+
+    @property
+    def ranged_attack(self) -> dict | None:
+        return next((a for a in self.attacks if a.get("ranged") or a.get("thrown")), None)
+
+    def save_bonus(self, ability: str) -> int:
+        return self.saves.get(ability, self.mods.get(ability, 0))
+
+    @property
+    def bloodied(self) -> bool:
+        return self.hp <= self.hp_max // 2
 
     @property
     def active(self) -> bool:
@@ -53,6 +79,22 @@ class Encounter:
     attacks_left: int = 0
     surprised: list[str] = field(default_factory=list)
     last_target: str | None = None
+    moves_left: int = 1
+    disengaged: bool = False
+    reaction_used: bool = False
+    attack_action: bool = False  # took the Attack action this turn (needed for an off-hand attack)
+    main_weapon: str | None = None
+    light_attacked: bool = False  # attacked with a Light weapon this turn (allows the extra attack)
+    extra_attack_used: bool = False  # the Light property's extra attack, once per turn
+    slot_spell_cast: bool = False  # 2024: only one spell slot per turn
+    extra_actions: int = 0  # Action Surge
+    moved: bool = False
+    dodging: bool = False
+    steady_aim: bool = False
+    player_turns: int = 0  # counts the player's turns, for "until your next turn" effects
+    once: dict[str, list] = field(default_factory=dict)  # once-per-turn features -> [round, turn] when used
+    spells_cast: list[str] = field(default_factory=list)
+    thrown: list[str] = field(default_factory=list)  # thrown weapons to pick up after the fight
 
     def current(self) -> Combatant:
         return self.combatants[self.turn]
@@ -67,6 +109,18 @@ class Encounter:
     def active_enemies(self) -> list[Combatant]:
         return [c for c in self.enemies() if c.active]
 
+    def once_per_turn(self, key: str) -> bool:
+        """True (and marks it used) if a once-per-turn feature hasn't been used this turn."""
+        now = [self.round, self.turn]
+        if self.once.get(key) == now:
+            return False
+        self.once[key] = now
+        return True
+
+    def close_enemies(self) -> list[Combatant]:
+        """Active enemies within reach of the player."""
+        return [c for c in self.active_enemies() if c.range == "close"]
+
     def get(self, cid: str) -> Combatant | None:
         return next((c for c in self.combatants if c.id == cid), None)
 
@@ -79,9 +133,11 @@ class Encounter:
                 return last
             return alive[0] if len(alive) == 1 else None
         q = query.lower().strip()
+        words = set(q.split())
         for test in (lambda c: c.id == q or c.name.lower() == q,
                      lambda c: c.name.lower().startswith(q),
-                     lambda c: q in c.name.lower()):
+                     lambda c: q in c.name.lower(),
+                     lambda c: words <= set(c.name.lower().split())):  # "goblin 2" -> "Goblin Warrior 2"
             hits = [c for c in alive if test(c)]
             if hits:
                 return hits[0]

@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import actions, combat, rules
+from .data import equipment as E
 from .data import spells as S
 from .rules import titled
 from .events import Event, error, info
@@ -28,13 +29,18 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/roll 2d6+3[/]            roll any dice   [dim](add adv or dis for a d20)[/dim]
   [b #7aa2f7]/check stealth[/]         ability or skill check   [dim](adv, dis, dc 15)[/dim]
   [b #7aa2f7]/save dex[/]              saving throw
-  [b #7aa2f7]/attack goblin[/]         attack   [dim](…with shortsword)[/dim]
+  [b #7aa2f7]/attack goblin[/]         attack   [dim](…with shortsword; …offhand for the Light extra attack)[/dim]
+  [b #7aa2f7]/shove goblin[/]  [b #7aa2f7]/grapple goblin[/]  [b #7aa2f7]/punch goblin[/]   unarmed strike options
   [b #7aa2f7]/cast fire bolt at goblin[/]  cast a spell   [dim](…level 2 to upcast)[/dim]
-  [b #7aa2f7]/use potion[/]            use an item     [b #7aa2f7]/equip longsword[/]
+  [b #7aa2f7]/move goblin[/]           step up to an enemy   [b #7aa2f7]/move away[/]  back off out of reach
+  [b #7aa2f7]/dash[/] [b #7aa2f7]/disengage[/] [b #7aa2f7]/dodge[/] [b #7aa2f7]/hide[/] [b #7aa2f7]/stand[/] [b #7aa2f7]/escape[/]   other actions
+  [b #7aa2f7]/use potion[/]  [b #7aa2f7]/throw acid at goblin[/]   items   [b #7aa2f7]/equip longsword[/]  [b #7aa2f7]/unequip shield[/]
+  [b #7aa2f7]/feature second wind[/]   class & species powers   [dim](/feature on its own lists yours)[/dim]
+  [b #7aa2f7]/inspiration[/]           ready Heroic Inspiration for your next failed roll
   [b #7aa2f7]/end[/]                   end your turn in combat
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]
   [b #7aa2f7]/spells[/]                list your spells and slots
-  [b #7aa2f7]/rules advantage[/]       explain a rule or condition
+  [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
 Anything without a / is what your character says or does, and it goes to the GM."""
 
 
@@ -118,7 +124,9 @@ def c_save(state, dice, arg):
     stat = " ".join(words)
     p = state.pending_roll
     if p and p["kind"] == "save" and (not stat or _same_stat(stat, p["stat"])):
-        events, ok = actions.saving_throw(state, dice, p["stat"], p["dc"], rules.combine(adv, p.get("adv", 0)))
+        cond = (p.get("on_fail") or {}).get("condition")
+        events, ok = actions.saving_throw(state, dice, p["stat"], p["dc"], rules.combine(adv, p.get("adv", 0)),
+                                          vs_condition=cond)
         return Outcome(events + _pending_followup(state, dice, "save", ok), narrate=True)
     if not stat:
         return Outcome([error("Save against what? e.g. /save dex")])
@@ -133,14 +141,133 @@ def _same_stat(a: str, b: str) -> bool:
         return False
 
 
-def c_attack(state, dice, arg):
+def c_attack(state, dice, arg, offhand=False):
+    m = re.search(r"\s*\b(?:offhand|off-hand|off hand)\b\s*", arg)
+    if m:
+        offhand = True
+        arg = (arg[: m.start()] + " " + arg[m.end():]).strip()
     parts = re.split(r"\s+with\s+", arg, maxsplit=1)
     target = parts[0].strip() or None
     weapon = parts[1].strip() if len(parts) > 1 else None
     if target and target.lower().startswith("with "):
         target, weapon = None, target[5:]
-    events = combat.player_attack(state, dice, target, weapon)
+    unarmed = None
+    if weapon and weapon.lower().strip() in ("fists", "fist", "unarmed", "unarmed strike", "bare hands"):
+        weapon, unarmed = None, "damage"
+    events = combat.player_attack(state, dice, target, weapon, offhand, unarmed)
+    return _combat_outcome(state, events)
+
+
+def c_punch(state, dice, arg):
+    return _combat_outcome(state, combat.player_attack(state, dice, arg or None, unarmed="damage"))
+
+
+def c_offhand(state, dice, arg):
+    return c_attack(state, dice, arg, offhand=True)
+
+
+def _combat_outcome(state, events):
     return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
+
+
+def c_move(state, dice, arg):
+    q = arg.lower().strip()
+    if q in ("away", "back", "far", "out", "retreat", "off"):
+        events = combat.move_player(state, dice, "far")
+    elif q in ("stand", "up"):
+        events = combat.move_player(state, dice, "stand")
+    else:
+        q = re.sub(r"^(?:to|up to|towards?|close to|in on)\s+", "", q)
+        events = combat.move_player(state, dice, "close", q or None)
+    return _combat_outcome(state, events)
+
+
+def c_retreat(state, dice, arg):
+    return _combat_outcome(state, combat.move_player(state, dice, "far"))
+
+
+def c_stand(state, dice, arg):
+    return _combat_outcome(state, combat.move_player(state, dice, "stand"))
+
+
+def c_dash(state, dice, arg):
+    return _combat_outcome(state, combat.take_action(state, dice, "dash"))
+
+
+def c_disengage(state, dice, arg):
+    return _combat_outcome(state, combat.take_action(state, dice, "disengage"))
+
+
+def c_shove(state, dice, arg):
+    words = arg.split()
+    push = bool(words) and words[-1].lower() in ("away", "back", "push")
+    target = " ".join(words[:-1] if push else words) or None
+    return _combat_outcome(state, combat.player_attack(state, dice, target, unarmed="push" if push else "shove"))
+
+
+def c_grapple(state, dice, arg):
+    return _combat_outcome(state, combat.player_attack(state, dice, arg or None, unarmed="grapple"))
+
+
+def c_escape(state, dice, arg):
+    return _combat_outcome(state, combat.escape(state, dice))
+
+
+def c_dodge(state, dice, arg):
+    return _combat_outcome(state, combat.take_action(state, dice, "dodge"))
+
+
+def c_hide(state, dice, arg):
+    return _combat_outcome(state, combat.take_action(state, dice, "hide"))
+
+
+def c_throw(state, dice, arg):
+    parts = re.split(r"\s+at\s+", arg, maxsplit=1)
+    if not parts[0]:
+        return Outcome([error("Throw what? e.g. /throw acid at goblin")])
+    return _combat_outcome(state, combat.throw_item(state, dice, parts[0].strip(),
+                                                    parts[1].strip() if len(parts) > 1 else None))
+
+
+def c_inspiration(state, dice, arg):
+    return Outcome(actions.arm_inspiration(state))
+
+
+FEATURES = {
+    "second wind": ("second wind", None), "sw": ("second wind", None), "action surge": ("action surge", None),
+    "surge": ("action surge", None), "steady aim": ("steady aim", None), "aim": ("steady aim", None),
+    "adrenaline rush": ("adrenaline rush", None), "rush": ("adrenaline rush", None),
+    "breath weapon": ("breath", None), "breath": ("breath", None),
+    "divine spark": ("channel", "spark heal"), "spark": ("channel", "spark heal"),
+    "turn undead": ("channel", "turn undead"), "preserve life": ("channel", "preserve life"),
+}
+
+
+def c_feature(state, dice, arg):
+    """Class and species powers: /feature second wind, /feature spark goblin, /feature breath."""
+    ch = state.character
+    q = arg.lower().strip()
+    if not q:
+        have = [f"{titled(n)} {left}/{mx}" for n, left, mx in ch.resources()]
+        if ch.cls == "rogue" and ch.level >= 3:
+            have.append("Steady Aim (bonus action)")
+        return Outcome([Event("system", "[b]Your features:[/b] " + (", ".join(have) or "none with limited uses"))])
+    key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
+    if not key:
+        return Outcome([error(f"Unknown feature '{arg}'. Try second wind, action surge, steady aim, "
+                              "adrenaline rush, breath, spark, turn undead or preserve life.")])
+    rest = q[len(key):].strip() or None
+    kind, power = FEATURES[key]
+    if kind == "breath":
+        targets = [t.strip() for t in re.split(r",|\band\b", rest)] if rest else None
+        events = combat.breath_weapon(state, dice, targets)
+    elif kind == "channel":
+        if power == "spark heal" and rest and rest not in ("heal", "me", "self", "myself"):
+            power = "spark harm"
+        events = combat.channel_divinity(state, dice, power, rest)
+    else:
+        events = combat.take_action(state, dice, kind)
+    return _combat_outcome(state, events)
 
 
 def c_cast(state, dice, arg):
@@ -159,16 +286,21 @@ def c_cast(state, dice, arg):
 def c_use(state, dice, arg):
     if not arg:
         return Outcome([error("Use what? e.g. /use potion")])
-    if state.encounter:
-        err = combat._spend(state, "action")
-        if err:
-            return Outcome([error(err)])
-    events = actions.use_item(state, dice, arg)
+    parts = re.split(r"\s+(?:at|on)\s+", arg, maxsplit=1)
+    events = combat.use_item(state, dice, parts[0].strip(), parts[1].strip() if len(parts) > 1 else None)
     return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 
 
 def c_equip(state, dice, arg):
+    if not arg:
+        return Outcome([error("Equip what? e.g. /equip longsword")])
     return Outcome(actions.equip(state, arg))
+
+
+def c_unequip(state, dice, arg):
+    if not arg:
+        return Outcome([error("Take off what? e.g. /unequip shield")])
+    return Outcome(actions.equip(state, arg, unequip=True))
 
 
 def c_end(state, dice, arg):
@@ -205,10 +337,12 @@ def c_spells(state, dice, arg):
 def c_rules(state, dice, arg):
     q = arg.lower().strip()
     if not q:
-        topics = ", ".join(sorted(rules.GLOSSARY) + sorted(rules.CONDITIONS))
+        topics = ", ".join(sorted(rules.GLOSSARY) + sorted(rules.CONDITIONS) + sorted(E.MASTERIES))
         return Outcome([Event("system", f"[b]Rules topics:[/b] {topics}")])
     if q in rules.CONDITIONS:
         return Outcome([Event("system", f"💡 [b]{titled(q)}[/b]: {rules.CONDITIONS[q]['desc']}")])
+    if q in E.MASTERIES:
+        return Outcome([Event("system", f"💡 [b]{titled(q)}[/b] (weapon mastery): {E.MASTERIES[q]}")])
     hits = [k for k in rules.GLOSSARY if k == q or k.startswith(q) or q in k]
     if hits:
         return Outcome([Event("system", f"💡 [b]{titled(hits[0])}[/b]: {rules.GLOSSARY[hits[0]]}")])
@@ -234,6 +368,11 @@ def _failed(events: list[Event]) -> bool:
 COMMANDS = {
     "help": c_help, "roll": c_roll, "check": c_check, "save": c_save, "attack": c_attack,
     "cast": c_cast, "use": c_use, "equip": c_equip, "end": c_end, "rest": c_rest,
-    "spells": c_spells, "rules": c_rules, "gm": c_gm,
+    "spells": c_spells, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
+    "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
+    "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge,
+    "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
 }
-ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules"}
+ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
+           "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
+           "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use"}

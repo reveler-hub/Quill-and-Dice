@@ -1,6 +1,8 @@
 # Dungeon Master
 
-A single-player D&D 5e game in your terminal, with Claude as the Game Master.
+A single-player fantasy RPG in your terminal, with Claude as the Game Master. It plays by the
+2024 fifth edition rules (compatible with fifth edition / "5E compatible"), using the free
+System Reference Document 5.2.1.
 
 ![screenshot](screenshot.png)
 
@@ -14,6 +16,8 @@ imagination: describing the world, voicing characters, and deciding what happens
 | All dice rolls, advantage and disadvantage, crits | Story and narration |
 | HP, damage, healing, death saves | Which checks to ask for, and how hard (DC) |
 | Attacks, AC, spells, spell slots, concentration | Which monsters show up |
+| Weapon mastery, sneak attack, class and species features | |
+| Grapples, shoves, hiding, dodging, potions, thrown flasks | |
 | Initiative, turn order, **every monster turn** | When enemies flee or surrender |
 | Inventory, ammo, gold, XP, levelling up | Loot, quests, XP for clever play |
 | Rests, conditions, saving and loading | |
@@ -77,6 +81,26 @@ yourself with the developer command `/gm`, for example:
 /gm request_roll {"kind":"save","stat":"dex","dc":13,"reason":"Pit trap!","on_fail":{"damage":"2d6"}}
 ```
 
+## The 2024 rules
+
+The rules are the 2024 versions from SRD 5.2.1. The main differences from the older (2014) rules:
+
+- **Character origins:** your background, not your species, raises your ability scores and gives you an
+  origin feat (Alert, Magic Initiate, Savage Attacker, Skilled). The sample hero is Thalia Brightwind, a
+  Wood Elf ranger (Hunter) with the Soldier background.
+- **Weapon mastery:** fighters, rangers and rogues unlock special tricks for some weapons (Nick, Vex, Sap,
+  Slow, Push, Topple, Graze, Cleave). The app applies them automatically. Try `/rules vex`.
+- **Combat:** potions are a bonus action. Only one spell slot can be spent per turn. Surprise means
+  disadvantage on initiative instead of a lost turn. Shoves and grapples are unarmed strikes that the
+  target saves against. Two-weapon fighting comes from the Light property (and Nick).
+- **Monsters:** stat blocks are the 2024 ones (Goblin Warrior, Bugbear Warrior and so on), with their
+  tactics: Pack Tactics, a bugbear's grab, a spider's web, a zombie's Undead Fortitude.
+- **Heroic Inspiration and Exhaustion** work the 2024 way: a saved reroll, and −2 per exhaustion level.
+
+Distance is simplified. Each enemy is either *close* (in reach) or *far* (needs a ranged attack; a melee
+monster spends its turn closing in). Features that only make sense on a battle map, such as exact ranges
+and speeds, are left to the GM's narration.
+
 ## Layout
 
 ```
@@ -91,11 +115,13 @@ dungeon/
   gm_cli.py      the Claude connection through your Claude Code login
   gm_tools.py    the tools Claude is allowed to call
   state.py       saved game + the summary Claude sees
-  data/          classes, equipment, spells, monsters
+  data/          classes, species, backgrounds, feats, equipment, spells, monsters
   tui/           Textual interface (dark theme)
 ```
 
 Run the tests with `python -m pytest`.
 
-Monster, spell and equipment data comes from the D&D 5e System Reference Document 5.1 by
-Wizards of the Coast, licensed under CC BY 4.0.
+This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of
+the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the
+Creative Commons Attribution 4.0 International License, available at
+https://creativecommons.org/licenses/by/4.0/legalcode.

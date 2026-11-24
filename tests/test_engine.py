@@ -57,10 +57,12 @@ def test_premade_derived_stats():
     ch = premade()
     assert ch.level == 3 and ch.prof == 2
     assert ch.hp_max == 10 + 2 + 2 * (6 + 2)  # 28
-    assert ch.ac == 14  # leather 11 + DEX 3
-    assert ch.skill_bonus("stealth") == 5
+    assert ch.ac == 15  # studded leather 12 + DEX 3
+    assert ch.skill_bonus("stealth") == 3 + 2 * 2  # Expertise doubles proficiency
     assert ch.slots_max[0] == 3
     assert ch.spell_dc == 12
+    assert ch.species == "elf" and ch.background == "soldier" and ch.subclass == "hunter"
+    assert ch.masteries == ["scimitar", "shortsword"] and "archery" in ch.feats
 
 
 def test_level_up_from_xp():
@@ -75,8 +77,8 @@ def test_level_up_from_xp():
 def test_poisoned_gives_disadvantage_on_checks():
     s, d = game(18, 4)
     s.character.conditions.append("poisoned")
-    events, ok = actions.ability_check(s, d, "stealth", 10)
-    assert ok is False  # kept the 4: 4 + 5 = 9
+    events, ok = actions.ability_check(s, d, "stealth", 12)
+    assert ok is False  # kept the 4: 4 + 7 = 11
 
 
 def test_gm_requested_save_applies_consequences():
@@ -97,7 +99,7 @@ def test_gm_requested_save_applies_consequences():
 def test_combat_flow_and_xp():
     # Player init 20, goblin init 1. Attack: d20=15 hits AC 15; damage longbow 1d8=8 +3 = 11 kills (7 hp).
     s, d = game(20, 1, 15, 8)
-    gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "goblin"}]})
+    gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "goblin", "range": "far"}]})
     assert s.encounter and s.encounter.is_player_turn
     arrows = s.character.find_item("arrows").qty
     xp = s.character.xp
@@ -124,14 +126,16 @@ def test_action_economy():
     assert out.events[0].kind == "error"
 
 
-def test_hunters_mark_adds_damage_and_uses_slot():
-    s, d = game(20, 1, 15, 2, 4)  # init; attack 15; 1d8=2 +3 +1d6=4 → 9
+def test_hunters_mark_adds_force_damage_and_is_free_via_favored_enemy():
+    # init; attack 15; scimitar 1d6 rolled twice (Savage Attacker) 2 and 1, keep 2, +3; mark 1d6 force = 4
+    s, d = game(20, 1, 15, 2, 1, 4)
     combat.start_combat(s, d, [{"kind": "bugbear"}])
     commands.handle(s, d, "/cast hunter's mark")
-    assert s.character.slots_used[0] == 1 and s.character.concentration == "hunter's mark"
+    ch = s.character
+    assert ch.slots_used[0] == 0 and ch.uses_left("favored enemy") == 1 and ch.concentration == "hunter's mark"
     commands.handle(s, d, "/attack")
     bugbear = s.encounter.enemies()[0]
-    assert bugbear.hp == 27 - 9
+    assert bugbear.hp == 33 - (2 + 3) - 4
 
 
 def test_drop_to_zero_and_death_saves():
@@ -153,7 +157,7 @@ def test_vulnerability():
     s, d = game(20, 1)
     combat.start_combat(s, d, [{"kind": "skeleton"}])
     sk = s.encounter.enemies()[0]
-    combat.damage_monster(s.encounter, sk, 5, "bludgeoning")
+    combat.damage_monster(s, d, sk, {"bludgeoning": 5})
     assert sk.hp == 13 - 10
 
 
@@ -184,8 +188,9 @@ def test_gm_summary_is_compact():
     s, d = game(20, 1)
     combat.start_combat(s, d, [{"kind": "goblin boss"}])
     summary = s.summary_for_gm()
-    assert "Goblin Boss (unhurt)" in summary
-    assert len(summary) < 400
+    assert "Goblin Boss (unhurt, close)" in summary
+    assert "action free, bonus free, move free" in summary
+    assert len(summary) < 600
 
 
 def test_unknown_tool_and_bad_input_are_reported():

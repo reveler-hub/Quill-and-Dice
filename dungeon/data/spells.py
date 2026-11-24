@@ -1,4 +1,8 @@
-"""A starter set of spells (D&D 5e SRD 5.1, CC BY 4.0).
+"""A starter set of spells (D&D 2024 rules, SRD 5.2.1, CC BY 4.0).
+
+This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1")
+by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1
+is licensed under the Creative Commons Attribution 4.0 International License.
 
 kind: attack (spell attack roll), save (targets save), auto (always hits),
       heal, buff. `upcast` is extra dice per slot level above the spell's level.
@@ -7,29 +11,36 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
 SPELLS: dict[str, dict] = {
     # Cantrips
     "fire bolt":     {"level": 0, "kind": "attack", "damage": "1d10", "type": "fire", "time": "action", "ranged": True,
-                      "desc": "Hurl a mote of fire. Ranged spell attack, 1d10 fire."},
+                      "school": "evocation", "desc": "Hurl a mote of fire. Ranged spell attack, 1d10 fire."},
     "sacred flame":  {"level": 0, "kind": "save", "save": "DEX", "damage": "1d8", "type": "radiant", "half": False,
-                      "time": "action", "desc": "Radiant flame. The target makes a DEX save or takes 1d8 radiant."},
-    # 1st level
+                      "time": "action", "school": "evocation",
+                      "desc": "Radiance descends on a foe. It makes a DEX save or takes 1d8 radiant."},
+    # Level 1
     "magic missile": {"level": 1, "kind": "auto", "damage": "1d4+1", "darts": 3, "type": "force", "time": "action",
+                      "school": "evocation",
                       "desc": "Three darts that always hit, 1d4+1 force each. +1 dart per higher slot."},
     "burning hands": {"level": 1, "kind": "save", "save": "DEX", "damage": "3d6", "upcast": "1d6", "type": "fire",
-                      "half": True, "area": True, "time": "action",
-                      "desc": "A cone of fire. Each target makes a DEX save: 3d6 fire, half on a success."},
+                      "half": True, "area": True, "time": "action", "school": "evocation",
+                      "desc": "A 15-foot cone of fire. Each target makes a DEX save: 3d6 fire, half on a success."},
     "thunderwave":   {"level": 1, "kind": "save", "save": "CON", "damage": "2d8", "upcast": "1d8", "type": "thunder",
-                      "half": True, "area": True, "time": "action",
-                      "desc": "A wave of force. Each target makes a CON save: 2d8 thunder, half on a success."},
+                      "half": True, "area": True, "push": True, "time": "action", "school": "evocation",
+                      "desc": "A wave of thunder. Each target makes a CON save: 2d8 thunder and pushed 10 feet "
+                              "away, or half damage on a success."},
     "guiding bolt":  {"level": 1, "kind": "attack", "damage": "4d6", "upcast": "1d6", "type": "radiant", "time": "action",
-                      "ranged": True, "desc": "A flash of light. Ranged spell attack, 4d6 radiant."},
-    "cure wounds":   {"level": 1, "kind": "heal", "heal": "1d8", "upcast": "1d8", "time": "action",
-                      "desc": "Touch heals 1d8 + your spellcasting modifier."},
-    "healing word":  {"level": 1, "kind": "heal", "heal": "1d4", "upcast": "1d4", "time": "bonus",
-                      "desc": "Bonus action. Heals 1d4 + your spellcasting modifier."},
+                      "ranged": True, "school": "evocation",
+                      "desc": "A flash of light. Ranged spell attack, 4d6 radiant, and the next attack roll "
+                              "against the target before the end of your next turn has advantage."},
+    "cure wounds":   {"level": 1, "kind": "heal", "heal": "2d8", "upcast": "2d8", "time": "action",
+                      "school": "abjuration", "desc": "Touch heals 2d8 + your spellcasting modifier."},
+    "healing word":  {"level": 1, "kind": "heal", "heal": "2d4", "upcast": "2d4", "time": "bonus",
+                      "school": "abjuration", "desc": "Bonus action. Heals 2d4 + your spellcasting modifier."},
     "hunter's mark": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "targeted": True,
-                      "desc": "Bonus action. Mark a foe: your weapon hits on it deal +1d6. Concentration."},
-    "bless":         {"level": 1, "kind": "buff", "time": "action", "concentration": True,
+                      "school": "divination",
+                      "desc": "Bonus action. Mark a foe: your attack hits on it deal +1d6 force. Concentration. "
+                              "If it drops, a bonus action moves the mark."},
+    "bless":         {"level": 1, "kind": "buff", "time": "action", "concentration": True, "school": "enchantment",
                       "desc": "Add 1d4 to your attack rolls and saving throws. Concentration."},
-    "shield of faith": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True,
+    "shield of faith": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "school": "abjuration",
                         "desc": "Bonus action. +2 AC. Concentration."},
 }
 

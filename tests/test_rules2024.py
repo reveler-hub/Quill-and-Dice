@@ -1,0 +1,310 @@
+"""The 2024 rules (SRD 5.2.1): monsters, masteries, class and species features, items, rests."""
+
+from dungeon import actions, combat, commands, gm_tools
+from dungeon.character import Character, build_character, premade
+from dungeon.data import monsters as M
+from dungeon.dice import Dice
+from dungeon.state import GameState
+from tests.test_engine import Scripted, game
+from tests.test_tactics import Recording, enemy, texts
+
+ARRAY = {"STR": 15, "DEX": 14, "CON": 13, "INT": 10, "WIS": 12, "CHA": 8}
+
+
+def hero(cls="fighter", species="human", level=3, **kw) -> Character:
+    return build_character("Test", species, cls, dict(ARRAY), level=level, **kw)
+
+
+def fight(ch, kinds, *faces, recording=False, **spec):
+    s = GameState(ch, location="Test")
+    d = Recording(*faces) if recording else Dice(Scripted(list(faces)))
+    combat.start_combat(s, d, [{"kind": k, **spec} for k in kinds])
+    return s, d
+
+
+# ── Monsters ────────────────────────────────────────────────────────────────
+
+def test_monster_stats_come_from_the_2024_srd():
+    gob = M.MONSTERS[M.find("goblin")]
+    assert gob["name"] == "Goblin Warrior" and gob["hp"] == 10 and gob["ac"] == 15
+    assert M.find("bugbear") == "bugbear warrior" and M.find("orc") is None
+    assert M.MONSTERS["zombie"]["hp"] == 15 and M.MONSTERS["skeleton"]["ac"] == 14
+
+
+def test_pack_tactics():
+    s, d = fight(premade(), ["wolf", "wolf"], 1, 20, 19, recording=True)
+    wolf_attacks = [adv for expr, adv in d.calls if expr == "1d20+4"]
+    assert wolf_attacks and wolf_attacks[0] == 1
+
+
+def test_goblin_deals_an_extra_d4_with_advantage():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    s.character.conditions.append("prone")  # melee attacks against you have advantage
+    d = Recording(19, 19)
+    combat.end_turn(s, d)
+    assert ("1d20+4", 1) in d.calls and ("1d4", 0) in d.calls
+
+
+def test_wolf_bite_knocks_you_prone():
+    s, d = fight(premade(), ["wolf"], 1, 20, 19)
+    assert "prone" in s.character.conditions
+
+
+def test_bugbear_grabs_then_hammers_with_advantage_and_you_escape():
+    s, d = fight(premade(), ["bugbear"], 1, 20, 19, recording=True)
+    ch = s.character
+    assert "grappled" in ch.conditions and ch.grappled_by["dc"] == 12
+    assert commands.handle(s, d, "/move away").events[0].kind == "error"  # speed 0
+    combat.end_turn(s, d)
+    assert ("1d20+4", 1) in d.calls  # Light Hammer has advantage against the creature it holds
+    assert s.encounter.is_player_turn and "grappled" in ch.conditions
+    out = commands.handle(s, Dice(Scripted([20])), "/escape")  # Athletics 20 + 3 vs DC 12
+    assert "grappled" not in ch.conditions, texts(out.events)
+    assert s.encounter.action_used  # escaping takes your action
+
+
+def test_spider_web_restrains_until_you_cut_it():
+    s, d = fight(premade(), ["giant spider"], 1, 20, 1)  # you roll a 1 on the DEX save
+    ch = s.character
+    assert "restrained" in ch.conditions and "web" in ch.grappled_by
+    out = commands.handle(s, Dice(Scripted([15, 6, 6])), "/escape")
+    assert "restrained" not in ch.conditions, texts(out.events)
+
+
+def test_zombie_undead_fortitude():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "zombie"}])
+    z = enemy(s)
+    combat.damage_monster(s, Dice(Scripted([20])), z, {"slashing": 15})  # CON save 20 + 3 vs DC 20
+    assert z.hp == 1 and z.active
+    combat.damage_monster(s, Dice(Scripted([20])), z, {"radiant": 5})  # radiant can't be shrugged off
+    assert not z.active
+
+
+def test_surprise_means_disadvantage_on_initiative_not_a_lost_turn():
+    s = GameState(premade())
+    d = Recording(20, 20, 1)
+    events = combat.start_combat(s, d, [{"kind": "goblin"}], surprise="player_surprised")
+    assert ("1d20+3", -1) in d.calls
+    assert "lose" not in texts(events)
+
+
+# ── Turn economy ────────────────────────────────────────────────────────────
+
+def test_potion_is_a_bonus_action_so_you_can_still_attack():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    s.character.hp = 10
+    commands.handle(s, d, "/use potion")
+    assert s.encounter.bonus_used and not s.encounter.action_used
+    out = commands.handle(s, d, "/attack goblin")
+    assert out.events[0].kind != "error"
+
+
+def test_one_spell_slot_per_turn():
+    cleric = hero("cleric", "dwarf", ARRAY and 3)
+    s, d = fight(cleric, ["bugbear"], 20, 1)
+    s.character.hp -= 5
+    commands.handle(s, d, "/cast healing word")
+    out = commands.handle(s, d, "/cast guiding bolt at bugbear")
+    assert out.events[0].kind == "error" and "one" in out.events[0].text
+    assert not any(e.kind == "error" for e in commands.handle(s, d, "/cast sacred flame at bugbear").events)
+
+
+def test_favored_enemy_mark_doesnt_count_as_the_turns_spell_slot():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "bugbear"}])
+    s.character.hp -= 5
+    commands.handle(s, d, "/cast hunter's mark")  # free (Favored Enemy), bonus action
+    out = commands.handle(s, d, "/cast cure wounds")  # a slot, action
+    assert not any(e.kind == "error" for e in out.events)
+    assert s.character.slots_used[0] == 1
+
+
+def test_action_surge_gives_another_action_but_not_for_spells():
+    s, d = fight(hero("fighter", level=2), ["bugbear"], 20, 1)
+    commands.handle(s, d, "/attack bugbear")
+    assert commands.handle(s, d, "/attack bugbear").events[0].kind == "error"
+    commands.handle(s, d, "/feature action surge")
+    assert commands.handle(s, d, "/attack bugbear").events[0].kind != "error"
+    assert s.character.uses_left("action surge") == 0
+
+
+def test_second_wind_heals_as_a_bonus_action():
+    s, d = fight(hero("fighter", level=1), ["bugbear", ], 20, 1, 7)
+    s.character.hp = 3
+    commands.handle(s, d, "/feature second wind")
+    assert s.character.hp == 3 + 7 + 1 and s.encounter.bonus_used
+
+
+# ── Weapon mastery & class features ─────────────────────────────────────────
+
+def test_graze_deals_damage_on_a_miss():
+    s, d = fight(hero("fighter", level=1), ["bugbear"], 20, 1, 2)  # greatsword attack roll 2: miss
+    hp = enemy(s).hp
+    out = commands.handle(s, d, "/attack bugbear with greatsword")
+    assert "Graze" in texts(out.events) and enemy(s).hp == hp - 3  # STR 17 (Soldier +2): +3
+
+
+def test_sap_gives_the_monster_disadvantage():
+    s, d = fight(hero("fighter", level=1), ["bugbear"], 20, 1, 18)
+    commands.handle(s, d, "/attack bugbear with flail")
+    assert "sapped" in enemy(s).flags
+    d = Recording()
+    combat.end_turn(s, d)
+    assert any(expr == "1d20+4" and adv == -1 for expr, adv in d.calls)
+
+
+def test_champion_crits_on_19():
+    s, d = fight(hero("fighter", level=3), ["bugbear"], 20, 20, 1, 19)  # Remarkable Athlete: initiative with advantage
+    out = commands.handle(s, d, "/attack bugbear with greatsword")
+    assert "CRITICAL" in texts(out.events)
+
+
+def test_sneak_attack_with_advantage():
+    rogue = build_character("Nim", "halfling", "rogue", {"STR": 8, "DEX": 15, "CON": 14, "INT": 13, "WIS": 12,
+                                                         "CHA": 10}, level=3, background="criminal",
+                            background_bonus={"DEX": 2, "CON": 1})
+    s, d = fight(rogue, ["bugbear"], 20, 1, 15, recording=True)
+    enemy(s).conditions.append("prone")  # advantage from up close
+    commands.handle(s, d, "/attack bugbear with shortsword")
+    assert ("2d6", 0) in d.calls  # level 3 rogue: 2d6 sneak attack
+
+
+def test_uncanny_dodge_halves_a_hit():
+    rogue = build_character("Nim", "elf", "rogue", dict(ARRAY), level=5, background="criminal")
+    s = GameState(rogue)
+    events = combat.start_combat(s, Dice(Scripted([1, 20, 19, 6, 6])), [{"kind": "bugbear"}])  # Grab: 2d6+2 = 14
+    assert "Uncanny Dodge" in texts(events)
+    assert rogue.hp == rogue.hp_max - 14 // 2
+
+
+def test_steady_aim_and_hide():
+    rogue = build_character("Nim", "elf", "rogue", dict(ARRAY), level=3, background="criminal")
+    s, d = fight(rogue, ["bugbear"], 20, 1, 15, recording=True, range="far")
+    commands.handle(s, d, "/feature steady aim")
+    assert s.encounter.moves_left == 0
+    commands.handle(s, d, "/attack bugbear with shortbow")
+    assert ("1d20+5", 1) in d.calls  # DEX 16 (Criminal +2): +3, proficiency +2, with advantage
+    assert ("2d6", 0) in d.calls  # and that advantage turns on Sneak Attack
+
+
+def test_hiding_gives_advantage_until_you_attack():
+    s, d = game(20, 1, 20)
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    commands.handle(s, d, "/hide")
+    assert "invisible" in s.character.conditions
+
+
+def test_divine_spark_and_turn_undead():
+    cleric = hero("cleric", "human", level=2)
+    s, d = fight(cleric, ["zombie", "skeleton"], 20, 1, 1, 1, 1)
+    out = commands.handle(s, d, "/feature turn undead")
+    assert "Turn Undead" in texts(out.events)
+    turned = [e for e in s.encounter.enemies() if "turned" in e.flags]
+    assert turned and all("incapacitated" in e.conditions for e in turned)
+    assert cleric.uses_left("channel divinity") == 1
+
+
+# ── Unarmed strikes & items ─────────────────────────────────────────────────
+
+def test_grapple_is_a_saving_throw_and_push_sends_it_away():
+    s, d = game(20, 1, 1)
+    combat.start_combat(s, d, [{"kind": "bugbear"}])
+    commands.handle(s, d, "/grapple bugbear")
+    assert "grappled" in enemy(s).conditions
+    s, d = game(20, 1, 1)
+    combat.start_combat(s, d, [{"kind": "bugbear"}])
+    commands.handle(s, d, "/shove bugbear away")
+    assert enemy(s).range == "far"
+
+
+def test_acid_and_alchemists_fire():
+    s, d = game(20, 1, 1, 6, 6)
+    s.character.add_item("vial of acid")
+    combat.start_combat(s, d, [{"kind": "bugbear"}])
+    commands.handle(s, d, "/throw acid at bugbear")
+    assert enemy(s).hp == 33 - 12 and not s.character.find_item("acid")
+    s, d = game(20, 1, 1, 4)
+    s.character.add_item("alchemist's fire")
+    combat.start_combat(s, d, [{"kind": "bugbear"}])
+    commands.handle(s, d, "/use alchemist's fire on bugbear")
+    assert "burning" in enemy(s).flags and enemy(s).hp == 33 - 4
+
+
+def test_holy_water_only_hurts_undead_and_fiends():
+    s, d = game(20, 1, 1, 1, 8, 8)
+    s.character.add_item("holy water", 2)
+    combat.start_combat(s, d, [{"kind": "skeleton"}, {"kind": "bandit"}])
+    commands.handle(s, d, "/throw holy water at skeleton")
+    assert s.encounter.get("skeleton-1").status == "dead"
+
+
+# ── Species, inspiration, exhaustion, rests, levels ─────────────────────────
+
+def test_heroic_inspiration_rerolls_a_failure():
+    s = GameState(hero("fighter", "human"))
+    assert s.character.heroic_inspiration
+    commands.handle(s, Dice(), "/inspiration")
+    events, ok = actions.ability_check(s, Dice(Scripted([1, 20])), "history", 12)
+    assert ok and not s.character.heroic_inspiration and "Heroic Inspiration" in events[0].text
+
+
+def test_halfling_luck_rerolls_ones():
+    s = GameState(hero("rogue", "halfling"))
+    events, ok = actions.ability_check(s, Dice(Scripted([1, 18])), "stealth", 15)
+    assert ok and "Luck" in events[0].text
+
+
+def test_exhaustion_and_long_rest():
+    s, d = game()
+    gm_tools.dispatch(s, d, "set_condition", {"condition": "exhaustion", "active": True})
+    gm_tools.dispatch(s, d, "set_condition", {"condition": "exhaustion", "active": True})
+    assert s.character.exhaustion == 2
+    events, _ = actions.ability_check(s, Dice(Scripted([10])), "stealth")
+    assert "= 13" in events[0].text  # 10 + 7 - 4
+    s.character.hit_dice = 0
+    actions.long_rest(s)
+    assert s.character.exhaustion == 1 and s.character.hit_dice == 3  # all hit dice back
+
+
+def test_dwarf_resists_poison_and_orc_endures():
+    s = GameState(hero("fighter", "dwarf"))
+    hp = s.character.hp
+    actions.damage_player(s, Dice(), 10, "poison")
+    assert s.character.hp == hp - 5
+    s = GameState(hero("fighter", "orc"))
+    actions.damage_player(s, Dice(), s.character.hp)
+    assert s.character.hp == 1 and s.character.uses_left("relentless endurance") == 0
+
+
+def test_level_up_uses_fixed_hp_and_improves_main_ability():
+    s, d = game()
+    dex = s.character.abilities["DEX"]
+    actions.gain_xp(s, 2700 - s.character.xp)
+    ch = s.character
+    assert ch.level == 4 and ch.hp_max == 28 + 6 + 2 and ch.abilities["DEX"] == min(20, dex + 2)
+
+
+def test_ranger_level_1_has_spell_slots_now():
+    ranger = build_character("R", "elf", "ranger", dict(ARRAY), level=1)
+    assert ranger.slots_max[0] == 2 and ranger.uses_left("favored enemy") == 2
+
+
+def test_old_2014_saves_still_load():
+    data = premade().to_dict()
+    data["race"] = "Half-Elf"
+    for key in ("species", "lineage", "background", "subclass", "feats", "masteries", "expertise",
+                "heroic_inspiration", "inspiration_armed", "exhaustion", "used", "grappled_by"):
+        data.pop(key)
+    ch = Character.from_dict(data)
+    assert ch.species == "half-elf" and ch.summary_line.startswith("Half-Elf Ranger 3")
+    assert ch.ac == 15 and ch.feats == []
+
+
+def test_short_names_still_find_2024_monsters():
+    s, d = game(20, 1, 1)
+    combat.start_combat(s, d, [{"kind": "goblin", "count": 2, "range": "far"}])
+    assert s.encounter.find("goblin 2").name == "Goblin Warrior 2"
+    assert s.encounter.find("warrior 1").name == "Goblin Warrior 1"

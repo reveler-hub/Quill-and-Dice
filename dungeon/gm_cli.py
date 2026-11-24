@@ -22,7 +22,7 @@ from pathlib import Path
 from . import gm_tools
 from .dice import Dice
 from .events import Event
-from .gm import DEFAULT_EFFORT, OPENING, SYSTEM_PROMPT, TurnResult, user_blocks
+from .gm import DEFAULT_EFFORT, SYSTEM_PROMPT, TurnResult, opening_prompt, user_blocks
 from .state import SAVE_DIR, GameState
 
 SERVER = "dnd"
@@ -81,7 +81,7 @@ class CLIGameMaster:
         return TurnResult(text=text, events=self._events, error=err)
 
     def opening(self, **callbacks) -> TurnResult:
-        return self.turn(OPENING, **callbacks)
+        return self.turn(opening_prompt(self.state), **callbacks)
 
     def close(self) -> None:
         if self._loop and self._client:
@@ -112,7 +112,8 @@ class CLIGameMaster:
         cwd = (Path.cwd() / SAVE_DIR).resolve()
         cwd.mkdir(parents=True, exist_ok=True)
         return ClaudeAgentOptions(
-            system_prompt=SYSTEM_PROMPT,
+            system_prompt=SYSTEM_PROMPT + (f"\n\nStory so far:\n{self.state.story_summary}"
+                                           if self.state.story_summary else ""),
             model=self.model,
             effort=self.effort,
             tools=[],  # no files, shell or web: only the game tools below

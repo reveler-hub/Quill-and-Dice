@@ -1,56 +1,129 @@
-"""Monster stat blocks from the D&D 5e SRD 5.1 (CC BY 4.0, Wizards of the Coast).
+"""Monster stat blocks (D&D 2024 rules, SRD 5.2.1, CC BY 4.0).
 
-The GM picks monsters by key. The app owns their numbers, so Claude never
-has to invent or remember stats.
+This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1")
+by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1
+is licensed under the Creative Commons Attribution 4.0 International License.
+
+The GM picks monsters by key. The app owns their numbers, so Claude never has to
+invent or remember stats.
+
+Attack fields:
+  ranged    the attack only works at range (bows, crossbows)
+  thrown    "Melee or Ranged": works up close and at range
+  extra     extra damage on a hit, [(dice, type)]
+  adv_extra extra dice of the same type when the attack roll had advantage
+  on_hit    {"condition": "prone"} or {"grapple": escape DC}
+  adv_vs_grappled  advantage against a target this monster is grappling
 """
+
 
 def _atk(name, bonus, damage, dtype, ranged=False, **extra):
     return {"name": name, "bonus": bonus, "damage": damage, "type": dtype, "ranged": ranged, **extra}
 
 
+def _ab(s, d, c, i, w, ch):
+    return {"STR": s, "DEX": d, "CON": c, "INT": i, "WIS": w, "CHA": ch}
+
+
 MONSTERS: dict[str, dict] = {
-    "kobold": {"name": "Kobold", "ac": 12, "hp": 5, "cr": "1/8",
-               "abilities": {"STR": 7, "DEX": 15, "CON": 9, "INT": 8, "WIS": 7, "CHA": 8},
-               "attacks": [_atk("Dagger", 4, "1d4+2", "piercing"), _atk("Sling", 4, "1d4+2", "bludgeoning", True)]},
-    "giant rat": {"name": "Giant Rat", "ac": 12, "hp": 7, "cr": "1/8",
-                  "abilities": {"STR": 7, "DEX": 15, "CON": 11, "INT": 2, "WIS": 10, "CHA": 4},
-                  "attacks": [_atk("Bite", 4, "1d4+2", "piercing")]},
-    "bandit": {"name": "Bandit", "ac": 12, "hp": 11, "cr": "1/8",
-               "abilities": {"STR": 11, "DEX": 12, "CON": 12, "INT": 10, "WIS": 10, "CHA": 10},
-               "attacks": [_atk("Scimitar", 3, "1d6+1", "slashing"), _atk("Light Crossbow", 3, "1d8+1", "piercing", True)]},
-    "goblin": {"name": "Goblin", "ac": 15, "hp": 7, "cr": "1/4",
-               "abilities": {"STR": 8, "DEX": 14, "CON": 10, "INT": 10, "WIS": 8, "CHA": 8},
-               "attacks": [_atk("Scimitar", 4, "1d6+2", "slashing"), _atk("Shortbow", 4, "1d6+2", "piercing", True)]},
-    "wolf": {"name": "Wolf", "ac": 13, "hp": 11, "cr": "1/4",
-             "abilities": {"STR": 12, "DEX": 15, "CON": 12, "INT": 3, "WIS": 12, "CHA": 6},
-             "attacks": [_atk("Bite", 4, "2d4+2", "piercing")]},
-    "skeleton": {"name": "Skeleton", "ac": 13, "hp": 13, "cr": "1/4",
-                 "abilities": {"STR": 10, "DEX": 14, "CON": 15, "INT": 6, "WIS": 8, "CHA": 5},
-                 "attacks": [_atk("Shortsword", 4, "1d6+2", "piercing"), _atk("Shortbow", 4, "1d6+2", "piercing", True)],
-                 "vulnerable": ["bludgeoning"], "immune": ["poison"]},
-    "zombie": {"name": "Zombie", "ac": 8, "hp": 22, "cr": "1/4",
-               "abilities": {"STR": 13, "DEX": 6, "CON": 16, "INT": 3, "WIS": 6, "CHA": 5},
-               "attacks": [_atk("Slam", 3, "1d6+1", "bludgeoning")], "immune": ["poison"]},
-    "orc": {"name": "Orc", "ac": 13, "hp": 15, "cr": "1/2",
-            "abilities": {"STR": 16, "DEX": 12, "CON": 16, "INT": 7, "WIS": 11, "CHA": 10},
-            "attacks": [_atk("Greataxe", 5, "1d12+3", "slashing"), _atk("Javelin", 5, "1d6+3", "piercing", True)]},
-    "goblin boss": {"name": "Goblin Boss", "ac": 17, "hp": 21, "cr": "1", "multiattack": 2,
-                    "abilities": {"STR": 10, "DEX": 14, "CON": 10, "INT": 10, "WIS": 8, "CHA": 10},
-                    "attacks": [_atk("Scimitar", 4, "1d6+2", "slashing"), _atk("Javelin", 2, "1d6", "piercing", True)]},
-    "bugbear": {"name": "Bugbear", "ac": 16, "hp": 27, "cr": "1",
-                "abilities": {"STR": 15, "DEX": 14, "CON": 13, "INT": 8, "WIS": 11, "CHA": 9},
-                "attacks": [_atk("Morningstar", 4, "2d8+2", "piercing"), _atk("Javelin", 4, "2d6+2", "piercing", True)]},
-    "giant spider": {"name": "Giant Spider", "ac": 14, "hp": 26, "cr": "1",
-                     "abilities": {"STR": 14, "DEX": 16, "CON": 12, "INT": 2, "WIS": 11, "CHA": 4},
-                     "attacks": [_atk("Bite", 5, "1d8+3", "piercing",
-                                      on_hit_save={"ability": "CON", "dc": 11, "damage": "2d8", "type": "poison", "half": True})]},
+    "kobold warrior": {
+        "name": "Kobold Warrior", "type": "dragon", "ac": 14, "hp": 7, "cr": "1/8",
+        "abilities": _ab(7, 15, 9, 8, 7, 8),
+        "attacks": [_atk("Dagger", 4, "1d4+2", "piercing", thrown=True)],
+        "traits": ["pack tactics"],
+    },
+    "giant rat": {
+        "name": "Giant Rat", "type": "beast", "ac": 13, "hp": 7, "cr": "1/8",
+        "abilities": _ab(7, 16, 11, 2, 10, 4),
+        "attacks": [_atk("Bite", 5, "1d4+3", "piercing")],
+        "traits": ["pack tactics"],
+    },
+    "bandit": {
+        "name": "Bandit", "type": "humanoid", "ac": 12, "hp": 11, "cr": "1/8",
+        "abilities": _ab(11, 12, 12, 10, 10, 10),
+        "attacks": [_atk("Scimitar", 3, "1d6+1", "slashing"),
+                    _atk("Light Crossbow", 3, "1d8+1", "piercing", True)],
+    },
+    "goblin warrior": {
+        "name": "Goblin Warrior", "type": "fey", "ac": 15, "hp": 10, "cr": "1/4",
+        "abilities": _ab(8, 15, 10, 10, 8, 8),
+        "attacks": [_atk("Scimitar", 4, "1d6+2", "slashing", adv_extra="1d4"),
+                    _atk("Shortbow", 4, "1d6+2", "piercing", True, adv_extra="1d4")],
+        "traits": ["nimble escape"],
+    },
+    "goblin boss": {
+        "name": "Goblin Boss", "type": "fey", "ac": 17, "hp": 21, "cr": "1", "multiattack": 2,
+        "abilities": _ab(10, 15, 10, 10, 8, 10),
+        "attacks": [_atk("Scimitar", 4, "1d6+2", "slashing", adv_extra="1d4"),
+                    _atk("Shortbow", 4, "1d6+2", "piercing", True, adv_extra="1d4")],
+        "traits": ["nimble escape", "redirect attack"],
+    },
+    "wolf": {
+        "name": "Wolf", "type": "beast", "ac": 12, "hp": 11, "cr": "1/4",
+        "abilities": _ab(14, 15, 12, 3, 12, 6),
+        "attacks": [_atk("Bite", 4, "1d6+2", "piercing", on_hit={"condition": "prone"})],
+        "traits": ["pack tactics"],
+    },
+    "skeleton": {
+        "name": "Skeleton", "type": "undead", "ac": 14, "hp": 13, "cr": "1/4",
+        "abilities": _ab(10, 16, 15, 6, 8, 5),
+        "attacks": [_atk("Shortsword", 5, "1d6+3", "piercing"), _atk("Shortbow", 5, "1d6+3", "piercing", True)],
+        "vulnerable": ["bludgeoning"], "immune": ["poison"], "condition_immune": ["exhaustion", "poisoned"],
+    },
+    "zombie": {
+        "name": "Zombie", "type": "undead", "ac": 8, "hp": 15, "cr": "1/4",
+        "abilities": _ab(13, 6, 16, 3, 6, 5), "saves": {"WIS": 0},
+        "attacks": [_atk("Slam", 3, "1d8+1", "bludgeoning")],
+        "immune": ["poison"], "condition_immune": ["exhaustion", "poisoned"],
+        "traits": ["undead fortitude"],
+    },
+    "hobgoblin warrior": {
+        "name": "Hobgoblin Warrior", "type": "fey", "ac": 18, "hp": 11, "cr": "1/2", "prefers": "melee",
+        "abilities": _ab(13, 12, 12, 10, 10, 9),
+        "attacks": [_atk("Longsword", 3, "2d10+1", "slashing"),
+                    _atk("Longbow", 3, "1d8+1", "piercing", True, extra=[("3d4", "poison")])],
+        "traits": ["pack tactics"],
+    },
+    "gnoll warrior": {
+        "name": "Gnoll Warrior", "type": "fiend", "ac": 15, "hp": 27, "cr": "1/2", "prefers": "melee",
+        "abilities": _ab(14, 12, 11, 6, 10, 7),
+        "attacks": [_atk("Rend", 4, "1d6+2", "piercing"), _atk("Bone Bow", 3, "1d10+1", "piercing", True)],
+        "traits": ["rampage"],
+    },
+    "tough": {
+        "name": "Tough", "type": "humanoid", "ac": 12, "hp": 32, "cr": "1/2",
+        "abilities": _ab(15, 12, 14, 10, 10, 11),
+        "attacks": [_atk("Mace", 4, "1d6+2", "bludgeoning"), _atk("Heavy Crossbow", 3, "1d10+1", "piercing", True)],
+        "traits": ["pack tactics"],
+    },
+    "bugbear warrior": {
+        "name": "Bugbear Warrior", "type": "fey", "ac": 14, "hp": 33, "cr": "1", "prefers": "melee",
+        "abilities": _ab(15, 14, 13, 8, 11, 9),
+        "attacks": [_atk("Grab", 4, "2d6+2", "bludgeoning", on_hit={"grapple": 12}),
+                    _atk("Light Hammer", 4, "3d4+2", "bludgeoning", thrown=True, adv_vs_grappled=True)],
+    },
+    "giant spider": {
+        "name": "Giant Spider", "type": "beast", "ac": 14, "hp": 26, "cr": "1",
+        "abilities": _ab(14, 16, 12, 2, 11, 4),
+        "attacks": [_atk("Bite", 5, "1d8+3", "piercing", extra=[("2d6", "poison")])],
+        "specials": [{"name": "Web", "recharge": 5, "save": "DEX", "dc": 13, "condition": "restrained",
+                      "web": {"ac": 10, "hp": 5}}],
+    },
 }
+
+# Older names (and the 2014 versions) still work when the GM asks for them.
+ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "bugbear warrior",
+           "hobgoblin": "hobgoblin warrior", "gnoll": "gnoll warrior", "rat": "giant rat",
+           "spider": "giant spider", "thug": "tough"}
 
 
 def find(kind: str) -> str | None:
     q = kind.lower().strip()
-    if q in MONSTERS:
-        return q
-    if q.endswith("s") and q[:-1] in MONSTERS:
-        return q[:-1]
+    for cand in (q, q[:-1] if q.endswith("s") else None):
+        if not cand:
+            continue
+        if cand in MONSTERS:
+            return cand
+        if cand in ALIASES:
+            return ALIASES[cand]
     return None

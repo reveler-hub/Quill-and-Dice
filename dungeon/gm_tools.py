@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from . import actions, combat, rules
 from .rules import titled
+from .data import equipment as E
 from .data import monsters as M
 from .dice import Dice, DiceError
 from .events import Event, error, info
@@ -43,6 +44,9 @@ TOOLS: list[dict] = [
                 "kind": {"type": "string"},
                 "count": {"type": "integer", "minimum": 1, "maximum": 12},
                 "name": {"type": "string", "description": "Optional display name, e.g. 'Grak the Goblin Boss'."},
+                "range": {"type": "string", "enum": ["close", "far"],
+                          "description": "close (default): within reach of the player. far: at a distance, "
+                                         "e.g. archers on a ridge. Far enemies shoot if they can."},
                 "custom": {"type": "object", "description": "Stats for a creature not in the list.", "properties": {
                     "ac": {"type": "integer"}, "hp": {"type": "integer"}, "dex": {"type": "integer"},
                     "attack_name": {"type": "string"}, "attack_bonus": {"type": "integer"},
@@ -50,7 +54,8 @@ TOOLS: list[dict] = [
                     "ranged": {"type": "boolean"}, "multiattack": {"type": "integer"},
                     "cr": {"type": "string"}}},
             }, "required": ["kind"]}},
-            "surprise": {"type": "string", "enum": ["none", "enemies_surprised", "player_surprised"]},
+            "surprise": {"type": "string", "enum": ["none", "enemies_surprised", "player_surprised"],
+                         "description": "Whoever is caught unawares rolls initiative with disadvantage."},
         }, "required": ["enemies"]},
     },
     {
@@ -70,9 +75,14 @@ TOOLS: list[dict] = [
     {
         "name": "player_attack",
         "description": "In combat, when the player describes attacking, make the attack for them. "
-                       "The app rolls it and applies damage. Uses their action.",
+                       "The app rolls it and applies damage, weapon mastery, sneak attack and the rest. Uses one "
+                       "attack of their action. offhand: the Light weapon extra attack (after attacking with a Light "
+                       "weapon; a bonus action, or free with Nick). unarmed: punch (damage), grapple, shove (prone) "
+                       "or push (out of reach); the target saves against the player's DC.",
         "input_schema": {"type": "object", "properties": {
             "target": {"type": "string", "description": "Enemy name as shown in the combat state, e.g. 'Goblin 2'."},
+            "offhand": {"type": "boolean", "description": "The Light property's extra attack with a second weapon."},
+            "unarmed": {"type": "string", "enum": ["damage", "grapple", "shove", "push"]},
             "weapon": {"type": "string", "description": "Weapon from their inventory. Omit to use the equipped one."},
         }, "required": ["target"]},
     },
@@ -85,6 +95,78 @@ TOOLS: list[dict] = [
             "targets": {"type": "array", "items": {"type": "string"}, "description": "Enemy names. Omit for self/heals."},
             "slot_level": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Only to upcast."},
         }, "required": ["spell"]},
+    },
+    {
+        "name": "move_player",
+        "description": "In combat, move the player: 'close' to step up to an enemy, 'far' to back away from "
+                       "everyone in reach (each may get an opportunity attack unless they Disengaged), 'stand' to get "
+                       "up from prone. One move per turn. dash/disengage spend their action to move again or "
+                       "retreat safely.",
+        "input_schema": {"type": "object", "properties": {
+            "to": {"type": "string", "enum": ["close", "far", "stand", "dash", "disengage"]},
+            "target": {"type": "string", "description": "For close: the enemy to move up to."},
+        }, "required": ["to"]},
+    },
+    {
+        "name": "player_action",
+        "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth), escape (break a "
+                       "grapple or web), and features: second_wind, action_surge, steady_aim, adrenaline_rush, "
+                       "breath_weapon, divine_spark (heal, or harm a target), turn_undead, preserve_life. "
+                       "The app checks uses, spends the right action and rolls everything.",
+        "input_schema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["dodge", "hide", "escape", "dash", "disengage", "second_wind",
+                                                  "action_surge", "steady_aim", "adrenaline_rush", "breath_weapon",
+                                                  "divine_spark", "turn_undead", "preserve_life"]},
+            "target": {"type": "string", "description": "Enemy, for divine_spark (omit to heal) or breath_weapon."},
+        }, "required": ["action"]},
+    },
+    {
+        "name": "affect_enemy",
+        "description": "Resolve an improvised stunt against enemies that isn't a weapon attack, spell, item or "
+                       "unarmed strike: throwing a chair, dropping a chandelier, kicking sand, tipping someone off a "
+                       "ledge. (Shove/grapple: player_attack unarmed. Acid, oil, holy water: use_item with a target.) "
+                       "The app rolls everything. resolve: auto, attack (improvised attack vs AC), save (targets save "
+                       "vs DC), contest (player's skill vs the target's STR/DEX). Also removes a condition (active "
+                       "false) or moves an enemy (move_to).",
+        "input_schema": {"type": "object", "properties": {
+            "targets": {"type": "array", "items": {"type": "string"}},
+            "reason": {"type": "string", "description": "Short label shown to the player."},
+            "resolve": {"type": "string", "enum": ["auto", "attack", "save", "contest"]},
+            "damage": {"type": "string", "description": "Dice, e.g. 1d4 for an improvised weapon, 2d6 for a fall."},
+            "damage_type": {"type": "string"},
+            "condition": {"type": "string", "enum": sorted(rules.CONDITIONS)},
+            "active": {"type": "boolean", "description": "false removes the condition. Default true."},
+            "rounds": {"type": "integer", "minimum": 1, "description": "How long the condition lasts, if limited."},
+            "move_to": {"type": "string", "enum": ["close", "far"]},
+            "save": {"type": "string", "enum": ["STR", "DEX", "CON", "INT", "WIS", "CHA"]},
+            "dc": {"type": "integer", "minimum": 1, "maximum": 30,
+                   "description": "Omit to use 8 + proficiency + the player's best of STR/DEX."},
+            "half": {"type": "boolean", "description": "Half damage on a successful save."},
+            "ability": {"type": "string", "enum": ["STR", "DEX"], "description": "For attack: which ability."},
+            "skill": {"type": "string", "enum": ["athletics", "acrobatics"], "description": "For contest."},
+            "cost": {"type": "string", "enum": ["attack", "action", "bonus", "free"],
+                     "description": "What it takes from the player's turn. Shove/grapple: attack. Default action."},
+            "consume_item": {"type": "string", "description": "Inventory item used up, e.g. 'flask of oil'."},
+        }, "required": ["targets", "reason"]},
+    },
+    {
+        "name": "use_item",
+        "description": "The player drinks a potion (a bonus action) or uses an item. Throwables (vial of acid, "
+                       "alchemist's fire, holy water, flask of oil) need a target and replace one attack. The app "
+                       "rolls everything and removes the item.",
+        "input_schema": {"type": "object", "properties": {
+            "item": {"type": "string"}, "target": {"type": "string", "description": "Enemy, for throwables."},
+        }, "required": ["item"]},
+    },
+    {
+        "name": "equip_item",
+        "description": "The player puts on armor, straps on a shield, or readies a weapon (or takes one off with "
+                       "unequip). The app recalculates AC. Armor can't be changed mid-fight. Magic items are "
+                       "named with their bonus, e.g. 'chain shirt +1', 'longsword +1'.",
+        "input_schema": {"type": "object", "properties": {
+            "item": {"type": "string", "description": "Item name, or armor/shield/weapon with unequip."},
+            "unequip": {"type": "boolean"},
+        }, "required": ["item"]},
     },
     {
         "name": "end_player_turn",
@@ -108,14 +190,23 @@ TOOLS: list[dict] = [
     },
     {
         "name": "set_condition",
-        "description": "Add or remove a condition on the player.",
+        "description": "Add or remove a condition on the player. For exhaustion, active true adds one level and "
+                       "false removes one.",
         "input_schema": {"type": "object", "properties": {
             "condition": {"type": "string", "enum": sorted(rules.CONDITIONS)}, "active": {"type": "boolean"},
         }, "required": ["condition", "active"]},
     },
     {
+        "name": "grant_inspiration",
+        "description": "Give the player Heroic Inspiration for great roleplay or a clever idea. They can spend it "
+                       "to reroll a failed d20.",
+        "input_schema": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]},
+    },
+    {
         "name": "change_inventory",
-        "description": "Give or take items (positive or negative quantity) and/or gold.",
+        "description": "Give or take items (positive or negative quantity) and/or gold. New armor or weapons are "
+                       "worn automatically if nothing is in that slot; otherwise use equip_item. "
+                       "Magic gear: 'name +1'.",
         "input_schema": {"type": "object", "properties": {
             "item": {"type": "string"}, "qty": {"type": "integer"},
             "gold": {"type": "number", "description": "Gold pieces to add (negative to remove). 0.1 = 1 sp."},
@@ -190,7 +281,7 @@ def _start_combat(state, dice, a):
 
 
 def _enemy_status(state, dice, a):
-    return combat.set_enemy_status(state, a["target"], a["status"])
+    return combat.set_enemy_status(state, dice, a["target"], a["status"])
 
 
 def _end_combat(state, dice, a):
@@ -220,13 +311,28 @@ def _change_inventory(state, dice, a):
     ch = state.character
     events = []
     item, qty = a.get("item"), int(a.get("qty", 1))
+    before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
-        ch.add_item(item, qty)
+        added = ch.add_item(item, qty)
         events.append(info(f"🎒 Gained: {item}" + (f" ×{qty}" if qty > 1 else ""), f"PC gains {item} x{qty}"))
+        kind = E.kind_of(added.name)
+        if kind == "armor" and not ch.armor and not state.encounter:
+            ch.armor = added.name
+        elif kind == "weapon" and not ch.weapon:
+            ch.weapon = added.name
     elif item and qty < 0:
+        found = ch.find_item(item)
+        worn = bool(found and found.name == ch.armor)
         if not ch.remove_item(item, -qty):
             return [error(f"Player doesn't have {-qty} × {item}.")]
         events.append(info(f"🎒 Lost: {item}" + (f" ×{-qty}" if qty < -1 else ""), f"PC loses {item} x{-qty}"))
+        spare = ch.armors()
+        if worn and not ch.armor and len(spare) == 1 and not state.encounter:
+            ch.armor = spare[0]  # swapping armor: put the other one on
+    if ch.ac != before or ch.armor != worn_before:
+        wearing = f" (wearing {ch.armor})" if ch.armor else " (no armor)"
+        change = f"AC {before} → [b]{ch.ac}[/b]" if ch.ac != before else f"AC stays {ch.ac}"
+        events.append(info(f"🛡 {change}{wearing}", f"PC AC now {ch.ac}{wearing}"))
     gold = a.get("gold")
     if gold:
         cp = round(float(gold) * 100)
@@ -274,7 +380,55 @@ def _set_scene(state, dice, a):
 
 
 def _player_attack(state, dice, a):
-    return combat.player_attack(state, dice, a.get("target"), a.get("weapon"))
+    return combat.player_attack(state, dice, a.get("target"), a.get("weapon"), bool(a.get("offhand")),
+                                a.get("unarmed"))
+
+
+def _player_action(state, dice, a):
+    act = a["action"].replace("_", " ")
+    if act == "escape":
+        return combat.escape(state, dice)
+    if act == "breath weapon":
+        return combat.breath_weapon(state, dice, [a["target"]] if a.get("target") else None)
+    if act == "divine spark":
+        return combat.channel_divinity(state, dice, "spark harm" if a.get("target") else "spark heal", a.get("target"))
+    if act in ("turn undead", "preserve life"):
+        return combat.channel_divinity(state, dice, act)
+    return combat.take_action(state, dice, act)
+
+
+def _grant_inspiration(state, dice, a):
+    ch = state.character
+    if ch.heroic_inspiration:
+        return [info("[dim]You already have Heroic Inspiration.[/dim]", "PC already has Heroic Inspiration")]
+    ch.heroic_inspiration = True
+    return [info(f"✨ [b]Heroic Inspiration![/b] {a.get('reason', '')} [dim](/inspiration to use it)[/dim]",
+                 "PC gains Heroic Inspiration")]
+
+
+def _move_player(state, dice, a):
+    to = a["to"]
+    if to in ("dash", "disengage"):
+        return combat.take_action(state, dice, to)
+    return combat.move_player(state, dice, to, a.get("target"))
+
+
+def _affect_enemy(state, dice, a):
+    return combat.affect_enemy(
+        state, dice, a.get("targets"), resolve=a.get("resolve", "auto"), damage=a.get("damage"),
+        damage_type=a.get("damage_type", "bludgeoning"), half=bool(a.get("half")),
+        condition=a.get("condition"), active=a.get("active", True) is not False, rounds=a.get("rounds"),
+        move_to=a.get("move_to"), save=a.get("save", "DEX"), dc=a.get("dc"), ability=a.get("ability"),
+        skill=a.get("skill", "athletics"), cost=a.get("cost", "action"), consume_item=a.get("consume_item"),
+        reason=a.get("reason", ""))
+
+
+def _use_item(state, dice, a):
+    return combat.use_item(state, dice, a["item"], a.get("target"))
+
+
+def _equip_item(state, dice, a):
+    return actions.equip(state, a["item"], unequip=bool(a.get("unequip")))
 
 
 def _player_cast(state, dice, a):
@@ -288,7 +442,9 @@ def _end_player_turn(state, dice, a):
 _HANDLERS = {
     "request_roll": _request_roll, "start_combat": _start_combat, "enemy_status": _enemy_status,
     "end_combat": _end_combat, "player_attack": _player_attack, "player_cast": _player_cast,
-    "end_player_turn": _end_player_turn, "damage_player": _damage_player, "heal_player": _heal_player,
+    "end_player_turn": _end_player_turn, "move_player": _move_player, "affect_enemy": _affect_enemy,
+    "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
+    "grant_inspiration": _grant_inspiration, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
     "update_quest": _update_quest, "set_scene": _set_scene,
 }

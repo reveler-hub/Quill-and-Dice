@@ -1,22 +1,31 @@
-"""Combat: initiative, turns, attacks, spells and monster turns. All done locally."""
+"""Combat: initiative, turns, attacks, spells and monster turns, all run locally (D&D 2024 rules).
+
+Distance is kept simple. Each enemy is either "close" (within the player's reach) or "far"
+(out of reach: you need a bow, a thrown weapon or a spell, and a melee monster has to spend
+its turn closing in).
+"""
 
 from __future__ import annotations
 
 import re
 
 from . import actions, rules
+from .actions import d20_test, with_notes
 from .data import equipment as E
 from .data import monsters as M
 from .data import spells as S
 from .dice import Dice, DiceError, signed
+from .dice import parse as parse_dice
 from .encounter import Combatant, Encounter
-from .rules import titled
 from .events import Event, error, info
+from .rules import titled
 from .state import GameState
 
 HIT = "[b #9ece6a]HIT[/]"
 MISS = "[dim]MISS[/dim]"
 CRIT = "[b #e0af68]CRITICAL HIT![/]"
+
+_spend = actions.spend  # shared with item use and equipping
 
 
 # ── Starting & ending ───────────────────────────────────────────────────────
@@ -25,12 +34,13 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
     if custom:
         base = {
             "name": name, "ac": int(custom.get("ac", 12)), "hp": int(custom.get("hp", 10)),
-            "cr": str(custom.get("cr", "1/4")),
+            "cr": str(custom.get("cr", "1/4")), "type": custom.get("type", ""),
             "abilities": {"DEX": int(custom.get("dex", 10))},
             "attacks": [{"name": custom.get("attack_name", "Attack"), "bonus": int(custom.get("attack_bonus", 3)),
                          "damage": custom.get("damage", "1d6+1"), "type": custom.get("damage_type", "bludgeoning"),
                          "ranged": bool(custom.get("ranged", False))}],
             "multiattack": int(custom.get("multiattack", 1)),
+            "traits": [t for t in custom.get("traits", []) if t in ("pack tactics",)],
         }
     else:
         base = M.MONSTERS[kind]
@@ -40,12 +50,18 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         dex_mod=mods["DEX"], mods=mods, attacks=[dict(a) for a in base["attacks"]],
         multiattack=base.get("multiattack", 1), xp=rules.CR_XP.get(base["cr"], 0),
         resist=list(base.get("resist", [])), immune=list(base.get("immune", [])),
-        vulnerable=list(base.get("vulnerable", [])),
+        vulnerable=list(base.get("vulnerable", [])), prefers=base.get("prefers", ""),
+        ctype=base.get("type", ""), saves=dict(base.get("saves", {})), traits=list(base.get("traits", [])),
+        specials=[{**s, "ready": True} for s in base.get("specials", [])],
+        condition_immune=list(base.get("condition_immune", [])),
     )
 
 
 def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: str = "none") -> list[Event]:
-    """enemies: [{"kind": "goblin", "count": 2, "name"?: str, "custom"?: {...}}]"""
+    """enemies: [{"kind": "goblin warrior", "count": 2, "name"?: str, "range"?: "close"|"far", "custom"?: {...}}]
+
+    2024 surprise: whoever is caught unawares rolls initiative with disadvantage.
+    """
     enc = state.encounter
     joining = enc is not None
     if enc is None:
@@ -58,26 +74,38 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
             known = ", ".join(sorted(M.MONSTERS))
             return [error(f"Unknown monster '{spec.get('kind')}'. Known: {known}. Or pass custom stats.")]
         count = max(1, min(int(spec.get("count", 1)), 12))
+        rng = spec.get("range", "close")
+        if rng not in ("close", "far"):
+            return [error(f"Range must be close or far, not '{rng}'.")]
         display = spec.get("name") or (custom and titled(spec.get("kind", "Creature"))) or M.MONSTERS[kind]["name"]
         existing = sum(1 for c in enc.combatants + new if c.kind == kind)
         for i in range(count):
             n = existing + i + 1
             name = display if count == 1 and existing == 0 else f"{display} {n}"
-            new.append(make_monster(kind, name, f"{kind}-{n}", custom))
+            m = make_monster(kind, name, f"{kind.replace(' ', '-')}-{n}", custom)
+            m.range = rng
+            new.append(m)
 
     events: list[Event] = []
     if not joining:
         events.append(Event("combat", "[b #f7768e]⚔ Combat begins! Roll initiative.[/]", "Combat started"))
         ch = state.character
-        r = dice.roll(f"1d20{signed(ch.initiative)}")
+        sources = [-1 if surprise == "player_surprised" else 0,
+                   1 if "invisible" in ch.conditions else 0,
+                   -1 if rules.cannot_act(ch.conditions) else 0,
+                   1 if ch.subclass == "champion" and ch.level >= 3 else 0]  # Remarkable Athlete
+        r, notes = d20_test(state, dice, ch.initiative, rules.combine(*sources), bless=False)
         enc.combatants.append(Combatant(id="player", name=ch.name, initiative=r.total,
                                         dex_mod=ch.initiative, is_player=True))
-        events.append(Event("roll", f"🎲 [b]Initiative[/b] · {r.detail()}"))
+        surprised = " [dim](surprised!)[/dim]" if surprise == "player_surprised" else ""
+        events.append(Event("roll", with_notes(f"🎲 [b]Initiative[/b] · {r.detail()}{surprised}", notes)))
     for m in new:
-        m.initiative = dice.roll(f"1d20{signed(m.dex_mod)}").total
+        adv = -1 if surprise == "enemies_surprised" and not joining else 0
+        m.initiative = dice.roll(f"1d20{signed(m.dex_mod)}", adv).total
         enc.combatants.append(m)
         if joining:
-            events.append(Event("combat", f"[#f7768e]{m.name} joins the fight![/]", f"{m.name} joins"))
+            where = " from a distance" if m.range == "far" else ""
+            events.append(Event("combat", f"[#f7768e]{m.name} joins the fight{where}![/]", f"{m.name} joins ({m.range})"))
 
     current_id = enc.current().id if joining else None
     enc.combatants.sort(key=lambda c: (-c.initiative, -c.dex_mod, not c.is_player))
@@ -85,14 +113,14 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
         enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current_id)
     else:
         enc.turn = 0
-        if surprise == "enemies_surprised":
-            enc.surprised = [m.id for m in new]
-        elif surprise == "player_surprised":
-            enc.surprised = ["player"]
     state.encounter = enc
 
     order = " → ".join(f"{c.name} ({c.initiative})" for c in enc.combatants)
     events.append(Event("combat", f"[dim]Turn order: {order}[/dim]", f"Turn order: {order}"))
+    far = [m.name for m in new if m.range == "far"]
+    if far:
+        events.append(Event("combat", f"[dim]At range: {', '.join(far)}. Everyone else is within reach.[/dim]",
+                            f"At range: {', '.join(far)}"))
     if not joining:
         events += _run_until_player(state, dice)
     return events
@@ -109,11 +137,19 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
     state.encounter = None
     ch.marked = None
+    actions.release_grapple(state)
+    if enc.thrown:
+        for name in enc.thrown:
+            ch.add_item(name)
+        if not ch.weapon:
+            ch.weapon = enc.thrown[0]
     state.advance(1)
     label = {"victory": "Victory!", "enemies_fled": "The enemies flee!", "enemies_surrendered": "The enemies surrender!",
              "player_fled": "You escape!", "player_down": "You have fallen…"}.get(outcome, "Combat ends.")
     events = [Event("combat", f"[b #9ece6a]🏆 {label}[/]" if outcome != "player_down" else f"[b #f7768e]{label}[/]",
                     f"Combat over: {outcome}")]
+    if enc.thrown and outcome != "player_down":
+        events.append(info(f"[dim]You gather up your thrown weapons ({', '.join(enc.thrown)}).[/dim]"))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
         events += actions.gain_xp(state, xp, "combat")
     return events
@@ -146,34 +182,43 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
         if not enc:
             return events
         c = enc.current()
-        skip = enc.round == 1 and c.id in enc.surprised
         if c.is_player:
-            if skip:
-                events.append(Event("combat", "[#e0af68]You're surprised and lose your first turn![/]", "PC surprised, loses turn"))
-            elif ch.death.dead:
+            if ch.death.dead:
                 return events + end_combat(state, "player_down", award_xp=False)
-            elif ch.hp <= 0:
+            if ch.hp <= 0:
                 if ch.death.stable:
                     return events + end_combat(state, "player_down", award_xp=False)
                 events += actions.death_save(state, dice)
                 if ch.death.dead or ch.death.stable:
                     return events + end_combat(state, "player_down", award_xp=False)
                 if ch.hp > 0:
-                    _begin_player_turn(enc)
+                    _begin_player_turn(state)
                     return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
             else:
-                _begin_player_turn(enc)
+                _begin_player_turn(state)
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
-        elif c.active and not skip:
+        elif c.active:
             events += monster_turn(state, dice, c)
         events += _advance(enc)
     return events
 
 
-def _begin_player_turn(enc: Encounter) -> None:
-    enc.action_used = False
-    enc.bonus_used = False
+def _begin_player_turn(state: GameState) -> None:
+    enc = state.encounter
+    enc.action_used = enc.bonus_used = False
     enc.attacks_left = 0
+    enc.moves_left = 1
+    enc.disengaged = enc.reaction_used = enc.attack_action = False
+    enc.main_weapon = None
+    enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
+    enc.extra_actions = 0
+    enc.moved = enc.dodging = enc.steady_aim = False
+    enc.spells_cast = []
+    enc.player_turns += 1
+    for m in enc.enemies():  # effects that last "until the start of your next turn"
+        for name, (kind, n) in list(m.flags.items()):
+            if kind == "start" and n < enc.player_turns:
+                del m.flags[name]
 
 
 def end_turn(state: GameState, dice: Dice) -> list[Event]:
@@ -182,103 +227,318 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         return [error("You're not in combat.")]
     if not enc.is_player_turn:
         return [error("It's not your turn.")]
+    for m in enc.enemies():  # effects that last "until the end of your next turn"
+        for name, (kind, n) in list(m.flags.items()):
+            if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
+                del m.flags[name]
     return _advance(enc) + _run_until_player(state, dice)
 
 
-def _spend(state: GameState, cost: str) -> str | None:
-    """Spend part of the player's turn. Returns an error message or None."""
+def _flag(state: GameState, m: Combatant, name: str, until: str) -> None:
+    """until: 'start' (until the start of the player's next turn) or 'end' (before the end of it)."""
     enc = state.encounter
-    if not enc:
-        return None
-    if not enc.is_player_turn:
-        return "It's not your turn."
-    if rules.cannot_act(state.character.conditions):
-        return "You can't act right now."
-    if cost == "bonus":
-        if enc.bonus_used:
-            return "You've already used your bonus action this turn."
-        enc.bonus_used = True
-    elif cost == "attack":
-        if enc.attacks_left > 0:
-            enc.attacks_left -= 1
-        elif enc.action_used:
-            return "You've already used your action this turn. Type /end to end your turn."
-        else:
-            enc.action_used = True
-            enc.attacks_left = state.character.attacks_per_action - 1
-    else:
-        if enc.action_used:
-            return "You've already used your action this turn. Type /end to end your turn."
-        enc.action_used = True
-        enc.attacks_left = 0
-    return None
+    m.flags[name] = [until, enc.player_turns if until == "start" else enc.player_turns + 1]
 
 
 # ── Monster turns ───────────────────────────────────────────────────────────
 
 def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """One enemy's turn. Close enemies fight hand to hand; far ones shoot, or close in."""
     ch = state.character
-    if rules.cannot_act(m.conditions):
-        return [Event("combat", f"[dim]{m.name} can't act.[/dim]", f"{m.name} can't act")]
-    if ch.hp <= 0 or not m.attacks:
-        return []
-    atk = next((a for a in m.attacks if not a.get("ranged")), m.attacks[0])
+    m.reaction_used = False
     events: list[Event] = []
+    if "burning" in m.flags:
+        r = dice.roll("1d4")
+        events.append(Event("roll", f"🔥 {m.name} burns · {r.detail()}", f"{m.name} burns"))
+        events += damage_monster(state, dice, m, {"fire": r.total})
+        if not m.active:
+            return events + _check_end(state)
+    if rules.cannot_act(m.conditions):
+        if "turned" in m.flags and m.range == "close":
+            m.range = "far"
+            events.append(Event("combat", f"[dim]{m.name} flees from your holy symbol.[/dim]", f"{m.name} flees (turned)"))
+        else:
+            events.append(Event("combat", f"[dim]{m.name} can't act.[/dim]", f"{m.name} can't act"))
+        return events + _tick(m)
+    if ch.hp <= 0 or ch.death.dead or not m.attacks:
+        return events + _tick(m)
+    for sp in m.specials:  # Recharge abilities roll a d6 at the start of the monster's turn
+        if not sp["ready"] and dice.roll("1d6").total >= sp.get("recharge", 6):
+            sp["ready"] = True
+    if "burning" in m.flags:  # it spends its action rolling on the ground to put the fire out
+        del m.flags["burning"]
+        _add_condition(m, "prone")
+        events.append(Event("combat", f"{m.name} throws itself down and rolls out the flames.",
+                            f"{m.name} puts out the fire (now prone)"))
+        return events + _tick(m)
+
+    stood = False
+    if "prone" in m.conditions and not rules.cannot_move(m.conditions):
+        _clear_condition(m, "prone")  # standing up uses half its movement
+        stood = True
+        events.append(Event("combat", f"[dim]{m.name} gets back on its feet.[/dim]", f"{m.name} stands up"))
+    can_close = not stood and not rules.cannot_move(m.conditions) and "slowed" not in m.flags
+    near = m.range == "close"
+
+    special = next((s for s in m.specials if s["ready"] and not ch.grappled_by), None)
+    if special:
+        return events + _use_special(state, dice, m, special) + _tick(m)
+    if not near and m.prefers == "melee" and m.melee_attack and can_close:
+        return events + _charge(m) + _tick(m)
+
+    was_bloodied = ch.bloodied
     for _ in range(max(1, m.multiattack)):
-        events += _monster_attack(state, dice, m, atk)
+        atk, adv = _choose_attack(state, m, near)
+        if not atk:
+            if not near and m.melee_attack and can_close:
+                events += _charge(m)
+            else:
+                why = " (slowed)" if "slowed" in m.flags else ""
+                events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
+                                    f"{m.name} can't reach the PC"))
+            break
+        hp_before = ch.hp
+        events += _monster_attack(state, dice, m, atk, adv)
         if ch.hp <= 0:
             break
-    return events
+        # Rampage: after hurting someone already Bloodied, it lunges for another Rend
+        if ("rampage" in m.traits and "rampage" not in m.used and was_bloodied and ch.hp < hp_before
+                and near and m.melee_attack):
+            m.used.append("rampage")
+            events.append(Event("combat", f"[#f7768e]{m.name} smells your blood and goes on a rampage![/]",
+                                f"{m.name} uses Rampage"))
+            events += _monster_attack(state, dice, m, m.melee_attack)
+            if ch.hp <= 0:
+                break
+    return events + _tick(m)
 
 
-def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict) -> list[Event]:
+def _charge(m: Combatant) -> list[Event]:
+    m.range = "close"  # closing the distance takes its whole turn
+    return [Event("combat", f"[#f7768e]{m.name} rushes in to fight you up close![/]", f"{m.name} moves to close range")]
+
+
+def _choose_attack(state: GameState, m: Combatant, near: bool) -> tuple[dict | None, int]:
+    """Pick the attack that fits the distance. Returns (attack, extra advantage)."""
     ch = state.character
-    adv = rules.combine(rules.condition_effect(m.conditions, "attack"),
-                        rules.attacked_effect(ch.conditions, atk.get("ranged", False)))
-    r = dice.roll(f"1d20{signed(atk['bonus'])}", adv)
-    crit = r.natural == 20
-    hit = crit or (r.natural != 1 and r.total >= ch.ac)
+    if near:
+        usable = [a for a in m.attacks if not a.get("ranged")]
+        adv = 0
+        if not usable:  # only a bow: shooting with an enemy in reach has disadvantage
+            usable = [a for a in m.attacks if a.get("ranged")]
+            adv = 0 if rules.cannot_act(ch.conditions) else -1
+    else:
+        usable = [a for a in m.attacks if a.get("ranged") or a.get("thrown")]
+        adv = 0
+    if not usable:
+        return None, 0
+    holding = bool(ch.grappled_by and ch.grappled_by.get("id") == m.id)
+    if near and not ch.grappled_by:
+        grab = next((a for a in usable if a.get("on_hit", {}).get("grapple")), None)
+        if grab:
+            return grab, adv
+    if holding:
+        follow = next((a for a in usable if a.get("adv_vs_grappled")), None)
+        if follow:
+            return follow, adv
+    return next((a for a in usable if not a.get("on_hit", {}).get("grapple")), usable[0]), adv
+
+
+def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra_adv: int = 0) -> list[Event]:
+    ch, enc = state.character, state.encounter
+    near = m.range == "close"
+    sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
+    why = []
+    if "pack tactics" in m.traits and any(e is not m and e.range == "close" and not rules.cannot_act(e.conditions)
+                                          for e in enc.active_enemies()):
+        sources.append(1)
+        why.append("pack tactics")
+    if atk.get("adv_vs_grappled") and ch.grappled_by and ch.grappled_by.get("id") == m.id:
+        sources.append(1)
+    if "sapped" in m.flags:
+        del m.flags["sapped"]
+        sources.append(-1)
+        why.append("sapped")
+    if enc.dodging and not rules.cannot_act(ch.conditions):
+        sources.append(-1)
+        why.append("you're dodging")
+    r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    hit = r.natural == 20 or (r.natural != 1 and r.total >= ch.ac)
+    crit = hit and (r.natural == 20 or rules.auto_crit(ch.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
-    events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] · {atk['name']} · {r.detail()} vs your AC {ch.ac} · {verdict}",
+    note = f" [dim]({', '.join(why)})[/dim]" if why else ""
+    events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] · {atk['name']} · {r.detail()} vs your AC {ch.ac} · {verdict}{note}",
                     f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")]
     if not hit:
         return events
-    dmg = dice.roll(atk["damage"], crit=crit)
-    total = max(0, dmg.total)
-    events.append(Event("roll", f"   💥 {dmg.detail()} {atk['type']} damage to you",
-                        f"PC takes {total} {atk['type']}"))
-    events += actions.damage_player(state, dice, total, atk["type"], crit=crit)
-    rider = atk.get("on_hit_save")
-    if rider and ch.hp > 0:
-        save_events, ok = actions.saving_throw(state, dice, rider["ability"], rider["dc"])
-        events += save_events
-        extra = dice.roll(rider["damage"]).total
-        if ok:
-            extra = extra // 2 if rider.get("half") else 0
-        if extra:
-            events.append(Event("roll", f"   ☠ {extra} {rider['type']} damage", f"PC takes {extra} {rider['type']}"))
-            events += actions.damage_player(state, dice, extra, rider["type"])
+    parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
+    if atk.get("adv_extra") and r.advantage == 1:
+        parts.append((atk["adv_extra"], atk["type"]))
+    rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
+    dealt = [(max(0, rr.total), kind) for rr, kind in rolled]
+    detail = " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
+    events.append(Event("roll", f"   💥 {detail}", f"PC takes {sum(a for a, _ in dealt)} damage"))
+    if ch.cls == "rogue" and ch.level >= 5 and not enc.reaction_used and not rules.cannot_act(ch.conditions):
+        enc.reaction_used = True  # Uncanny Dodge
+        dealt = [(a // 2, kind) for a, kind in dealt]
+        events.append(info("   🌀 Uncanny Dodge! You twist away and halve the damage.", "PC used Uncanny Dodge"))
+    events += _stone_endurance(state, dice, dealt)
+    events += actions.damage_player(state, dice, dealt, crit=crit)
+    on_hit = atk.get("on_hit", {})
+    if ch.hp > 0 and on_hit.get("condition") and on_hit["condition"] not in ch.conditions:
+        events += actions.set_condition(state, on_hit["condition"], True)
+    if ch.hp > 0 and on_hit.get("grapple") and not ch.grappled_by:
+        ch.grappled_by = {"id": m.id, "dc": on_hit["grapple"], "name": m.name}
+        events += actions.set_condition(state, "grappled", True)
+        events[-1].text += f" [dim](escape DC {on_hit['grapple']}: /escape)[/dim]"
     return events
 
 
-# ── Player attacks & spells ─────────────────────────────────────────────────
+def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]]) -> list[Event]:
+    """Goliath (Stone Giant): a reaction to shrug off a big hit."""
+    ch, enc = state.character, state.encounter
+    total = sum(a for a, _ in dealt)
+    if (ch.species != "goliath" or ch.lineage != "stone" or enc.reaction_used or not total
+            or not (total >= 10 or total >= ch.hp) or not ch.spend_use("giant ancestry")):
+        return []
+    enc.reaction_used = True
+    r = dice.roll(f"1d12{signed(ch.mod('CON'))}")
+    cut = max(0, r.total)
+    for i, (a, kind) in enumerate(dealt):
+        take = min(a, cut)
+        dealt[i] = (a - take, kind)
+        cut -= take
+    return [Event("roll", f"   🪨 Stone's Endurance · {r.detail()} less damage", "PC used Stone's Endurance")]
 
-def damage_monster(enc: Encounter, m: Combatant, amount: int, dtype: str) -> list[Event]:
-    note = ""
-    if dtype in m.immune:
-        amount, note = 0, " (immune!)"
-    elif dtype in m.resist:
-        amount, note = amount // 2, " (resisted)"
-    elif dtype in m.vulnerable:
-        amount, note = amount * 2, " (vulnerable! double damage)"
-    m.hp = max(0, m.hp - amount)
-    events = [Event("roll", f"   💥 [b]{amount}[/b] {dtype} damage to {m.name}{note}",
-                    f"{m.name} takes {amount} {dtype}{note}")]
+
+def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    sp["ready"] = False
+    events = [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}![/]", f"{m.name} uses {sp['name']}")]
+    save_events, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=sp.get("condition"))
+    events += save_events
+    if not ok and sp.get("condition"):
+        ch = state.character
+        events += actions.set_condition(state, sp["condition"], True)
+        if sp.get("web"):
+            ch.grappled_by = {"web": sp["web"]["hp"], "ac": sp["web"]["ac"], "name": "the web"}
+            events[-1].text += " [dim](Stuck in a web: /escape attacks the web, AC 10, 5 HP.)[/dim]"
+    return events
+
+
+def _tick(m: Combatant) -> list[Event]:
+    """Count down timed conditions at the end of a monster's turn."""
+    events = []
+    for cond in list(m.timers):
+        m.timers[cond] -= 1
+        if m.timers[cond] <= 0:
+            _clear_condition(m, cond)
+            events.append(Event("combat", f"[dim]{m.name} is no longer {cond}.[/dim]", f"{m.name} no longer {cond}"))
+    return events
+
+
+def _add_condition(m: Combatant, cond: str, rounds: int | None = None) -> bool:
+    if cond in m.condition_immune:
+        return False
+    if cond not in m.conditions:
+        m.conditions.append(cond)
+    if rounds:
+        m.timers[cond] = rounds
+    return True
+
+
+def _clear_condition(m: Combatant, cond: str) -> None:
+    if cond in m.conditions:
+        m.conditions.remove(cond)
+    m.timers.pop(cond, None)
+
+
+def _opportunity_attack(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """An enemy's reaction when the player leaves its reach."""
+    if not m.active or m.reaction_used or rules.cannot_act(m.conditions) or not m.melee_attack:
+        return []
+    m.reaction_used = True
+    atk, _ = _choose_attack(state, m, True)
+    return ([Event("combat", f"[#e0af68]⚡ {m.name} strikes as you pull away (opportunity attack)![/]",
+                   f"{m.name} makes an opportunity attack")]
+            + _monster_attack(state, dice, m, atk or m.melee_attack))
+
+
+# ── Damage to monsters ──────────────────────────────────────────────────────
+
+def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, int] | int,
+                   dtype: str | None = None, crit: bool = False) -> list[Event]:
+    """Apply damage of one or more types to a monster, with immunity, resistance and vulnerability."""
+    if isinstance(parts, int):
+        parts = {dtype or "bludgeoning": parts}
+    notes, total = [], 0
+    for kind, amount in parts.items():
+        amount = max(0, amount)
+        if kind in m.immune:
+            amount = 0
+            notes.append(f"immune to {kind}")
+        elif kind in m.resist:
+            amount //= 2
+            notes.append(f"resists {kind}")
+        elif kind in m.vulnerable:
+            amount *= 2
+            notes.append(f"vulnerable to {kind}: double")
+        total += amount
+    if "fire" in parts and "oiled" in m.flags:
+        del m.flags["oiled"]
+        total += 5
+        notes.append("the oil ignites: +5 fire")
+    if total and "turned" in m.flags:
+        del m.flags["turned"]
+        for c in ("frightened", "incapacitated"):
+            _clear_condition(m, c)
+    m.hp = max(0, m.hp - total)
+    kinds = "/".join(k for k in parts if parts[k]) or "no"
+    note = f" ({'; '.join(notes)})" if notes else ""
+    events = [Event("roll", f"   💥 [b]{total}[/b] {kinds} damage to {m.name}{note}", f"{m.name} takes {total} {kinds}{note}")]
+    if m.hp == 0 and total and "undead fortitude" in m.traits and "radiant" not in parts and not crit:
+        ev, ok = _monster_save(dice, m, "CON", 5 + total)
+        events.append(ev)
+        if ok:
+            m.hp = 1
+            events.append(Event("combat", f"[#e0af68]{m.name} refuses to stay down (Undead Fortitude)![/]",
+                                f"{m.name} drops to 1 HP instead (Undead Fortitude)"))
     if m.hp == 0:
         m.status = "dead"
         events.append(Event("combat", f"[b #9ece6a]☠ {m.name} falls![/]", f"{m.name} is defeated"))
+        events += _monster_gone(state, m)
     return events
 
+
+def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
+    """A monster died or left: let go of anything it was holding."""
+    ch = state.character
+    events = []
+    if ch.grappled_by and ch.grappled_by.get("id") == m.id:
+        events += actions.release_grapple(state)
+    if ch.marked == m.id and ch.concentration == "hunter's mark":
+        events.append(info("[dim]Your Hunter's Mark can move to a new target: /cast hunter's mark at <enemy> "
+                           "(a bonus action, no slot).[/dim]"))
+    return events
+
+
+def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, int], str]:
+    """Roll damage parts [{expr, type, floor?, twice?}] into totals by type and a readable breakdown."""
+    totals: dict[str, int] = {}
+    shown = []
+    for p in parts:
+        r = dice.roll(p["expr"], crit=crit, floor=p.get("floor", 0))
+        extra = ""
+        if p.get("twice"):  # Savage Attacker: roll the weapon's dice twice, use the higher
+            r2 = dice.roll(p["expr"], crit=crit, floor=p.get("floor", 0))
+            extra = f" [dim](Savage Attacker: {r.total} or {r2.total})[/dim]"
+            r = max(r, r2, key=lambda x: x.total)
+        totals[p["type"]] = totals.get(p["type"], 0) + r.total
+        label = f" [dim]{p['label']}[/dim]" if p.get("label") else ""
+        shown.append(f"{r.detail()} {p['type']}{label}{extra}")
+    return totals, " + ".join(shown)
+
+
+# ── Player attacks ──────────────────────────────────────────────────────────
 
 def _target(state: GameState, query: str | None) -> Combatant | Event:
     enc = state.encounter
@@ -289,7 +549,38 @@ def _target(state: GameState, query: str | None) -> Combatant | Event:
     return error(f"Which target? {names}" if not query else f"No enemy called '{query}'. Enemies: {names}")
 
 
-def player_attack(state: GameState, dice: Dice, target: str | None = None, weapon: str | None = None) -> list[Event]:
+def _threatened(state: GameState) -> bool:
+    """An able enemy is within reach, so ranged attacks have disadvantage."""
+    enc = state.encounter
+    return bool(enc) and any(not rules.cannot_act(e.conditions) for e in enc.close_enemies())
+
+
+def _weapon_stats(name: str) -> dict:
+    return E.weapon(name) or {**E.UNARMED, "base": "unarmed strike", "magic": 0}
+
+
+def _default_weapon(ch, melee_only: bool = False) -> str:
+    names = ([ch.weapon] if ch.weapon and ch.find_item(ch.weapon) else []) + ch.weapons()
+    if melee_only:
+        names = [n for n in names if "ranged" not in _weapon_stats(n)["props"]]
+    return names[0] if names else "unarmed strike"
+
+
+def _redirect(state: GameState, t: Combatant) -> tuple[Combatant, list[Event]]:
+    """Goblin Boss: Redirect Attack swaps an ally into the way of an attack."""
+    if "redirect attack" not in t.traits or t.reaction_used or rules.cannot_act(t.conditions):
+        return t, []
+    ally = next((e for e in state.encounter.active_enemies() if e is not t and e.range == t.range
+                 and not rules.cannot_act(e.conditions)), None)
+    if not ally:
+        return t, []
+    t.reaction_used = True
+    return ally, [Event("combat", f"[#e0af68]{t.name} yanks {ally.name} into the way (Redirect Attack)![/]",
+                        f"{t.name} redirects the attack to {ally.name}")]
+
+
+def player_attack(state: GameState, dice: Dice, target: str | None = None, weapon: str | None = None,
+                  offhand: bool = False, unarmed: str | None = None) -> list[Event]:
     enc = state.encounter
     ch = state.character
     if not enc:
@@ -297,15 +588,35 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
     t = _target(state, target)
     if isinstance(t, Event):
         return [t]
+    if unarmed:
+        return unarmed_strike(state, dice, t, unarmed)
+    if offhand:
+        return _light_extra_attack(state, dice, t, weapon)
 
     if weapon:
         item = ch.find_item(weapon)
-        if not item or item.name not in E.WEAPONS:
+        if not item or not E.weapon(item.name):
+            if weapon.lower().strip() in ("unarmed", "fist", "fists", "unarmed strike"):
+                return unarmed_strike(state, dice, t, "damage")
             return [error(f"You don't have a weapon called '{weapon}'.")]
         wname = item.name
     else:
-        wname = ch.weapon if ch.weapon and ch.find_item(ch.weapon) else next(iter(ch.weapons()), "unarmed strike")
-    w = E.WEAPONS.get(wname, E.UNARMED)
+        # Default to the equipped weapon, but pick something that can reach the target.
+        wname = _default_weapon(ch)
+        w = _weapon_stats(wname)
+        if t.range == "far" and "ranged" not in w["props"] and "thrown" not in w["props"]:
+            wname = next((n for n in ch.weapons() if "ranged" in _weapon_stats(n)["props"]), wname)
+        elif t.range == "close" and "ranged" in w["props"]:
+            melee = _default_weapon(ch, melee_only=True)
+            if melee != "unarmed strike":  # draw a blade rather than shoot point-blank
+                wname = melee
+    w = _weapon_stats(wname)
+    props = w["props"]
+    thrown = "thrown" in props and t.range == "far"
+    ranged = "ranged" in props or thrown
+    if not ranged and t.range == "far":
+        return [error(f"{t.name} is too far away for your {wname}. Move in first (/move {t.name}) "
+                      f"or use a ranged weapon.")]
     ammo = w.get("ammo")
     if ammo and not ch.find_item(ammo):
         return [error(f"You're out of {ammo}!")]
@@ -315,38 +626,715 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
         return [error(err)]
     if ammo:
         ch.remove_item(ammo)
+    if thrown:
+        ch.remove_item(wname)
+        enc.thrown.append(wname)
+    enc.main_weapon = wname
+    if "light" in props:
+        enc.light_attacked = True
+    t, events = _redirect(state, t)
     enc.last_target = t.id
+    events += _resolve_player_attack(state, dice, t, wname, ranged)
+    return events + _check_end(state)
 
+
+def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str | None) -> list[Event]:
+    """The Light property: one extra attack with a different Light weapon. Nick makes it free."""
+    enc, ch = state.encounter, state.character
+    if not enc.light_attacked:
+        return [error("The extra attack comes after you attack with a Light weapon (like a shortsword, scimitar "
+                      "or dagger) as part of the Attack action this turn. Attack with that first.")]
+    if enc.extra_attack_used:
+        return [error("You've already made your Light weapon extra attack this turn.")]
+    if ch.shield:
+        return [error("You need a free hand for a second weapon, and you're holding a shield.")]
+    main = enc.main_weapon
+    if weapon:
+        item = ch.find_item(weapon)
+        if not item or not E.is_light(item.name):
+            return [error(f"The extra attack needs a Light weapon you carry, not '{weapon}'.")]
+        candidates = [item.name]
+    else:
+        light = [n for n in ch.weapons() if E.is_light(n)]
+        nick = [n for n in light if ch.has_mastery(n) and _weapon_stats(n)["mastery"] == "nick"]
+        candidates = nick + [n for n in light if n not in nick]
+    wname = next((n for n in candidates if n != main or ch.find_item(n).qty >= 2), None)
+    if not wname:
+        return [error(f"You need a second, different Light weapon for the extra attack (you only have one {main}).")]
+    w = _weapon_stats(wname)
+    thrown = "thrown" in w["props"] and t.range == "far"
+    ranged = "ranged" in w["props"] or thrown
+    if t.range == "far" and not ranged:
+        return [error(f"{t.name} is too far away for your {wname}.")]
+    nick = ch.has_mastery(wname) and w["mastery"] == "nick" and enc.attack_action
+    if not nick:
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+    enc.extra_attack_used = True
+    if thrown:
+        ch.remove_item(wname)
+        enc.thrown.append(wname)
+    t, events = _redirect(state, t)
+    enc.last_target = t.id
+    tag = "extra attack, Nick: no bonus action" if nick else "extra attack, bonus action"
+    events += _resolve_player_attack(state, dice, t, wname, ranged, add_mod=ch.has_feat("two-weapon fighting"),
+                                     tag=tag)
+    return events + _check_end(state)
+
+
+def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: str, ranged: bool,
+                           add_mod: bool = True, tag: str = "", cleave: bool = True) -> list[Event]:
+    """Roll one weapon attack and its damage. Spending the action is up to the caller."""
+    ch, enc = state.character, state.encounter
+    w = _weapon_stats(wname)
     props = w["props"]
-    ranged = "ranged" in props
-    if ranged:
+    near = t.range == "close"
+    if "ranged" in props:
         ab = "DEX"
     elif "finesse" in props:
         ab = "DEX" if ch.mod("DEX") >= ch.mod("STR") else "STR"
     else:
         ab = "STR"
-    bonus = ch.mod(ab) + (ch.prof if ch.proficient_with(wname) or wname == "unarmed strike" else 0)
-    adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, ranged))
-    expr = f"1d20{signed(bonus)}" + ("+1d4" if "bless" in ch.effects else "")
-    r = dice.roll(expr, adv)
-    crit = r.natural == 20
+    unarmed = wname == "unarmed strike"
+    bonus = ch.mod(ab) + w["magic"] + (ch.prof if unarmed or ch.proficient_with(wname) else 0)
+    if "ranged" in props and ch.has_feat("archery"):
+        bonus += 2
+    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near)]
+    why = []
+    if ranged and _threatened(state):
+        sources.append(-1)
+        why.append("enemy in reach")
+    if ch.grappled_by and ch.grappled_by.get("id") not in (None, t.id):
+        sources.append(-1)
+        why.append("grappled")
+    if "heavy" in props and ch.abilities["DEX" if "ranged" in props else "STR"] < 13:
+        sources.append(-1)
+        why.append("too heavy for you")
+    for flag, label in (("vexed", "vex"), ("guided", "guiding bolt")):
+        if flag in t.flags:
+            del t.flags[flag]
+            sources.append(1)
+            why.append(label)
+    if enc.steady_aim:
+        enc.steady_aim = False
+        sources.append(1)
+        why.append("steady aim")
+    if ch.cls == "ranger" and ch.level >= 17 and ch.marked == t.id:
+        sources.append(1)
+    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=t.ac, attack=True)
+    crit = r.natural is not None and r.natural >= ch.crit_on
     hit = crit or (r.natural != 1 and r.total >= t.ac)
+    crit = crit or (hit and rules.auto_crit(t.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
-    events = [Event("roll", f"🎯 [b]{titled(wname)}[/b] → {t.name} · {r.detail()} vs AC {t.ac} · {verdict}",
-                    f"PC attacks {t.name} with {wname}: {'crit' if crit else 'hit' if hit else 'miss'}")]
-    if hit:
+    label = titled(wname) + (f" ({tag})" if tag else "") + (" (thrown)" if ranged and "ranged" not in props else "")
+    note = f" [dim]({', '.join(why)})[/dim]" if why else ""
+    events = [Event("roll", with_notes(f"🎯 [b]{label}[/b] → {t.name} · {r.detail()} vs AC {t.ac} · {verdict}{note}", notes),
+                    f"PC attacks {t.name} with {wname}{f' ({tag})' if tag else ''}: "
+                    f"{'crit' if crit else 'hit' if hit else 'miss'}")]
+    events += _reveal(state)
+    mastery = w["mastery"] if ch.has_mastery(wname) else None
+    mod = ch.mod(ab)
+    if not hit:
+        if mastery == "graze" and mod > 0:
+            events.append(Event("roll", f"   ✂ Graze: {mod} {w['type']} damage even on a miss"))
+            events += damage_monster(state, dice, t, {w["type"]: mod})
+        return events
+
+    dmg_mod = (mod if add_mod or mod < 0 else 0) + w["magic"]
+    parts = []
+    if w["damage"] == "1":  # unarmed strike: 1 + STR
+        parts.append({"expr": f"1{signed(ch.mod('STR'))}", "type": w["type"]})
+    else:
         die = w["damage"]
-        if wname in E.VERSATILE and not ch.shield and len(ch.weapons()) == 1:
-            die = E.VERSATILE[wname]
-        expr = f"{die}{signed(ch.mod(ab))}" if die != "1" else f"1{signed(ch.mod('STR'))}"
-        if ch.marked == t.id:
-            expr += "+1d6"
-        dmg = dice.roll(expr, crit=crit)
-        events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
-        events += damage_monster(enc, t, max(0, dmg.total), w["type"])
-    events += _check_end(state)
+        two_handed = "two-handed" in props or (w["base"] in E.VERSATILE and not ch.shield and not enc.light_attacked)
+        if w["base"] in E.VERSATILE and two_handed:
+            die = E.VERSATILE[w["base"]]
+        gwf = 3 if ch.has_feat("great weapon fighting") and two_handed and not ranged else 0
+        savage = ch.has_feat("savage attacker") and enc.once_per_turn("savage attacker")
+        parts.append({"expr": f"{die}{signed(dmg_mod) if dmg_mod else ''}", "type": w["type"], "floor": gwf,
+                      "twice": savage})
+    parts += _on_hit_extras(state, t, w, r, weapon=True)
+    hp_before = t.hp
+    totals, detail = _roll_parts(dice, parts, crit)
+    events.append(Event("roll", f"   🎲 Damage · {detail}"))
+    events += damage_monster(state, dice, t, totals, crit=crit)
+    dealt = t.hp < hp_before
+    if t.active and mastery:
+        events += _mastery(state, dice, t, wname, mastery, ab, dealt)
+    if mastery == "cleave" and cleave and not ranged and enc.once_per_turn("cleave"):
+        second = next((e for e in enc.close_enemies() if e is not t), None)
+        if second:
+            events.append(Event("combat", f"   🪓 Cleave! Your swing carries on into {second.name}.", "Cleave"))
+            events += _resolve_player_attack(state, dice, second, wname, False, add_mod=False, tag="cleave",
+                                             cleave=False)
     return events
 
+
+def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> list[dict]:
+    """Extra damage that rides on a hit: Hunter's Mark, Colossus Slayer, Sneak Attack, Giant Ancestry."""
+    ch, enc = state.character, state.encounter
+    parts = []
+    if ch.marked == t.id:
+        die = "1d10" if ch.cls == "ranger" and ch.level >= 20 else "1d6"
+        parts.append({"expr": die, "type": "force", "label": "hunter's mark"})
+    if not weapon:
+        return parts
+    if ch.subclass == "hunter" and t.hp < t.hp_max and enc.once_per_turn("colossus slayer"):
+        parts.append({"expr": "1d8", "type": w["type"], "label": "colossus slayer"})
+    finesse_or_ranged = "finesse" in w["props"] or "ranged" in w["props"]
+    if ch.sneak_attack_dice and finesse_or_ranged and r.advantage == 1 and enc.once_per_turn("sneak attack"):
+        parts.append({"expr": f"{ch.sneak_attack_dice}d6", "type": w["type"], "label": "sneak attack"})
+    if ch.species == "goliath" and ch.lineage in ("fire", "frost") and enc.once_per_turn("giant ancestry") \
+            and ch.spend_use("giant ancestry"):
+        parts.append({"expr": "1d10" if ch.lineage == "fire" else "1d6",
+                      "type": "fire" if ch.lineage == "fire" else "cold",
+                      "label": "Fire's Burn" if ch.lineage == "fire" else "Frost's Chill"})
+        if ch.lineage == "frost":
+            _flag(state, t, "slowed", "start")
+    return parts
+
+
+def _mastery(state: GameState, dice: Dice, t: Combatant, wname: str, mastery: str, ab: str,
+             dealt: bool) -> list[Event]:
+    """Apply a weapon's mastery property after a hit."""
+    ch = state.character
+    if mastery == "sap":
+        _flag(state, t, "sapped", "start")
+        return [Event("combat", f"   🌀 Sap: {t.name} has disadvantage on its next attack.", f"{t.name} sapped")]
+    if mastery == "slow" and dealt:
+        _flag(state, t, "slowed", "start")
+        return [Event("combat", f"   🐌 Slow: {t.name} is slowed and can't close in on its next turn.", f"{t.name} slowed")]
+    if mastery == "vex" and dealt:
+        _flag(state, t, "vexed", "end")
+        return [Event("combat", f"   🎯 Vex: you have advantage on your next attack against {t.name}.", f"{t.name} vexed")]
+    if mastery == "push" and t.range == "close":
+        t.range = "far"
+        return [Event("combat", f"   💨 Push: you drive {t.name} 10 feet back, out of your reach.", f"{t.name} pushed away")]
+    if mastery == "topple":
+        dc = 8 + ch.mod(ab) + ch.prof
+        ev, ok = _monster_save(dice, t, "CON", dc)
+        events = [Event("combat", f"   ⤵ Topple: {t.name} must keep its feet."), ev]
+        if not ok and _add_condition(t, "prone"):
+            events.append(Event("combat", f"   [#e0af68]{t.name} is knocked prone.[/]", f"{t.name} is prone"))
+        return events
+    return []
+
+
+def _reveal(state: GameState) -> list[Event]:
+    """Attacking or casting gives away a hidden player."""
+    ch = state.character
+    if "hidden" not in ch.effects:
+        return []
+    ch.effects.remove("hidden")
+    if "invisible" in ch.conditions:
+        ch.conditions.remove("invisible")
+    return [info("[dim]You're no longer hidden.[/dim]", "PC is no longer hidden")]
+
+
+# ── Unarmed strikes, escaping ───────────────────────────────────────────────
+
+def unarmed_strike(state: GameState, dice: Dice, t: Combatant, option: str) -> list[Event]:
+    """2024 Unarmed Strike: damage, grapple or shove (knock prone, or push away). Replaces one attack."""
+    ch, enc = state.character, state.encounter
+    if option not in ("damage", "grapple", "shove", "push"):
+        return [error("Unarmed strike options: damage, grapple, shove (knock prone) or push.")]
+    if t.range != "close":
+        return [error(f"{t.name} is out of reach. Move in first (/move {t.name}).")]
+    err = _spend(state, "attack")
+    if err:
+        return [error(err)]
+    enc.last_target = t.id
+    if option == "damage":
+        return _resolve_player_attack(state, dice, t, "unarmed strike", False) + _check_end(state)
+    dc = 8 + ch.mod("STR") + ch.prof
+    ab = "STR" if t.save_bonus("STR") >= t.save_bonus("DEX") else "DEX"  # it picks its better save
+    label = {"grapple": "Grapple", "shove": "Shove", "push": "Shove (push)"}[option]
+    events = [Event("info", f"💪 [b]{label}[/b] → {t.name} [dim](it saves against DC {dc})[/dim]", f"PC tries to {option} {t.name}")]
+    ev, ok = _monster_save(dice, t, ab, dc)
+    events.append(ev)
+    events += _reveal(state)
+    if ok:
+        return events
+    if option == "grapple":
+        if _add_condition(t, "grappled"):
+            events.append(Event("combat", f"   [#e0af68]You grab {t.name}! It's grappled and can't move away.[/]",
+                                f"{t.name} is grappled by the PC (escape DC {dc})"))
+    elif option == "shove":
+        if _add_condition(t, "prone"):
+            events.append(Event("combat", f"   [#e0af68]{t.name} is knocked prone.[/]", f"{t.name} is prone"))
+    else:
+        t.range = "far"
+        events.append(Event("combat", f"   {t.name} stumbles back out of your reach.", f"{t.name} pushed away"))
+    return events
+
+
+def escape(state: GameState, dice: Dice) -> list[Event]:
+    """Break a grapple (action: Athletics or Acrobatics vs the escape DC) or hack out of a web (an attack)."""
+    ch = state.character
+    held = ch.grappled_by
+    if not held:
+        return [error("Nothing is holding you.")]
+    if "web" in held:
+        err = _spend(state, "attack")
+        if err:
+            return [error(err)]
+        wname = _default_weapon(ch)
+        w = _weapon_stats(wname)
+        ab = "DEX" if "ranged" in w["props"] or ("finesse" in w["props"] and ch.mod("DEX") >= ch.mod("STR")) else "STR"
+        bonus = ch.mod(ab) + w["magic"] + (ch.prof if wname == "unarmed strike" or ch.proficient_with(wname) else 0)
+        r, notes = d20_test(state, dice, bonus, rules.condition_effect(ch.conditions, "attack"),
+                            target=held["ac"], attack=True)
+        hit = r.natural == 20 or (r.natural != 1 and r.total >= held["ac"])
+        events = [Event("roll", with_notes(f"🕸 You hack at the web with your {wname} · {r.detail()} vs AC {held['ac']} · "
+                                           f"{HIT if hit else MISS}", notes), f"PC attacks the web: {'hit' if hit else 'miss'}")]
+        if hit:
+            d = dice.roll(f"{w['damage']}{signed(ch.mod(ab))}" if w["damage"] != "1" else f"1{signed(ch.mod('STR'))}")
+            held["web"] -= max(0, d.total)
+            events.append(Event("roll", f"   🎲 {d.detail()} · web has {max(0, held['web'])} HP left"))
+            if held["web"] <= 0:
+                events += actions.release_grapple(state)
+        return events
+    err = _spend(state, "action")
+    if err:
+        return [error(err)]
+    skill = "athletics" if ch.skill_bonus("athletics") >= ch.skill_bonus("acrobatics") else "acrobatics"
+    adv = 1 if ch.species_data.get("escape_adv") else 0  # Powerful Build
+    events, ok = actions.ability_check(state, dice, skill, held["dc"], adv)
+    if ok:
+        events += actions.release_grapple(state)
+    return events
+
+
+# ── Moving around ───────────────────────────────────────────────────────────
+
+def move_player(state: GameState, dice: Dice, to: str, target: str | None = None) -> list[Event]:
+    """to: 'close' (move up to an enemy), 'far' (back off out of reach), or 'stand' (get up from prone)."""
+    enc, ch = state.encounter, state.character
+    if not enc:
+        return [error("You're not in combat. Just describe where you go.")]
+    if not enc.is_player_turn:
+        return [error("It's not your turn.")]
+    if ch.hp <= 0 or rules.cannot_act(ch.conditions):
+        return [error("You can't move right now.")]
+    if enc.moves_left <= 0:
+        return [error("You've already used your movement this turn. Dash (/dash) to move again.")]
+    if to == "stand":
+        if "prone" not in ch.conditions:
+            return [error("You're already on your feet.")]
+        if rules.cannot_move(ch.conditions):
+            return [error("You can't stand up while your speed is 0.")]
+        enc.moves_left -= 1
+        enc.moved = True
+        ch.conditions.remove("prone")
+        return [info("You get back on your feet. [dim](That uses your movement this turn.)[/dim]", "PC stands up")]
+    if rules.cannot_move(ch.conditions):
+        hint = " Break free first (/escape)." if ch.grappled_by else ""
+        return [error(f"You're held fast and can't move.{hint}")]
+    if "prone" in ch.conditions:
+        return [error("You're on the ground. Stand up first (/stand), which uses your movement.")]
+
+    if to == "close":
+        t = _target(state, target)
+        if isinstance(t, Event):
+            return [t]
+        if t.range == "close":
+            return [error(f"{t.name} is already within reach.")]
+        events = _leave_reach(state, dice)
+        if ch.hp > 0:
+            t.range = "close"
+            enc.last_target = t.id
+            events.append(info(f"🏃 You close in on {t.name}.", f"PC moves into reach of {t.name}"))
+    elif to == "far":
+        if not enc.close_enemies():
+            return [error("No enemies are within reach. You're already at range.")]
+        events = _leave_reach(state, dice)
+        if ch.hp > 0:
+            events.append(info("🏃 You back away, out of reach.", "PC moves out of reach of all enemies"))
+    else:
+        return [error("Move where? Use close (up to an enemy), far (away from them) or stand.")]
+    enc.moves_left -= 1
+    enc.moved = True
+    return events
+
+
+def _leave_reach(state: GameState, dice: Dice) -> list[Event]:
+    """The player moves away from everyone in reach. Each may take an opportunity attack."""
+    enc, ch = state.encounter, state.character
+    events: list[Event] = []
+    for e in enc.close_enemies():
+        if not enc.disengaged and ch.hp > 0:
+            events += _opportunity_attack(state, dice, e)
+        e.range = "far"
+        if "grappled" in e.conditions:  # you can't hold on to it from over there
+            _clear_condition(e, "grappled")
+    if enc.disengaged and not events:
+        events.append(info("[dim]You disengaged, so no one gets a free swing.[/dim]"))
+    return events
+
+
+def take_action(state: GameState, dice: Dice, kind: str) -> list[Event]:
+    """Dash, Disengage, Dodge, Hide, and class/species actions like Second Wind or Steady Aim."""
+    enc, ch = state.encounter, state.character
+    if kind == "hide" and not enc:
+        events, ok = actions.ability_check(state, dice, "stealth", 15)
+        return events + (_become_hidden(state) if ok else [])
+    if not enc:
+        return [error("That only matters in combat.")]
+    cunning = ch.cls == "rogue" and ch.level >= 2 and not enc.bonus_used  # Cunning Action
+
+    if kind in ("dash", "disengage", "hide"):
+        err = _spend(state, "bonus" if cunning else "action")
+        if err:
+            return [error(err)]
+        how = " as a bonus action (Cunning Action)" if cunning else ""
+        if kind == "dash":
+            enc.moves_left += 1
+            return [info(f"💨 You Dash{how}: you can move once more this turn.", "PC dashes")]
+        if kind == "disengage":
+            enc.disengaged = True
+            return [info(f"🛡 You Disengage{how}: moving away this turn won't provoke opportunity attacks.",
+                         "PC disengages")]
+        events, ok = actions.ability_check(state, dice, "stealth", 15)
+        events[0].text = f"🫥 You try to Hide{how}. " + events[0].text
+        return events + (_become_hidden(state) if ok else [])
+
+    if kind == "dodge":
+        err = _spend(state, "action")
+        if err:
+            return [error(err)]
+        enc.dodging = True
+        return [info("🛡 You Dodge: attacks against you have disadvantage until your next turn, and you make "
+                     "DEX saves with advantage.", "PC dodges")]
+    if kind == "steady aim":
+        if ch.cls != "rogue" or ch.level < 3:
+            return [error("Steady Aim is a rogue feature (level 3).")]
+        if enc.moved:
+            return [error("You can only Steady Aim if you haven't moved this turn.")]
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+        enc.steady_aim = True
+        enc.moves_left = 0
+        return [info("🎯 Steady Aim: advantage on your next attack this turn (you can't move now).", "PC steadies aim")]
+    if kind == "second wind":
+        if not ch.uses_left("second wind"):
+            return [error("You have no Second Wind left. A short rest brings one back.")]
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+        ch.spend_use("second wind")
+        r = dice.roll(f"1d10+{ch.level}")
+        return [Event("roll", f"🌬 [b]Second Wind[/b] · {r.detail()}", "PC uses Second Wind")] + \
+            actions.heal_player(state, r.total)
+    if kind == "action surge":
+        if not ch.uses_left("action surge"):
+            return [error("You have no Action Surge left. A short rest brings it back.")]
+        if not enc.is_player_turn:
+            return [error("It's not your turn.")]
+        if not enc.once_per_turn("action surge"):
+            return [error("Only one Action Surge per turn.")]
+        ch.spend_use("action surge")
+        enc.extra_actions += 1
+        return [info("⚡ [b]Action Surge![/b] You can take one more action this turn (not a spell).", "PC uses Action Surge")]
+    if kind == "adrenaline rush":
+        if not ch.uses_left("adrenaline rush"):
+            return [error("No Adrenaline Rush left. It comes back on a short or long rest.")]
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+        ch.spend_use("adrenaline rush")
+        enc.moves_left += 1
+        return [info("💢 Adrenaline Rush: you Dash as a bonus action.", "PC uses Adrenaline Rush")] + \
+            actions.gain_temp_hp(state, ch.prof, "Adrenaline Rush")
+    return [error(f"Unknown action '{kind}'.")]
+
+
+def _become_hidden(state: GameState) -> list[Event]:
+    ch = state.character
+    if "hidden" not in ch.effects:
+        ch.effects.append("hidden")
+    if "invisible" not in ch.conditions:
+        ch.conditions.append("invisible")
+    return [info("🫥 You're hidden: your attacks have advantage and attacks against you have disadvantage, "
+                 "until you attack, cast a spell or make noise.", "PC is hidden (Invisible)")]
+
+
+# ── Class and species powers ────────────────────────────────────────────────
+
+def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None) -> list[Event]:
+    """Dragonborn: replace one attack with a 15-foot cone (every enemy in reach, or the ones named)."""
+    ch, enc = state.character, state.encounter
+    if ch.species != "dragonborn":
+        return [error("Only dragonborn have a Breath Weapon.")]
+    if not enc:
+        return [error("You're not in combat.")]
+    if not ch.uses_left("breath weapon"):
+        return [error("No Breath Weapon uses left. They return on a long rest.")]
+    chosen = [_target(state, q) for q in targets] if targets else enc.close_enemies()
+    bad = [c for c in chosen if isinstance(c, Event)]
+    if bad:
+        return [bad[0]]
+    if not chosen:
+        return [error("No enemies are close enough to catch in your breath.")]
+    err = _spend(state, "attack")
+    if err:
+        return [error(err)]
+    ch.spend_use("breath weapon")
+    dtype = ch.species_data["ancestries"].get(ch.lineage or "", "fire")
+    n = 1 + (ch.level >= 5) + (ch.level >= 11) + (ch.level >= 17)
+    dc = 8 + ch.mod("CON") + ch.prof
+    r = dice.roll(f"{n}d10")
+    events = [Event("roll", f"🐉 [b]Breath Weapon[/b] ({dtype}) · {r.detail()} [dim](DEX save DC {dc})[/dim]",
+                    f"PC breathes {dtype}")]
+    for t in chosen:
+        ev, ok = _monster_save(dice, t, "DEX", dc)
+        events.append(ev)
+        events += damage_monster(state, dice, t, {dtype: r.total // 2 if ok else r.total})
+    return events + _reveal(state) + _check_end(state)
+
+
+def channel_divinity(state: GameState, dice: Dice, power: str, target: str | None = None) -> list[Event]:
+    """Cleric Channel Divinity: divine spark (heal or harm), turn undead, preserve life."""
+    ch, enc = state.character, state.encounter
+    if ch.cls != "cleric" or ch.level < 2:
+        return [error("Channel Divinity is a cleric feature (level 2).")]
+    if not ch.uses_left("channel divinity"):
+        return [error("No Channel Divinity left. A short rest brings one back.")]
+    if power == "preserve life" and (ch.subclass != "life" or ch.level < 3):
+        return [error("Preserve Life is a Life Domain feature (cleric level 3).")]
+    if power not in ("spark heal", "spark harm", "turn undead", "preserve life"):
+        return [error("Channel Divinity options: divine spark (heal or harm), turn undead, preserve life.")]
+    if power == "preserve life" and ch.hp >= ch.hp_max // 2:
+        return [error("Preserve Life only heals Bloodied creatures, up to half their maximum HP.")]
+    t = None
+    if power == "spark harm":
+        if not enc:
+            return [error("There's nothing to strike.")]
+        t = _target(state, target)
+        if isinstance(t, Event):
+            return [t]
+    if enc:
+        err = _spend(state, "action", magic=True)
+        if err:
+            return [error(err)]
+    ch.spend_use("channel divinity")
+    if power == "spark heal":
+        n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
+        r = dice.roll(f"{n}d8{signed(ch.mod('WIS'))}")
+        return [Event("roll", f"✨ [b]Divine Spark[/b] · {r.detail()}", "PC uses Divine Spark to heal")] + \
+            actions.heal_player(state, max(0, r.total))
+    if power == "spark harm":
+        n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
+        r = dice.roll(f"{n}d8{signed(ch.mod('WIS'))}")
+        ev, ok = _monster_save(dice, t, "CON", ch.spell_dc)
+        dmg = r.total // 2 if ok else r.total
+        return [Event("roll", f"✨ [b]Divine Spark[/b] → {t.name} · {r.detail()} radiant", "PC uses Divine Spark"), ev] + \
+            damage_monster(state, dice, t, {"radiant": max(0, dmg)}) + _check_end(state)
+    if power == "preserve life":
+        cap = ch.hp_max // 2
+        return [Event("info", "🌿 [b]Preserve Life[/b]", "PC uses Preserve Life")] + \
+            actions.heal_player(state, min(5 * ch.level, cap - ch.hp))
+    # Turn Undead: each undead in range makes a WIS save or is Frightened and Incapacitated, and flees.
+    undead = [e for e in enc.active_enemies() if e.ctype == "undead"] if enc else []
+    events = [Event("info", f"☀ [b]Turn Undead[/b] [dim](WIS save DC {ch.spell_dc})[/dim]", "PC uses Turn Undead")]
+    if not undead:
+        return events + [info("[dim]No undead here to turn.[/dim]")]
+    sear = max(1, ch.mod("WIS")) if ch.level >= 5 else 0
+    for u in undead:
+        ev, ok = _monster_save(dice, u, "WIS", ch.spell_dc)
+        events.append(ev)
+        if ok:
+            continue
+        _add_condition(u, "frightened", 10)
+        _add_condition(u, "incapacitated", 10)
+        u.flags["turned"] = ["until", 0]
+        events.append(Event("combat", f"   {u.name} cowers and turns to flee.", f"{u.name} is turned"))
+        if sear:
+            r = dice.roll(f"{sear}d8")
+            events.append(Event("roll", f"   ☀ Sear Undead · {r.detail()}"))
+            hp = u.hp
+            events += damage_monster(state, dice, u, {"radiant": r.total})
+            if u.active and u.hp < hp:  # the damage doesn't end the turning
+                u.flags["turned"] = ["until", 0]
+                _add_condition(u, "frightened", 10)
+                _add_condition(u, "incapacitated", 10)
+    return events + _check_end(state)
+
+
+# ── Stunts and thrown items ─────────────────────────────────────────────────
+
+def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int) -> tuple[Event, bool]:
+    ab = ability.upper()[:3]
+    if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
+        return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False
+    adv = rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0
+    r = dice.roll(f"1d20{signed(t.save_bonus(ab))}", adv)
+    ok = r.total >= dc
+    return Event("roll", f"   {t.name} {ab} save · {r.detail()} vs DC {dc} · "
+                         f"{'[dim]saves[/dim]' if ok else '[b #9ece6a]fails[/]'}",
+                 f"{t.name} {'saves' if ok else 'fails save'}"), ok
+
+
+def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> list[Event]:
+    """Acid, Alchemist's Fire, Holy Water or Oil: replaces one attack; the target makes a DEX save."""
+    ch, enc = state.character, state.encounter
+    item = ch.find_item(name)
+    if not item:
+        return [error(f"You don't have '{name}'.")]
+    data = E.throwable(item.name)
+    if not data:
+        return [error(f"You can't throw {item.name} for an effect.")]
+    if not enc:
+        return [error("Throw it at what? There's no fight going on. Describe it and the GM will respond.")]
+    t = _target(state, target)
+    if isinstance(t, Event):
+        return [t]
+    err = _spend(state, "attack")
+    if err:
+        return [error(err)]
+    ch.remove_item(item.name)
+    dc = 8 + ch.mod("DEX") + ch.prof
+    events = [Event("info", f"🫙 You throw the {item.name} at {t.name} [dim](DEX save DC {dc})[/dim]",
+                    f"PC throws {item.name} at {t.name}"), ]
+    ev, ok = _monster_save(dice, t, "DEX", dc)
+    events.append(ev)
+    events += _reveal(state)
+    if ok:
+        return events
+    if data.get("oiled"):
+        t.flags["oiled"] = ["rounds", enc.round + 10]
+        return events + [Event("combat", f"   {t.name} is drenched in oil. The next fire that touches it burns 5 hotter.",
+                               f"{t.name} is covered in oil")]
+    if data.get("only") and t.ctype not in data["only"]:
+        return events + [Event("combat", f"   It splashes over {t.name} harmlessly.", f"{item.name} has no effect")]
+    r = dice.roll(data["damage"])
+    events.append(Event("roll", f"   🎲 {r.detail()} {data['type']}"))
+    events += damage_monster(state, dice, t, {data["type"]: r.total})
+    if data.get("burning") and t.active:
+        t.flags["burning"] = ["until", 0]
+        events.append(Event("combat", f"   🔥 {t.name} catches fire!", f"{t.name} is burning"))
+    return events + _check_end(state)
+
+
+def use_item(state: GameState, dice: Dice, name: str, target: str | None = None) -> list[Event]:
+    """Use any item: throwables go at a target, potions and the rest go through actions.use_item."""
+    item = state.character.find_item(name)
+    if item and E.throwable(item.name):
+        return throw_item(state, dice, item.name, target)
+    return actions.use_item(state, dice, name)
+
+
+def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, resolve: str = "auto",
+                 damage: str | None = None, damage_type: str = "bludgeoning", half: bool = False,
+                 condition: str | None = None, active: bool = True, rounds: int | None = None,
+                 move_to: str | None = None, save: str = "DEX", dc: int | None = None,
+                 ability: str | None = None, skill: str = "athletics", cost: str = "action",
+                 consume_item: str | None = None, reason: str = "") -> list[Event]:
+    """Anything that hurts, moves or hinders enemies outside a normal attack or spell.
+
+    resolve: auto (just happens), attack (improvised attack roll vs AC), save (each target saves vs DC),
+    contest (the player's skill check against the target's STR or DEX).
+    """
+    enc, ch = state.encounter, state.character
+    if not enc:
+        return [error("Not in combat. For enemies outside a fight, just narrate it.")]
+    if resolve not in ("auto", "attack", "save", "contest"):
+        return [error("resolve must be auto, attack, save or contest.")]
+    if cost not in ("attack", "action", "bonus", "free"):
+        return [error("cost must be attack, action, bonus or free.")]
+    if condition:
+        condition = condition.lower().strip()
+        if condition not in rules.CONDITIONS:
+            return [error(f"Unknown condition '{condition}'.")]
+    if move_to not in (None, "close", "far"):
+        return [error("move_to must be close or far.")]
+    if isinstance(targets, str):
+        targets = [targets]
+    chosen: list[Combatant] = []
+    for q in targets or [None]:
+        t = _target(state, q)
+        if isinstance(t, Event):
+            return [t]
+        if t not in chosen:
+            chosen.append(t)
+    item = None
+    if consume_item:
+        item = ch.find_item(consume_item)
+        if not item:
+            return [error(f"You don't have '{consume_item}'.")]
+    if damage:
+        try:
+            parse_dice(damage)
+        except DiceError as e:
+            return [error(f"Bad damage dice '{damage}': {e}")]
+    if cost != "free":
+        err = _spend(state, cost)
+        if err:
+            return [error(err)]
+    if item:
+        ch.remove_item(item.name)
+
+    what = reason or (titled(condition) if condition else "Stunt")
+    events = [Event("info", f"🤸 [b]{what}[/b]" + (f" [dim](uses your {item.name})[/dim]" if item else ""),
+                    f"PC stunt: {what}" + (f", uses {item.name}" if item else ""))]
+    shared = dice.roll(damage) if damage and resolve in ("auto", "save") else None
+    if shared:
+        events.append(Event("roll", f"   🎲 Damage · {shared.detail()}"))
+    dc = dc or 8 + ch.prof + max(ch.mod("STR"), ch.mod("DEX"))
+    for t in chosen:
+        success, amount, crit = True, shared.total if shared else 0, False
+        if resolve == "attack":
+            near = t.range == "close"
+            ab = (ability or ("STR" if near else "DEX")).upper()[:3]
+            adv = rules.combine(rules.condition_effect(ch.conditions, "attack"),
+                                rules.attacked_effect(t.conditions, near), -1 if not near and _threatened(state) else 0)
+            r, notes = d20_test(state, dice, ch.mod(ab), adv, target=t.ac, attack=True)
+            crit = r.natural == 20
+            success = crit or (r.natural != 1 and r.total >= t.ac)
+            events.append(Event("roll", with_notes(f"🎯 Improvised attack → {t.name} · {r.detail()} vs AC {t.ac} · "
+                                                   f"{CRIT if crit else HIT if success else MISS}", notes),
+                                f"{t.name}: {'crit' if crit else 'hit' if success else 'miss'}"))
+            if success and damage:
+                d = dice.roll(damage, crit=crit)
+                events.append(Event("roll", f"   🎲 Damage · {d.detail()}"))
+                amount = d.total
+        elif resolve == "save":
+            ev, saved = _monster_save(dice, t, save, dc)
+            events.append(ev)
+            success = not saved
+            if saved:
+                amount = amount // 2 if half else 0
+        elif resolve == "contest":
+            mine, notes = d20_test(state, dice, ch.skill_bonus(skill), rules.condition_effect(ch.conditions, "check"),
+                                   bless=False)
+            theirs = dice.roll(f"1d20{signed(max(t.mods.get('STR', 0), t.mods.get('DEX', 0)))}")
+            success = mine.total > theirs.total
+            events.append(Event("roll", with_notes(
+                f"   💪 Your {titled(skill)} {mine.detail()} vs {t.name} {theirs.detail()} · "
+                f"{'[b #9ece6a]you win[/]' if success else '[dim]it holds firm[/dim]'}", notes),
+                f"contest vs {t.name}: {'PC wins' if success else 'PC loses'}"))
+        if amount and (success or resolve == "save"):
+            events += damage_monster(state, dice, t, {damage_type: max(0, amount)}, crit=crit)
+        if not success or not t.active:
+            continue
+        if condition:
+            if active and condition not in t.conditions:
+                if _add_condition(t, condition, rounds):
+                    events.append(Event("combat", f"   [#e0af68]{t.name} is {condition}.[/]", f"{t.name} is now {condition}"))
+                else:
+                    events.append(Event("combat", f"   {t.name} is immune to being {condition}.", f"{t.name} immune to {condition}"))
+            elif not active and condition in t.conditions:
+                _clear_condition(t, condition)
+                events.append(Event("combat", f"   {t.name} is no longer {condition}.", f"{t.name} no longer {condition}"))
+        if move_to and t.range != move_to:
+            t.range = move_to
+            where = "within your reach" if move_to == "close" else "out of reach"
+            events.append(Event("combat", f"   {t.name} ends up {where}.", f"{t.name} now {move_to}"))
+    return events + _check_end(state)
+
+
+# ── Spells ──────────────────────────────────────────────────────────────────
 
 def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | None = None,
                slot: int | None = None) -> list[Event]:
@@ -359,11 +1347,13 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error(f"You don't know {titled(key)}. Your spells: {', '.join(titled(s) for s in ch.spells) or 'none'}.")]
     sp = S.SPELLS[key]
     moving_mark = key == "hunter's mark" and ch.concentration == "hunter's mark"
-
-    if sp["level"] == 0:
+    free = None  # a feature that casts it without a slot
+    if sp["level"] == 0 or moving_mark:
         slot = 0
-    elif moving_mark:
-        slot = 0
+    elif key == "hunter's mark" and not slot and ch.uses_left("favored enemy"):
+        slot, free = 0, "favored enemy"
+    elif not slot and ch.uses_left("magic initiate") and _initiate_spell(ch) == key:
+        slot, free = 0, "magic initiate"
     else:
         slot = slot or next((lvl for lvl in range(sp["level"], 10) if ch.slots_left(lvl) > 0), sp["level"])
         if slot < sp["level"]:
@@ -386,48 +1376,75 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if t not in chosen:
                 chosen.append(t)
 
-    err = _spend(state, sp["time"])
+    if slot and enc and enc.is_player_turn and enc.slot_spell_cast:
+        return [error("You've already spent a spell slot this turn. 2024 rules: one slotted spell per turn "
+                      "(cantrips are fine).")]
+    err = _spend(state, sp["time"], magic=sp["time"] != "bonus")
     if err:
         return [error(err)]
     if slot:
         ch.slots_used[slot - 1] += 1
+        if enc:
+            enc.slot_spell_cast = True
+    if free:
+        ch.spend_use(free)
     events: list[Event] = []
     if sp.get("concentration") and not moving_mark:
         events += actions.drop_concentration(state)
         ch.concentration = key
-    slot_note = f" (level {slot} slot)" if slot else ""
+    slot_note = f" (level {slot} slot)" if slot else (f" (free: {titled(free)})" if free else "")
     events.insert(0, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",
                            f"PC casts {key}{slot_note}" + (f" at {', '.join(c.name for c in chosen)}" if chosen else "")))
+    events += _reveal(state)
     if chosen:
         enc.last_target = chosen[0].id
 
     extra_levels = max(0, slot - sp["level"]) if slot else 0
+    potent = ch.subclass == "evoker" and ch.level >= 3 and sp["level"] == 0
     kind = sp["kind"]
     if kind == "attack":
         t = chosen[0]
-        adv = rules.combine(rules.condition_effect(ch.conditions, "attack"),
-                            rules.attacked_effect(t.conditions, sp.get("ranged", True)))
-        r = dice.roll(f"1d20{signed(ch.spell_attack)}" + ("+1d4" if "bless" in ch.effects else ""), adv)
+        near = t.range == "close"
+        ranged = sp.get("ranged", True)
+        sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near),
+                   -1 if ranged and _threatened(state) else 0]
+        for flag in ("vexed", "guided"):
+            if flag in t.flags:
+                del t.flags[flag]
+                sources.append(1)
+        r, notes = d20_test(state, dice, ch.spell_attack, rules.combine(*sources), target=t.ac, attack=True)
         crit = r.natural == 20
         hit = crit or (r.natural != 1 and r.total >= t.ac)
-        events.append(Event("roll", f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {t.ac} · "
-                                    f"{CRIT if crit else HIT if hit else MISS}",
+        crit = crit or (hit and rules.auto_crit(t.conditions, near))
+        events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {t.ac} · "
+                                               f"{CRIT if crit else HIT if hit else MISS}", notes),
                             f"spell attack {'crit' if crit else 'hit' if hit else 'miss'}"))
         if hit:
-            dmg = dice.roll(_scaled(sp, ch.level, extra_levels), crit=crit)
-            events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
-            events += damage_monster(enc, t, max(0, dmg.total), sp["type"])
+            parts = [{"expr": _scaled(sp, ch.level, extra_levels), "type": sp["type"]}]
+            parts += _on_hit_extras(state, t, {}, r, weapon=False)
+            totals, detail = _roll_parts(dice, parts, crit)
+            events.append(Event("roll", f"   🎲 Damage · {detail}"))
+            events += damage_monster(state, dice, t, totals, crit=crit)
+            if key == "guiding bolt" and t.active:
+                _flag(state, t, "guided", "end")
+                events.append(Event("combat", f"   ✨ {t.name} glows: the next attack against it has advantage.",
+                                    f"{t.name} lit up by Guiding Bolt"))
+        elif potent:
+            d = dice.roll(_scaled(sp, ch.level, extra_levels))
+            events.append(Event("roll", f"   🎲 Potent Cantrip: half damage on a miss · {d.detail()}"))
+            events += damage_monster(state, dice, t, {sp["type"]: d.total // 2})
     elif kind == "save":
         dmg = dice.roll(_scaled(sp, ch.level, extra_levels))
         events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
         for t in chosen:
-            r = dice.roll(f"1d20{signed(t.mods.get(sp['save'], 0))}")
-            ok = r.total >= ch.spell_dc
-            amount = (dmg.total // 2 if sp.get("half") else 0) if ok else dmg.total
-            events.append(Event("roll", f"   {t.name} {sp['save']} save · {r.detail()} vs DC {ch.spell_dc} · "
-                                        f"{'[dim]saves[/dim]' if ok else '[b #9ece6a]fails[/]'}",
-                                f"{t.name} {'saves' if ok else 'fails save'}"))
-            events += damage_monster(enc, t, amount, sp["type"])
+            ev, ok = _monster_save(dice, t, sp["save"], ch.spell_dc)
+            amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
+            events.append(ev)
+            events += damage_monster(state, dice, t, {sp["type"]: amount})
+            if not ok and sp.get("push") and t.active and t.range == "close":
+                t.range = "far"
+                events.append(Event("combat", f"   {t.name} is blasted 10 feet away, out of your reach.",
+                                    f"{t.name} pushed away"))
     elif kind == "auto":
         darts = sp["darts"] + extra_levels
         for i in range(darts):
@@ -439,22 +1456,37 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 t = alive[0]
             r = dice.roll(sp["damage"])
             events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}"))
-            events += damage_monster(enc, t, r.total, sp["type"])
+            events += damage_monster(state, dice, t, {sp["type"]: r.total})
     elif kind == "heal":
         dice_expr = _scaled({"damage": sp["heal"], "upcast": sp.get("upcast")}, ch.level, extra_levels)
-        r = dice.roll(f"{dice_expr}{signed(ch.mod(ch.spell_ability))}")
+        bonus = ch.mod(ch.spell_ability) if ch.spell_ability else 0
+        if slot and ch.subclass == "life" and ch.level >= 3:
+            bonus += 2 + slot  # Disciple of Life
+        r = dice.roll(f"{dice_expr}{signed(bonus)}")
         events.append(Event("roll", f"   🎲 Healing · {r.detail()}"))
         events += actions.heal_player(state, max(1, r.total))
     elif kind == "buff":
         if key == "hunter's mark":
-            ch.marked = chosen[0].id
-            events.append(info(f"   🎯 {chosen[0].name} is marked: +1d6 damage on your weapon hits.",
-                               f"{chosen[0].name} marked"))
+            t = chosen[0]
+            ch.marked = t.id
+            events.append(info(f"   🎯 {t.name} is marked: +1d6 force damage whenever you hit it.", f"{t.name} marked"))
+            if ch.subclass == "hunter" and ch.level >= 3:  # Hunter's Lore
+                lore = [f"{k}: {', '.join(v)}" for k, v in (("immune", t.immune), ("resists", t.resist),
+                                                             ("vulnerable", t.vulnerable)) if v]
+                events.append(info(f"   [dim]Hunter's Lore: {'; '.join(lore) or 'no immunities, resistances or vulnerabilities'}.[/dim]"))
         elif key not in ch.effects:
             ch.effects.append(key)
             events.append(info(f"   {sp['desc']}"))
     events += _check_end(state)
     return events
+
+
+def _initiate_spell(ch) -> str | None:
+    from .data import origins as O
+    for f in ch.feats:
+        if f.startswith("magic initiate"):
+            return O.MAGIC_INITIATE[f.split("(")[1].rstrip(")")]["spell"]
+    return None
 
 
 def _scaled(sp: dict, char_level: int, extra_levels: int) -> str:
@@ -472,7 +1504,7 @@ def _scaled(sp: dict, char_level: int, extra_levels: int) -> str:
     return f"{count}d{sides}{rest}"
 
 
-def set_enemy_status(state: GameState, target: str, status: str) -> list[Event]:
+def set_enemy_status(state: GameState, dice: Dice, target: str, status: str) -> list[Event]:
     enc = state.encounter
     if not enc:
         return [error("Not in combat.")]
@@ -481,6 +1513,19 @@ def set_enemy_status(state: GameState, target: str, status: str) -> list[Event]:
         return [error(f"No active enemy '{target}'.")]
     if status not in ("fled", "surrendered"):
         return [error("Status must be fled or surrendered.")]
+    events: list[Event] = []
+    ch = state.character
+    if (status == "fled" and t.range == "close" and not enc.reaction_used and ch.hp > 0
+            and not rules.cannot_act(ch.conditions)):
+        # Turning to run from someone in reach gives them a free swing.
+        enc.reaction_used = True
+        wname = _default_weapon(ch, melee_only=True)
+        events.append(Event("combat", f"[#e0af68]⚡ {t.name} turns to run, and you get a free swing "
+                                      f"(opportunity attack)![/]", "PC opportunity attack"))
+        events += _resolve_player_attack(state, dice, t, wname, ranged=False, tag="opportunity attack")
+        if not t.active:
+            return events + _check_end(state)
     t.status = status
-    events = [Event("combat", f"[#e0af68]{t.name} has {status}.[/]", f"{t.name} {status}")]
+    events.append(Event("combat", f"[#e0af68]{t.name} has {status}.[/]", f"{t.name} {status}"))
+    events += _monster_gone(state, t)
     return events + _check_end(state)

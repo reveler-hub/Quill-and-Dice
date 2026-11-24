@@ -1,12 +1,14 @@
-"""The player character: stored stats plus everything derived from them."""
+"""The player character: stored stats plus everything derived from them (D&D 2024 rules)."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 
 from . import rules
 from .data import classes as C
 from .data import equipment as E
+from .data import origins as O
 
 
 @dataclass
@@ -30,7 +32,7 @@ class DeathSaves:
 @dataclass
 class Character:
     name: str
-    race: str
+    species: str
     cls: str
     level: int
     abilities: dict[str, int]
@@ -54,6 +56,18 @@ class Character:
     concentration: str | None = None
     marked: str | None = None
     death: DeathSaves = field(default_factory=DeathSaves)
+    # 2024 character options
+    lineage: str | None = None  # elven lineage, dragon ancestry, fiendish legacy, giant ancestry...
+    background: str | None = None
+    subclass: str | None = None
+    feats: list[str] = field(default_factory=list)
+    masteries: list[str] = field(default_factory=list)  # weapon kinds whose mastery you can use
+    expertise: list[str] = field(default_factory=list)
+    heroic_inspiration: bool = False
+    inspiration_armed: bool = False  # reroll the next failed d20 test with Heroic Inspiration
+    exhaustion: int = 0
+    used: dict[str, int] = field(default_factory=dict)  # resource -> uses spent since its rest
+    grappled_by: dict | None = None  # {"id": monster id, "dc": escape DC} or {"web": hp left, "ac": 10}
 
     # ── Derived stats ───────────────────────────────────────────────────────
     def mod(self, ability: str) -> int:
@@ -68,28 +82,46 @@ class Character:
         return C.CLASSES[self.cls]["hit_die"]
 
     @property
+    def species_data(self) -> dict:
+        return O.species(self.species)
+
+    def has_feat(self, feat: str) -> bool:
+        return feat in self.feats
+
+    @property
     def ac(self) -> int:
         dex = self.mod("DEX")
-        if self.armor and self.armor in E.ARMOR:
-            base, cat = E.ARMOR[self.armor]
+        worn = E.armor(self.armor) if self.armor else None
+        if worn:
+            base, cat = worn
             ac = base + {"light": dex, "medium": min(dex, 2), "heavy": 0}[cat]
+            if self.has_feat("defense"):
+                ac += 1
         else:
             ac = 10 + dex
         if self.shield:
-            ac += 2
+            ac += 2 + self.shield_bonus
         if "shield of faith" in self.effects:
             ac += 2
         return ac
 
     @property
     def initiative(self) -> int:
-        return self.mod("DEX")
+        return self.mod("DEX") + (self.prof if self.has_feat("alert") else 0)
+
+    @property
+    def crit_on(self) -> int:
+        """Lowest natural d20 that scores a critical hit with weapons and unarmed strikes."""
+        if self.subclass == "champion":
+            return 18 if self.level >= 15 else 19 if self.level >= 3 else 20
+        return 20
 
     def save_bonus(self, ability: str) -> int:
         return self.mod(ability) + (self.prof if ability in self.save_profs else 0)
 
     def skill_bonus(self, skill: str) -> int:
-        return self.mod(rules.SKILLS[skill]) + (self.prof if skill in self.skill_profs else 0)
+        prof = self.prof * (2 if skill in self.expertise else 1) if skill in self.skill_profs else 0
+        return self.mod(rules.SKILLS[skill]) + prof
 
     @property
     def spell_ability(self) -> str | None:
@@ -115,16 +147,76 @@ class Character:
         return C.attacks_per_action(self.cls, self.level)
 
     @property
+    def sneak_attack_dice(self) -> int:
+        return math.ceil(self.level / 2) if self.cls == "rogue" else 0
+
+    @property
     def is_down(self) -> bool:
         return self.hp <= 0
 
+    @property
+    def bloodied(self) -> bool:
+        return self.hp <= self.hp_max // 2
+
     def proficient_with(self, weapon: str) -> bool:
-        data = E.WEAPONS.get(weapon)
-        return weapon in self.weapon_profs or bool(data and data["cat"] in self.weapon_profs)
+        data = E.weapon(weapon)
+        if not data:
+            return weapon in self.weapon_profs
+        if data["base"] in self.weapon_profs or data["cat"] in self.weapon_profs:
+            return True
+        return (data["cat"] == "martial" and "martial-finesse-or-light" in self.weapon_profs
+                and bool({"finesse", "light"} & set(data["props"])))
+
+    def has_mastery(self, weapon: str) -> bool:
+        data = E.weapon(weapon)
+        return bool(data and data["base"] in self.masteries)
+
+    @property
+    def resist(self) -> list[str]:
+        sp = self.species_data
+        out = list(sp.get("resist", []))
+        if self.species == "dragonborn":  # Damage Resistance from Draconic Ancestry
+            out.append(sp["ancestries"].get(self.lineage or "", ""))
+        if self.species == "tiefling":  # Fiendish Legacy
+            out.append(sp["legacies"].get(self.lineage or "", ""))
+        return [r for r in out if r]
 
     @property
     def xp_next(self) -> int | None:
         return rules.xp_for_next(self.level)
+
+    # ── Class and species resources ─────────────────────────────────────────
+    def resource_max(self, name: str) -> int:
+        if name in C.RESOURCES:
+            return C.resource_max(name, self.cls, self.level)
+        sp = self.species_data
+        if name == "relentless endurance":
+            return 1 if sp.get("relentless") else 0
+        if name in ("adrenaline rush",):
+            return self.prof if sp.get("adrenaline_rush") else 0
+        if name == "breath weapon":
+            return self.prof if self.species == "dragonborn" else 0
+        if name == "giant ancestry":
+            return self.prof if sp.get("giant_ancestry") else 0
+        if name == "magic initiate":
+            return 1 if any(f.startswith("magic initiate") for f in self.feats) else 0
+        return 0
+
+    def uses_left(self, name: str) -> int:
+        return max(0, self.resource_max(name) - self.used.get(name, 0))
+
+    def spend_use(self, name: str) -> bool:
+        if self.uses_left(name) <= 0:
+            return False
+        self.used[name] = self.used.get(name, 0) + 1
+        return True
+
+    RESOURCE_NAMES = ("second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
+                      "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
+
+    def resources(self) -> list[tuple[str, int, int]]:
+        """(name, uses left, max) for every resource this character has."""
+        return [(n, self.uses_left(n), self.resource_max(n)) for n in self.RESOURCE_NAMES if self.resource_max(n)]
 
     # ── Inventory ───────────────────────────────────────────────────────────
     def find_item(self, name: str) -> Item | None:
@@ -156,10 +248,21 @@ class Character:
                 self.weapon = None
             if self.armor == item.name:
                 self.armor = None
+            if E.kind_of(item.name) == "shield" and not any(E.kind_of(i.name) == "shield" for i in self.inventory):
+                self.shield = False
         return True
 
     def weapons(self) -> list[str]:
-        return [i.name for i in self.inventory if i.name in E.WEAPONS]
+        return [i.name for i in self.inventory if E.weapon(i.name)]
+
+    def armors(self) -> list[str]:
+        return [i.name for i in self.inventory if E.armor(i.name)]
+
+    @property
+    def shield_bonus(self) -> int:
+        """Magic bonus of the shield being carried (e.g. 'shield +1')."""
+        names = [i.name for i in self.inventory if E.kind_of(i.name) == "shield"]
+        return max((E.split_magic(n)[1] for n in names), default=0)
 
     @property
     def gold_str(self) -> str:
@@ -168,6 +271,15 @@ class Character:
         parts = [f"{v} {u}" for v, u in ((gp, "gp"), (sp, "sp"), (cp, "cp")) if v]
         return " · ".join(parts) or "0 gp"
 
+    @property
+    def summary_line(self) -> str:
+        """e.g. 'Wood Elf Ranger 3 (Hunter) · Soldier'"""
+        who = (self.lineage.title() if self.lineage and self.species == "elf"
+               else "-".join(rules.titled(p) for p in self.species.split("-")))
+        sub = f" ({C.SUBCLASSES.get(self.subclass, self.subclass)})" if self.subclass and self.level >= 3 else ""
+        bg = f" · {rules.titled(self.background)}" if self.background else ""
+        return f"{who} {rules.titled(self.cls)} {self.level}{sub}{bg}"
+
     # ── Persistence ─────────────────────────────────────────────────────────
     def to_dict(self) -> dict:
         return asdict(self)
@@ -175,24 +287,87 @@ class Character:
     @classmethod
     def from_dict(cls, d: dict) -> Character:
         d = dict(d)
+        if "race" in d:  # saves from before the 2024 rules
+            d.setdefault("species", d.pop("race").lower())
         d["inventory"] = [Item(**i) for i in d.get("inventory", [])]
         d["death"] = DeathSaves(**d.get("death", {}))
-        return cls(**d)
+        known = set(cls.__dataclass_fields__)
+        return cls(**{k: v for k, v in d.items() if k in known})
 
 
-def build_character(name: str, race: str, cls: str, abilities: dict[str, int],
-                    level: int = 1, skills: list[str] | None = None) -> Character:
+def build_character(name: str, species: str, cls: str, abilities: dict[str, int], level: int = 1,
+                    background: str = "soldier", background_bonus: dict[str, int] | None = None,
+                    lineage: str | None = None, skills: list[str] | None = None,
+                    species_skill: str | None = None, expertise: list[str] | None = None,
+                    masteries: list[str] | None = None, fighting_style: str | None = None,
+                    background_gear: bool = True, buy: list[tuple[str, int]] | None = None) -> Character:
+    """Make a character the 2024 way: class, then background (which raises ability scores), then species.
+
+    abilities are the scores before the background's increase (e.g. the standard array 15,14,13,12,10,8).
+    background_bonus: +2/+1 or +1/+1/+1 among the background's three abilities.
+    """
     data = C.CLASSES[cls]
-    con = rules.modifier(abilities["CON"])
-    hd = data["hit_die"]
-    hp = max(1, hd + con + (level - 1) * (hd // 2 + 1 + con))
+    bg = O.BACKGROUNDS[background]
+    sp = O.species(species)
+    scores = dict(abilities)
+    bonus = background_bonus or {bg["abilities"][0]: 2, bg["abilities"][1]: 1}
+    for ab, n in bonus.items():
+        if ab not in bg["abilities"]:
+            raise ValueError(f"The {background} background can't raise {ab}.")
+        scores[ab] = min(20, scores[ab] + n)
+
+    # Ability Score Improvements for levels already reached: +2 to the class's main ability.
+    for lvl in sorted(C.ASI_LEVELS):
+        if lvl <= level:
+            _improve(scores, data["primary"])
+
+    con = rules.modifier(scores["CON"])
+    per_level = data["hp_per_level"] + con + sp.get("hp_per_level", 0)
+    hp = max(1, data["hit_die"] + con + sp.get("hp_per_level", 0) + (level - 1) * per_level)
+
+    skill_list = list(skills or data["skills"])
+    for s in bg["skills"]:
+        if s not in skill_list:
+            skill_list.append(s)
+    if sp.get("keen_senses"):
+        pick = species_skill or next((s for s in sp["keen_senses"] if s not in skill_list), sp["keen_senses"][0])
+        if pick not in skill_list:
+            skill_list.append(pick)
+    elif sp.get("extra_skill") and species_skill and species_skill not in skill_list:
+        skill_list.append(species_skill)
+
+    weapons = list(data["weapons"])
+    armor_training = list(data["armor"])
+    feats = [bg["feat"]]
+    if sp.get("origin_feat"):
+        feats.append(sp["origin_feat"])
+    style = fighting_style or data.get("fighting_style")
+    if style and level >= data.get("fighting_style_level", 1):
+        feats.append(style)
+    if cls == "cleric" and data.get("divine_order") == "protector":
+        weapons.append("martial")
+        armor_training.append("heavy")
+
+    spells = list(data["spells"])
+    for feat in feats:
+        if feat.startswith("magic initiate"):
+            grant = O.MAGIC_INITIATE[feat.split("(")[1].rstrip(")")]
+            spells += [s for s in grant["cantrips"] + [grant["spell"]] if s not in spells]
+    cantrip = sp.get("legacy_cantrips", {}).get(lineage or "")
+    if cantrip and cantrip not in spells:
+        spells.append(cantrip)
+
     kit = data["kit"]
     ch = Character(
-        name=name, race=race, cls=cls, level=level, abilities=dict(abilities),
+        name=name, species=O.species_key(species), cls=cls, level=level, abilities=scores,
         hp=hp, hp_max=hp, xp=rules.XP_THRESHOLDS[level - 1], hit_dice=level,
-        skill_profs=list(skills or data["skills"]), save_profs=list(data["saves"]),
-        weapon_profs=list(data["weapons"]), armor=kit["armor"], shield=kit["shield"],
-        weapon=kit["weapon"], copper=1000, spells=list(data["spells"]),
+        skill_profs=skill_list, save_profs=list(data["saves"]), weapon_profs=weapons,
+        armor=kit["armor"], shield=kit["shield"], weapon=kit["weapon"],
+        copper=kit["gold"] * 100, spells=spells,
+        lineage=lineage, background=background, subclass=data.get("subclass") if level >= 3 else None,
+        feats=feats, expertise=list(expertise if expertise is not None else data.get("expertise", [])),
+        masteries=list(masteries or data.get("default_masteries", []))[:C.mastery_count(cls, level)],
+        heroic_inspiration=bool(sp.get("heroic_inspiration")),
     )
     if kit["armor"]:
         ch.add_item(kit["armor"])
@@ -200,12 +375,36 @@ def build_character(name: str, race: str, cls: str, abilities: dict[str, int],
         ch.add_item("shield")
     for item, qty in kit["items"]:
         ch.add_item(item, qty)
+    if background_gear:
+        for item, qty in bg["kit"]:
+            ch.add_item(item, qty)
+        ch.copper += bg["gold"] * 100
+    else:
+        ch.copper += 50 * 100  # the background's 50 GP option
+    for item, cost_gp in buy or []:
+        ch.add_item(item)
+        ch.copper -= cost_gp * 100
     return ch
 
 
+def _improve(scores: dict[str, int], ability: str) -> None:
+    room = 20 - scores[ability]
+    scores[ability] += min(2, room)
+
+
 def premade() -> Character:
-    """A ready-to-play level 3 ranger for jumping straight in."""
+    """A ready-to-play level 3 ranger for jumping straight in.
+
+    Wood Elf Hunter with the Soldier background. Standard array (DEX 15, WIS 14, CON 13, STR 12, CHA 10, INT 8),
+    Soldier adds +2 DEX and +1 CON. Fights with a longbow (Archery) or a scimitar and shortsword together:
+    Nick on the scimitar makes the second strike part of the Attack action. Took the background's 50 GP
+    instead of its gear and bought a Potion of Healing with it.
+    """
     return build_character(
-        "Thalia Brightwind", "Half-Elf", "ranger",
-        {"STR": 12, "DEX": 16, "CON": 14, "INT": 10, "WIS": 15, "CHA": 13}, level=3,
+        "Thalia Brightwind", "elf", "ranger",
+        {"STR": 12, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 10}, level=3,
+        background="soldier", background_bonus={"DEX": 2, "CON": 1}, lineage="wood elf",
+        skills=["perception", "stealth", "survival"], species_skill="insight", expertise=["stealth"],
+        masteries=["scimitar", "shortsword"], fighting_style="archery", background_gear=False,
+        buy=[("potion of healing", 50)],
     )

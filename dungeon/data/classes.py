@@ -1,55 +1,128 @@
-"""Class data: hit dice, proficiencies, spell slots and starting kits."""
+"""Class data: hit dice, proficiencies, features, spell slots and starting kits.
+
+D&D 2024 rules, from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of
+the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed
+under the Creative Commons Attribution 4.0 International License.
+"""
+
+# Starting packs, trimmed to the parts that matter in play.
+EXPLORERS_PACK = [("flask of oil", 2), ("rations", 10), ("rope", 1), ("torch", 10), ("tinderbox", 1),
+                  ("waterskin", 1), ("bedroll", 1)]
+DUNGEONEERS_PACK = [("caltrops", 1), ("crowbar", 1), ("flask of oil", 2), ("rations", 10), ("rope", 1),
+                    ("torch", 10), ("tinderbox", 1), ("waterskin", 1)]
+BURGLARS_PACK = [("ball bearings", 1), ("crowbar", 1), ("hooded lantern", 1), ("flask of oil", 7),
+                 ("rations", 5), ("rope", 1), ("tinderbox", 1), ("waterskin", 1)]
+SCHOLARS_PACK = [("book", 1), ("ink", 1), ("ink pen", 1), ("lamp", 1), ("flask of oil", 10), ("parchment", 10),
+                 ("tinderbox", 1)]
+PRIESTS_PACK = [("blanket", 1), ("holy water", 1), ("lamp", 1), ("rations", 7), ("robe", 1), ("tinderbox", 1)]
 
 CLASSES: dict[str, dict] = {
     "fighter": {
-        "hit_die": 10, "saves": ["STR", "CON"], "weapons": ["simple", "martial"],
+        "hit_die": 10, "hp_per_level": 6, "primary": "STR", "saves": ["STR", "CON"],
+        "weapons": ["simple", "martial"], "armor": ["light", "medium", "heavy", "shield"],
         "spell_ability": None, "caster": None, "extra_attack": {5: 2, 11: 3, 20: 4},
-        "skills": ["athletics", "perception", "intimidation"],
-        "kit": {"armor": "chain mail", "shield": True, "weapon": "longsword",
-                "items": [("longsword", 1), ("handaxe", 2), ("potion of healing", 1), ("rations", 5), ("torch", 5)]},
+        "skill_choices": ["acrobatics", "animal handling", "athletics", "history", "insight", "intimidation",
+                          "persuasion", "perception", "survival"],
+        "skills": ["athletics", "perception"],
+        "masteries": {1: 3, 4: 4, 10: 5, 16: 6}, "default_masteries": ["greatsword", "flail", "javelin"],
+        "fighting_style": "defense", "subclass": "champion",
+        "kit": {"armor": "chain mail", "shield": False, "weapon": "greatsword", "gold": 4,
+                "items": [("greatsword", 1), ("flail", 1), ("javelin", 8)] + DUNGEONEERS_PACK},
         "spells": [],
+        "features": {1: ["Fighting Style", "Second Wind", "Weapon Mastery"], 2: ["Action Surge", "Tactical Mind"],
+                     3: ["Champion: Improved Critical, Remarkable Athlete"], 4: ["Ability Score Improvement"],
+                     5: ["Extra Attack", "Tactical Shift"], 6: ["Ability Score Improvement"],
+                     7: ["Champion: Additional Fighting Style"], 8: ["Ability Score Improvement"],
+                     9: ["Indomitable", "Tactical Master"], 10: ["Champion: Heroic Warrior"],
+                     11: ["Two Extra Attacks"], 12: ["Ability Score Improvement"], 13: ["Studied Attacks"],
+                     14: ["Ability Score Improvement"], 15: ["Champion: Superior Critical"],
+                     16: ["Ability Score Improvement"], 17: ["Action Surge (two uses)"], 18: ["Champion: Survivor"],
+                     19: ["Epic Boon"], 20: ["Three Extra Attacks"]},
     },
     "ranger": {
-        "hit_die": 10, "saves": ["STR", "DEX"], "weapons": ["simple", "martial"],
+        "hit_die": 10, "hp_per_level": 6, "primary": "DEX", "saves": ["STR", "DEX"],
+        "weapons": ["simple", "martial"], "armor": ["light", "medium", "shield"],
         "spell_ability": "WIS", "caster": "half", "extra_attack": {5: 2},
+        "skill_choices": ["animal handling", "athletics", "insight", "investigation", "nature", "perception",
+                          "stealth", "survival"],
         "skills": ["perception", "stealth", "survival"],
-        "kit": {"armor": "leather", "shield": False, "weapon": "longbow",
-                "items": [("longbow", 1), ("arrows", 20), ("shortsword", 2), ("potion of healing", 1),
-                          ("rope", 1), ("rations", 5), ("torch", 5)]},
+        "masteries": {1: 2}, "default_masteries": ["longbow", "scimitar"],
+        "fighting_style": "archery", "fighting_style_level": 2, "subclass": "hunter",
+        "kit": {"armor": "studded leather", "shield": False, "weapon": "longbow", "gold": 7,
+                "items": [("scimitar", 1), ("shortsword", 1), ("longbow", 1), ("arrows", 20), ("quiver", 1),
+                          ("druidic focus", 1)] + EXPLORERS_PACK},
         "spells": ["hunter's mark", "cure wounds"],
+        "features": {1: ["Spellcasting", "Favored Enemy", "Weapon Mastery"], 2: ["Deft Explorer", "Fighting Style"],
+                     3: ["Hunter: Hunter's Lore, Hunter's Prey"], 4: ["Ability Score Improvement"],
+                     5: ["Extra Attack"], 6: ["Roving"], 7: ["Hunter: Defensive Tactics"],
+                     8: ["Ability Score Improvement"], 9: ["Expertise"], 10: ["Tireless"],
+                     11: ["Hunter: Superior Hunter's Prey"], 12: ["Ability Score Improvement"],
+                     13: ["Relentless Hunter"], 14: ["Nature's Veil"], 15: ["Hunter: Superior Hunter's Defense"],
+                     16: ["Ability Score Improvement"], 17: ["Precise Hunter"], 18: ["Feral Senses"],
+                     19: ["Epic Boon"], 20: ["Foe Slayer"]},
     },
     "rogue": {
-        "hit_die": 8, "saves": ["DEX", "INT"],
-        "weapons": ["simple", "hand crossbow", "longsword", "rapier", "shortsword"],
+        "hit_die": 8, "hp_per_level": 5, "primary": "DEX", "saves": ["DEX", "INT"],
+        "weapons": ["simple", "martial-finesse-or-light"], "armor": ["light"],
         "spell_ability": None, "caster": None, "extra_attack": {},
+        "skill_choices": ["acrobatics", "athletics", "deception", "insight", "intimidation", "investigation",
+                          "perception", "persuasion", "sleight of hand", "stealth"],
         "skills": ["stealth", "sleight of hand", "acrobatics", "perception"],
-        "kit": {"armor": "leather", "shield": False, "weapon": "rapier",
-                "items": [("rapier", 1), ("shortbow", 1), ("arrows", 20), ("dagger", 2),
-                          ("thieves' tools", 1), ("potion of healing", 1), ("rations", 5)]},
+        "expertise": ["stealth", "sleight of hand"],
+        "masteries": {1: 2}, "default_masteries": ["dagger", "shortsword"], "subclass": "thief",
+        "kit": {"armor": "leather", "shield": False, "weapon": "shortsword", "gold": 8,
+                "items": [("dagger", 2), ("shortsword", 1), ("shortbow", 1), ("arrows", 20), ("quiver", 1),
+                          ("thieves' tools", 1)] + BURGLARS_PACK},
         "spells": [],
+        "features": {1: ["Expertise", "Sneak Attack", "Thieves' Cant", "Weapon Mastery"], 2: ["Cunning Action"],
+                     3: ["Thief: Fast Hands, Second-Story Work", "Steady Aim"], 4: ["Ability Score Improvement"],
+                     5: ["Cunning Strike", "Uncanny Dodge"], 6: ["Expertise"], 7: ["Evasion", "Reliable Talent"],
+                     8: ["Ability Score Improvement"], 9: ["Thief: Supreme Sneak"], 10: ["Ability Score Improvement"],
+                     11: ["Improved Cunning Strike"], 12: ["Ability Score Improvement"],
+                     13: ["Thief: Use Magic Device"], 14: ["Devious Strikes"], 15: ["Slippery Mind"],
+                     16: ["Ability Score Improvement"], 17: ["Thief: Thief's Reflexes"], 18: ["Elusive"],
+                     19: ["Epic Boon"], 20: ["Stroke of Luck"]},
     },
     "wizard": {
-        "hit_die": 6, "saves": ["INT", "WIS"],
-        "weapons": ["dagger", "quarterstaff", "light crossbow"],
+        "hit_die": 6, "hp_per_level": 4, "primary": "INT", "saves": ["INT", "WIS"],
+        "weapons": ["simple"], "armor": [],
         "spell_ability": "INT", "caster": "full", "extra_attack": {},
+        "skill_choices": ["arcana", "history", "insight", "investigation", "medicine", "nature", "religion"],
         "skills": ["arcana", "investigation"],
-        "kit": {"armor": None, "shield": False, "weapon": "quarterstaff",
-                "items": [("quarterstaff", 1), ("dagger", 1), ("spellbook", 1), ("component pouch", 1),
-                          ("potion of healing", 1), ("rations", 5)]},
+        "masteries": {}, "subclass": "evoker",
+        "kit": {"armor": None, "shield": False, "weapon": "quarterstaff", "gold": 5,
+                "items": [("dagger", 2), ("quarterstaff", 1), ("robe", 1), ("spellbook", 1)] + SCHOLARS_PACK},
         "spells": ["fire bolt", "magic missile", "burning hands", "thunderwave"],
+        "features": {1: ["Spellcasting", "Ritual Adept", "Arcane Recovery"], 2: ["Scholar"],
+                     3: ["Evoker: Evocation Savant, Potent Cantrip"], 4: ["Ability Score Improvement"],
+                     5: ["Memorize Spell"], 6: ["Evoker: Sculpt Spells"], 8: ["Ability Score Improvement"],
+                     10: ["Evoker: Empowered Evocation"], 12: ["Ability Score Improvement"],
+                     14: ["Evoker: Overchannel"], 16: ["Ability Score Improvement"], 18: ["Spell Mastery"],
+                     19: ["Epic Boon"], 20: ["Signature Spells"]},
     },
     "cleric": {
-        "hit_die": 8, "saves": ["WIS", "CHA"], "weapons": ["simple"],
+        "hit_die": 8, "hp_per_level": 5, "primary": "WIS", "saves": ["WIS", "CHA"],
+        "weapons": ["simple"], "armor": ["light", "medium", "shield"],
         "spell_ability": "WIS", "caster": "full", "extra_attack": {},
-        "skills": ["medicine", "insight", "religion"],
-        "kit": {"armor": "scale mail", "shield": True, "weapon": "mace",
-                "items": [("mace", 1), ("light crossbow", 1), ("bolts", 20), ("holy symbol", 1),
-                          ("potion of healing", 1), ("rations", 5)]},
+        "skill_choices": ["history", "insight", "medicine", "persuasion", "religion"],
+        "skills": ["insight", "religion"],
+        "masteries": {}, "divine_order": "protector", "subclass": "life",
+        "kit": {"armor": "chain shirt", "shield": True, "weapon": "mace", "gold": 7,
+                "items": [("mace", 1), ("holy symbol", 1)] + PRIESTS_PACK},
         "spells": ["sacred flame", "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith"],
+        "features": {1: ["Spellcasting", "Divine Order"], 2: ["Channel Divinity: Divine Spark, Turn Undead"],
+                     3: ["Life Domain: Disciple of Life, Preserve Life"], 4: ["Ability Score Improvement"],
+                     5: ["Sear Undead"], 6: ["Life Domain: Blessed Healer"], 7: ["Blessed Strikes"],
+                     8: ["Ability Score Improvement"], 10: ["Divine Intervention"],
+                     12: ["Ability Score Improvement"], 14: ["Improved Blessed Strikes"],
+                     16: ["Ability Score Improvement"], 17: ["Life Domain: Supreme Healing"],
+                     19: ["Epic Boon"], 20: ["Greater Divine Intervention"]},
     },
 }
 
-# Full-caster spell slots by character level (slots per spell level 1..9).
+SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain"}
+
+# Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {
     1: [2], 2: [3], 3: [4, 2], 4: [4, 3], 5: [4, 3, 2], 6: [4, 3, 3], 7: [4, 3, 3, 1],
     8: [4, 3, 3, 2], 9: [4, 3, 3, 3, 1], 10: [4, 3, 3, 3, 2], 11: [4, 3, 3, 3, 2, 1],
@@ -58,12 +131,14 @@ FULL_CASTER = {
     18: [4, 3, 3, 3, 3, 1, 1, 1, 1], 19: [4, 3, 3, 3, 3, 2, 1, 1, 1], 20: [4, 3, 3, 3, 3, 2, 2, 1, 1],
 }
 
+ASI_LEVELS = {4, 8, 12, 16, 19}
+
 
 def spell_slots(cls: str, level: int) -> list[int]:
     caster = CLASSES[cls]["caster"]
     if caster == "full":
         slots = FULL_CASTER[level]
-    elif caster == "half" and level >= 2:
+    elif caster == "half":  # 2024 half casters (Ranger, Paladin) have slots from level 1
         slots = FULL_CASTER[(level + 1) // 2]
     else:
         slots = []
@@ -71,8 +146,35 @@ def spell_slots(cls: str, level: int) -> list[int]:
 
 
 def attacks_per_action(cls: str, level: int) -> int:
-    n = 1
-    for lvl, count in sorted(CLASSES[cls]["extra_attack"].items()):
+    return _by_level(CLASSES[cls]["extra_attack"], level, 1)
+
+
+def mastery_count(cls: str, level: int) -> int:
+    return _by_level(CLASSES[cls]["masteries"], level, 0)
+
+
+def features_at(cls: str, level: int) -> list[str]:
+    return CLASSES[cls]["features"].get(level, [])
+
+
+def _by_level(table: dict[int, int], level: int, default: int) -> int:
+    n = default
+    for lvl, count in sorted(table.items()):
         if level >= lvl:
             n = count
     return n
+
+
+# Uses per rest of class resources, by class level.
+RESOURCES = {
+    "second wind":    ("fighter", {1: 2, 4: 3, 10: 4}, "short1"),  # regain 1 on a short rest, all on a long rest
+    "action surge":   ("fighter", {2: 1, 17: 2}, "short"),
+    "favored enemy":  ("ranger", {1: 2, 5: 3, 9: 4, 13: 5, 17: 6}, "long"),
+    "channel divinity": ("cleric", {2: 2, 6: 3, 18: 4}, "short1"),
+    "arcane recovery": ("wizard", {1: 1}, "long"),
+}
+
+
+def resource_max(name: str, cls: str, level: int) -> int:
+    owner, table, _ = RESOURCES[name]
+    return _by_level(table, level, 0) if owner == cls else 0

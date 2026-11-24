@@ -106,8 +106,11 @@ class Dice:
     def die(self, sides: int) -> int:
         return self.rng.randint(1, sides)
 
-    def roll(self, expr: str, advantage: int = 0, crit: bool = False) -> Roll:
-        """Roll an expression. `advantage` applies to a lone d20; `crit` doubles the dice."""
+    def roll(self, expr: str, advantage: int = 0, crit: bool = False, floor: int = 0) -> Roll:
+        """Roll an expression. `advantage` applies to a lone d20; `crit` doubles the dice.
+
+        floor: treat damage dice below this as this (Great Weapon Fighting counts 1s and 2s as 3s).
+        """
         groups, mod = parse(expr)
         out: list[DieGroup] = []
         used_adv = False
@@ -120,5 +123,8 @@ class Dice:
                 used_adv = True
             else:
                 n = count * 2 if crit else count
-                out.append(DieGroup(sign, sides, [self.die(sides) for _ in range(n)]))
+                faces = [self.die(sides) for _ in range(n)]
+                if floor and sides != 20:
+                    faces = [max(f, floor) for f in faces]
+                out.append(DieGroup(sign, sides, faces))
         return Roll(expr, out, mod, advantage if used_adv else 0)

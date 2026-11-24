@@ -1,4 +1,9 @@
-"""Core D&D 5e rules: abilities, skills, proficiency, XP, conditions, glossary."""
+"""Core rules (D&D 2024, SRD 5.2.1): abilities, skills, proficiency, XP, conditions, glossary.
+
+This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1")
+by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1
+is licensed under the Creative Commons Attribution 4.0 International License.
+"""
 
 from __future__ import annotations
 
@@ -78,35 +83,49 @@ def combine(*sources: int) -> int:
     return 0 if adv == dis else (1 if adv else -1)
 
 
-# ── Conditions ──────────────────────────────────────────────────────────────
-# attack:   effect on this creature's attack rolls
-# check:    effect on this creature's ability checks
-# attacked: effect on attack rolls made AGAINST this creature
-# no_actions / fail_str_dex: as named
-
+# ── Conditions (2024 Rules Glossary) ────────────────────────────────────────
+# attack:      effect on this creature's attack rolls
+# attacked:    effect on attack rolls against this creature
+# check:       effect on its ability checks
+# dex_save:    effect on its DEX saves
+# no_actions:  it can't take actions, bonus actions or reactions (Incapacitated)
+# fail_str_dex: it automatically fails STR and DEX saves
+# crit_near:   any hit from within 5 feet is a critical hit
+# speed0:      it can't move
 CONDITIONS: dict[str, dict] = {
     "blinded": {"attack": -1, "attacked": 1,
                 "desc": "You can't see. Your attacks have disadvantage, and attacks against you have advantage."},
     "charmed": {"desc": "You can't attack the charmer, and it has advantage on social checks against you."},
     "deafened": {"desc": "You can't hear, and automatically fail checks that need hearing."},
+    "exhaustion": {"desc": "Each level takes 2 off every d20 roll you make and 5 feet off your speed. "
+                           "A long rest removes one level. At 6 levels you die."},
     "frightened": {"attack": -1, "check": -1,
-                   "desc": "Disadvantage on attacks and checks while you can see the source of your fear. You can't move closer to it."},
-    "grappled": {"desc": "Your speed is 0. Break free with an Athletics or Acrobatics check."},
-    "incapacitated": {"no_actions": True, "desc": "You can't take actions or reactions."},
+                   "desc": "Disadvantage on attacks and checks while you can see the source of your fear. "
+                           "You can't move closer to it."},
+    "grappled": {"speed0": True,
+                 "desc": "Your speed is 0, and you have disadvantage on attacks against anyone except the grappler. "
+                         "Spend your action to escape with an Athletics or Acrobatics check."},
+    "incapacitated": {"no_actions": True,
+                      "desc": "You can't take actions, bonus actions or reactions, your concentration breaks, "
+                              "and you can't speak."},
     "invisible": {"attack": 1, "attacked": -1,
-                  "desc": "You can't be seen. Your attacks have advantage, and attacks against you have disadvantage."},
-    "paralyzed": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
-                  "desc": "You can't move or act. You fail STR and DEX saves, and attacks against you have advantage."},
-    "poisoned": {"attack": -1, "check": -1,
-                 "desc": "Disadvantage on attack rolls and ability checks."},
-    "prone": {"attack": -1, "attacked": 1,
-              "desc": "You're on the ground. Your attacks have disadvantage. Melee attacks against you have advantage, ranged ones disadvantage. Standing up costs half your movement."},
-    "restrained": {"attack": -1, "attacked": 1, "dex_save": -1,
-                   "desc": "Your speed is 0. Disadvantage on attacks and DEX saves, and attacks against you have advantage."},
+                  "desc": "You can't be seen. Your attacks have advantage, and attacks against you have disadvantage. "
+                          "Advantage on initiative."},
+    "paralyzed": {"no_actions": True, "attacked": 1, "fail_str_dex": True, "crit_near": True, "speed0": True,
+                  "desc": "You can't move or act. You fail STR and DEX saves, attacks against you have advantage, "
+                          "and hits from within 5 feet are critical hits."},
+    "poisoned": {"attack": -1, "check": -1, "desc": "Disadvantage on attack rolls and ability checks."},
+    "prone": {"attack": -1,
+              "desc": "You're on the ground. Your attacks have disadvantage. Attacks against you have advantage "
+                      "from within 5 feet and disadvantage from farther away. Standing up costs half your movement."},
+    "restrained": {"attack": -1, "attacked": 1, "dex_save": -1, "speed0": True,
+                   "desc": "Your speed is 0. Disadvantage on attacks and DEX saves, and attacks against you have "
+                           "advantage."},
     "stunned": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
                 "desc": "You can't act. You fail STR and DEX saves, and attacks against you have advantage."},
-    "unconscious": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
-                    "desc": "You're knocked out at 0 HP. You make death saving throws at the start of each turn."},
+    "unconscious": {"no_actions": True, "attacked": 1, "fail_str_dex": True, "crit_near": True, "speed0": True,
+                    "desc": "You're knocked out: incapacitated and prone. You fail STR and DEX saves, attacks against "
+                            "you have advantage, and hits from within 5 feet are critical hits."},
 }
 
 
@@ -114,12 +133,13 @@ def condition_effect(conditions: list[str], key: str) -> int:
     return combine(*(CONDITIONS.get(c, {}).get(key, 0) for c in conditions))
 
 
-def attacked_effect(conditions: list[str], ranged: bool) -> int:
+def attacked_effect(conditions: list[str], near: bool) -> int:
+    """Advantage on attacks against a creature with these conditions. near: attacker within 5 feet."""
     vals = []
     for c in conditions:
-        if c == "prone":
-            vals.append(-1 if ranged else 1)
-        else:
+        if c in ("prone", "unconscious"):
+            vals.append(1 if near else -1)
+        if c != "prone":
             vals.append(CONDITIONS.get(c, {}).get("attacked", 0))
     return combine(*vals)
 
@@ -128,9 +148,38 @@ def cannot_act(conditions: list[str]) -> bool:
     return any(CONDITIONS.get(c, {}).get("no_actions") for c in conditions)
 
 
+def cannot_move(conditions: list[str]) -> bool:
+    return any(CONDITIONS.get(c, {}).get("speed0") for c in conditions)
+
+
+def auto_crit(conditions: list[str], near: bool) -> bool:
+    return near and any(CONDITIONS.get(c, {}).get("crit_near") for c in conditions)
+
+
 # ── Beginner glossary (answered locally, no AI needed) ──────────────────────
 
 GLOSSARY = {
+    "range": "In this app, each enemy is either close (within reach, so you can hit it hand to hand) or far (you need a bow, a thrown weapon or a spell). /move goblin steps up to one; /move away backs off.",
+    "opportunity attack": "When you move out of an enemy's reach, it gets one free swing at you using its reaction. Disengage first (/disengage) to avoid it. You get the same free swing when an enemy runs from you.",
+    "reaction": "One quick response per round, even on someone else's turn, like an opportunity attack. It comes back at the start of your turn.",
+    "bonus action": "A small extra thing you can do on your turn if something gives you one, like hunter's mark, healing word, or an off-hand attack. One per turn, alongside your action.",
+    "two-weapon fighting": "Attack with a Light weapon (shortsword, dagger, scimitar) and you can make one extra attack with a different Light weapon as a bonus action: /attack goblin offhand. That extra hit doesn't add your ability modifier to damage, unless you have the Two-Weapon Fighting style. With the Nick mastery it doesn't even cost your bonus action.",
+    "weapon mastery": "Some classes can use a weapon's mastery property: a special trick that happens when you hit (or miss). Nick, Vex, Sap, Slow, Push, Topple, Graze and Cleave. /rules nick explains each one. The app applies them for you.",
+    "heroic inspiration": "A reroll you can save up. Humans get it after every long rest; the GM can award it too. Type /inspiration to use it on your next failed d20 roll.",
+    "exhaustion": "Each level of exhaustion takes 2 off every d20 roll you make. A long rest removes one level. Six levels kills you.",
+    "bloodied": "A creature is Bloodied when it's at half its hit points or fewer. Some abilities care about that.",
+    "species": "Your character's people: human, elf, dwarf, halfling, gnome, orc, dragonborn, goliath or tiefling. In the 2024 rules it gives special traits but not ability score bonuses; those come from your background.",
+    "background": "What your character did before adventuring (acolyte, criminal, sage, soldier). It raises your ability scores, and gives you two skills and an origin feat.",
+    "feat": "A special talent. Everyone gets an origin feat from their background, like Alert or Savage Attacker. Fighting styles are feats too.",
+    "dodge": "Spend your action so attacks against you have disadvantage until your next turn, and you make DEX saves with advantage.",
+    "hide": "Spend your action on a DC 15 Stealth check while out of sight. Succeed and you're Invisible: advantage on your attacks, disadvantage against you, until you attack or make noise.",
+    "sneak attack": "Rogues deal extra damage once per turn when they hit with a finesse or ranged weapon and have advantage on the attack.",
+    "disengage": "Spend your action so that moving away this turn doesn't provoke opportunity attacks. Rogues (Cunning Action) and goblins can do it as a bonus action.",
+    "dash": "Spend your action to move a second time this turn. Rogues can do it as a bonus action.",
+    "shove": "An Unarmed Strike option that replaces one attack: the enemy makes a STR or DEX save (its choice) against 8 + your STR modifier + proficiency. If it fails, it's knocked prone.",
+    "grapple": "An Unarmed Strike option that replaces one attack: the enemy makes a STR or DEX save against 8 + your STR modifier + proficiency. If it fails, it's Grappled and can't move. It ends if you move away.",
+    "escape": "If something grapples you, spend your action on an Athletics or Acrobatics check against its escape DC. Caught in a web? Attack the web to break it.",
+    "movement": "Each turn you get one move as well as your action: step up to an enemy, back off, or stand up from prone. Dash gives you another.",
     "ability check": "Roll a d20 and add a modifier to see whether you succeed at something uncertain. Meet or beat the DC to succeed.",
     "advantage": "Roll two d20s and keep the higher. Disadvantage: keep the lower. If you have both, they cancel out.",
     "ac": "Armor Class. How hard you are to hit. An attack hits if its roll is equal to or higher than your AC.",
@@ -140,14 +189,16 @@ GLOSSARY = {
     "death saves": "At 0 HP you roll a d20 each turn. 10 or more is a success, 9 or less a failure. 3 successes and you're stable; 3 failures and you die. A natural 20 brings you back with 1 HP.",
     "hit dice": "A pool you spend on a short rest to heal. Each one heals one die roll plus your CON modifier.",
     "hp": "Hit Points. Damage takes them away. At 0 you fall unconscious.",
-    "initiative": "Decides turn order in combat. Everyone rolls a d20 and adds their DEX modifier.",
+    "initiative": "Decides turn order in combat. Everyone rolls a d20 and adds their DEX modifier. Anyone caught by surprise rolls with disadvantage.",
+    "surprise": "If you're caught unawares when a fight starts, you roll initiative with disadvantage. (In the 2024 rules you no longer lose your first turn.)",
     "modifier": "A bonus that comes from an ability score: (score - 10) / 2, rounded down. A 16 gives +3.",
     "proficiency": "A bonus (+2 at levels 1-4) added to things you're trained in, such as your skills, weapons and some saving throws.",
-    "long rest": "8 hours of sleep. Restores all HP, half your hit dice and all spell slots.",
+    "long rest": "8 hours of sleep. Restores all HP, all your hit dice and all spell slots, and removes one level of exhaustion.",
     "saving throw": "A d20 roll to resist something bad, such as poison, a fireball or a trap.",
-    "short rest": "An hour's break. You can spend hit dice to heal.",
+    "short rest": "An hour's break. You can spend hit dice to heal, and some features (like a fighter's Second Wind) come back.",
+    "potion": "Drinking a potion, or giving one to someone next to you, is a bonus action. A Potion of Healing restores 2d4+2 HP.",
     "spell slot": "Fuel for spells. Casting a spell of level 1 or higher uses up a slot. They come back after a long rest. Cantrips (level 0) are free.",
-    "turn": "On your turn you can move, take one action (attack, cast, dash, hide…) and possibly a bonus action.",
+    "turn": "On your turn you can move, take one action (attack, cast a spell, dash, dodge, hide…) and possibly a bonus action.",
 }
 
 

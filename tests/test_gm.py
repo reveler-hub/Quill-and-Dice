@@ -172,3 +172,14 @@ def test_backend_choice(monkeypatch):
     assert gm.backend == "cli" and gm.online and not gm.started
     state.gm_session_id = "abc"
     assert gm.started
+
+
+def test_recap_reaches_both_backends_and_resumes_instead_of_restarting(monkeypatch):
+    from dungeon.gm import OPENING, RESUME, opening_prompt
+    from dungeon.gm_cli import CLIGameMaster
+    state = GameState(premade())
+    assert opening_prompt(state) == OPENING
+    state.story_summary = "Thalia rescued a carter from goblins."
+    assert opening_prompt(state) == RESUME
+    opts = CLIGameMaster(state, Dice())._options()
+    assert "rescued a carter" in opts.system_prompt

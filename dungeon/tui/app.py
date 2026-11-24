@@ -20,12 +20,22 @@ from ..gm import GameMaster, TurnResult, make_game_master
 from ..rules import titled
 from ..state import SAVE_DIR, GameState
 
-ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "gear": "•"}
+ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🫙", "gear": "•"}
 
 
 def gm_markup(text: str) -> str:
     """Make Claude's prose safe for Rich markup, turning *emphasis* into italics."""
     return re.sub(r"\*([^*\n]+)\*", r"[i]\1[/i]", escape(text.strip()))
+
+
+def _short(name: str, width: int = 13) -> str:
+    """Fit a name in the sidebar, keeping a trailing number: 'Goblin Warrior 12' -> 'Goblin Warr…12'."""
+    if len(name) <= width:
+        return name
+    head, _, num = name.rpartition(" ")
+    if head and num.isdigit():
+        return head[: width - len(num) - 1].rstrip() + "…" + num
+    return name[: width - 1] + "…"
 
 
 def _bar(ratio: float, width: int = 5) -> str:
@@ -42,7 +52,7 @@ class CharacterSheet(VerticalScroll):
     def compose(self) -> ComposeResult:
         c = self.state.character
         yield Static(f"[b]{c.name}[/b]", classes="char-name")
-        yield Static(f"{c.race} {titled(c.cls)} · Level {c.level}", classes="muted")
+        yield Static(c.summary_line, classes="muted")
 
         temp = f" [#7dcfff]+{c.temp_hp} temp[/]" if c.temp_hp else ""
         yield Static(f"[b]HP[/b]  {c.hp} / {c.hp_max}{temp}", classes="stat-label")
@@ -73,10 +83,26 @@ class CharacterSheet(VerticalScroll):
         for skill in c.skill_profs:
             yield Static(f"[#e0af68]•[/] {titled(skill):<16} [b]{c.skill_bonus(skill):+d}[/b]", classes="row")
 
+        feats = [titled(f) for f in c.feats]
+        res = c.resources()
+        if res or c.heroic_inspiration or c.masteries or feats:
+            yield Static("FEATURES", classes="section-title")
+            for name, left, mx in res:
+                yield Static(f"{titled(name):<17}[b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]", classes="row")
+            if c.heroic_inspiration:
+                armed = " [dim](ready)[/dim]" if c.inspiration_armed else ""
+                yield Static(f"[#e0af68]✦ Heroic Inspiration[/]{armed}", classes="row")
+            for w in c.masteries:
+                mastery = E.WEAPONS[w]["mastery"] if w in E.WEAPONS else "?"
+                yield Static(f"[dim]Mastery[/dim] {titled(w)} [#bb9af7]{titled(mastery)}[/]", classes="row")
+            if feats:
+                yield Static(f"[dim]Feats[/dim] {', '.join(feats)}", classes="row")
+
         if c.conditions or c.death.successes or c.death.failures:
             yield Static("CONDITIONS", classes="section-title")
             for cond in c.conditions:
-                yield Static(f"☠ {titled(cond)}", classes="condition")
+                label = f"Exhaustion {c.exhaustion}" if cond == "exhaustion" else titled(cond)
+                yield Static(f"☠ {label}", classes="condition")
             if c.hp == 0 and not c.death.dead:
                 yield Static(f"Death saves  [#9ece6a]{'●' * c.death.successes}{'○' * (3 - c.death.successes)}[/]  "
                              f"[#f7768e]{'●' * c.death.failures}{'○' * (3 - c.death.failures)}[/]", classes="row")
@@ -100,14 +126,19 @@ class SidePanel(VerticalScroll):
                     yield Static(f"{mark} {cb.name.split()[0]:<13}[dim]{cb.initiative:>3}[/dim]  {c.hp}/{c.hp_max}",
                                  classes="combatant player")
                 elif cb.active:
-                    yield Static(f"{mark} {cb.name[:13]:<13}[dim]{cb.initiative:>3}[/dim]  {_bar(cb.hp / cb.hp_max)}",
+                    where = "[#f7768e]close[/]" if cb.range == "close" else "[#7dcfff]far[/]"
+                    yield Static(f"{mark} {_short(cb.name):<13}[dim]{cb.initiative:>3}[/dim]  {_bar(cb.hp / cb.hp_max)} {where}",
                                  classes="combatant enemy")
+                    if cb.conditions:
+                        yield Static(f"[dim]    {', '.join(cb.conditions)}[/dim]", classes="combatant")
                 else:
-                    yield Static(f"[dim]  {cb.name[:13]:<13}     {cb.status}[/dim]", classes="combatant")
+                    yield Static(f"[dim]  {_short(cb.name):<13}     {cb.status}[/dim]", classes="combatant")
             if enc.is_player_turn:
                 act = "[#9ece6a]●[/]" if not enc.action_used or enc.attacks_left else "[dim]○[/dim]"
                 bonus = "[#9ece6a]●[/]" if not enc.bonus_used else "[dim]○[/dim]"
-                yield Static(f"  Action {act}  Bonus {bonus}  [dim]/end when done[/dim]", classes="row")
+                move = "[#9ece6a]●[/]" if enc.moves_left > 0 else "[dim]○[/dim]"
+                yield Static(f"  Action {act}  Bonus {bonus}  Move {move}", classes="row")
+                yield Static("  [dim]/end when done[/dim]", classes="row")
 
         if any(c.slots_max) or c.spells:
             yield Static("SPELLS", classes="section-title")
@@ -147,7 +178,7 @@ class SidePanel(VerticalScroll):
         if c.hp == 0 and not c.death.dead:
             return "DEATH SAVES", rules.GLOSSARY["death saves"]
         for cond in c.conditions:
-            return cond.upper(), rules.CONDITIONS[cond]["desc"]
+            return cond.upper(), rules.CONDITIONS[cond]["desc"] + (" /escape to break free." if c.grappled_by else "")
         if s.encounter:
             return "YOUR TURN", rules.GLOSSARY["turn"] + " Try /attack or /cast, then /end."
         if c.hp < c.hp_max // 2:

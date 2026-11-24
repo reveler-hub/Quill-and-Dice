@@ -58,16 +58,37 @@ class GameState:
     def summary_for_gm(self) -> str:
         """A few compact lines of state. This is all Claude sees of the numbers."""
         c = self.character
-        lines = [f"PC: {c.name}, {c.race} {c.cls} {c.level}. HP {c.hp}/{c.hp_max}, AC {c.ac}."]
-        if c.conditions:
-            lines.append("Conditions: " + ", ".join(c.conditions))
+        lines = [f"PC: {c.name}, {c.summary_line}. HP {c.hp}/{c.hp_max}, AC {c.ac}."]
+        status = list(c.conditions)
+        if c.exhaustion:
+            status = [x for x in status if x != "exhaustion"] + [f"exhaustion {c.exhaustion}"]
+        if c.grappled_by:
+            status.append(f"held by {c.grappled_by.get('name', 'something')}")
+        if "hidden" in c.effects:
+            status.append("hidden")
+        if status:
+            lines.append("Conditions: " + ", ".join(status))
+        extras = [f"{n} {left}/{mx}" for n, left, mx in c.resources()]
+        if c.heroic_inspiration:
+            extras.append("Heroic Inspiration")
+        if extras:
+            lines.append("Features: " + ", ".join(extras))
         if c.concentration:
             lines.append(f"Concentrating on: {c.concentration}")
         lines.append(f"Where: {self.location}. {self.time_str}.")
         if self.encounter:
             enc = self.encounter
-            foes = "; ".join(f"{e.name} ({e.health_word()})" for e in enc.enemies())
-            turn = "player's turn" if enc.is_player_turn else f"{enc.current().name}'s turn"
+            def foe(e):
+                bits = [e.health_word()] + ([e.range] + e.conditions if e.active else [])
+                return f"{e.name} ({', '.join(bits)})"
+            foes = "; ".join(foe(e) for e in enc.enemies())
+            if enc.is_player_turn:
+                act = "free" if not enc.action_used else (f"{enc.attacks_left} attack left" if enc.attacks_left else "used")
+                turn = (f"player's turn (action {act}, bonus {'used' if enc.bonus_used else 'free'}, "
+                        f"move {'free' if enc.moves_left > 0 else 'used'}"
+                        + (", disengaged" if enc.disengaged else "") + ")")
+            else:
+                turn = f"{enc.current().name}'s turn"
             lines.append(f"COMBAT round {enc.round}, {turn}: {foes}")
         active = [q.title for q in self.quests if q.status == "active"]
         if active:

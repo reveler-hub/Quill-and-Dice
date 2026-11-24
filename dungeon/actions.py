@@ -1,11 +1,11 @@
-"""Out-of-combat mechanics and things that affect the player directly."""
+"""Mechanics that affect the player directly: d20 tests, HP, items, rests and levelling (2024 rules)."""
 
 from __future__ import annotations
 
 from . import rules
 from .data import classes as C
 from .data import equipment as E
-from .dice import Dice, DiceError, signed
+from .dice import Dice, DiceError, Roll, signed
 from .rules import titled
 from .events import Event, error, info
 from .state import GameState
@@ -21,6 +21,44 @@ def roll(state: GameState, dice: Dice, expr: str, adv: int = 0) -> list[Event]:
     return [Event("roll", f"🎲 [b]{expr}[/b] · {r.detail()}")]
 
 
+# ── D20 Tests ───────────────────────────────────────────────────────────────
+
+def d20_test(state: GameState, dice: Dice, bonus: int, adv: int = 0, target: int | None = None,
+             attack: bool = False, bless: bool = True) -> tuple[Roll, list[str]]:
+    """Roll one of the player's D20 Tests (ability check, saving throw or attack roll).
+
+    Applies Exhaustion (-2 per level), Bless (+1d4 on attacks and saves), Halfling Luck (reroll a 1)
+    and an armed Heroic Inspiration (reroll a failure). Returns the roll and notes to show with it.
+    """
+    ch = state.character
+    expr = f"1d20{signed(bonus - 2 * ch.exhaustion)}" + ("+1d4" if bless and "bless" in ch.effects else "")
+    notes: list[str] = []
+    r = dice.roll(expr, adv)
+    if r.natural == 1 and ch.species_data.get("luck"):
+        r = dice.roll(expr, adv)
+        notes.append("🍀 Luck: rerolled a 1")
+    if target is not None and ch.heroic_inspiration and ch.inspiration_armed and not _passes(r, target, attack):
+        old = r.total
+        r = dice.roll(expr, adv)
+        ch.heroic_inspiration = ch.inspiration_armed = False
+        notes.append(f"✨ Heroic Inspiration: rerolled (was {old})")
+    if ch.exhaustion:
+        notes.append(f"exhaustion −{2 * ch.exhaustion}")
+    return r, notes
+
+
+def _passes(r: Roll, target: int, attack: bool) -> bool:
+    if attack and r.natural == 20:
+        return True
+    if attack and r.natural == 1:
+        return False
+    return r.total >= target
+
+
+def with_notes(text: str, notes: list[str]) -> str:
+    return text + "".join(f"  [dim]{n}[/dim]" for n in notes)
+
+
 def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None,
                   adv: int = 0) -> tuple[list[Event], bool | None]:
     ch = state.character
@@ -29,29 +67,41 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
     except ValueError as e:
         return [error(str(e))], None
     bonus = ch.skill_bonus(key) if kind == "skill" else ch.mod(key)
-    adv = rules.combine(adv, rules.condition_effect(ch.conditions, "check"))
-    r = dice.roll(f"1d20{signed(bonus)}", adv)
+    sources = [adv, rules.condition_effect(ch.conditions, "check")]
+    if key == "stealth" and ch.armor and E.split_magic(ch.armor)[0] in E.STEALTH_DISADVANTAGE:
+        sources.append(-1)
+    if key == "athletics" and ch.subclass == "champion" and ch.level >= 3:
+        sources.append(1)  # Remarkable Athlete
+    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False)
     label = rules.stat_label(kind, key)
-    return _resolve_d20(f"{label} check", r, dc)
+    return _resolve_d20(f"{label} check", r, dc, notes)
 
 
 def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = None,
-                 adv: int = 0) -> tuple[list[Event], bool | None]:
+                 adv: int = 0, vs_condition: str | None = None) -> tuple[list[Event], bool | None]:
     ch = state.character
     ab = ability.upper()[:3]
     if ab not in rules.ABILITIES:
         return [error(f"'{ability}' isn't an ability (STR, DEX, CON, INT, WIS, CHA).")], None
     label = f"{rules.ABILITY_NAMES[ab]} save"
-    if ab in ("STR", "DEX") and any(rules.CONDITIONS.get(c, {}).get("fail_str_dex") for c in ch.conditions):
+    if ab in ("STR", "DEX") and rules.condition_effect(ch.conditions, "fail_str_dex"):
         text = f"🎲 [b]{label}[/b] · automatic failure (you're incapacitated)"
         return [Event("roll", text, f"{label}: auto-fail (incapacitated)")], False
-    dex_pen = rules.condition_effect(ch.conditions, "dex_save") if ab == "DEX" else 0
-    adv = rules.combine(adv, dex_pen)
-    expr = f"1d20{signed(ch.save_bonus(ab))}" + ("+1d4" if "bless" in ch.effects else "")
-    return _resolve_d20(label, dice.roll(expr, adv), dc)
+    sp = ch.species_data
+    sources = [adv]
+    if ab == "DEX":
+        sources.append(rules.condition_effect(ch.conditions, "dex_save"))
+        if state.encounter and state.encounter.dodging:
+            sources.append(1)
+    if ab in sp.get("save_adv", []):
+        sources.append(1)  # Gnomish Cunning
+    if vs_condition and vs_condition in sp.get("save_adv_vs", []):
+        sources.append(1)  # Dwarven Resilience, Fey Ancestry, Brave
+    r, notes = d20_test(state, dice, ch.save_bonus(ab), rules.combine(*sources), dc)
+    return _resolve_d20(label, r, dc, notes)
 
 
-def _resolve_d20(label: str, r, dc: int | None) -> tuple[list[Event], bool | None]:
+def _resolve_d20(label: str, r: Roll, dc: int | None, notes: list[str] | None = None) -> tuple[list[Event], bool | None]:
     text = f"🎲 [b]{label}[/b] · {r.detail()}"
     gm = f"{label}: {r.total}"
     success = None
@@ -66,27 +116,49 @@ def _resolve_d20(label: str, r, dc: int | None) -> tuple[list[Event], bool | Non
     elif r.natural == 1:
         text += "  [dim]natural 1…[/dim]"
         gm += " (nat 1)"
-    return [Event("roll", text, gm)], success
+    return [Event("roll", with_notes(text, notes or []), gm)], success
+
+
+def arm_inspiration(state: GameState) -> list[Event]:
+    ch = state.character
+    if not ch.heroic_inspiration:
+        return [error("You don't have Heroic Inspiration right now. Humans regain it on a long rest, "
+                      "and the GM can award it.")]
+    ch.inspiration_armed = not ch.inspiration_armed
+    if ch.inspiration_armed:
+        return [info("✨ Heroic Inspiration ready: your next failed d20 roll is rerolled.", None)]
+    return [info("Heroic Inspiration saved for later.", None)]
 
 
 # ── HP ──────────────────────────────────────────────────────────────────────
 
-def damage_player(state: GameState, dice: Dice, amount: int, dtype: str = "",
+def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, str]], dtype: str = "",
                   crit: bool = False) -> list[Event]:
+    """Hurt the player. amount can be a number of one type, or [(amount, type), ...] from one hit."""
     ch = state.character
     events: list[Event] = []
-    if ch.death.dead or amount <= 0:
+    parts = amount if isinstance(amount, list) else [(amount, dtype)]
+    total = 0
+    resisted = []
+    for amt, kind in parts:
+        if kind and kind in ch.resist:
+            amt //= 2
+            resisted.append(kind)
+        total += max(0, amt)
+    if resisted:
+        events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage (halved).[/dim]"))
+    if ch.death.dead or total <= 0:
         return events
-    absorbed = min(ch.temp_hp, amount)
+    absorbed = min(ch.temp_hp, total)
     ch.temp_hp -= absorbed
-    amount -= absorbed
+    total -= absorbed
     if absorbed:
         events.append(info(f"[dim]{absorbed} absorbed by temporary HP.[/dim]"))
-    if amount <= 0:
+    if total <= 0:
         return events
 
     if ch.hp > 0:
-        ch.hp -= amount
+        ch.hp -= total
         if ch.hp <= 0:
             overflow = -ch.hp
             ch.hp = 0
@@ -94,16 +166,21 @@ def damage_player(state: GameState, dice: Dice, amount: int, dtype: str = "",
                 ch.death.dead = True
                 events.append(Event("combat", "[b #f7768e]💀 The blow is overwhelming. You are killed outright.[/]",
                                     "PC killed outright by massive damage"))
+            elif ch.spend_use("relentless endurance"):
+                ch.hp = 1
+                events.append(Event("combat", "[b #e0af68]🔥 Relentless Endurance! You refuse to fall and stay "
+                                              "on your feet with 1 HP.[/]", "PC drops to 1 HP instead (Relentless Endurance)"))
             else:
                 ch.death.reset()
-                if "unconscious" not in ch.conditions:
-                    ch.conditions.append("unconscious")
+                for c in ("unconscious", "prone"):
+                    if c not in ch.conditions:
+                        ch.conditions.append(c)
                 events.append(Event("combat", "[b #f7768e]💀 You drop to 0 HP and fall unconscious![/]",
                                     "PC drops to 0 HP, unconscious, making death saves"))
-            if ch.concentration:
+            if ch.hp <= 0 and ch.concentration:
                 events += drop_concentration(state)
-        elif ch.concentration:
-            events += _concentration_check(state, dice, amount)
+        if ch.hp > 0 and ch.concentration:
+            events += _concentration_check(state, dice, total)
     else:
         ch.death.stable = False
         ch.death.failures += 2 if crit else 1
@@ -117,7 +194,9 @@ def damage_player(state: GameState, dice: Dice, amount: int, dtype: str = "",
 
 def _concentration_check(state: GameState, dice: Dice, damage: int) -> list[Event]:
     ch = state.character
-    dc = max(10, damage // 2)
+    if ch.concentration == "hunter's mark" and ch.cls == "ranger" and ch.level >= 13:
+        return []  # Relentless Hunter
+    dc = min(30, max(10, damage // 2))
     events, ok = saving_throw(state, dice, "CON", dc)
     events[0].text = events[0].text.replace("Constitution save", "Concentration (CON save)")
     if not ok:
@@ -139,6 +218,20 @@ def drop_concentration(state: GameState) -> list[Event]:
                   f"PC loses concentration on {spell}")]
 
 
+def release_grapple(state: GameState) -> list[Event]:
+    """End whatever is holding the player (a grapple or a web)."""
+    ch = state.character
+    held = ch.grappled_by
+    if not held:
+        return []
+    ch.grappled_by = None
+    cond = "restrained" if "web" in held else "grappled"
+    if cond in ch.conditions:
+        ch.conditions.remove(cond)
+    what = "the web" if "web" in held else held.get("name", "its grip")
+    return [Event("info", f"[#9ece6a]You're free of {what}.[/]", f"PC no longer {cond}")]
+
+
 def heal_player(state: GameState, amount: int) -> list[Event]:
     ch = state.character
     if ch.death.dead:
@@ -151,13 +244,24 @@ def heal_player(state: GameState, amount: int) -> list[Event]:
         ch.death.reset()
         if "unconscious" in ch.conditions:
             ch.conditions.remove("unconscious")
-        events.append(Event("info", "[b #9ece6a]You come to![/]", "PC regains consciousness"))
+        if "prone" not in ch.conditions:
+            ch.conditions.append("prone")  # you wake up on the ground
+        events.append(Event("info", "[b #9ece6a]You come to![/] [dim](You're still prone: /stand to get up.)[/dim]",
+                            "PC regains consciousness (prone)"))
     return events
+
+
+def gain_temp_hp(state: GameState, amount: int, why: str) -> list[Event]:
+    ch = state.character
+    if amount <= ch.temp_hp:
+        return [info(f"[dim]{why}: {amount} temporary HP (you keep your current {ch.temp_hp}).[/dim]")]
+    ch.temp_hp = amount
+    return [info(f"[#7dcfff]{why}: {amount} temporary HP.[/]", f"PC has {amount} temp HP")]
 
 
 def death_save(state: GameState, dice: Dice) -> list[Event]:
     ch = state.character
-    r = dice.roll("1d20")
+    r, notes = d20_test(state, dice, 0, target=10)
     n = r.natural
     d = ch.death
     if n == 20:
@@ -166,12 +270,13 @@ def death_save(state: GameState, dice: Dice) -> list[Event]:
         return events + heal_player(state, 1)
     if n == 1:
         d.failures += 2
-    elif n >= 10:
+    elif r.total >= 10:
         d.successes += 1
     else:
         d.failures += 1
     tally = f"✔ {d.successes}/3  ✘ {d.failures}/3"
-    events = [Event("roll", f"🎲 [b]Death save[/b] · {r.detail()} · {tally}", f"Death save {n}: {tally}")]
+    events = [Event("roll", with_notes(f"🎲 [b]Death save[/b] · {r.detail()} · {tally}", notes),
+                    f"Death save {r.total}: {tally}")]
     if d.failures >= 3:
         d.dead = True
         events.append(Event("combat", "[b #f7768e]💀 You have died.[/]", "PC has died"))
@@ -181,59 +286,180 @@ def death_save(state: GameState, dice: Dice) -> list[Event]:
     return events
 
 
+# ── Turn economy ────────────────────────────────────────────────────────────
+
+def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
+    """Spend part of the player's turn ('attack', 'action', 'bonus'). Returns an error message or None.
+
+    magic: the action is the Magic action (casting a spell), which Action Surge can't pay for.
+    """
+    enc = state.encounter
+    if not enc:
+        return None
+    if not enc.is_player_turn:
+        return "It's not your turn."
+    if rules.cannot_act(state.character.conditions):
+        return "You can't act right now."
+    if cost == "bonus":
+        if enc.bonus_used:
+            return "You've already used your bonus action this turn."
+        enc.bonus_used = True
+        return None
+    if cost == "attack" and enc.attacks_left > 0:
+        enc.attacks_left -= 1
+        return None
+    if enc.action_used:
+        if enc.extra_actions > 0 and not magic:
+            enc.extra_actions -= 1  # Action Surge
+        elif enc.extra_actions > 0:
+            return "Action Surge gives you an extra action, but not for casting a spell (the Magic action)."
+        else:
+            return "You've already used your action this turn. Type /end to end your turn."
+    enc.action_used = True
+    if cost == "attack":
+        enc.attack_action = True
+        enc.attacks_left = state.character.attacks_per_action - 1
+    else:
+        enc.attacks_left = 0
+    return None
+
+
 # ── Items ───────────────────────────────────────────────────────────────────
 
 def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
+    """Drink a potion (a bonus action) or use another item (the Utilize action)."""
     ch = state.character
     item = ch.find_item(name)
     if not item:
         return [error(f"You don't have '{name}'.")]
-    data = E.CONSUMABLES.get(item.name)
+    data = E.potion(item.name)
+    if state.encounter:
+        fast_hands = ch.subclass == "thief" and ch.level >= 3
+        err = spend(state, "bonus" if data or fast_hands else "action")
+        if err:
+            return [error(err)]
     if not data:
         return [Event("info", f"You use the {item.name}. [dim](The GM will decide what happens.)[/dim]",
                       f"PC uses {item.name}")]
     ch.remove_item(item.name)
     r = dice.roll(data["heal"])
-    return [Event("roll", f"🧪 [b]{titled(item.name)}[/b] · {r.detail()}", f"PC drinks {item.name}")] + \
+    how = " [dim](bonus action)[/dim]" if state.encounter else ""
+    return [Event("roll", f"🧪 [b]{titled(item.name)}[/b]{how} · {r.detail()}", f"PC drinks {item.name}")] + \
         heal_player(state, r.total)
 
 
-def equip(state: GameState, name: str) -> list[Event]:
+SLOTS = {"armor": "armor", "armour": "armor", "shield": "shield", "weapon": "weapon"}
+
+
+def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
+    """Wear armor, strap on a shield or ready a weapon (or take it off with unequip)."""
     ch = state.character
-    item = ch.find_item(name)
-    if not item:
-        return [error(f"You don't have '{name}'.")]
-    kind = E.kind_of(item.name)
-    if kind == "weapon":
-        ch.weapon = item.name
-    elif kind == "armor":
-        ch.armor = item.name
-    elif kind == "shield":
-        ch.shield = True
+    before = ch.ac
+    slot = SLOTS.get(name.lower().strip()) if unequip else None
+    item = None
+    if slot:
+        kind = slot
     else:
+        item = ch.find_item(name)
+        if not item:
+            return [error(f"You don't have '{name}'.")]
+        kind = E.kind_of(item.name)
+    if kind not in ("armor", "shield", "weapon"):
         return [error(f"You can't equip {item.name}.")]
-    return [info(f"Equipped {item.name}. AC is now {ch.ac}.", f"PC equips {item.name}")]
+    if kind == "armor" and state.encounter:
+        return [error("Putting on or taking off armor takes at least a minute, so it can't be done mid-fight.")]
+    if kind == "shield" and state.encounter:
+        fast_hands = ch.subclass == "thief" and ch.level >= 3
+        err = spend(state, "bonus" if fast_hands else "action")  # the Utilize action
+        if err:
+            return [error(err)]
+    target = None if unequip else item.name
+    if kind == "armor":
+        ch.armor = target
+    elif kind == "shield":
+        ch.shield = not unequip
+    else:
+        ch.weapon = target
+    what = item.name if item else kind
+    verb = "Took off" if unequip and kind != "weapon" else ("Put away" if unequip else
+                                                             ("Readied" if kind == "weapon" else "Equipped"))
+    ac = f" AC is now {ch.ac}" + (f" (was {before})" if ch.ac != before else "") + "." if kind != "weapon" else ""
+    return [info(f"{verb} {what}.{ac}", f"PC {verb.lower()} {what}" + (f", AC {before}→{ch.ac}" if ch.ac != before else ""))]
 
 
 # ── Rest & advancement ──────────────────────────────────────────────────────
 
-def short_rest(state: GameState, dice: Dice, spend: int = 1) -> list[Event]:
+def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]:
     ch = state.character
     if state.encounter:
         return [error("You can't rest during combat!")]
-    spend = max(0, min(spend, ch.hit_dice))
-    events = [Event("info", "⛺ [b]Short rest[/b] (1 hour)", f"PC takes a short rest, spends {spend} hit dice")]
+    if ch.hp <= 0:
+        return [error("You need at least 1 HP to start a rest.")]
+    spend_dice = max(0, min(spend_dice, ch.hit_dice))
+    events = [Event("info", "⛺ [b]Short rest[/b] (1 hour)", f"PC takes a short rest, spends {spend_dice} hit dice")]
     state.advance(60)
-    for _ in range(spend):
+    for _ in range(spend_dice):
         if ch.hp >= ch.hp_max:
             break
         r = dice.roll(f"1d{ch.hit_die}{signed(ch.mod('CON'))}")
         ch.hit_dice -= 1
         events.append(Event("roll", f"🎲 Hit die · {r.detail()}"))
-        events += heal_player(state, max(0, r.total))
-    if spend == 0 or ch.hit_dice == 0:
+        events += heal_player(state, max(1, r.total))
+    regained = _refresh(ch, short=True)
+    if ch.cls == "wizard":
+        events += _arcane_recovery(ch)
+    if ch.cls == "ranger" and ch.level >= 10 and ch.exhaustion:
+        ch.exhaustion -= 1  # Tireless
+        regained.append("one exhaustion level (Tireless)")
+    if regained:
+        events.append(info(f"[dim]Regained: {', '.join(regained)}.[/dim]"))
+    if spend_dice == 0 or ch.hit_dice == 0:
         events.append(info(f"[dim]Hit dice left: {ch.hit_dice}/{ch.level}[/dim]"))
     return events
+
+
+def _arcane_recovery(ch) -> list[Event]:
+    """Wizard: once per long rest, a short rest recovers slots totalling up to half your level (none above 5)."""
+    if not any(ch.slots_used[:5]) or not ch.spend_use("arcane recovery"):
+        return []
+    budget = (ch.level + 1) // 2
+    got = []
+    for lvl in range(5, 0, -1):
+        while ch.slots_used[lvl - 1] and lvl <= budget:
+            ch.slots_used[lvl - 1] -= 1
+            budget -= lvl
+            got.append(lvl)
+    if not got:
+        ch.used["arcane recovery"] -= 1
+        return []
+    return [info(f"📖 Arcane Recovery: regained spell slots of level {', '.join(map(str, got))}.",
+                 "PC used Arcane Recovery")]
+
+
+def _refresh(ch, short: bool) -> list[str]:
+    """Recharge class and species resources. Returns what came back."""
+    back = []
+    for name, (_, _, recharge) in C.RESOURCES.items():
+        spent = ch.used.get(name, 0)
+        if not spent:
+            continue
+        if not short or recharge == "short":
+            ch.used[name] = 0
+        elif recharge == "short1":
+            ch.used[name] = spent - 1
+        else:
+            continue
+        back.append(name)
+    for name in ("adrenaline rush",):
+        if ch.used.get(name):
+            ch.used[name] = 0
+            back.append(name)
+    if not short:
+        for name in ("relentless endurance", "breath weapon", "giant ancestry", "magic initiate"):
+            if ch.used.get(name):
+                ch.used[name] = 0
+                back.append(name)
+    return back
 
 
 def long_rest(state: GameState) -> list[Event]:
@@ -244,7 +470,7 @@ def long_rest(state: GameState) -> list[Event]:
         return [error("You are dead.")]
     ch.hp = ch.hp_max
     ch.temp_hp = 0
-    ch.hit_dice = min(ch.level, ch.hit_dice + max(1, ch.level // 2))
+    ch.hit_dice = ch.level  # 2024: all spent Hit Point Dice come back
     ch.slots_used = [0] * 9
     drop_concentration(state)
     ch.effects.clear()
@@ -252,9 +478,18 @@ def long_rest(state: GameState) -> list[Event]:
     for c in ("unconscious",):
         if c in ch.conditions:
             ch.conditions.remove(c)
+    notes = ["HP, all hit dice and spell slots restored"]
+    if ch.exhaustion:
+        ch.exhaustion -= 1
+        notes.append(f"exhaustion down to {ch.exhaustion}")
+        if not ch.exhaustion and "exhaustion" in ch.conditions:
+            ch.conditions.remove("exhaustion")
+    _refresh(ch, short=False)
+    if ch.species_data.get("heroic_inspiration") and not ch.heroic_inspiration:
+        ch.heroic_inspiration = True
+        notes.append("Heroic Inspiration (Resourceful)")
     state.advance(8 * 60)
-    return [Event("info", "🌙 [b]Long rest[/b]: HP, spell slots and hit dice restored.",
-                  "PC takes a long rest (8h), fully restored")]
+    return [Event("info", f"🌙 [b]Long rest[/b]: {', '.join(notes)}.", "PC takes a long rest (8h), fully restored")]
 
 
 def gain_xp(state: GameState, amount: int, reason: str = "") -> list[Event]:
@@ -268,21 +503,44 @@ def gain_xp(state: GameState, amount: int, reason: str = "") -> list[Event]:
 
 
 def level_up(state: GameState) -> list[Event]:
+    """2024 levelling: fixed HP per level, then the class features for the new level."""
     ch = state.character
+    data = C.CLASSES[ch.cls]
     ch.level += 1
-    gain = max(1, ch.hit_die // 2 + 1 + ch.mod("CON"))
+    if ch.level in C.ASI_LEVELS:  # Ability Score Improvement: +2 to the class's main ability
+        main = data["primary"]
+        before = ch.abilities[main]
+        ch.abilities[main] = min(20, before + 2)
+    gain = max(1, data["hp_per_level"] + ch.mod("CON") + ch.species_data.get("hp_per_level", 0))
     ch.hp_max += gain
     ch.hp += gain
     ch.hit_dice += 1
     notes = [f"+{gain} max HP"]
+    if ch.level == 3 and data.get("subclass"):
+        ch.subclass = data["subclass"]
+    style = data.get("fighting_style")
+    if style and ch.level == data.get("fighting_style_level", 1) and style not in ch.feats:
+        ch.feats.append(style)
+    want = C.mastery_count(ch.cls, ch.level)
+    while len(ch.masteries) < want:
+        extra = next((E.weapon(w)["base"] for w in ch.weapons() if E.weapon(w)["base"] not in ch.masteries), None)
+        if not extra:
+            break
+        ch.masteries.append(extra)
+    if ch.cls == "rogue" and ch.level == 6 or ch.cls == "ranger" and ch.level in (2, 9):
+        for skill in [s for s in ch.skill_profs if s not in ch.expertise][: 1 if ch.level == 2 else 2]:
+            ch.expertise.append(skill)
+    if ch.level in C.ASI_LEVELS:
+        notes.append(f"Ability Score Improvement: {data['primary']} {before}→{ch.abilities[data['primary']]}")
+    notes += C.features_at(ch.cls, ch.level)
     if C.spell_slots(ch.cls, ch.level) != C.spell_slots(ch.cls, ch.level - 1):
         notes.append("new spell slots")
-    if C.attacks_per_action(ch.cls, ch.level) > C.attacks_per_action(ch.cls, ch.level - 1):
-        notes.append("Extra Attack")
     if ch.level in (5, 9, 13, 17):
         notes.append(f"proficiency now +{ch.prof}")
+    seen = set()
+    notes = [n for n in notes if not (n in seen or seen.add(n)) and n != "Ability Score Improvement"]
     return [Event("levelup", f"[b #e0af68]⬆ LEVEL UP! You are now level {ch.level}[/] · {', '.join(notes)}",
-                  f"PC reached level {ch.level}")]
+                  f"PC reached level {ch.level}: {', '.join(notes)}")]
 
 
 def set_condition(state: GameState, condition: str, active: bool) -> list[Event]:
@@ -290,10 +548,32 @@ def set_condition(state: GameState, condition: str, active: bool) -> list[Event]
     c = condition.lower().strip()
     if c not in rules.CONDITIONS:
         return [error(f"Unknown condition '{condition}'.")]
+    if c == "exhaustion":
+        return _exhaustion(state, 1 if active else -1)
     if active and c not in ch.conditions:
         ch.conditions.append(c)
-        return [Event("info", f"[#e0af68]⚠ You are {c}.[/] [dim]{rules.CONDITIONS[c]['desc']}[/dim]", f"PC is now {c}")]
+        events = [Event("info", f"[#e0af68]⚠ You are {c}.[/] [dim]{rules.CONDITIONS[c]['desc']}[/dim]", f"PC is now {c}")]
+        if rules.cannot_act([c]) and ch.concentration:
+            events += drop_concentration(state)  # Incapacitated ends Concentration
+        return events
     if not active and c in ch.conditions:
         ch.conditions.remove(c)
+        if c in ("grappled", "restrained"):
+            ch.grappled_by = None
         return [Event("info", f"[#9ece6a]You are no longer {c}.[/]", f"PC no longer {c}")]
     return []
+
+
+def _exhaustion(state: GameState, delta: int) -> list[Event]:
+    ch = state.character
+    ch.exhaustion = max(0, min(6, ch.exhaustion + delta))
+    if ch.exhaustion and "exhaustion" not in ch.conditions:
+        ch.conditions.append("exhaustion")
+    if not ch.exhaustion and "exhaustion" in ch.conditions:
+        ch.conditions.remove("exhaustion")
+    if ch.exhaustion >= 6:
+        ch.death.dead = True
+        ch.hp = 0
+        return [Event("combat", "[b #f7768e]💀 Exhaustion overcomes you. You have died.[/]", "PC died of exhaustion")]
+    return [Event("info", f"[#e0af68]⚠ Exhaustion level {ch.exhaustion}[/] [dim](−{2 * ch.exhaustion} to d20 rolls)[/dim]",
+                  f"PC exhaustion level {ch.exhaustion}")]
