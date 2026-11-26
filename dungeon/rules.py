@@ -203,7 +203,7 @@ GLOSSARY = {
 
 
 def titled(text: str) -> str:
-    """Title-case that leaves apostrophes alone: "hunter's mark" -> "Hunter's Mark"."""
+    """Title-case that leaves apostrophes alone: "hunter's mark" -> "Hunter's Mark", "sleight_of_hand" -> "Sleight of Hand"."""
     small = {"of", "the", "and", "a", "an", "to", "in", "on"}
-    words = text.split(" ")
+    words = text.replace("_", " ").split(" ")
     return " ".join(w if i and w in small else w[:1].upper() + w[1:] for i, w in enumerate(words))

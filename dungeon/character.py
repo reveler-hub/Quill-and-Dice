@@ -11,6 +11,10 @@ from .data import equipment as E
 from .data import origins as O
 
 
+def _item_name(name: str) -> str:
+    return " ".join(name.lower().replace("_", " ").split())
+
+
 @dataclass
 class Item:
     name: str
@@ -220,7 +224,7 @@ class Character:
 
     # ── Inventory ───────────────────────────────────────────────────────────
     def find_item(self, name: str) -> Item | None:
-        q = name.lower().strip()
+        q = _item_name(name)
         for test in (lambda n: n == q, lambda n: n.startswith(q), lambda n: q in n,
                      lambda n: n.rstrip("s") == q.rstrip("s")):
             hits = [i for i in self.inventory if test(i.name.lower())]
@@ -229,7 +233,8 @@ class Character:
         return None
 
     def add_item(self, name: str, qty: int = 1) -> Item:
-        item = next((i for i in self.inventory if i.name.lower() == name.lower()), None)
+        name = _item_name(name)  # "potion_of_healing" -> "potion of healing"
+        item = next((i for i in self.inventory if i.name.lower() == name), None)
         if item:
             item.qty += qty
         else:

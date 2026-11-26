@@ -52,7 +52,7 @@ CLASS_SPELLS = {
 
 
 def find(name: str) -> str | None:
-    q = name.lower().strip().replace("’", "'")
+    q = " ".join(name.lower().replace("_", " ").split()).replace("’", "'")
     if q in SPELLS:
         return q
     hits = [s for s in SPELLS if s.startswith(q) or s.replace("'", "") == q.replace("'", "")]

@@ -395,3 +395,20 @@ def test_short_names_still_find_2024_monsters():
     combat.start_combat(s, d, [{"kind": "goblin", "count": 2, "range": "far"}])
     assert s.encounter.find("goblin 2").name == "Goblin Warrior 2"
     assert s.encounter.find("warrior 1").name == "Goblin Warrior 1"
+
+
+def test_gm_skill_names_with_underscores_display_cleanly():
+    s, d = game()
+    _, events = gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "sleight_of_hand", "dc": 20,
+                                                          "reason": "Wriggle free of the manacles"})
+    assert "Sleight of Hand check" in events[0].text and "_" not in events[0].text
+    assert s.pending_roll["stat"] == "sleight of hand"
+
+
+def test_gm_item_and_spell_names_with_underscores_work():
+    s, d = game()
+    gm_tools.dispatch(s, d, "change_inventory", {"item": "potion_of_healing", "qty": 1})
+    assert s.character.find_item("potion of healing").qty == 2
+    from dungeon.data import spells as S
+    assert S.find("hunters_mark") == "hunter's mark"
+    assert S.find("cure_wounds") == "cure wounds"

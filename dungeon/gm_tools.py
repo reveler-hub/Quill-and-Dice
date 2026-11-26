@@ -271,16 +271,17 @@ def _plain(text: str) -> str:
 
 def _request_roll(state, dice, a):
     kind = a["kind"]
-    stat = a["stat"]
     if kind == "check":
-        rules.resolve_stat(stat)
-    elif stat.upper()[:3] not in rules.ABILITIES:
-        raise ValueError(f"'{stat}' is not an ability")
+        stat = rules.resolve_stat(a["stat"])[1]  # "sleight_of_hand" -> "sleight of hand", "dex" -> "DEX"
+    else:
+        stat = a["stat"].upper()[:3]
+        if stat not in rules.ABILITIES:
+            raise ValueError(f"'{a['stat']}' is not an ability")
     adv = {"advantage": 1, "disadvantage": -1}.get(a.get("advantage", "normal"), 0)
     state.pending_roll = {"kind": kind, "stat": stat, "dc": int(a["dc"]), "reason": a.get("reason", ""),
                           "adv": adv, "on_fail": a.get("on_fail")}
     cmd = "/check" if kind == "check" else "/save"
-    label = titled(stat) if kind == "check" else stat.upper()[:3]
+    label = rules.stat_label(*rules.resolve_stat(stat)) if kind == "check" else stat
     return [Event("system", f"🎲 [b #e0af68]The GM asks for a {label} {kind}[/] (DC {a['dc']}) · {a.get('reason', '')}\n"
                             f"   [dim]Press Ctrl+R or type {cmd} to roll.[/dim]",
                   "Waiting for the player to roll")]
