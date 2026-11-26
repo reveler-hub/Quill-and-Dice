@@ -69,8 +69,7 @@ class GameState:
         if status:
             lines.append("Conditions: " + ", ".join(status))
         extras = [f"{n} {left}/{mx}" for n, left, mx in c.resources()]
-        if c.heroic_inspiration:
-            extras.append("Heroic Inspiration")
+        extras.append("Heroic Inspiration: " + ("yes" if c.heroic_inspiration else "no"))
         if extras:
             lines.append("Features: " + ", ".join(extras))
         if c.concentration:

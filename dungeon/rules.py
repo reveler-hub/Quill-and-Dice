@@ -165,7 +165,7 @@ GLOSSARY = {
     "bonus action": "A small extra thing you can do on your turn if something gives you one, like hunter's mark, healing word, or an off-hand attack. One per turn, alongside your action.",
     "two-weapon fighting": "Attack with a Light weapon (shortsword, dagger, scimitar) and you can make one extra attack with a different Light weapon as a bonus action: /attack goblin offhand. That extra hit doesn't add your ability modifier to damage, unless you have the Two-Weapon Fighting style. With the Nick mastery it doesn't even cost your bonus action.",
     "weapon mastery": "Some classes can use a weapon's mastery property: a special trick that happens when you hit (or miss). Nick, Vex, Sap, Slow, Push, Topple, Graze and Cleave. /rules nick explains each one. The app applies them for you.",
-    "heroic inspiration": "A reroll you can save up. Humans get it after every long rest; the GM can award it too. Type /inspiration to use it on your next failed d20 roll.",
+    "heroic inspiration": "A reroll you can save up. Humans get it after every long rest; the GM can award it too. When a d20 roll fails, the app asks whether to spend it on a reroll (you keep the new roll). /inspiration spends it on your next failure without asking.",
     "exhaustion": "Each level of exhaustion takes 2 off every d20 roll you make. A long rest removes one level. Six levels kills you.",
     "bloodied": "A creature is Bloodied when it's at half its hit points or fewer. Some abilities care about that.",
     "species": "Your character's people: human, elf, dwarf, halfling, gnome, orc, dragonborn, goliath or tiefling. In the 2024 rules it gives special traits but not ability score bonuses; those come from your background.",

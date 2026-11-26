@@ -229,6 +229,16 @@ TOOLS: list[dict] = [
         }, "required": ["title"]},
     },
     {
+        "name": "rest",
+        "description": "The player rests. long: a night's sleep (8 hours, e.g. a room at an inn or a camp) restores "
+                       "all HP, spell slots, hit dice and features like Favored Enemy. short: an hour's breather that "
+                       "spends hit dice to heal and restores short-rest features. The app moves the clock itself.",
+        "input_schema": {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["short", "long"]},
+            "hit_dice": {"type": "integer", "minimum": 0, "description": "Short rest only: hit dice to spend (default 1)."},
+        }, "required": ["kind"]},
+    },
+    {
         "name": "set_scene",
         "description": "Update the current location and/or move time forward.",
         "input_schema": {"type": "object", "properties": {
@@ -368,6 +378,12 @@ def _update_quest(state, dice, a):
     return events or [info(f"[dim]Quest updated: {q.title}[/dim]", "Quest note added")]
 
 
+def _rest(state, dice, a):
+    if a.get("kind") == "long":
+        return actions.long_rest(state)
+    return actions.short_rest(state, dice, int(a.get("hit_dice", 1)))
+
+
 def _set_scene(state, dice, a):
     events = []
     if a.get("location"):
@@ -402,7 +418,7 @@ def _grant_inspiration(state, dice, a):
     if ch.heroic_inspiration:
         return [info("[dim]You already have Heroic Inspiration.[/dim]", "PC already has Heroic Inspiration")]
     ch.heroic_inspiration = True
-    return [info(f"✨ [b]Heroic Inspiration![/b] {a.get('reason', '')} [dim](/inspiration to use it)[/dim]",
+    return [info(f"✨ [b]Heroic Inspiration![/b] {a.get('reason', '')} [dim](you'll be offered a reroll when a roll fails)[/dim]",
                  "PC gains Heroic Inspiration")]
 
 
@@ -446,5 +462,5 @@ _HANDLERS = {
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
     "grant_inspiration": _grant_inspiration, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
-    "update_quest": _update_quest, "set_scene": _set_scene,
+    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest,
 }

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import re
+import threading
 from pathlib import Path
 
 from rich.markup import escape
 from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Footer, Input, Label, ProgressBar, Static
+from textual.screen import ModalScreen
+from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 
-from .. import commands, rules
+from .. import actions, commands, rules
 from ..character import premade
 from ..data import equipment as E
 from ..dice import Dice
@@ -213,6 +215,36 @@ class StoryLog(VerticalScroll):
         return w
 
 
+class RerollPrompt(ModalScreen[bool]):
+    """Offers Heroic Inspiration after a failed roll."""
+
+    BINDINGS = [("y", "answer(True)", "Reroll"), ("n,escape", "answer(False)", "Keep the roll")]
+
+    def __init__(self, what: str):
+        super().__init__()
+        self.what = what
+
+    def compose(self) -> ComposeResult:
+        which, _, rest = self.what.partition("\n")
+        rolled, _, stakes = rest.partition("\n")
+        with Vertical(id="reroll"):
+            yield Static("[b #e0af68]✨ Use Heroic Inspiration on this roll?[/]")
+            yield Static(f"[b]{escape(which)}[/b]\n{escape(rolled)} · [b #f7768e]FAIL[/]\n"
+                         f"[#e0af68]{escape(stakes)}[/]\n\nReroll it? [dim]Inspiration is used up and you must keep the new roll.[/dim]")
+            with Horizontal(id="reroll-buttons"):
+                yield Button("Reroll  (y)", id="yes", variant="warning")
+                yield Button("Keep it, save Inspiration  (n)", id="no")
+
+    def on_mount(self) -> None:
+        self.query_one("#yes", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id == "yes")
+
+    def action_answer(self, yes: bool) -> None:
+        self.dismiss(yes)
+
+
 class DungeonApp(App):
     TITLE = "Dungeon Master"
     CSS_PATH = Path(__file__).with_name("theme.tcss")
@@ -261,11 +293,31 @@ class DungeonApp(App):
                               "ANTHROPIC_API_KEY. Commands like /roll and /check work without it.[/dim]")
         self.refresh_panels()
         self.query_one(Input).focus()
+        actions.ask_reroll = self.ask_reroll
         if self.gm.online and not self.gm.started:
             self.ask_gm(None, opening=True)
 
     def on_unmount(self) -> None:
+        if actions.ask_reroll == self.ask_reroll:
+            actions.ask_reroll = None
         self.gm.close()
+
+    def ask_reroll(self, what: str) -> bool:
+        """Ask the player about Heroic Inspiration. Called from a worker thread, which waits for the answer."""
+        if threading.current_thread() is threading.main_thread():
+            return False  # waiting here would freeze the screen
+        answered = threading.Event()
+        answer: list[bool] = []
+
+        def done(yes: bool | None) -> None:
+            answer.append(bool(yes))
+            answered.set()
+
+        self.call_from_thread(self.push_screen, RerollPrompt(what), done)
+        while not answered.wait(0.25):
+            if not self.is_running:
+                return False
+        return answer[0]
 
     # ── Input ───────────────────────────────────────────────────────────────
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -290,7 +342,19 @@ class DungeonApp(App):
         if self.busy:
             self.notify("The GM is still talking…")
             return
-        outcome = commands.handle(self.state, self.dice, line)
+        self.busy = True
+        self._command_worker(line)
+
+    @work(thread=True, exclusive=True, group="command")
+    def _command_worker(self, line: str) -> None:
+        # Off the UI thread, so a roll can stop and ask about Heroic Inspiration.
+        try:
+            outcome = commands.handle(self.state, self.dice, line)
+        finally:
+            self.call_from_thread(setattr, self, "busy", False)
+        self.call_from_thread(self._command_done, outcome)
+
+    def _command_done(self, outcome: commands.Outcome) -> None:
         self.show_events(outcome.events)
         self.state.save()
         self.refresh_panels()

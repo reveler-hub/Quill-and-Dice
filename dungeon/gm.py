@@ -58,7 +58,11 @@ spent per turn. A second Light weapon strike is player_attack with offhand.
 use_item with a target. For other stunts (a thrown chair, a collapsing shelf) call affect_enemy. Dodge, Hide, \
 escaping a grapple and class or species powers (Second Wind, Action Surge, Divine Spark...) are player_action. \
 For potions (a bonus action) and gear use use_item and equip_item, not heal_player or change_inventory.
-- Reward great play with grant_inspiration now and then.
+- When the player sleeps or takes a breather, call rest (long or short). Never fake a rest with heal_player and \
+set_scene: only rest brings back spell slots, hit dice and features, and it moves the clock itself.
+- Reward great play with grant_inspiration now and then. When a roll fails, the app itself offers the player their \
+Heroic Inspiration reroll, so don't ask about it. If a result says Inspiration was spent, the player no longer has it; \
+the state always says whether they do.
 - Messages from the app arrive as <state> (the current situation) and <mechanics> (what was just resolved). \
 Narrate the mechanics vividly but faithfully: a miss is a miss, and damage is exactly what was reported.
 - Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct.

@@ -251,6 +251,93 @@ def test_heroic_inspiration_rerolls_a_failure():
     assert ok and not s.character.heroic_inspiration and "Heroic Inspiration" in events[0].text
 
 
+def test_failed_roll_asks_about_heroic_inspiration(monkeypatch):
+    asked = []
+    monkeypatch.setattr(actions, "ask_reroll", lambda what: asked.append(what) or True)
+    s = GameState(hero("fighter", "human"))
+    events, ok = actions.ability_check(s, Dice(Scripted([2, 20])), "history", 12)
+    assert asked == ["History check\nRolled 1d20 [2] = 2 vs DC 12\nIf it stands, you fail."]
+    assert ok and not s.character.heroic_inspiration and "rerolled (was 2)" in events[0].text
+    assert "PC no longer has it" in events[0].gm
+
+
+def test_saying_no_keeps_heroic_inspiration(monkeypatch):
+    monkeypatch.setattr(actions, "ask_reroll", lambda what: False)
+    s = GameState(hero("fighter", "human"))
+    _, ok = actions.ability_check(s, Dice(Scripted([2, 20])), "history", 12)
+    assert ok is False and s.character.heroic_inspiration
+
+
+def test_no_question_on_a_success_or_without_inspiration(monkeypatch):
+    asked = []
+    monkeypatch.setattr(actions, "ask_reroll", lambda what: asked.append(what) or True)
+    s = GameState(hero("fighter", "human"))
+    actions.ability_check(s, Dice(Scripted([15])), "history", 12)
+    s.character.heroic_inspiration = False
+    actions.ability_check(s, Dice(Scripted([2])), "history", 12)
+    assert asked == []
+
+
+def test_attack_miss_offers_heroic_inspiration(monkeypatch):
+    asked = []
+    monkeypatch.setattr(actions, "ask_reroll", lambda what: asked.append(what) or True)
+    s, d = game(10, 1, 2, 18, 5, 5, 5, 5)
+    s.character.heroic_inspiration = True
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    combat.player_attack(s, d, "goblin")
+    assert asked and asked[0].startswith("Your longbow attack on Goblin Warrior\n")
+    assert not s.character.heroic_inspiration
+
+
+def test_reroll_question_names_concentration_and_death_saves(monkeypatch):
+    asked = []
+    monkeypatch.setattr(actions, "ask_reroll", lambda what: asked.append(what) or False)
+    s, d = game(3, 5)
+    s.character.heroic_inspiration = True
+    s.character.concentration = "hunter's mark"
+    actions.damage_player(s, d, 8)
+    assert asked[0].startswith("Concentration (CON save): you took 8 damage while concentrating on Hunter's Mark\n")
+    assert asked[0].endswith("If it stands, your Hunter's Mark ends.")
+    s.character.hp = 0
+    s.character.conditions = ["unconscious"]
+    actions.death_save(s, d)
+    assert asked[1].startswith("Death saving throw: you're at 0 HP and dying")
+    assert "Three failures and you die." in asked[1]
+
+
+def test_requested_roll_question_says_why_and_what_failing_costs(monkeypatch):
+    asked = []
+    monkeypatch.setattr(actions, "ask_reroll", lambda what: asked.append(what) or False)
+    s, d = game(2)
+    s.character.heroic_inspiration = True
+    gm_tools.dispatch(s, d, "request_roll", {"kind": "save", "stat": "dex", "dc": 13, "reason": "the floor gives way",
+                                             "on_fail": {"damage": "2d6", "damage_type": "bludgeoning"}})
+    commands.handle(s, d, "/save")
+    assert asked[0].startswith("Dexterity save: the floor gives way\n")
+    assert asked[0].endswith("If it stands, you fail: you take 2d6 bludgeoning damage.")
+
+
+def test_gm_rest_tool_restores_slots_and_features():
+    s, d = game()
+    ch = s.character
+    ch.slots_used[0] = 2
+    ch.spend_use("favored enemy")
+    ch.spend_use("favored enemy")
+    ch.hp = 10
+    day = s.day
+    summary, _ = gm_tools.dispatch(s, d, "rest", {"kind": "long"})
+    assert ch.slots_used[0] == 0 and ch.uses_left("favored enemy") == 2 and ch.hp == ch.hp_max
+    assert "long rest" in summary and (s.day > day or s.minutes >= 16 * 60)
+
+
+def test_gm_state_always_says_whether_player_has_inspiration():
+    s, _ = game()
+    s.character.heroic_inspiration = False
+    assert "Heroic Inspiration: no" in s.summary_for_gm()
+    s.character.heroic_inspiration = True
+    assert "Heroic Inspiration: yes" in s.summary_for_gm()
+
+
 def test_halfling_luck_rerolls_ones():
     s = GameState(hero("rogue", "halfling"))
     events, ok = actions.ability_check(s, Dice(Scripted([1, 18])), "stealth", 15)

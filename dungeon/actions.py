@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from . import rules
 from .data import classes as C
 from .data import equipment as E
@@ -11,6 +13,11 @@ from .events import Event, error, info
 from .state import GameState
 
 ADV_WORD = {1: " with advantage", -1: " with disadvantage", 0: ""}
+
+# Asks the player whether to spend Heroic Inspiration on a failed roll. It's called with three lines:
+# which roll this is, what was rolled, and what happens if the roll stands. Returns True to reroll.
+# The TUI sets this; without it, only an armed /inspiration rerolls.
+ask_reroll: Callable[[str], bool] | None = None
 
 
 def roll(state: GameState, dice: Dice, expr: str, adv: int = 0) -> list[Event]:
@@ -24,11 +31,13 @@ def roll(state: GameState, dice: Dice, expr: str, adv: int = 0) -> list[Event]:
 # ── D20 Tests ───────────────────────────────────────────────────────────────
 
 def d20_test(state: GameState, dice: Dice, bonus: int, adv: int = 0, target: int | None = None,
-             attack: bool = False, bless: bool = True) -> tuple[Roll, list[str]]:
+             attack: bool = False, bless: bool = True, label: str = "Roll",
+             stakes: str = "") -> tuple[Roll, list[str]]:
     """Roll one of the player's D20 Tests (ability check, saving throw or attack roll).
 
     Applies Exhaustion (-2 per level), Bless (+1d4 on attacks and saves), Halfling Luck (reroll a 1)
-    and an armed Heroic Inspiration (reroll a failure). Returns the roll and notes to show with it.
+    and Heroic Inspiration (reroll a failure, if armed or the player says yes when asked). Returns the roll
+    and notes to show with it. label says which roll this is and stakes what failing means, for the question.
     """
     ch = state.character
     expr = f"1d20{signed(bonus - 2 * ch.exhaustion)}" + ("+1d4" if bless and "bless" in ch.effects else "")
@@ -37,14 +46,37 @@ def d20_test(state: GameState, dice: Dice, bonus: int, adv: int = 0, target: int
     if r.natural == 1 and ch.species_data.get("luck"):
         r = dice.roll(expr, adv)
         notes.append("🍀 Luck: rerolled a 1")
-    if target is not None and ch.heroic_inspiration and ch.inspiration_armed and not _passes(r, target, attack):
+    if target is not None and ch.heroic_inspiration and not _passes(r, target, attack) and (
+            ch.inspiration_armed or _offer_reroll(
+                f"{label}\nRolled {r.detail()} vs {'AC' if attack else 'DC'} {target}\n"
+                f"{stakes or ('If it stands, you miss.' if attack else 'If it stands, you fail.')}")):
         old = r.total
         r = dice.roll(expr, adv)
         ch.heroic_inspiration = ch.inspiration_armed = False
-        notes.append(f"✨ Heroic Inspiration: rerolled (was {old})")
+        notes.append(f"{INSPIRED} (was {old})")
     if ch.exhaustion:
         notes.append(f"exhaustion −{2 * ch.exhaustion}")
     return r, notes
+
+
+INSPIRED = "✨ Heroic Inspiration: rerolled"
+
+
+def gm_notes(gm: str, notes: list[str]) -> str:
+    """Tell the GM when a roll used up Heroic Inspiration, so it doesn't think the player still has it."""
+    for n in notes:
+        if n.startswith(INSPIRED):
+            gm += f" (after spending Heroic Inspiration to reroll a {n.split('was ')[-1].rstrip(')')}; PC no longer has it)"
+    return gm
+
+
+def _offer_reroll(what: str) -> bool:
+    if ask_reroll is None:
+        return False
+    try:
+        return bool(ask_reroll(what))
+    except Exception:  # noqa: BLE001 - a prompt that can't be shown must never break the roll
+        return False
 
 
 def _passes(r: Roll, target: int, attack: bool) -> bool:
@@ -60,7 +92,7 @@ def with_notes(text: str, notes: list[str]) -> str:
 
 
 def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None,
-                  adv: int = 0) -> tuple[list[Event], bool | None]:
+                  adv: int = 0, why: str = "", stakes: str = "") -> tuple[list[Event], bool | None]:
     ch = state.character
     try:
         kind, key = rules.resolve_stat(stat)
@@ -72,18 +104,20 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         sources.append(-1)
     if key == "athletics" and ch.subclass == "champion" and ch.level >= 3:
         sources.append(1)  # Remarkable Athlete
-    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False)
     label = rules.stat_label(kind, key)
+    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
+                        label=f"{label} check" + (f": {why}" if why else ""), stakes=stakes)
     return _resolve_d20(f"{label} check", r, dc, notes)
 
 
 def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = None,
-                 adv: int = 0, vs_condition: str | None = None) -> tuple[list[Event], bool | None]:
+                 adv: int = 0, vs_condition: str | None = None, why: str = "", label: str = "",
+                 stakes: str = "") -> tuple[list[Event], bool | None]:
     ch = state.character
     ab = ability.upper()[:3]
     if ab not in rules.ABILITIES:
         return [error(f"'{ability}' isn't an ability (STR, DEX, CON, INT, WIS, CHA).")], None
-    label = f"{rules.ABILITY_NAMES[ab]} save"
+    label = label or f"{rules.ABILITY_NAMES[ab]} save"
     if ab in ("STR", "DEX") and rules.condition_effect(ch.conditions, "fail_str_dex"):
         text = f"🎲 [b]{label}[/b] · automatic failure (you're incapacitated)"
         return [Event("roll", text, f"{label}: auto-fail (incapacitated)")], False
@@ -97,7 +131,8 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(1)  # Gnomish Cunning
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
         sources.append(1)  # Dwarven Resilience, Fey Ancestry, Brave
-    r, notes = d20_test(state, dice, ch.save_bonus(ab), rules.combine(*sources), dc)
+    r, notes = d20_test(state, dice, ch.save_bonus(ab), rules.combine(*sources), dc,
+                        label=label + (f": {why}" if why else ""), stakes=stakes)
     return _resolve_d20(label, r, dc, notes)
 
 
@@ -116,7 +151,7 @@ def _resolve_d20(label: str, r: Roll, dc: int | None, notes: list[str] | None = 
     elif r.natural == 1:
         text += "  [dim]natural 1…[/dim]"
         gm += " (nat 1)"
-    return [Event("roll", with_notes(text, notes or []), gm)], success
+    return [Event("roll", with_notes(text, notes or []), gm_notes(gm, notes or []))], success
 
 
 def arm_inspiration(state: GameState) -> list[Event]:
@@ -126,7 +161,7 @@ def arm_inspiration(state: GameState) -> list[Event]:
                       "and the GM can award it.")]
     ch.inspiration_armed = not ch.inspiration_armed
     if ch.inspiration_armed:
-        return [info("✨ Heroic Inspiration ready: your next failed d20 roll is rerolled.", None)]
+        return [info("✨ Heroic Inspiration ready: your next failed d20 roll is rerolled without asking.", None)]
     return [info("Heroic Inspiration saved for later.", None)]
 
 
@@ -197,8 +232,10 @@ def _concentration_check(state: GameState, dice: Dice, damage: int) -> list[Even
     if ch.concentration == "hunter's mark" and ch.cls == "ranger" and ch.level >= 13:
         return []  # Relentless Hunter
     dc = min(30, max(10, damage // 2))
-    events, ok = saving_throw(state, dice, "CON", dc)
-    events[0].text = events[0].text.replace("Constitution save", "Concentration (CON save)")
+    spell = titled(ch.concentration)
+    events, ok = saving_throw(state, dice, "CON", dc, label="Concentration (CON save)",
+                              why=f"you took {damage} damage while concentrating on {spell}",
+                              stakes=f"If it stands, your {spell} ends.")
     if not ok:
         events += drop_concentration(state)
     return events
@@ -261,9 +298,12 @@ def gain_temp_hp(state: GameState, amount: int, why: str) -> list[Event]:
 
 def death_save(state: GameState, dice: Dice) -> list[Event]:
     ch = state.character
-    r, notes = d20_test(state, dice, 0, target=10)
-    n = r.natural
     d = ch.death
+    r, notes = d20_test(state, dice, 0, target=10,
+                        label=f"Death saving throw: you're at 0 HP and dying (✔ {d.successes}/3  ✘ {d.failures}/3)",
+                        stakes="If it stands, you mark a death save failure (a natural 1 marks two). "
+                               "Three failures and you die.")
+    n = r.natural
     if n == 20:
         events = [Event("roll", f"🎲 [b]Death save[/b] · [b #e0af68]natural 20![/] You surge back to consciousness.",
                         "Death save nat 20: PC back up with 1 HP")]
@@ -276,7 +316,7 @@ def death_save(state: GameState, dice: Dice) -> list[Event]:
         d.failures += 1
     tally = f"✔ {d.successes}/3  ✘ {d.failures}/3"
     events = [Event("roll", with_notes(f"🎲 [b]Death save[/b] · {r.detail()} · {tally}", notes),
-                    f"Death save {r.total}: {tally}")]
+                    gm_notes(f"Death save {r.total}: {tally}", notes))]
     if d.failures >= 3:
         d.dead = True
         events.append(Event("combat", "[b #f7768e]💀 You have died.[/]", "PC has died"))

@@ -36,7 +36,7 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/dash[/] [b #7aa2f7]/disengage[/] [b #7aa2f7]/dodge[/] [b #7aa2f7]/hide[/] [b #7aa2f7]/stand[/] [b #7aa2f7]/escape[/]   other actions
   [b #7aa2f7]/use potion[/]  [b #7aa2f7]/throw acid at goblin[/]   items   [b #7aa2f7]/equip longsword[/]  [b #7aa2f7]/unequip shield[/]
   [b #7aa2f7]/feature second wind[/]   class & species powers   [dim](/feature on its own lists yours)[/dim]
-  [b #7aa2f7]/inspiration[/]           ready Heroic Inspiration for your next failed roll
+  [b #7aa2f7]/inspiration[/]           auto-spend Heroic Inspiration on your next failure
   [b #7aa2f7]/end[/]                   end your turn in combat
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]
   [b #7aa2f7]/spells[/]                list your spells and slots
@@ -60,6 +60,19 @@ def _adv_and_dc(words: list[str]) -> tuple[list[str], int, int | None]:
             rest.append(words[i])
         i += 1
     return rest, adv, dc
+
+
+def _pending_context(p: dict) -> dict:
+    """What the GM asked this roll for, and what failing costs, for the Heroic Inspiration question."""
+    fail = p.get("on_fail") or {}
+    costs = []
+    if fail.get("damage"):
+        costs.append(f"you take {fail['damage']} {fail.get('damage_type', '')}".rstrip() + " damage"
+                     + (" (half if it succeeds)" if fail.get("half_on_success") else ""))
+    if fail.get("condition"):
+        costs.append(f"you're {fail['condition']}")
+    stakes = ("If it stands, you fail: " + " and ".join(costs) + ".") if costs else ""
+    return {"why": p.get("reason", ""), "stakes": stakes}
 
 
 def _pending_followup(state: GameState, dice: Dice, kind: str, success: bool | None) -> list[Event]:
@@ -111,7 +124,8 @@ def c_check(state, dice, arg):
     stat = " ".join(words)
     p = state.pending_roll
     if p and p["kind"] == "check" and (not stat or _same_stat(stat, p["stat"])):
-        events, ok = actions.ability_check(state, dice, p["stat"], p["dc"], rules.combine(adv, p.get("adv", 0)))
+        events, ok = actions.ability_check(state, dice, p["stat"], p["dc"], rules.combine(adv, p.get("adv", 0)),
+                                           **_pending_context(p))
         return Outcome(events + _pending_followup(state, dice, "check", ok), narrate=True)
     if not stat:
         return Outcome([error("Check what? e.g. /check perception")])
@@ -126,7 +140,7 @@ def c_save(state, dice, arg):
     if p and p["kind"] == "save" and (not stat or _same_stat(stat, p["stat"])):
         cond = (p.get("on_fail") or {}).get("condition")
         events, ok = actions.saving_throw(state, dice, p["stat"], p["dc"], rules.combine(adv, p.get("adv", 0)),
-                                          vs_condition=cond)
+                                          vs_condition=cond, **_pending_context(p))
         return Outcome(events + _pending_followup(state, dice, "save", ok), narrate=True)
     if not stat:
         return Outcome([error("Save against what? e.g. /save dex")])

@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from . import actions, rules
-from .actions import d20_test, with_notes
+from .actions import d20_test, gm_notes, with_notes
 from .data import equipment as E
 from .data import monsters as M
 from .data import spells as S
@@ -722,7 +722,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         why.append("steady aim")
     if ch.cls == "ranger" and ch.level >= 17 and ch.marked == t.id:
         sources.append(1)
-    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=t.ac, attack=True)
+    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=t.ac, attack=True,
+                        label=f"Your {wname} attack on {t.name}" + (f" ({tag})" if tag else ""))
     crit = r.natural is not None and r.natural >= ch.crit_on
     hit = crit or (r.natural != 1 and r.total >= t.ac)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
@@ -730,8 +731,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     label = titled(wname) + (f" ({tag})" if tag else "") + (" (thrown)" if ranged and "ranged" not in props else "")
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
     events = [Event("roll", with_notes(f"🎯 [b]{label}[/b] → {t.name} · {r.detail()} vs AC {t.ac} · {verdict}{note}", notes),
-                    f"PC attacks {t.name} with {wname}{f' ({tag})' if tag else ''}: "
-                    f"{'crit' if crit else 'hit' if hit else 'miss'}")]
+                    gm_notes(f"PC attacks {t.name} with {wname}{f' ({tag})' if tag else ''}: "
+                             f"{'crit' if crit else 'hit' if hit else 'miss'}", notes))]
     events += _reveal(state)
     mastery = w["mastery"] if ch.has_mastery(wname) else None
     mod = ch.mod(ab)
@@ -884,10 +885,11 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
         ab = "DEX" if "ranged" in w["props"] or ("finesse" in w["props"] and ch.mod("DEX") >= ch.mod("STR")) else "STR"
         bonus = ch.mod(ab) + w["magic"] + (ch.prof if wname == "unarmed strike" or ch.proficient_with(wname) else 0)
         r, notes = d20_test(state, dice, bonus, rules.condition_effect(ch.conditions, "attack"),
-                            target=held["ac"], attack=True)
+                            target=held["ac"], attack=True, label="Your attack on the web holding you",
+                            stakes="If it stands, you miss and stay stuck.")
         hit = r.natural == 20 or (r.natural != 1 and r.total >= held["ac"])
         events = [Event("roll", with_notes(f"🕸 You hack at the web with your {wname} · {r.detail()} vs AC {held['ac']} · "
-                                           f"{HIT if hit else MISS}", notes), f"PC attacks the web: {'hit' if hit else 'miss'}")]
+                                           f"{HIT if hit else MISS}", notes), gm_notes(f"PC attacks the web: {'hit' if hit else 'miss'}", notes))]
         if hit:
             d = dice.roll(f"{w['damage']}{signed(ch.mod(ab))}" if w["damage"] != "1" else f"1{signed(ch.mod('STR'))}")
             held["web"] -= max(0, d.total)
@@ -1289,12 +1291,13 @@ def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, 
             ab = (ability or ("STR" if near else "DEX")).upper()[:3]
             adv = rules.combine(rules.condition_effect(ch.conditions, "attack"),
                                 rules.attacked_effect(t.conditions, near), -1 if not near and _threatened(state) else 0)
-            r, notes = d20_test(state, dice, ch.mod(ab), adv, target=t.ac, attack=True)
+            r, notes = d20_test(state, dice, ch.mod(ab), adv, target=t.ac, attack=True,
+                                label=f"Improvised attack on {t.name}")
             crit = r.natural == 20
             success = crit or (r.natural != 1 and r.total >= t.ac)
             events.append(Event("roll", with_notes(f"🎯 Improvised attack → {t.name} · {r.detail()} vs AC {t.ac} · "
                                                    f"{CRIT if crit else HIT if success else MISS}", notes),
-                                f"{t.name}: {'crit' if crit else 'hit' if success else 'miss'}"))
+                                gm_notes(f"{t.name}: {'crit' if crit else 'hit' if success else 'miss'}", notes)))
             if success and damage:
                 d = dice.roll(damage, crit=crit)
                 events.append(Event("roll", f"   🎲 Damage · {d.detail()}"))
@@ -1412,13 +1415,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if flag in t.flags:
                 del t.flags[flag]
                 sources.append(1)
-        r, notes = d20_test(state, dice, ch.spell_attack, rules.combine(*sources), target=t.ac, attack=True)
+        r, notes = d20_test(state, dice, ch.spell_attack, rules.combine(*sources), target=t.ac, attack=True,
+                            label=f"Your {titled(key)} spell attack on {t.name}")
         crit = r.natural == 20
         hit = crit or (r.natural != 1 and r.total >= t.ac)
         crit = crit or (hit and rules.auto_crit(t.conditions, near))
         events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {t.ac} · "
                                                f"{CRIT if crit else HIT if hit else MISS}", notes),
-                            f"spell attack {'crit' if crit else 'hit' if hit else 'miss'}"))
+                            gm_notes(f"spell attack {'crit' if crit else 'hit' if hit else 'miss'}", notes)))
         if hit:
             parts = [{"expr": _scaled(sp, ch.level, extra_levels), "type": sp["type"]}]
             parts += _on_hit_extras(state, t, {}, r, weapon=False)

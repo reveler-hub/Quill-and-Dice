@@ -61,3 +61,11 @@ ProgressBar Bar { width: 30; }
 Input { background: #13141f; border: round #7aa2f7; }
 Input:focus { border: round #bb9af7; }
 Footer { background: #1a1b26; }
+
+RerollPrompt { align: center middle; background: #0f111a 60%; }
+#reroll {
+    width: 72; height: auto; padding: 1 2; background: #13141f;
+    border: round #e0af68;
+}
+#reroll-buttons { height: auto; margin-top: 1; align-horizontal: center; }
+#reroll-buttons Button { margin: 0 1; }
