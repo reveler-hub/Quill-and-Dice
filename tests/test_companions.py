@@ -149,7 +149,7 @@ def test_coming_round_after_1d4_hours():
     start = s.clock
     _, events = gm_tools.dispatch(s, d, "rest", {"kind": "come_round"})
     ch = s.character
-    assert ch.hp == 1 and "unconscious" not in ch.conditions and "prone" in ch.conditions
+    assert ch.hp == 1 and not {"unconscious", "prone"} & set(ch.conditions)
     assert s.clock - start == 180 and "after 3 hours" in events[1].text
 
 

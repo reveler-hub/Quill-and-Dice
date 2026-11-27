@@ -172,7 +172,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         if not ch.weapon:
             ch.weapon = enc.thrown[0]
     state.advance(1)
-    ended = actions.expire_conditions(state, end_of_combat=True)
+    ended = actions.expire_conditions(state, end_of_combat=True) + actions.stand_up(state)
     label = {"victory": "Victory!", "enemies_fled": "The enemies flee!", "enemies_surrendered": "The enemies surrender!",
              "player_fled": "You escape!", "player_down": "You have fallen…"}.get(outcome, "Combat ends.")
     events = [Event("combat", f"[b #9ece6a]🏆 {label}[/]" if outcome != "player_down" else f"[b #f7768e]{label}[/]",

@@ -6,9 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **Prone sticks after combat.** The save showed "Conditions: prone" on Day 3, long after the fight. Nothing
-      stands you up when combat ends, and the GM sees it every turn. Stand the player up when combat ends
-      (unless unconscious).
 - [ ] **Melee monsters can be locked out of a fight [V].** A "far" monster spends its whole turn closing in.
       Slow stops it closing at all, and Push sends it back to far (`combat.py` monster_turn, `_mastery`). In 2024
       a creature moves *and* attacks. Fix: closing in uses the monster's move and it still attacks. Slow and Push
@@ -40,6 +37,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Prone no longer sticks after a fight: you get up when combat ends, when you come round outside a fight, and
+      when an old save that left you lying down is loaded. `/stand` works outside combat too (it's free there).
 
 - [x] Build your own hero in the app (`dungeon/creation.py`): class, species and lineage/ancestry, background,
       level 1 or 3, ability scores (recommended or assign the standard array), the background's +2/+1, skills,

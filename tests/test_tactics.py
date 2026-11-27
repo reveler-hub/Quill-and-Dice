@@ -395,3 +395,36 @@ def test_half_the_arrows_shot_come_back_after_the_fight():
     events = combat.end_combat(s, "victory")
     assert s.character.find_item("arrows").qty == 17
     assert any("recover 2 of the 5 arrows" in e.text for e in events)
+
+
+def test_you_get_up_when_the_fight_ends():
+    s, d = game()
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    s.character.conditions.append("prone")
+    combat.end_combat(s, "victory", award_xp=False)
+    assert "prone" not in s.character.conditions
+
+
+def test_waking_outside_a_fight_or_loading_an_old_save_stands_you_up():
+    from dungeon import actions
+    s, d = game()
+    s.character.hp = 0
+    s.character.conditions += ["unconscious", "prone"]
+    actions.heal_player(s, 5)
+    assert not {"unconscious", "prone"} & set(s.character.conditions)
+    s.character.conditions.append("prone")  # an old save, left lying down after a fight
+    assert "prone" not in GameState.from_dict(s.to_dict()).character.conditions
+    # knocked down by a trap (still prone in s, the save above was a copy): /stand works outside combat too
+    commands.handle(s, d, "/stand")
+    assert "prone" not in s.character.conditions
+    assert commands.handle(s, d, "/stand").events[0].kind == "error"
+
+
+def test_still_down_after_waking_mid_fight():
+    from dungeon import actions
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    s.character.hp = 0
+    s.character.conditions += ["unconscious", "prone"]
+    actions.heal_player(s, 5)
+    assert "prone" in s.character.conditions

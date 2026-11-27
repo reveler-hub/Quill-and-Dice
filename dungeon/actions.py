@@ -332,11 +332,24 @@ def heal_player(state: GameState, amount: int) -> list[Event]:
         ch.death.reset()
         if "unconscious" in ch.conditions:
             ch.conditions.remove("unconscious")
+        if not state.encounter:  # out of a fight you just get up
+            events.append(Event("info", "[b #9ece6a]You come to![/]", "PC regains consciousness"))
+            return events + stand_up(state)
         if "prone" not in ch.conditions:
             ch.conditions.append("prone")  # you wake up on the ground
         events.append(Event("info", "[b #9ece6a]You come to![/] [dim](You're still prone: /stand to get up.)[/dim]",
                             "PC regains consciousness (prone)"))
     return events
+
+
+def stand_up(state: GameState) -> list[Event]:
+    """Outside a fight, getting up costs nothing: a conscious player who's prone stands up."""
+    ch = state.character
+    if state.encounter or ch.hp <= 0 or "prone" not in ch.conditions or rules.cannot_move(ch.conditions):
+        return []
+    ch.conditions.remove("prone")
+    ch.condition_timers.pop("prone", None)
+    return [info("[dim]You get back on your feet.[/dim]", "PC stands up (no longer prone)")]
 
 
 def gain_temp_hp(state: GameState, amount: int, why: str) -> list[Event]:
@@ -600,7 +613,7 @@ def come_round(state: GameState, dice: Dice) -> list[Event]:
     events = [Event("roll", f"🎲 Out cold · {r.detail()} hours", f"PC unconscious for {r.total} hours"),
               info(f"[#9ece6a]You come round with 1 HP[/] after {r.total} hour{'s' if r.total > 1 else ''}. "
                    f"[dim]{state.time_str}.[/dim]", f"PC wakes with 1 HP, {state.time_str}")]
-    return events + expire_conditions(state)
+    return events + expire_conditions(state) + stand_up(state)
 
 
 LONG_REST_GAP = 16 * 60  # 2024: after a long rest ends, wait at least 16 hours before the next one

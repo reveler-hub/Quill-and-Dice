@@ -177,7 +177,7 @@ class GameState:
 
     @classmethod
     def from_dict(cls, d: dict) -> GameState:
-        return cls(
+        st = cls(
             character=Character.from_dict(d["character"]),
             encounter=Encounter.from_dict(d["encounter"]) if d.get("encounter") else None,
             quests=[Quest(**q) for q in d.get("quests", [])],
@@ -188,6 +188,11 @@ class GameState:
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
             gm_session_id=d.get("gm_session_id"), last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
         )
+        c = st.character
+        if not st.encounter and c.hp > 0 and "prone" in c.conditions:  # older saves left you lying down after a fight
+            c.conditions.remove("prone")
+            c.condition_timers.pop("prone", None)
+        return st
 
     def companion(self, query: str | None) -> Companion | None:
         """Find a companion by name, or part of it ("sildar" finds "Sildar Hallwinter")."""

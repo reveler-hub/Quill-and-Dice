@@ -192,7 +192,7 @@ def c_move(state, dice, arg):
     if q in ("away", "back", "far", "out", "retreat", "off"):
         events = combat.move_player(state, dice, "far")
     elif q in ("stand", "up"):
-        events = combat.move_player(state, dice, "stand")
+        return c_stand(state, dice, "")
     else:
         q = re.sub(r"^(?:to|up to|towards?|close to|in on)\s+", "", q)
         events = combat.move_player(state, dice, "close", q or None)
@@ -204,6 +204,10 @@ def c_retreat(state, dice, arg):
 
 
 def c_stand(state, dice, arg):
+    if not state.encounter:  # outside a fight, getting up is free
+        ch = state.character
+        why = "You're already on your feet." if "prone" not in ch.conditions else "You can't get up right now."
+        return Outcome(actions.stand_up(state) or [error(why)], narrate=False)
     return _combat_outcome(state, combat.move_player(state, dice, "stand"))
 
 
