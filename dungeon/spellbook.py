@@ -1,0 +1,195 @@
+"""How many spells a caster knows (2024 class tables), and learning new ones.
+
+The app keeps one list of spells per hero. For wizards it's the spellbook (everything in it can be cast);
+for clerics and rangers it's their prepared spells, which they can swap after a long rest. Spells from a
+species, feat or Divine Domain don't count against the limits.
+"""
+
+from __future__ import annotations
+
+from . import actions
+from .data import origins as O
+from .data import spells as S
+from .events import Event, error, info
+from .rules import titled
+from .state import GameState
+
+# Prepared spells by class level (2024 class tables). Wizards keep a spellbook: 6 spells, +2 a level.
+PREPARED = {
+    "cleric": [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
+    "ranger": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
+}
+CANTRIPS = {"wizard": (3, 4, 5), "cleric": (3, 4, 5)}  # at levels 1-3, 4-9, 10+
+# Life Domain spells: always prepared, on top of the limit
+DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: ["mass healing word"]}}
+
+
+def max_level(ch) -> int:
+    """The highest spell level this hero has slots for."""
+    return max((i + 1 for i, n in enumerate(ch.slots_max) if n), default=0)
+
+
+def granted(ch) -> set[str]:
+    """Spells that come from somewhere other than the class's choices (don't count against the limits)."""
+    out = set()
+    for f in ch.feats:
+        if f.startswith("magic initiate"):
+            g = O.MAGIC_INITIATE[f.split("(")[1].rstrip(")")]
+            out |= set(g["cantrips"]) | {g["spell"]}
+    legacy = O.SPECIES.get(ch.species, {}).get("legacy_cantrips", {}).get(ch.lineage or "")
+    if legacy:
+        out.add(legacy)
+    for lvl, spells in DOMAIN.get(ch.subclass or "", {}).items():
+        if ch.cls == "cleric" and ch.level >= lvl:
+            out |= set(spells)
+    return out
+
+
+def allowance(ch) -> tuple[int, int]:
+    """(cantrips, levelled spells) this hero should know."""
+    lvl = ch.level
+    tiers = CANTRIPS.get(ch.cls)
+    cantrips = tiers[0 if lvl < 4 else 1 if lvl < 10 else 2] if tiers else 0
+    if ch.cls == "wizard":
+        return cantrips, 6 + 2 * (lvl - 1)
+    return cantrips, PREPARED[ch.cls][lvl - 1] if ch.cls in PREPARED else 0
+
+
+def known(ch) -> tuple[int, int]:
+    extra, mine = granted(ch), S.CLASS_SPELLS.get(ch.cls, [])
+    picked = [s for s in ch.spells if s in mine and s not in extra]
+    return sum(S.SPELLS[s]["level"] == 0 for s in picked), sum(S.SPELLS[s]["level"] > 0 for s in picked)
+
+
+def choices(ch, cantrip: bool) -> list[str]:
+    """Spells this hero could learn now, highest level first."""
+    top = max_level(ch)
+    out = [s for s in S.CLASS_SPELLS.get(ch.cls, []) if s not in ch.spells
+           and (S.SPELLS[s]["level"] == 0 if cantrip else 1 <= S.SPELLS[s]["level"] <= top)]
+    return sorted(out, key=lambda s: -S.SPELLS[s]["level"])
+
+
+def owed(ch) -> tuple[int, int]:
+    """(cantrips, spells) still to learn, counting only ones there are spells left to learn."""
+    (ac, asp), (kc, ks) = allowance(ch), known(ch)
+    return min(max(0, ac - kc), len(choices(ch, True))), min(max(0, asp - ks), len(choices(ch, False)))
+
+
+def add_domain_spells(ch) -> list[str]:
+    """Give a cleric their Divine Domain spells for their level. Returns the new ones."""
+    new = []
+    for lvl, spells in DOMAIN.get(ch.subclass or "", {}).items():
+        if ch.cls == "cleric" and ch.level >= lvl:
+            new += [s for s in spells if s in S.SPELLS and s not in ch.spells]
+    ch.spells += new
+    return new
+
+
+def fill(ch) -> None:
+    """A new hero starts with every spell they should know (highest level first, in list order)."""
+    add_domain_spells(ch)
+    for cantrip in (True, False):
+        while owed(ch)[0 if cantrip else 1]:
+            ch.spells.append(choices(ch, cantrip)[0])
+
+
+# One line each, short enough for a popup button.
+BRIEF = {
+    "fire bolt": "fire at range, 1d10", "ray of frost": "cold at range, slows it",
+    "shocking grasp": "lightning up close, no reactions", "sacred flame": "radiant, DEX save",
+    "guidance": "+1d4 to one skill for a minute", "magic missile": "3 darts that never miss",
+    "burning hands": "cone of fire up close", "thunderwave": "blast up close, pushes back",
+    "mage armor": "AC 13 + DEX for 8 hours", "shield": "reaction: +5 AC when hit",
+    "detect magic": "sense magic nearby (ritual)", "charm person": "make a person friendly",
+    "fog cloud": "thick fog blocks sight", "longstrider": "+10 ft speed for an hour",
+    "guiding bolt": "4d6 radiant, next attack has advantage", "cure wounds": "heal 2d8 by touch",
+    "healing word": "heal 2d4 from afar, bonus action", "bless": "+1d4 to attacks and saves",
+    "shield of faith": "+2 AC, bonus action", "inflict wounds": "2d10 necrotic up close",
+    "sanctuary": "enemies must save to attack you", "hunter's mark": "+1d6 on hits against one foe",
+    "entangle": "vines restrain enemies", "goodberry": "10 berries, 1 HP each",
+    "speak with animals": "talk to beasts (ritual)", "misty step": "teleport 30 ft, bonus action",
+    "scorching ray": "three rays of fire, 2d6 each", "hold person": "paralyze a humanoid",
+    "shatter": "3d8 thunder burst", "invisibility": "turn invisible for an hour",
+    "aid": "+5 max HP for you and companions", "spiritual weapon": "floating weapon attacks each turn",
+    "lesser restoration": "end poison, blindness...", "prayer of healing": "heal everyone, 10 minutes",
+    "pass without trace": "+10 to Stealth for an hour", "silence": "no sound in a 20-ft sphere",
+    "fireball": "8d6 fire on enemies at range", "spirit guardians": "spirits hurt enemies near you",
+    "mass healing word": "heal everyone, bonus action", "fly": "fly for 10 minutes",
+    "dispel magic": "end a spell",
+}
+
+
+def label(key: str) -> str:
+    sp = S.SPELLS[key]
+    lvl = "cantrip" if sp["level"] == 0 else f"L{sp['level']}"
+    return f"{titled(key)} ({lvl}): {BRIEF.get(key, sp['desc'][:40])}"
+
+
+def pick(title: str, body: str, keys: list[str], later: str = "Decide later") -> str | None:
+    """Choose a spell in a popup, eight at a time. With no popup the first is taken."""
+    page, per = 0, 8
+    while True:
+        chunk = keys[page * per:(page + 1) * per]
+        more = len(keys) > (page + 1) * per
+        options = [label(k) for k in chunk] + (["More spells ▶"] if more else []) + [later]
+        i = actions.choose(title, body, options, default=0)
+        if i < len(chunk):
+            return chunk[i]
+        if more and i == len(chunk):
+            page += 1
+            continue
+        return None
+
+
+def learn(state: GameState) -> list[Event]:
+    """Learn every spell the hero is owed, one popup each. 'Decide later' leaves the rest for /learn."""
+    ch = state.character
+    if ch.cls not in S.CLASS_SPELLS:
+        return [error("Your class doesn't learn spells.")]
+    events = [info(f"📖 Your domain grants {', '.join(titled(s) for s in new)} (always prepared).",
+                   f"PC gains domain spells {', '.join(new)}") for new in [add_domain_spells(ch)] if new]
+    book = "spellbook" if ch.cls == "wizard" else "prepared spells"
+    for cantrip in (True, False):
+        while owed(ch)[0 if cantrip else 1]:
+            left = owed(ch)[0 if cantrip else 1]
+            what = "cantrip" if cantrip else "spell"
+            key = pick(f"📖 Learn a {what} ({left} to choose)",
+                       f"Pick a {what} to add to your {book}."
+                       + ("" if cantrip else f" You can learn spells up to level {max_level(ch)}."),
+                       choices(ch, cantrip))
+            if not key:
+                return events + [info("[dim]You can choose the rest later with /learn.[/dim]")]
+            ch.spells.append(key)
+            events.append(info(f"📖 You learn [b #bb9af7]{titled(key)}[/]. [dim]{S.SPELLS[key]['desc']}[/dim]",
+                               f"PC learns {key}"))
+    return events
+
+
+def learn_note(ch) -> str:
+    """'You can learn 2 more spells: /learn', or ''."""
+    c, s = owed(ch)
+    bits = [f"{n} {w}{'s' if n > 1 else ''}" for n, w in ((c, "cantrip"), (s, "spell")) if n]
+    return f"You can learn {' and '.join(bits)}: /learn" if bits else ""
+
+
+def swap(state: GameState, old: str, new: str) -> list[Event]:
+    """Cleric or ranger: after a long rest, swap a prepared spell for another on the class list."""
+    ch = state.character
+    if ch.cls not in PREPARED:
+        why = " Wizards add spells by copying them into their spellbook." if ch.cls == "wizard" else ""
+        return [error(f"Only clerics and rangers swap prepared spells.{why}")]
+    if state.encounter:
+        return [error("Not during a fight.")]
+    if ch.spell_swaps <= 0:
+        return [error("You can change your prepared spells after a long rest.")]
+    a, b = S.find(old), S.find(new)
+    if not a or a not in ch.spells or a in granted(ch):
+        return [error(f"'{old}' isn't one of your prepared spells you can swap out.")]
+    if not b or b not in choices(ch, S.SPELLS[a]["level"] == 0):
+        return [error(f"You can't prepare '{new}' now. You could pick: "
+                      f"{', '.join(titled(s) for s in choices(ch, S.SPELLS[a]['level'] == 0)) or 'nothing new'}.")]
+    if ch.concentration == a:
+        actions.drop_concentration(state)
+    ch.spells[ch.spells.index(a)] = b
+    ch.spell_swaps -= 1
+    return [info(f"📖 You prepare [b #bb9af7]{titled(b)}[/] instead of {titled(a)}.", f"PC swaps {a} for {b}")]

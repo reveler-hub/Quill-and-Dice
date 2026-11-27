@@ -65,6 +65,7 @@ class Character:
     guidance: str | None = None  # the skill Guidance helps with
     concentration_slot: int = 0  # the slot level the concentration spell was cast with (for its damage)
     aid: int = 0  # extra max HP from the Aid spell
+    spell_swaps: int = 0  # prepared spells a cleric or ranger may still swap since their last long rest
     marked: str | None = None
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options
@@ -528,6 +529,8 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
     for item, cost_gp in buy or []:
         ch.add_item(item)
         ch.copper -= cost_gp * 100
+    from . import spellbook  # (imported here: it needs the game state module)
+    spellbook.fill(ch)
     return ch
 
 

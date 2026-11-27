@@ -7,6 +7,7 @@ from collections.abc import Callable
 from . import rules
 from .data import classes as C
 from .data import equipment as E
+from .data import spells as S
 from .dice import Dice, DiceError, Roll, signed
 from .rules import titled
 from .events import Event, error, info
@@ -709,7 +710,12 @@ def long_rest(state: GameState) -> list[Event]:
     ch.hit_dice = ch.level  # 2024: all spent Hit Point Dice come back
     ch.slots_used = [0] * 9
     drop_concentration(state)
+    if ch.aid:
+        end_aid(state)
     ch.effects.clear()
+    ch.effect_until.clear()
+    from . import spellbook  # (imported here: it imports this module)
+    ch.spell_swaps = spellbook.allowance(ch)[1] if ch.cls == "cleric" else 1 if ch.cls == "ranger" else 0
     ch.death.reset()
     for c in ("unconscious",):
         if c in ch.conditions:
@@ -788,8 +794,10 @@ def level_up(state: GameState) -> list[Event]:
         notes.append(f"proficiency now +{ch.prof}")
     seen = set()
     notes = [n for n in notes if not (n in seen or seen.add(n)) and n != "Ability Score Improvement"]
+    from . import spellbook  # (imported here: it imports this module)
     return [Event("levelup", f"[b #e0af68]⬆ LEVEL UP! You are now level {ch.level}[/] · {', '.join(notes)}",
-                  f"PC reached level {ch.level}: {', '.join(notes)}")]
+                  f"PC reached level {ch.level}: {', '.join(notes)}")] + \
+        (spellbook.learn(state) if ch.cls in S.CLASS_SPELLS else [])
 
 
 def _choose_asi(ch, main: str) -> dict[str, int]:

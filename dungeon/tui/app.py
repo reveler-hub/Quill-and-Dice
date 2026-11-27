@@ -13,7 +13,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 
-from .. import actions, combat, commands, creation, rules
+from .. import actions, combat, commands, creation, rules, spellbook
 from ..character import PREMADES, premade
 from ..data import equipment as E
 from ..data import spells as S
@@ -205,6 +205,9 @@ class SidePanel(VerticalScroll):
             return "HOW TURNS WORK", rules.GLOSSARY["turn"] + " What you can still do is listed under YOUR TURN above."
         if c.hp < c.hp_max // 2:
             return "LOW ON HP?", low_hp_tip(c)
+        note = spellbook.learn_note(c) if c.cls in S.CLASS_SPELLS else ""
+        if note:
+            return "NEW SPELLS", f"{note}. A popup lists the spells you can pick, with what each one does."
         keys = sorted(rules.GLOSSARY)
         key = keys[len(s.log) % len(keys)]
         return key.upper(), rules.GLOSSARY[key]

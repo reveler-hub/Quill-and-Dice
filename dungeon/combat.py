@@ -1178,13 +1178,13 @@ def _cast_hint(key: str, target: str, hurt_ally: str | None = None) -> str:
     if sp.get("skill"):
         return f"/cast {key} <skill>"
     if sp["kind"] == "teleport":
-        return f"/cast {key} (out of reach) or /cast {key} at {target}"
+        return f"/cast {key} (out of reach; or at an enemy to appear beside it)"
     if sp["kind"] == "cure":
         return f"/cast {key} <condition>"
     if sp.get("group"):
         return f"/cast {key} (you and your companions)"
     if sp.get("burst"):
-        return f"/cast {key} at {target}, <another enemy>..."
+        return f"/cast {key} at {target} (add more enemies with commas)"
     return f"/cast {key}" + (f" at {target}" if aimed else "")
 
 

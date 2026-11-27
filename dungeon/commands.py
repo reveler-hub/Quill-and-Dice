@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from . import actions, combat, rules
+from . import actions, combat, rules, spellbook
 from .data import equipment as E
 from .data import spells as S
 from .rules import titled
@@ -39,7 +39,8 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/inspiration[/]           auto-spend Heroic Inspiration on your next failure
   [b #7aa2f7]/end[/]                   end your turn in combat
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]
-  [b #7aa2f7]/spells[/]                list your spells and slots
+  [b #7aa2f7]/spells[/]                list your spells and slots   [b #7aa2f7]/learn[/]  pick spells you're owed
+  [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
 Anything without a / is what your character says or does, and it goes to the GM."""
@@ -360,7 +361,28 @@ def c_spells(state, dice, arg):
         lines.append(f"  [b #bb9af7]{titled(s)}[/] [dim]({lvl})[/dim] {sp['desc']}")
     slots = [f"L{i + 1}: {ch.slots_left(i + 1)}/{m}" for i, m in enumerate(ch.slots_max) if m]
     lines.append("  Slots: " + (", ".join(slots) if slots else "none yet"))
+    note = spellbook.learn_note(ch) if ch.cls in S.CLASS_SPELLS else ""
+    if note:
+        lines.append(f"  [#e0af68]📖 {note}[/]")
     return Outcome([Event("system", "\n".join(lines))])
+
+
+def c_learn(state, dice, arg):
+    if state.encounter:
+        return Outcome([error("Not during a fight.")])
+    ch = state.character
+    if ch.cls in S.CLASS_SPELLS and not any(spellbook.owed(ch)) and not spellbook.add_domain_spells(ch):
+        return Outcome([info("You know all the spells you can for now. You learn more as you level up"
+                             + (", or by copying a spell scroll into your spellbook (/copy)." if ch.cls == "wizard"
+                                else "; after a long rest you can swap one (/swap old for new)."))])
+    return Outcome(spellbook.learn(state))
+
+
+def c_swap(state, dice, arg):
+    parts = re.split(r"\s+(?:for|with|to)\s+", arg, maxsplit=1)
+    if len(parts) != 2:
+        return Outcome([error("Swap which spell for which? e.g. /swap cure wounds for entangle")])
+    return Outcome(spellbook.swap(state, parts[0].strip(), parts[1].strip()))
 
 
 def c_rules(state, dice, arg):
@@ -401,7 +423,9 @@ COMMANDS = {
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
+    "learn": c_learn, "swap": c_swap,
 }
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
-           "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use"}
+           "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
+           "prepare": "swap"}

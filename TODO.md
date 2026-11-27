@@ -6,10 +6,8 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **Learning spells.** Level-up never teaches new spells, so the new level 1-3 spells can't be learned yet.
-      Add learning on level-up (and catching up for heroes who know fewer than they should), then learning from
-      a teacher (a GM tool) and a wizard copying a scroll into their spellbook (2 hours and 50 GP per spell
-      level).
+- [ ] **Learning spells from others.** A teacher (a GM tool), and a wizard copying a scroll into their
+      spellbook (2 hours and 50 GP per spell level).
 
 ## Medium
 
@@ -24,6 +22,11 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Learning spells (2024 limits): wizards keep a spellbook (6 + 2 a level), clerics and rangers a prepared
+      list; species, feat and Life Domain spells are extra. Levelling up opens a picker (one-line summaries,
+      eight at a time, "Decide later"), `/learn` catches up older saves, new heroes start full, and clerics and
+      rangers can `/swap` a prepared spell after a long rest. A long rest now takes Aid's extra HP away properly.
 
 - [x] Level 1-3 spells (SRD 5.2.1): Misty Step, Scorching Ray, Hold Person, Shatter, Fireball, Aid, Spiritual
       Weapon, Lesser Restoration, Prayer of Healing, Mass Healing Word, Spirit Guardians, Pass without Trace,
