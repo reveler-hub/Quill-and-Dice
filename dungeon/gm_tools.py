@@ -25,6 +25,8 @@ CUSTOM_STATS = {"type": "object", "description": "Stats for a creature not in th
     "cr": {"type": "string"}, "speed": {"type": "integer", "description": "Feet; default 30."},
     "size": {"type": "string", "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"]}}}
 
+MONSTER_LIST = ", ".join(f"{k} (CR {m['cr']}, {rules.CR_XP[m['cr']]} XP)" for k, m in sorted(M.MONSTERS.items()))
+
 TOOLS: list[dict] = [
     {
         "name": "request_roll",
@@ -53,7 +55,9 @@ TOOLS: list[dict] = [
         "name": "start_combat",
         "description": "Start a fight (or add reinforcements to one). The app rolls initiative and runs all monster turns. "
                        "The player's companions join automatically. "
-                       f"Known monsters: {', '.join(sorted(M.MONSTERS))}. For anything else, give 'custom' stats.",
+                       f"Known monsters: {MONSTER_LIST}. "
+                       "For anything else, give 'custom' stats. The result rates the fight against the XP budget "
+                       "in the state.",
         "input_schema": {"type": "object", "properties": {
             "enemies": {"type": "array", "items": {"type": "object", "properties": {
                 "kind": {"type": "string"},
@@ -333,7 +337,14 @@ def _request_roll(state, dice, a):
 def _start_combat(state, dice, a):
     if "cover" in a:
         state.cover = bool(a["cover"])
-    return combat.start_combat(state, dice, a["enemies"], a.get("surprise", "none"))
+    budget, who = state.fight_budget()  # before the fight: companions who join are counted
+    events = combat.start_combat(state, dice, a["enemies"], a.get("surprise", "none"))
+    if state.encounter and not any(e.kind == "error" for e in events):
+        xp = sum(e.xp for e in state.encounter.enemies() if e.status == "active")
+        low, moderate, high = budget
+        events.append(Event("info", "", f"Fight difficulty: {rules.fight_difficulty(xp, budget)} ({xp} XP of "
+                                        f"enemies; budget for a {who}: Low {low}, Moderate {moderate}, High {high})"))
+    return events
 
 
 def _enemy_status(state, dice, a):

@@ -31,6 +31,34 @@ CR_XP = {"0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200, "2": 450,
          "3": 700, "4": 1100, "5": 1800, "6": 2300, "7": 2900, "8": 3900}
 
 
+# 2024 encounter XP budget per character, by level: (Low, Moderate, High)
+XP_BUDGET = {
+    1: (50, 75, 100), 2: (100, 150, 200), 3: (150, 225, 400), 4: (250, 375, 500), 5: (500, 750, 1100),
+    6: (600, 1000, 1400), 7: (750, 1300, 1700), 8: (1000, 1700, 2100), 9: (1300, 2000, 2600),
+    10: (1600, 2300, 3100), 11: (1900, 2900, 4100), 12: (2200, 3700, 4700), 13: (2600, 4200, 5400),
+    14: (2900, 4900, 6200), 15: (3300, 5400, 7800), 16: (3800, 6100, 9800), 17: (4500, 7200, 11700),
+    18: (5000, 8700, 14200), 19: (5500, 10700, 17200), 20: (6400, 13200, 22000),
+}
+
+
+def xp_budget(level: int, members: float = 1.0) -> tuple[int, int, int]:
+    return tuple(int(b * members) for b in XP_BUDGET[max(1, min(20, level))])
+
+
+def fight_difficulty(xp: int, budget: tuple[int, int, int]) -> str:
+    """How hard a fight is: its enemies' total XP against the party's budget."""
+    low, moderate, high = budget
+    if xp < low // 2:
+        return "Trivial"
+    if xp <= low:
+        return "Low"
+    if xp <= moderate:
+        return "Moderate"
+    if xp <= high:
+        return "High"
+    return "Deadly (over the High budget)"
+
+
 def modifier(score: int) -> int:
     return (score - 10) // 2
 

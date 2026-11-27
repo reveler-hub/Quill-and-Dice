@@ -18,6 +18,7 @@ imagination: describing the world, voicing characters, and deciding what happens
 | Attacks, AC, spells, spell slots, concentration | Which monsters show up |
 | Weapon mastery, sneak attack, class and species features | |
 | Grapples, shoves, hiding, dodging, potions, thrown flasks | |
+| How hard a fight is (the 2024 XP budget) | How hard to make it |
 | Initiative, turn order, **every monster turn** | When enemies flee or surrender |
 | Inventory, ammo, gold, XP, levelling up | Loot, quests, XP for clever play |
 | Rests, conditions, saving and loading | |

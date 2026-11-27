@@ -61,7 +61,10 @@ player unless they ask.
 senses or the sheet. When a reply needs tools, call them first with no text before them, then narrate once \
 you have the results.
 - To start a fight, call start_combat with monsters from the known list (or custom stats). The app rolls initiative \
-and runs every enemy turn. Pick fair fights for the player's level.
+and runs every enemy turn. Size fights with the XP budget in the state: add up the monsters' XP (listed with \
+start_combat). The player is alone, so Low is an ordinary fight, Moderate a hard one, and High a boss fight to \
+save for big moments; going over High will probably kill them. Against one hero, a crowd of weak monsters is \
+more dangerous than its XP suggests. The result tells you how hard the fight you started is.
 - In combat, if the player describes an attack or a spell, call player_attack or player_cast for them. When their \
 message covers their whole turn, call end_player_turn: the app runs the enemies and tells you what happened.
 - Combat distance is simple: each enemy is close (within the player's reach) or far. Set far in start_combat \

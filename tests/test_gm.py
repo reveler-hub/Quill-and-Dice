@@ -256,3 +256,19 @@ def test_narration_streams_live_once_it_speaks_to_the_player():
     n.tool_start()
     assert n.dropped == ["Thalia needs a check here."]
     assert n.text == "The cellar is dark. You hear muttering below."
+
+
+def test_fights_are_rated_against_the_2024_xp_budget():
+    from dungeon import gm_tools, rules
+    from tests.test_engine import game
+    assert rules.xp_budget(3) == (150, 225, 400)
+    assert [rules.fight_difficulty(xp, (150, 225, 400)) for xp in (50, 150, 200, 400, 401)] == \
+        ["Trivial", "Low", "Moderate", "High", "Deadly (over the High budget)"]
+    s, d = game()
+    assert "Fight XP budget (level 3 hero): Low 150, Moderate 225, High 400" in s.summary_for_gm()
+    gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Sildar", "kind": "tough"})
+    assert "(level 3 hero + 1 companion): Low 225, Moderate 337, High 600" in s.summary_for_gm()
+    result, _ = gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "gnoll warrior", "count": 3}]})
+    assert "Fight difficulty: Moderate (300 XP of enemies" in result
+    assert "Fight XP budget" not in s.summary_for_gm()  # only between fights
+    assert "goblin warrior (CR 1/4, 50 XP)" in gm_tools.MONSTER_LIST

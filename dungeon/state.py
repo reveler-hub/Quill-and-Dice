@@ -82,6 +82,14 @@ class GameState:
         self.log.append({"kind": kind, "text": text})
         del self.log[:-LOG_LIMIT]
 
+    def fight_budget(self) -> tuple[tuple[int, int, int], str]:
+        """The party's 2024 XP budget (Low, Moderate, High) and who's counted. Companions count as half a hero."""
+        from . import rules
+        helpers = [c for c in self.companions if not c.down]
+        who = f"level {self.character.level} hero" + (f" + {len(helpers)} companion{'s' if len(helpers) > 1 else ''}"
+                                                       if helpers else "")
+        return rules.xp_budget(self.character.level, 1 + 0.5 * len(helpers)), who
+
     def spell_time_left(self) -> str:
         """How long the concentration spell has left, e.g. '7 rounds left' or '42 minutes left'."""
         c, enc = self.character, self.encounter
@@ -139,6 +147,9 @@ class GameState:
         active = [e for e in c.effects if e != "hidden" and e != c.concentration]
         if active:
             lines.append(f"Active effects: {', '.join(active)}")
+        if not self.encounter:
+            (low, moderate, high), who = self.fight_budget()
+            lines.append(f"Fight XP budget ({who}): Low {low}, Moderate {moderate}, High {high}")
         lines.append(f"Where: {self.location}. {self.time_str}."
                      + (" There are places to hide here." if self.cover else ""))
         if self.encounter:

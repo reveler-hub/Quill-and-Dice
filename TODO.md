@@ -6,8 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **The GM can't balance fights.** `start_combat` lists monster names only. Show CR and XP, add the 2024
-      XP budget, or have the tool report how dangerous the fight is.
 - [ ] **No level 2 or 3 spells.** Casters get L2 and L3 slots but nothing to cast with them, and level-up never
       teaches new spells. Add the common ones (Misty Step, Scorching Ray, Spiritual Weapon, Aid, Fireball,
       Spirit Guardians...) and learning spells on level-up. Then add learning spells from a teacher (a GM
@@ -29,6 +27,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] The GM can size fights: the monster list shows CR and XP, the state shows the 2024 XP budget (Low,
+      Moderate, High) between fights, with companions counted as half a hero, and start_combat reports how hard
+      the fight is. The GM is told that for a lone hero Low is ordinary, Moderate hard and High a boss fight.
 
 - [x] Spells run out: Bless after 1 minute (10 rounds), Shield of Faith after 10 minutes, Hunter's Mark after an
       hour. Rounds count in a fight, game time outside one, and a fight takes a minute per 10 rounds. The GM and
