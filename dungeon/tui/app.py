@@ -7,6 +7,8 @@ import threading
 from pathlib import Path
 
 from rich.markup import escape
+from rich.table import Table
+from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -40,6 +42,25 @@ def _short(name: str, width: int = 13) -> str:
     if head and num.isdigit():
         return head[: width - len(num) - 1].rstrip() + "…" + num
     return name[: width - 1] + "…"
+
+
+def _ordinal(n: int) -> str:
+    """1 -> '1st', 2 -> '2nd', 11 -> '11th'."""
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def _combat_row(mark: str, name: str, place: str, health: str) -> Table:
+    """One line of the combat list: the name gets all the room on the left (cut with … only if it must be);
+    the turn order and health sit in fixed columns against the right edge."""
+    row = Table.grid(expand=True, padding=(0, 1))
+    row.add_column(width=1, no_wrap=True)
+    row.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
+    row.add_column(width=4, justify="right", no_wrap=True)
+    row.add_column(width=11, no_wrap=True)
+    row.add_row(mark, Text.from_markup(name), Text.from_markup(f"[dim]{place}[/dim]") if place else "",
+                Text.from_markup(health))
+    return row
 
 
 def _bar(ratio: float, width: int = 5) -> str:
@@ -124,30 +145,35 @@ class SidePanel(VerticalScroll):
         enc = s.encounter
         if enc:
             yield Static(f"⚔ COMBAT · Round {enc.round}", classes="section-title combat-title")
+            place = 0  # turn order among those still in the fight: 1st, 2nd...
             for i, cb in enumerate(enc.combatants):
                 mark = "▶" if i == enc.turn else " "
+                if not (cb.is_player or cb.ally or cb.active):  # defeated: no place in the order
+                    yield Static(_combat_row(" ", f"[dim]{escape(cb.name)}[/dim]", "", f"[dim]{cb.status}[/dim]"),
+                                 classes="combatant")
+                    continue
+                place += 1
                 if cb.is_player:
-                    yield Static(f"{mark} {cb.name.split()[0]:<13}[dim]{cb.initiative:>3}[/dim]  {c.hp}/{c.hp_max}",
+                    yield Static(_combat_row(mark, escape(cb.name.split()[0]), _ordinal(place), f"{c.hp}/{c.hp_max}"),
                                  classes="combatant player")
                 elif cb.ally:
                     hp = f"{cb.hp}/{cb.hp_max}" if cb.active else cb.status
-                    yield Static(f"{mark} [#9ece6a]{_short(cb.name):<13}[/][dim]{cb.initiative:>3}[/dim]  {hp} "
-                                 "[dim]ally[/dim]", classes="combatant")
-                elif cb.active:
+                    yield Static(_combat_row(mark, f"[#9ece6a]{escape(cb.name)}[/]", _ordinal(place),
+                                             f"{hp} [dim]ally[/dim]"), classes="combatant")
+                else:
                     where = "[#f7768e]close[/]" if cb.range == "close" else "[#7dcfff]far[/]"
-                    yield Static(f"{mark} {_short(cb.name):<13}[dim]{cb.initiative:>3}[/dim]  {_bar(cb.hp / cb.hp_max)} {where}",
-                                 classes="combatant enemy")
+                    yield Static(_combat_row(mark, escape(cb.name), _ordinal(place),
+                                             f"{_bar(cb.hp / cb.hp_max)} {where}"), classes="combatant enemy")
                     if cb.conditions:
                         yield Static(f"[dim]    {', '.join(cb.conditions)}[/dim]", classes="combatant")
-                else:
-                    yield Static(f"[dim]  {_short(cb.name):<13}     {cb.status}[/dim]", classes="combatant")
             if enc.is_player_turn:
                 yield Static("YOUR TURN", classes="section-title turn-title")
                 options = dict(combat.turn_options(s))
                 for part in ("Action", "Bonus action", "Move"):
                     if part in options:
                         yield Static(f"[#9ece6a]●[/] [b]{part}[/b]", classes="row")
-                        yield Static(" · ".join(fmt_command(c) for c in options[part]), classes="turn-cmds")
+                        shapes = list(dict.fromkeys(_template(c) for c in options[part]))
+                        yield Static("\n".join(fmt_template(t) for t in shapes), classes="turn-cmds")
                     else:
                         yield Static(f"[dim]○ {part} (used)[/dim]", classes="row")
                 yield Static(f"{fmt_command('/end')} [dim]when you're done[/dim]", classes="row")
@@ -211,6 +237,27 @@ class SidePanel(VerticalScroll):
         keys = sorted(rules.GLOSSARY)
         key = keys[len(s.log) % len(keys)]
         return key.upper(), rules.GLOSSARY[key]
+
+
+# How each command is shown under YOUR TURN: the general shape, with what to fill in.
+_SHAPES = [("/attack ", "/attack <Enemy Name>"), ("/offhand ", "/offhand <Enemy Name>"),
+           ("/throw ", "/throw <Item> at <Enemy Name>"), ("/cast ", "/cast <Spell Name>"), ("/use ", "/use <Item>"),
+           ("/move away", "/move away"), ("/move ", "/move <Enemy Name>"),
+           ("/feature spark ", "/feature spark <Enemy Name>"), ("/feature jaunt", "/feature jaunt")]
+
+
+def _template(cmd: str) -> str:
+    """'/attack goblin warrior (2 more attacks)' -> '/attack <Enemy Name>'; '/dodge' stays '/dodge'."""
+    cmd = cmd.partition(" (")[0]
+    return next((shape for prefix, shape in _SHAPES if cmd.startswith(prefix) or cmd == prefix.strip()), cmd)
+
+
+def fmt_template(text: str) -> str:
+    """The command in blue, the parts to fill in dimmed: '/attack <Enemy Name>'."""
+    out = escape(text)
+    for hole in re.findall(r"<[^<>]+>", text):
+        out = out.replace(escape(hole), f"[/][dim]{escape(hole[1:-1])}[/dim][#7aa2f7]")
+    return f"  [#7aa2f7]{out}[/]"
 
 
 def _verb(cmd: str) -> str:
