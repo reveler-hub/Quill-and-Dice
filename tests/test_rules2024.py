@@ -597,3 +597,20 @@ def test_long_rest_needs_1_hp_and_16_hours_since_the_last_one(tmp_path):
     s.advance(16 * 60)
     assert "Long rest" in actions.long_rest(s)[0].text
     assert GameState.load(s.save(tmp_path / "x.json")).last_long_rest == s.last_long_rest
+
+
+def test_area_spells_hit_only_enemies_within_reach():
+    s, d = fight(premade("wizard"), ["goblin", "goblin", "goblin"], 20, 1, 1, 1, 6, 6, 6, 1, 1)
+    near, near2, far = s.encounter.enemies()
+    far.range = "far"
+    bad = commands.handle(s, d, "/cast burning hands at goblin warrior 3").events[0]
+    assert bad.kind == "error" and "too far away for Burning Hands" in bad.text and s.character.slots_used[0] == 0
+    assert "/cast burning hands (hits every enemy within reach)" in dict(combat.turn_options(s))["Action"]
+    commands.handle(s, d, "/cast burning hands")
+    assert near.hp < near.hp_max and near2.hp < near2.hp_max and far.hp == far.hp_max
+
+
+def test_area_spell_with_no_one_in_reach_is_refused():
+    s, d = fight(premade("wizard"), ["goblin"], 20, 1, range="far")
+    assert "No enemies are close enough" in commands.handle(s, d, "/cast thunderwave").events[0].text
+    assert not any(c.startswith("/cast thunderwave") for c in dict(combat.turn_options(s))["Action"])

@@ -34,8 +34,6 @@ engine, and **[R]** means it was found by reading the code.
       `STRENGTH_NEEDED` is never used.
 - [ ] **`/hide` works in open ground [V].** 2024 Hide needs heavy obscurement or three-quarters cover and being
       out of sight. Let the GM mark cover, or have `/hide` check with the GM.
-- [ ] **Area spells ignore range [V].** Burning Hands hits far enemies, and errors with no target. It should hit
-      every close enemy.
 - [ ] **Conditions on the player never expire.** `set_condition` and `request_roll` on_fail have no duration or
       repeat save, so the GM forgets to remove poisoned or frightened.
 - [ ] **No guidance after the player goes down.** Combat ends with "player_down", but the GM prompt doesn't cover
@@ -52,6 +50,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Area spells (Burning Hands, Thunderwave) reach 15 feet: with no target they hit every enemy within reach,
+      a far target is refused before a slot is spent, and the turn list only offers them when someone is close.
 
 - [x] After a fight you recover half the ammunition you used, rounded down (not if you fled or fell).
 

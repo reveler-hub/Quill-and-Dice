@@ -987,7 +987,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         n = ch.attacks_per_action
         action.append(f"/attack {name}" + (f" ({n} attacks)" if n > 1 else ""))
         if not enc.action_used:  # Action Surge's extra action can't cast spells
-            action += [_cast_hint(s, name, hurt) for s in _castable(state, "action")]
+            action += [_cast_hint(s, name, hurt) for s in _castable(state, "action")
+                       if close or not S.SPELLS[s].get("area")]
             action += [_scroll_hint(item, key, name, hurt) for item, key in _readable_scrolls(ch, "action")]
         if ch.grappled_by:
             action.append("/escape")
@@ -1081,6 +1082,8 @@ def _cast_hint(key: str, target: str, hurt_ally: str | None = None) -> str:
     aimed = sp["kind"] in ("attack", "save", "auto") or sp.get("targeted")
     if sp["kind"] == "heal" and hurt_ally:
         return f"/cast {key} on {hurt_ally}"
+    if sp.get("area"):
+        return f"/cast {key} (hits every enemy within reach)"
     return f"/cast {key}" + (f" at {target}" if aimed else "")
 
 
@@ -1863,10 +1866,19 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         queries = targets or [None]
         if not sp.get("area") and sp["kind"] != "auto":
             queries = queries[:1]
+        if sp.get("area") and not targets:  # a 15-foot cone or cube: everyone within reach
+            queries = []
+            chosen = list(enc.close_enemies())
+            if not chosen:
+                return [error(f"No enemies are close enough. {titled(key)} only reaches 15 feet: enemies within "
+                              "your reach.")]
         for q in queries:
             t = _target(state, q)
             if isinstance(t, Event):
                 return [t]
+            if sp.get("area") and t.range == "far":
+                return [error(f"{t.name} is too far away for {titled(key)}, which only reaches 15 feet. Move in "
+                              f"(/move {t.name.lower()}), or cast it at the enemies within reach.")]
             if t not in chosen:
                 chosen.append(t)
 

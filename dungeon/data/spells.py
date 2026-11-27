@@ -24,8 +24,8 @@ SPELLS: dict[str, dict] = {
                       "desc": "A 15-foot cone of fire. Each target makes a DEX save: 3d6 fire, half on a success."},
     "thunderwave":   {"level": 1, "kind": "save", "save": "CON", "damage": "2d8", "upcast": "1d8", "type": "thunder",
                       "half": True, "area": True, "push": True, "time": "action", "school": "evocation",
-                      "desc": "A wave of thunder. Each target makes a CON save: 2d8 thunder and pushed 10 feet "
-                              "away, or half damage on a success."},
+                      "desc": "A 15-foot cube of thunder. Each target makes a CON save: 2d8 thunder and pushed 10 "
+                              "feet away, or half damage on a success."},
     "guiding bolt":  {"level": 1, "kind": "attack", "damage": "4d6", "upcast": "1d6", "type": "radiant", "time": "action",
                       "ranged": True, "school": "evocation",
                       "desc": "A flash of light. Ranged spell attack, 4d6 radiant, and the next attack roll "
