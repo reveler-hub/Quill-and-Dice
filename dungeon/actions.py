@@ -553,12 +553,23 @@ def _refresh(ch, short: bool) -> list[str]:
     return back
 
 
+LONG_REST_GAP = 16 * 60  # 2024: after a long rest ends, wait at least 16 hours before the next one
+
+
 def long_rest(state: GameState) -> list[Event]:
     ch = state.character
     if state.encounter:
         return [error("You can't rest during combat!")]
     if ch.death.dead:
         return [error("You are dead.")]
+    if ch.hp <= 0:
+        return [error("You need at least 1 HP to start a rest. Someone has to heal you, or, if you're stable, "
+                      "you come round with 1 HP after 1d4 hours.")]
+    if state.last_long_rest is not None and state.clock - state.last_long_rest < LONG_REST_GAP:
+        wait = LONG_REST_GAP - (state.clock - state.last_long_rest)
+        h, m = divmod(wait, 60)
+        return [error(f"You can't take another long rest yet: you need 16 hours after the last one ends "
+                      f"(another {h}h {m:02d}m). A short rest still works.")]
     ch.hp = ch.hp_max
     ch.temp_hp = 0
     ch.hit_dice = ch.level  # 2024: all spent Hit Point Dice come back
@@ -584,6 +595,7 @@ def long_rest(state: GameState) -> list[Event]:
         ch.heroic_inspiration = True
         notes.append("Heroic Inspiration (Resourceful)")
     state.advance(8 * 60)
+    state.last_long_rest = state.clock
     return [Event("info", f"🌙 [b]Long rest[/b]: {', '.join(notes)}.", "PC takes a long rest (8h), fully restored")]
 
 

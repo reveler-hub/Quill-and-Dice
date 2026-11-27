@@ -583,3 +583,17 @@ def test_a_scroll_uses_its_own_attack_bonus_and_save_dc():
     assert "/use spell scroll (guiding bolt) at goblin warrior" in opts["Action"]
     events = commands.handle(s, d, "/use spell scroll (guiding bolt) at goblin warrior").events
     assert "(scroll +5)" in events[1].text and ch.slots_used[0] == 0
+
+
+def test_long_rest_needs_1_hp_and_16_hours_since_the_last_one(tmp_path):
+    s, _ = game()
+    s.character.hp = 0
+    assert actions.long_rest(s)[0].kind == "error"
+    s.character.hp = 5
+    assert "Long rest" in actions.long_rest(s)[0].text and s.character.hp == s.character.hp_max
+    s.character.hp = 5
+    again = actions.long_rest(s)[0]
+    assert again.kind == "error" and "another 16h 00m" in again.text and s.character.hp == 5
+    s.advance(16 * 60)
+    assert "Long rest" in actions.long_rest(s)[0].text
+    assert GameState.load(s.save(tmp_path / "x.json")).last_long_rest == s.last_long_rest

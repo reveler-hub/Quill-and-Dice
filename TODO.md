@@ -32,8 +32,6 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] **Armor training is ignored [V].** A wizard can wear plate and still cast. In untrained armor: disadvantage
       on STR/DEX d20 tests and no spellcasting. `armor_training` (`character.py`) is never stored, and
       `STRENGTH_NEEDED` is never used.
-- [ ] **Rests have no limits [V].** A long rest works at 0 HP and several times in a row. It needs at least 1 HP,
-      and only one is allowed per 24 h.
 - [ ] **`/hide` works in open ground [V].** 2024 Hide needs heavy obscurement or three-quarters cover and being
       out of sight. Let the GM mark cover, or have `/hide` check with the GM.
 - [ ] **Arrows are never recovered [V].** Recover half the ammunition used after a fight.
@@ -55,6 +53,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Long rests need at least 1 HP, and 16 hours must pass after one ends before the next (2024). The time
+      of the last long rest is saved; the error says how long is left.
 
 - [x] Spell scrolls: an item like "spell scroll (cure wounds)". `/use` or `/read` casts it without a slot if
       it's on your class's list, using the scroll's DC and attack bonus (DC 13, +5 for level 1), and it crumbles.

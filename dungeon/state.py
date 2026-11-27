@@ -50,8 +50,14 @@ class GameState:
     story_summary: str = ""  # recap of older story, once the history is compacted
     gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
     gm_session_id: str | None = None  # Claude Code session, when playing through the CLI login
+    last_long_rest: int | None = None  # when the last long rest ended (minutes since day 1 began)
 
     # ── Time ────────────────────────────────────────────────────────────────
+    @property
+    def clock(self) -> int:
+        """Minutes since the start of day 1."""
+        return (self.day - 1) * 24 * 60 + self.minutes
+
     def advance(self, minutes: int) -> None:
         total = self.minutes + max(0, minutes)
         self.day += total // (24 * 60)
@@ -140,7 +146,7 @@ class GameState:
             "location": self.location, "day": self.day, "minutes": self.minutes,
             "pending_roll": self.pending_roll, "log": self.log,
             "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
-            "gm_session_id": self.gm_session_id,
+            "gm_session_id": self.gm_session_id, "last_long_rest": self.last_long_rest,
         }
 
     @classmethod
@@ -154,7 +160,7 @@ class GameState:
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
             log=d.get("log", []), gm_history=d.get("gm_history", []),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
-            gm_session_id=d.get("gm_session_id"),
+            gm_session_id=d.get("gm_session_id"), last_long_rest=d.get("last_long_rest"),
         )
 
     def companion(self, query: str | None) -> Companion | None:
