@@ -493,3 +493,56 @@ def test_stones_endurance_asks_with_the_damage(monkeypatch):
     s, _ = fight(ch, ["bugbear"], 1, 1, 20, 18, 6, 6, 6, 6)  # the bugbear goes first and hits hard
     assert asked and "hits you for" in asked[0] and ch.uses_left("giant ancestry") == ch.prof
     assert s.encounter.round == 1
+
+
+# ── Low-priority rules fixes ────────────────────────────────────────────────
+
+def test_divine_spark_cannot_heal_the_cleric_but_still_strikes():
+    ch = hero("cleric", "dwarf")
+    ch.hp = 5
+    s, d = fight(ch, ["goblin"], 20, 1, 6, 1)
+    events = combat.channel_divinity(s, d, "spark heal")
+    assert events[0].kind == "error" and "another creature" in events[0].text and ch.hp == 5
+    assert ch.uses_left("channel divinity") == 2
+    events = combat.channel_divinity(s, d, "spark harm", "goblin")
+    assert "Divine Spark" in events[0].text and ch.uses_left("channel divinity") == 1
+
+
+def test_hills_tumble_knocks_a_hurt_target_prone_but_not_a_huge_one(monkeypatch):
+    monkeypatch.setattr(actions, "ask_choice", lambda t, b, o: 0)
+    ch = hero("fighter", "goliath", lineage="hill")
+    s, d = fight(ch, ["tough", "tough"], 20, 1, 1, 1, 18, 3, 3, 3, 3, 18, 3, 3, 3, 3)  # Savage Attacker rolls twice
+    combat.player_attack(s, d, "tough")
+    first, second = s.encounter.enemies()
+    assert "prone" in first.conditions and ch.uses_left("giant ancestry") == ch.prof - 1
+    second.size = "huge"
+    s.encounter.attacks_left = 1
+    combat.player_attack(s, d, "tough 2")
+    assert second.hp < second.hp_max and "prone" not in second.conditions  # hurt, but too big to tumble
+
+
+def test_storms_thunder_strikes_back_and_can_end_the_fight(monkeypatch):
+    monkeypatch.setattr(actions, "ask_choice", lambda t, b, o: 0)
+    ch = hero("fighter", "goliath", lineage="storm")
+    s, _ = fight(ch, ["giant rat"], 1, 1, 20, 18, 4, 8)  # the rat goes first and bites; thunder rolls 8
+    assert s.encounter is None or not s.encounter.active_enemies()
+    assert ch.uses_left("giant ancestry") == ch.prof - 1
+
+
+def test_clouds_jaunt_gets_away_without_opportunity_attacks():
+    ch = hero("fighter", "goliath", lineage="cloud")
+    s, d = fight(ch, ["goblin", "goblin"], 20, 1, 1, 1)
+    hp = ch.hp
+    events = commands.handle(s, d, "/feature jaunt away").events
+    assert all(e.range == "far" for e in s.encounter.enemies()) and ch.hp == hp
+    assert "Cloud's Jaunt" in events[0].text and s.encounter.bonus_used and s.encounter.moves_left == 1
+    assert "/feature jaunt" not in " ".join(dict(combat.turn_options(s)).get("Bonus action", []))
+
+
+def test_bloodied_goblin_uses_nimble_escape_to_back_off_and_shoot():
+    s, d = fight(premade(), ["goblin"], 20, 1, 15, 4, 18, 3)
+    g = s.encounter.enemies()[0]
+    g.hp = 4
+    events = combat.end_turn(s, d)
+    text = " ".join(e.text for e in events)
+    assert "Nimble Escape" in text and g.range == "far" and "Shortbow" in text

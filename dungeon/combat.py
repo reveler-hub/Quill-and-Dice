@@ -41,6 +41,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
                          "ranged": bool(custom.get("ranged", False))}],
             "multiattack": int(custom.get("multiattack", 1)),
             "traits": [t for t in custom.get("traits", []) if t in ("pack tactics",)],
+            "size": str(custom.get("size", "medium")).lower(),
         }
     else:
         base = M.MONSTERS[kind]
@@ -51,7 +52,8 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         multiattack=base.get("multiattack", 1), xp=rules.CR_XP.get(base["cr"], 0),
         resist=list(base.get("resist", [])), immune=list(base.get("immune", [])),
         vulnerable=list(base.get("vulnerable", [])), prefers=base.get("prefers", ""),
-        ctype=base.get("type", ""), saves=dict(base.get("saves", {})), traits=list(base.get("traits", [])),
+        ctype=base.get("type", ""), size=base.get("size", "medium"), saves=dict(base.get("saves", {})),
+        traits=list(base.get("traits", [])),
         specials=[{**s, "ready": True} for s in base.get("specials", [])],
         condition_immune=list(base.get("condition_immune", [])),
     )
@@ -199,6 +201,8 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
             events += monster_turn(state, dice, c)
+            if not enc.active_enemies():  # it fell on its own turn (Storm's Thunder)
+                return events + end_combat(state, "victory")
         events += _advance(enc)
     return events
 
@@ -285,6 +289,12 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return events + _use_special(state, dice, m, special) + _tick(m)
     if not near and m.prefers == "melee" and m.melee_attack and can_close:
         return events + _charge(m) + _tick(m)
+    if (near and "nimble escape" in m.traits and m.bloodied and m.ranged_attack and not stood
+            and not rules.cannot_move(m.conditions)):
+        # Nimble Escape: a bonus-action Disengage, then it backs off and shoots this same turn
+        m.range, near = "far", False
+        events.append(Event("combat", f"{m.name} disengages and scrambles out of your reach (Nimble Escape).",
+                            f"{m.name} disengages and backs off (Nimble Escape)"))
 
     was_bloodied = ch.bloodied
     for _ in range(max(1, m.multiattack)):
@@ -299,7 +309,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             break
         hp_before = ch.hp
         events += _monster_attack(state, dice, m, atk, adv)
-        if ch.hp <= 0:
+        if ch.hp <= 0 or not m.active:
             break
         # Rampage: after hurting someone already Bloodied, it lunges for another Rend
         if ("rampage" in m.traits and "rampage" not in m.used and was_bloodied and ch.hp < hp_before
@@ -383,7 +393,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         dealt = [(a // 2, kind) for a, kind in dealt]
         events.append(info("   🌀 Uncanny Dodge! You twist away and halve the damage.", "PC used Uncanny Dodge"))
     events += _stone_endurance(state, dice, dealt, m.name)
+    before = ch.hp + ch.temp_hp
     events += actions.damage_player(state, dice, dealt, crit=crit)
+    events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     on_hit = atk.get("on_hit", {})
     if ch.hp > 0 and on_hit.get("condition") and on_hit["condition"] not in ch.conditions:
         events += actions.set_condition(state, on_hit["condition"], True)
@@ -392,6 +404,83 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         events += actions.set_condition(state, "grappled", True)
         events[-1].text += f" [dim](escape DC {on_hit['grapple']}: /escape)[/dim]"
     return events
+
+
+def _storms_thunder(state: GameState, dice: Dice, m: Combatant, taken: int) -> list[Event]:
+    """Goliath (Storm Giant): when a creature damages you, a reaction to blast it with thunder."""
+    ch, enc = state.character, state.encounter
+    if (ch.species != "goliath" or ch.lineage != "storm" or enc.reaction_used or taken <= 0 or ch.hp <= 0
+            or not m.active or not ch.uses_left("giant ancestry")):
+        return []
+    left = ch.uses_left("giant ancestry")
+    if actions.choose("⚡ Storm's Thunder", f"{m.name} hurt you for {taken}. Use your reaction to blast it with "
+                      f"1d8 thunder damage? You have {left} use{'s' if left > 1 else ''} left until a long rest.",
+                      ["Use Storm's Thunder", "Save it"]) != 0:
+        return []
+    ch.spend_use("giant ancestry")
+    enc.reaction_used = True
+    r = dice.roll("1d8")
+    return [Event("roll", f"   ⚡ Storm's Thunder → {m.name} · {r.detail()} thunder", "PC uses Storm's Thunder")] + \
+        damage_monster(state, dice, m, {"thunder": r.total})
+
+
+def _hills_tumble(state: GameState, t: Combatant) -> list[Event]:
+    """Goliath (Hill Giant): after your attack damages a Large or smaller creature, knock it prone."""
+    ch = state.character
+    if (ch.species != "goliath" or ch.lineage != "hill" or not t.active or "prone" in t.conditions
+            or t.size in ("huge", "gargantuan") or not ch.uses_left("giant ancestry")):
+        return []
+    left = ch.uses_left("giant ancestry")
+    if actions.choose("⛰ Hill's Tumble", f"You hurt {t.name}. Use Hill's Tumble to knock it prone? Melee attacks "
+                      "against a prone creature have advantage, ranged ones disadvantage. "
+                      f"You have {left} use{'s' if left > 1 else ''} left until a long rest.",
+                      ["Knock it prone", "Save it"]) != 0:
+        return []
+    ch.spend_use("giant ancestry")
+    _add_condition(t, "prone")
+    return [Event("combat", f"   ⛰ Hill's Tumble: [#e0af68]{t.name} is knocked prone.[/]", f"{t.name} is prone")]
+
+
+def cloud_jaunt(state: GameState, dice: Dice, where: str | None = None) -> list[Event]:
+    """Goliath (Cloud Giant): a bonus action to teleport up to 30 feet. Teleporting doesn't provoke
+    opportunity attacks. 'away' takes you out of everyone's reach; an enemy's name puts you next to it."""
+    enc, ch = state.encounter, state.character
+    if ch.species != "goliath" or ch.lineage != "cloud":
+        return [error("Cloud's Jaunt is a power of goliaths with Cloud Giant ancestry.")]
+    if not ch.uses_left("giant ancestry"):
+        return [error("No Giant Ancestry uses left. They come back after a long rest.")]
+    if not enc:
+        ch.spend_use("giant ancestry")
+        return [info("☁ Cloud's Jaunt: you vanish in a wisp of mist and reappear up to 30 feet away.",
+                     "PC teleports up to 30 ft (Cloud's Jaunt)")]
+    q = (where or "away").lower().strip()
+    away = q in ("away", "far", "back", "out")
+    t = None
+    if away:
+        if not enc.close_enemies():
+            return [error("No enemies are within reach, so there's nothing to get away from.")]
+    else:
+        t = _target(state, q)
+        if isinstance(t, Event):
+            return [t]
+        if t.range == "close":
+            return [error(f"{t.name} is already within reach.")]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    ch.spend_use("giant ancestry")
+    for e in enc.close_enemies():
+        e.range = "far"
+        if "grappled" in e.conditions:
+            _clear_condition(e, "grappled")
+    events = actions.release_grapple(state) if ch.grappled_by else []
+    if t:
+        t.range = "close"
+        enc.last_target = t.id
+        return events + [info(f"☁ Cloud's Jaunt: you vanish in a wisp of mist and reappear right beside {t.name}.",
+                              f"PC teleports next to {t.name} (Cloud's Jaunt)")]
+    return events + [info("☁ Cloud's Jaunt: you vanish in a wisp of mist and reappear 30 feet away, out of reach. "
+                          "Teleporting doesn't give anyone a free attack.", "PC teleports out of reach (Cloud's Jaunt)")]
 
 
 def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]], who: str = "The hit") -> list[Event]:
@@ -704,8 +793,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         throwable = next((i.name for i in ch.inventory if E.throwable(i.name)), None)
         if throwable and target:
             action.append(f"/throw {throwable} at {name}")
-        if ch.cls == "cleric" and ch.uses_left("channel divinity"):
-            action.append("/feature spark")
+        if ch.cls == "cleric" and ch.uses_left("channel divinity") and target:
+            action.append(f"/feature spark {name}")
         if ch.species == "dragonborn" and ch.uses_left("breath weapon"):
             action.append("/feature breath")
         action.append("/dodge")
@@ -733,6 +822,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
                 bonus.append("/feature steady aim")
         if ch.uses_left("adrenaline rush"):
             bonus.append("/feature adrenaline rush")
+        if ch.species == "goliath" and ch.lineage == "cloud" and ch.uses_left("giant ancestry") and foes:
+            bonus.append("/feature jaunt away" if close else f"/feature jaunt {far[0].name.lower()}")
 
     move: list[str] = []
     if enc.moves_left > 0:
@@ -907,6 +998,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     dealt = t.hp < hp_before
     if t.active and mastery:
         events += _mastery(state, dice, t, wname, mastery, ab, dealt)
+    if dealt:
+        events += _hills_tumble(state, t)
     if mastery == "cleave" and cleave and not ranged and enc.once_per_turn("cleave"):
         second = next((e for e in enc.close_enemies() if e is not t), None)
         if second:
@@ -1270,6 +1363,10 @@ def channel_divinity(state: GameState, dice: Dice, power: str, target: str | Non
         return [error("Channel Divinity options: divine spark (heal or harm), turn undead, preserve life.")]
     if power == "preserve life" and ch.hp >= ch.hp_max // 2:
         return [error("Preserve Life only heals Bloodied creatures, up to half their maximum HP.")]
+    if power == "spark heal":  # 2024: you point your holy symbol at *another* creature
+        return [error("Divine Spark heals another creature, not you. Point it at an enemy to burn it with "
+                      "radiant light instead: /feature spark <enemy>. To heal yourself, use Cure Wounds or "
+                      "Healing Word.")]
     t = None
     if power == "spark harm":
         if not enc:
@@ -1282,11 +1379,6 @@ def channel_divinity(state: GameState, dice: Dice, power: str, target: str | Non
         if err:
             return [error(err)]
     ch.spend_use("channel divinity")
-    if power == "spark heal":
-        n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
-        r = dice.roll(f"{n}d8{signed(ch.mod('WIS'))}")
-        return [Event("roll", f"✨ [b]Divine Spark[/b] · {r.detail()}", "PC uses Divine Spark to heal")] + \
-            actions.heal_player(state, max(0, r.total))
     if power == "spark harm":
         n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
         r = dice.roll(f"{n}d8{signed(ch.mod('WIS'))}")

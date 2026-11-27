@@ -27,13 +27,13 @@ def _ab(s, d, c, i, w, ch):
 
 MONSTERS: dict[str, dict] = {
     "kobold warrior": {
-        "name": "Kobold Warrior", "type": "dragon", "ac": 14, "hp": 7, "cr": "1/8",
+        "name": "Kobold Warrior", "size": "small", "type": "dragon", "ac": 14, "hp": 7, "cr": "1/8",
         "abilities": _ab(7, 15, 9, 8, 7, 8),
         "attacks": [_atk("Dagger", 4, "1d4+2", "piercing", thrown=True)],
         "traits": ["pack tactics"],
     },
     "giant rat": {
-        "name": "Giant Rat", "type": "beast", "ac": 13, "hp": 7, "cr": "1/8",
+        "name": "Giant Rat", "size": "small", "type": "beast", "ac": 13, "hp": 7, "cr": "1/8",
         "abilities": _ab(7, 16, 11, 2, 10, 4),
         "attacks": [_atk("Bite", 5, "1d4+3", "piercing")],
         "traits": ["pack tactics"],
@@ -45,14 +45,14 @@ MONSTERS: dict[str, dict] = {
                     _atk("Light Crossbow", 3, "1d8+1", "piercing", True)],
     },
     "goblin warrior": {
-        "name": "Goblin Warrior", "type": "fey", "ac": 15, "hp": 10, "cr": "1/4",
+        "name": "Goblin Warrior", "type": "fey", "size": "small", "ac": 15, "hp": 10, "cr": "1/4",
         "abilities": _ab(8, 15, 10, 10, 8, 8),
         "attacks": [_atk("Scimitar", 4, "1d6+2", "slashing", adv_extra="1d4"),
                     _atk("Shortbow", 4, "1d6+2", "piercing", True, adv_extra="1d4")],
         "traits": ["nimble escape"],
     },
     "goblin boss": {
-        "name": "Goblin Boss", "type": "fey", "ac": 17, "hp": 21, "cr": "1", "multiattack": 2,
+        "name": "Goblin Boss", "type": "fey", "size": "small", "ac": 17, "hp": 21, "cr": "1", "multiattack": 2,
         "abilities": _ab(10, 15, 10, 10, 8, 10),
         "attacks": [_atk("Scimitar", 4, "1d6+2", "slashing", adv_extra="1d4"),
                     _atk("Shortbow", 4, "1d6+2", "piercing", True, adv_extra="1d4")],
@@ -103,7 +103,7 @@ MONSTERS: dict[str, dict] = {
                     _atk("Light Hammer", 4, "3d4+2", "bludgeoning", thrown=True, adv_vs_grappled=True)],
     },
     "giant spider": {
-        "name": "Giant Spider", "type": "beast", "ac": 14, "hp": 26, "cr": "1",
+        "name": "Giant Spider", "size": "large", "type": "beast", "ac": 14, "hp": 26, "cr": "1",
         "abilities": _ab(14, 16, 12, 2, 11, 4),
         "attacks": [_atk("Bite", 5, "1d8+3", "piercing", extra=[("2d6", "poison")])],
         "specials": [{"name": "Web", "recharge": 5, "save": "DEX", "dc": 13, "condition": "restrained",

@@ -30,6 +30,7 @@ class Combatant:
     reaction_used: bool = False
     prefers: str = ""  # "melee": charges in even when it could shoot
     ctype: str = ""  # creature type: beast, fey, undead, fiend...
+    size: str = "medium"  # tiny, small, medium, large, huge, gargantuan
     saves: dict[str, int] = field(default_factory=dict)  # save bonuses that differ from the ability modifier
     traits: list[str] = field(default_factory=list)  # pack tactics, undead fortitude, rampage...
     specials: list[dict] = field(default_factory=list)  # recharge abilities like a spider's Web

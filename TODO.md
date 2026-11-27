@@ -48,8 +48,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] Divine Spark can heal the cleric themselves (the rule says another creature). Goliath Hill and Storm
-      ancestry, Nimble Escape, and the Push/prone choice on Shove do nothing.
 - [ ] Allied NPCs who can fight beside you (a big gap for a solo game).
 - [ ] No way to learn spells or copy scrolls.
 
@@ -57,6 +55,11 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Rules fixes: Divine Spark only heals another creature (its radiant strike still works). Goliath Hill's
+      Tumble, Storm's Thunder and Cloud's Jaunt now work, each asking first (monsters gained a `size` so Hill's
+      Tumble skips Huge ones). Goblins use Nimble Escape: when bloodied in melee they disengage, back off and
+      shoot. The Shove prone/push choice turned out to work already (`/shove goblin` vs `/shove goblin away`).
 
 - [x] Against a far enemy, `/attack` picks a bow that still has ammunition, then a thrown weapon (javelin,
       dagger, handaxe), instead of failing with "too far away for your greatsword".

@@ -255,6 +255,7 @@ FEATURES = {
     "breath weapon": ("breath", None), "breath": ("breath", None),
     "divine spark": ("channel", "spark heal"), "spark": ("channel", "spark heal"),
     "turn undead": ("channel", "turn undead"), "preserve life": ("channel", "preserve life"),
+    "cloud's jaunt": ("jaunt", None), "clouds jaunt": ("jaunt", None), "jaunt": ("jaunt", None),
 }
 
 
@@ -273,6 +274,8 @@ def c_feature(state, dice, arg):
                               "adrenaline rush, breath, spark, turn undead or preserve life.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
+    if kind == "jaunt":
+        return _combat_outcome(state, combat.cloud_jaunt(state, dice, rest))
     if kind == "breath":
         targets = [t.strip() for t in re.split(r",|\band\b", rest)] if rest else None
         events = combat.breath_weapon(state, dice, targets)

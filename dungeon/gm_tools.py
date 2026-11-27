@@ -53,7 +53,8 @@ TOOLS: list[dict] = [
                     "attack_name": {"type": "string"}, "attack_bonus": {"type": "integer"},
                     "damage": {"type": "string"}, "damage_type": {"type": "string"},
                     "ranged": {"type": "boolean"}, "multiattack": {"type": "integer"},
-                    "cr": {"type": "string"}}},
+                    "cr": {"type": "string"},
+                    "size": {"type": "string", "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"]}}},
             }, "required": ["kind"]}},
             "surprise": {"type": "string", "enum": ["none", "enemies_surprised", "player_surprised"],
                          "description": "Whoever is caught unawares rolls initiative with disadvantage."},
@@ -112,13 +113,15 @@ TOOLS: list[dict] = [
         "name": "player_action",
         "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth), escape (break a "
                        "grapple or web), and features: second_wind, action_surge, steady_aim, adrenaline_rush, "
-                       "breath_weapon, divine_spark (heal, or harm a target), turn_undead, preserve_life. "
+                       "breath_weapon, divine_spark (radiant damage to a target; it can't heal the player), turn_undead, preserve_life, "
+                       "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
+                       "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
         "input_schema": {"type": "object", "properties": {
             "action": {"type": "string", "enum": ["dodge", "hide", "escape", "dash", "disengage", "second_wind",
                                                   "action_surge", "steady_aim", "adrenaline_rush", "breath_weapon",
-                                                  "divine_spark", "turn_undead", "preserve_life"]},
-            "target": {"type": "string", "description": "Enemy, for divine_spark (omit to heal) or breath_weapon."},
+                                                  "divine_spark", "turn_undead", "preserve_life", "clouds_jaunt"]},
+            "target": {"type": "string", "description": "Enemy, for divine_spark or breath_weapon."},
         }, "required": ["action"]},
     },
     {
@@ -410,6 +413,8 @@ def _player_action(state, dice, a):
         return combat.breath_weapon(state, dice, [a["target"]] if a.get("target") else None)
     if act == "divine spark":
         return combat.channel_divinity(state, dice, "spark harm" if a.get("target") else "spark heal", a.get("target"))
+    if act == "clouds jaunt":
+        return combat.cloud_jaunt(state, dice, a.get("target"))
     if act in ("turn undead", "preserve life"):
         return combat.channel_divinity(state, dice, act)
     return combat.take_action(state, dice, act)
