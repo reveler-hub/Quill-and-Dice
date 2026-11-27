@@ -62,10 +62,12 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] On your turn, list what you can still do: bonus actions (Hunter's Mark, off-hand attack, Cunning Action),
       features and the move.
 - [ ] One premade per class with a one-line pitch.
-- [ ] The low-HP tip should suggest asking the GM for a safe place to rest, not just `/rest short`.
 - [ ] Ask before spending one-off choices (Push, Arcane Recovery, Giant Ancestry) instead of doing it silently.
 
 ## Done
+
+- [x] The low-HP tip lists the ways you can heal right now (potion, healing spells with slots left) and
+      suggests asking the GM for somewhere safe to rest, with how many Hit Dice you have left.
 
 - [x] Every roll shows where its bonus comes from, e.g. "(DEX +3, proficiency +2, Archery +2)": attacks,
       spell attacks, checks, saves, initiative and contests. `/rules expertise` and `/rules bonus breakdown`

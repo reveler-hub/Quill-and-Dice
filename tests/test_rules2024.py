@@ -427,3 +427,15 @@ def test_rolls_show_where_their_bonus_comes_from():
     ch = s.character
     for sk in ("stealth", "perception", "history"):
         assert sum(v for _, v in ch.skill_parts(sk)) == ch.skill_bonus(sk)
+
+
+def test_low_hp_tip_offers_real_ways_to_heal_and_asking_the_gm_to_rest():
+    from dungeon.tui.app import low_hp_tip
+    c = premade()
+    c.hp = 9
+    tip = low_hp_tip(c)
+    assert "/use potion" in tip and "/cast cure wounds" in tip and "tell the GM you want to rest" in tip
+    c.remove_item("potion of healing", 1)
+    c.slots_used[0] = 3
+    tip = low_hp_tip(c)
+    assert "/use" not in tip and "/cast" not in tip and tip.startswith("You're at 9/28 HP. Tell the GM")

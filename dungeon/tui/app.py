@@ -16,6 +16,7 @@ from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 from .. import actions, commands, rules
 from ..character import premade
 from ..data import equipment as E
+from ..data import spells as S
 from ..dice import Dice
 from ..events import Event
 from ..gm import GameMaster, TurnResult, make_game_master
@@ -184,10 +185,26 @@ class SidePanel(VerticalScroll):
         if s.encounter:
             return "YOUR TURN", rules.GLOSSARY["turn"] + " Try /attack or /cast, then /end."
         if c.hp < c.hp_max // 2:
-            return "LOW ON HP?", rules.GLOSSARY["short rest"] + " Type /rest short."
+            return "LOW ON HP?", low_hp_tip(c)
         keys = sorted(rules.GLOSSARY)
         key = keys[len(s.log) % len(keys)]
         return key.upper(), rules.GLOSSARY[key]
+
+
+def low_hp_tip(c) -> str:
+    """Ways to heal right now, then the safe option: asking the GM for somewhere to rest."""
+    ways = []
+    potion = next((i for i in c.inventory if E.kind_of(i.name) == "consumable"), None)
+    if potion:
+        ways.append(f"drink your {potion.name} (/use potion)")
+    if any(c.slots_left(lvl) for lvl in range(1, 10)):
+        ways += [f"cast {titled(sp)} (/cast {sp})" for sp in c.spells if S.SPELLS.get(sp, {}).get("kind") == "heal"]
+    rest = ("tell the GM you want to rest somewhere safe, e.g. \"I find a quiet spot and rest for an hour.\" "
+            f"A short rest lets you spend Hit Dice to heal ({c.hit_dice} left); a long rest (a night's sleep) "
+            "heals you fully.")
+    if not ways:
+        return f"You're at {c.hp}/{c.hp_max} HP. " + rest[0].upper() + rest[1:]
+    return f"You're at {c.hp}/{c.hp_max} HP. You could {', '.join(ways)}, or {rest}"
 
 
 class StoryLog(VerticalScroll):
