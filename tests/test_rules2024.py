@@ -775,7 +775,7 @@ def _to_level_4():
 
 
 def test_asi_defaults_to_the_main_ability():
-    s, ch, events = _to_level_4()
+    _, ch, events = _to_level_4()
     assert ch.level == 4 and ch.abilities["DEX"] == 19 and "DEX 17→19" in " ".join(e.text for e in events)
 
 
@@ -786,7 +786,7 @@ def test_asi_can_go_to_con_and_raises_hp_for_earlier_levels(monkeypatch):
         return next(i for i, o in enumerate(options) if o.startswith("+2 CON"))
     monkeypatch.setattr(actions, "ask_choice", pick)
     hp_max = premade().hp_max
-    s, ch, events = _to_level_4()
+    _, ch, events = _to_level_4()
     assert asked[0][-1] == "+2 DEX (17→19) (recommended)" and "+1 to two different abilities" in asked[0]
     assert ch.abilities["CON"] == 16 and ch.abilities["DEX"] == 17
     # level 4 at the new CON +3 (6 + 3 = 9), plus 1 for each of the 3 earlier levels
@@ -801,5 +801,5 @@ def test_asi_split_gives_plus_one_to_two_abilities(monkeypatch):
             return options.index("+1 to two different abilities")
         return next(i for i, o in enumerate(options) if o.startswith(f"+1 {want}"))
     monkeypatch.setattr(actions, "ask_choice", pick)
-    s, ch, _ = _to_level_4()
+    _, ch, _ = _to_level_4()
     assert (ch.abilities["STR"], ch.abilities["WIS"], ch.abilities["DEX"]) == (13, 15, 17)
