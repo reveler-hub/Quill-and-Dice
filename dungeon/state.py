@@ -14,6 +14,12 @@ SAVE_DIR = Path("saves")
 LOG_LIMIT = 300
 
 
+def save_path_for(name: str) -> Path:
+    """Where a hero called this is saved: saves/<name-as-a-slug>.json."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "hero"
+    return SAVE_DIR / f"{slug}.json"
+
+
 @dataclass
 class Companion:
     """An NPC travelling with the player, who fights beside them. Their HP carries over between fights."""
@@ -196,8 +202,7 @@ class GameState:
         return None
 
     def save_path(self) -> Path:
-        slug = re.sub(r"[^a-z0-9]+", "-", self.character.name.lower()).strip("-") or "hero"
-        return SAVE_DIR / f"{slug}.json"
+        return save_path_for(self.character.name)
 
     def save(self, path: Path | None = None) -> Path:
         path = path or self.save_path()

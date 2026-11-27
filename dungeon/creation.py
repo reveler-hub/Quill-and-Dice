@@ -1,0 +1,269 @@
+"""Build your own hero, one question at a time (D&D 2024 rules).
+
+The questions go through two callbacks, so the same steps run in the TUI (as popups) and in tests (as a
+script): ask(title, body, options) returns the chosen index (or None to give up), and ask_name(default)
+returns a name (or None). Every question ends with "◀ Back", which returns to the step before.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from . import rules
+from .character import PREMADES, Character, build_character
+from .data import classes as C
+from .data import origins as O
+from .rules import titled
+
+Ask = Callable[[str, str, list[str]], "int | None"]
+AskName = Callable[[str], "str | None"]
+
+BACK = "◀ Back"
+ARRAY = [15, 14, 13, 12, 10, 8]  # the 2024 standard array
+
+CLASS_BLURBS = {
+    "fighter": "a master of weapons and armor. Tough and simple to play, and hits hard.",
+    "ranger": "an archer and tracker with a little nature magic. Deadly at range.",
+    "rogue": "a sneaky expert at skills who strikes for big damage with Sneak Attack.",
+    "wizard": "a spellcaster with powerful magic but few hit points.",
+    "cleric": "a divine caster in armor who heals and protects, and burns undead.",
+}
+SPECIES_BLURBS = {
+    "dragonborn": "breathes fire (or acid, cold...) and resists that damage",
+    "dwarf": "tough (extra HP), sees in the dark, resists poison",
+    "elf": "keen senses, sees in the dark, can't be charmed easily",
+    "gnome": "small and clever: advantage on INT, WIS and CHA saves",
+    "goliath": "big and strong, with a giant's power",
+    "halfling": "small and lucky: rerolls 1s, hard to frighten",
+    "human": "versatile: an extra skill, an extra feat, Heroic Inspiration every day",
+    "orc": "fierce: gets back up once when knocked out, dashes as a bonus action",
+    "tiefling": "fiendish heritage: resists fire, necrotic or poison, and knows a little magic",
+}
+LINEAGE_BLURBS = {
+    "drow": "darkvision out to 120 feet", "high elf": "an extra wizard cantrip", "wood elf": "faster: 35 ft speed",
+    "forest gnome": "talks to small animals", "rock gnome": "a tinkerer with clockwork gadgets",
+    "abyssal": "resists poison", "chthonic": "resists necrotic", "infernal": "resists fire, knows Fire Bolt",
+}
+BREATH = {"acid": ["black", "copper"], "lightning": ["blue", "bronze"], "fire": ["brass", "gold", "red"],
+          "poison": ["green"], "cold": ["silver", "white"]}
+
+
+def build_your_own(ask: Ask, ask_name: AskName) -> Character | None:
+    """Walk through making a character. Returns it, or None if the player backs out of the first step."""
+    steps = [_class, _species, _background, _level, _scores, _bonus, _skills, _gear, _name, _confirm]
+    choices: dict = {}
+    i = 0
+    while 0 <= i < len(steps):
+        i += 1 if steps[i](choices, ask, ask_name) else -1
+    return choices.get("character") if i >= len(steps) else None
+
+
+def _pick(ask: Ask, title: str, body: str, options: list[str]) -> int | None:
+    """Ask, with "◀ Back" added at the end. Returns the index, or None for Back (or giving up)."""
+    i = ask(title, body, options + [BACK])
+    return i if i is not None and 0 <= i < len(options) else None
+
+
+# ── Steps: each returns True to go on, False to go back ─────────────────────
+
+def _class(c: dict, ask: Ask, _name: AskName) -> bool:
+    order = list(PREMADES)
+    body = "\n".join(f"{i}. {titled(cls)}: {CLASS_BLURBS[cls]}" for i, cls in enumerate(order, 1))
+    i = _pick(ask, "⚔ Build your hero: class", body, [titled(cls) for cls in order])
+    if i is None:
+        return False
+    c["cls"] = order[i]
+    return True
+
+
+def _species(c: dict, ask: Ask, _name: AskName) -> bool:
+    while True:
+        order = list(O.SPECIES)
+        body = "\n".join(f"{i}. {titled(sp)}: {SPECIES_BLURBS[sp]}" for i, sp in enumerate(order, 1))
+        i = _pick(ask, "🧝 Species", body, [titled(sp) for sp in order])
+        if i is None:
+            return False
+        sp = order[i]
+        lineage = _lineage(ask, sp)
+        if lineage is not False:
+            c["species"], c["lineage"] = sp, lineage
+            return True
+
+
+def _lineage(ask: Ask, sp: str) -> str | None | bool:
+    """The species' lineage or ancestry, None if it has none, or False to go back to the species list."""
+    data = O.SPECIES[sp]
+    if sp == "dragonborn":
+        kinds = list(BREATH)
+        i = _pick(ask, "🐉 Draconic ancestry", "What does your breath weapon do? You also resist that damage.",
+                  [titled(k) for k in kinds])
+        if i is None:
+            return False
+        colours = BREATH[kinds[i]]
+        if len(colours) == 1:
+            return colours[0]
+        j = _pick(ask, "🐉 Dragon colour", f"Which kind of {kinds[i]} dragon is your ancestor?",
+                  [titled(col) for col in colours])
+        return False if j is None else colours[j]
+    if sp == "goliath":
+        order = list(data["ancestries"])
+        labels = [f"{titled(a)}: {data['ancestries'][a]}" for a in order]
+        i = _pick(ask, "⛰ Giant ancestry", "Which giant's power do you carry? (It works a few times per long rest.)",
+                  labels)
+        return False if i is None else order[i]
+    options = data.get("lineages") or data.get("legacies")
+    if not options:
+        return None
+    order = list(options)
+    title = "🌿 Lineage" if data.get("lineages") else "🔥 Fiendish legacy"
+    i = _pick(ask, title, f"Which {titled(sp)} {title.split()[-1].lower()}?",
+              [f"{titled(o)}: {LINEAGE_BLURBS.get(o, '')}".rstrip(": ") for o in order])
+    return False if i is None else order[i]
+
+
+def _background(c: dict, ask: Ask, _name: AskName) -> bool:
+    order = list(O.BACKGROUNDS)
+    lines = []
+    for i, bg in enumerate(order, 1):
+        b = O.BACKGROUNDS[bg]
+        lines.append(f"{i}. {titled(bg)}: raises {'/'.join(b['abilities'])}; skills {', '.join(b['skills'])}; "
+                     f"feat {titled(b['feat'])}")
+    i = _pick(ask, "📜 Background", "What did you do before adventuring?\n" + "\n".join(lines),
+              [titled(bg) for bg in order])
+    if i is None:
+        return False
+    c["background"] = order[i]
+    return True
+
+
+def _level(c: dict, ask: Ask, _name: AskName) -> bool:
+    i = _pick(ask, "⭐ Starting level",
+              "Level 3 is recommended when you play alone: more HP and your subclass. Level 1 is the classic "
+              "start, and fragile.", ["Level 3 (recommended)", "Level 1"])
+    if i is None:
+        return False
+    c["level"] = 3 if i == 0 else 1
+    return True
+
+
+def _scores(c: dict, ask: Ask, _name: AskName) -> bool:
+    cls = c["cls"]
+    recommended = PREMADES[cls][2]["abilities"]
+    shown = ", ".join(f"{ab} {recommended[ab]}" for ab in rules.ABILITIES)
+    i = _pick(ask, "🎲 Ability scores", f"Your scores are the standard array: {', '.join(map(str, ARRAY))}.\n"
+              f"Recommended for a {cls}: {shown}.", ["Use the recommended scores", "Assign them myself"])
+    if i is None:
+        return False
+    if i == 0:
+        c["abilities"] = dict(recommended)
+        return True
+    scores: dict[str, int] = {}
+    left = list(rules.ABILITIES)
+    for value in ARRAY:
+        if len(left) == 1:
+            scores[left[0]] = value
+            break
+        j = _pick(ask, f"🎲 Which ability gets the {value}?",
+                  f"So far: {', '.join(f'{ab} {v}' for ab, v in scores.items()) or 'nothing yet'}.\n"
+                  f"Your class's main ability is {C.CLASSES[cls]['primary']}.",
+                  [f"{ab} ({rules.ABILITY_NAMES[ab]})" for ab in left])
+        if j is None:
+            return _scores(c, ask, _name)  # start this step again
+        scores[left.pop(j)] = value
+    c["abilities"] = scores
+    return True
+
+
+def _bonus(c: dict, ask: Ask, _name: AskName) -> bool:
+    bg = O.BACKGROUNDS[c["background"]]
+    abs3 = bg["abilities"]
+    main = C.CLASSES[c["cls"]]["primary"]
+    options: list[dict[str, int]] = [{a: 2, b: 1} for a in abs3 for b in abs3 if a != b] + [{a: 1 for a in abs3}]
+    best = max(range(len(options)), key=lambda k: (options[k].get(main, 0), options[k].get("CON", 0)))
+    now = c["abilities"]
+    labels = [", ".join(f"+{n} {ab} ({now[ab]}→{min(20, now[ab] + n)})" for ab, n in o.items())
+              + (" (recommended)" if k == best else "") for k, o in enumerate(options)]
+    i = _pick(ask, f"📈 {titled(c['background'])} ability boost",
+              f"Your background raises {', '.join(abs3)}: +2 to one and +1 to another, or +1 to all three.", labels)
+    if i is None:
+        return False
+    c["bonus"] = options[i]
+    return True
+
+
+def _skills(c: dict, ask: Ask, _name: AskName) -> bool:
+    data = C.CLASSES[c["cls"]]
+    bg_skills = O.BACKGROUNDS[c["background"]]["skills"]
+    count = len(data["skills"])
+    chosen: list[str] = []
+    for n in range(count):
+        options = [s for s in data["skill_choices"] if s not in chosen and s not in bg_skills]
+        if not options:
+            break
+        i = _pick(ask, f"🧰 Class skill {n + 1} of {count}",
+                  f"Your background already gives you {', '.join(bg_skills)}."
+                  + (f" Picked so far: {', '.join(chosen)}." if chosen else ""), [titled(s) for s in options])
+        if i is None:
+            return False
+        chosen.append(options[i])
+    have = chosen + bg_skills
+    sp = O.SPECIES[c["species"]]
+    species_skill = None
+    pool = ([s for s in sp["keen_senses"] if s not in have] if sp.get("keen_senses")
+            else [s for s in rules.SKILLS if s not in have] if sp.get("extra_skill") else [])
+    if pool:
+        why = "Keen Senses (elf)" if sp.get("keen_senses") else "Skillful (human)"
+        i = _pick(ask, f"🧰 {why}", "Your species gives you one more skill.", [titled(s) for s in pool])
+        if i is None:
+            return False
+        species_skill = pool[i]
+        have.append(species_skill)
+    expertise: list[str] = []
+    n_exp = 2 if c["cls"] == "rogue" else 1 if c["cls"] == "ranger" and c["level"] >= 2 else 0
+    for n in range(n_exp):
+        options = [s for s in have if s not in expertise]
+        i = _pick(ask, f"🎯 Expertise {n + 1} of {n_exp}",
+                  "Expertise doubles your proficiency bonus with a skill. Pick your best ones.",
+                  [titled(s) for s in options])
+        if i is None:
+            return False
+        expertise.append(options[i])
+    c["skills"], c["species_skill"], c["expertise"] = chosen, species_skill, expertise
+    return True
+
+
+def _gear(c: dict, ask: Ask, _name: AskName) -> bool:
+    bg = O.BACKGROUNDS[c["background"]]
+    kit = ", ".join(f"{item}" + (f" ×{n}" if n > 1 else "") for item, n in bg["kit"])
+    i = _pick(ask, "🎒 Background gear", f"You get your class's weapons and armor either way. Your background "
+              f"adds either its gear ({kit}) and {bg['gold']} GP, or 50 GP to spend however you like.",
+              ["The background's gear", "50 GP instead"])
+    if i is None:
+        return False
+    c["background_gear"] = i == 0
+    return True
+
+
+def _name(c: dict, ask: Ask, ask_name: AskName) -> bool:
+    name = ask_name(c.get("name") or PREMADES[c["cls"]][0])
+    if not name:
+        return False
+    c["name"] = name
+    return True
+
+
+def _confirm(c: dict, ask: Ask, _name: AskName) -> bool:
+    ch = build_character(c["name"], c["species"], c["cls"], c["abilities"], level=c["level"],
+                         background=c["background"], background_bonus=c["bonus"], lineage=c["lineage"],
+                         skills=c["skills"], species_skill=c["species_skill"], expertise=c["expertise"],
+                         background_gear=c["background_gear"])
+    scores = ", ".join(f"{ab} {ch.abilities[ab]} ({'+' if ch.mod(ab) >= 0 else ''}{ch.mod(ab)})"
+                       for ab in rules.ABILITIES)
+    body = (f"{ch.name}: {ch.summary_line}\nHP {ch.hp}, AC {ch.ac}, speed {ch.speed} ft\n{scores}\n"
+            f"Skills: {', '.join(titled(s) for s in ch.skill_profs)}"
+            + (f" (expertise: {', '.join(titled(s) for s in ch.expertise)})" if ch.expertise else "")
+            + (f"\nSpells: {', '.join(titled(s) for s in ch.spells)}" if ch.spells else ""))
+    if _pick(ask, "✅ Your hero", body, ["Start the adventure"]) is None:
+        return False
+    c["character"] = ch
+    return True

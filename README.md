@@ -66,7 +66,9 @@ There are two ways to connect Claude:
 If both are available the API key wins. Set `DUNGEON_BACKEND=cli` or `DUNGEON_BACKEND=api` to choose.
 
 The first time you play, you pick a hero: one ready-made level 3 character per class (a goliath fighter,
-a wood elf ranger, a halfling rogue, a gnome wizard and a dwarf cleric), and give them a name. Claude
+a wood elf ranger, a halfling rogue, a gnome wizard and a dwarf cleric), and give them a name. Or build your
+own: class, species, background, level, ability scores, skills and gear, one question at a time
+(`dungeon/creation.py`), with Back on every step. Claude
 then opens the adventure. Type what you do in plain English ("I sneak up and shoot the goblin"), or use
 `/help` to see the commands. Your game is saved automatically to `saves/`, and that includes the
 conversation with Claude, so you can pick up where you left off. `/newgame` starts another hero (the
@@ -130,6 +132,7 @@ dungeon/
   gm_cli.py      the Claude connection through your Claude Code login
   gm_tools.py    the tools Claude is allowed to call
   state.py       saved game + the summary Claude sees
+  creation.py    build-your-own hero, one question at a time
   data/          classes, species, backgrounds, feats, equipment, spells, monsters
   tui/           Textual interface (dark theme)
 ```

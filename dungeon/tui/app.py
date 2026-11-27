@@ -13,7 +13,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 
-from .. import actions, combat, commands, rules
+from .. import actions, combat, commands, creation, rules
 from ..character import PREMADES, premade
 from ..data import equipment as E
 from ..data import spells as S
@@ -21,7 +21,7 @@ from ..dice import Dice
 from ..events import Event
 from ..gm import GameMaster, TurnResult, make_game_master
 from ..rules import titled
-from ..state import SAVE_DIR, GameState
+from ..state import SAVE_DIR, GameState, save_path_for
 
 ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🫙", "scroll": "📜",
          "gear": "•"}
@@ -278,8 +278,9 @@ class ChoicePrompt(ModalScreen[int]):
             yield Static(escape(self.body), id="choice-body")
             with Vertical(id="choice-buttons"):
                 for i, label in enumerate(self.options):
-                    key = ("y" if i == 0 else "n") if len(self.options) == 2 else str(i + 1)
-                    yield Button(f"{label}  ({key})", id=f"opt{i}", variant="warning" if i == 0 else "default")
+                    key = ("y" if i == 0 else "n") if len(self.options) == 2 else "0" if i == 9 else str(i + 1)
+                    hint = f"  ({key})" if i < 10 else ""
+                    yield Button(f"{label}{hint}", id=f"opt{i}", variant="warning" if i == 0 else "default")
 
     def on_mount(self) -> None:
         self.query_one("#opt0", Button).focus()
@@ -292,8 +293,8 @@ class ChoicePrompt(ModalScreen[int]):
         pick = {"escape": n - 1}.get(event.key)
         if n == 2:
             pick = {"y": 0, "n": 1}.get(event.key, pick)
-        elif event.key.isdigit() and 1 <= int(event.key) <= n:
-            pick = int(event.key) - 1
+        if event.key.isdigit() and (int(event.key) or 10) <= n:
+            pick = (int(event.key) or 10) - 1  # 1-9, and 0 for the 10th
         if pick is not None:
             event.stop()
             self.dismiss(pick)
@@ -427,11 +428,15 @@ class DungeonApp(App):
         body = "\n".join(f"{i}. {titled(cls)}: {PREMADES[cls][1]}" for i, cls in enumerate(order, 1))
         body += ("\n\nAll are level 3, with a healing potion." if first
                  else "\n\nYour current game stays saved: /load switches back to it.")
-        labels = [f"{titled(cls)}: {PREMADES[cls][0]}" for cls in order]
+        body += "\nOr build your own: choose species, background, scores and skills."
+        labels = [f"{titled(cls)}: {PREMADES[cls][0]}" for cls in order] + ["Build your own hero"]
         labels.append(f"Cancel (start as {self.state.character.name})" if first else "Cancel")
 
         def picked(i: int | None) -> None:
-            if i is None or i >= len(order):
+            if i == len(order):
+                self._build_hero(first)
+                return
+            if i is None or i > len(order):
                 if first:
                     self._start_placeholder()
                 return
@@ -453,6 +458,25 @@ class DungeonApp(App):
             self.switch_game(state)
 
         self.push_screen(NamePrompt(name or PREMADES[cls][0], titled(cls)), named)
+
+    @work(thread=True, exclusive=True, group="create")
+    def _build_hero(self, first: bool) -> None:
+        """Build-your-own runs off the UI thread, so each question can wait for its answer."""
+        ch = creation.build_your_own(self.ask_choice, self._ask_new_name)
+        if ch is None:
+            self.call_from_thread(self.new_game, first)  # backed out: to the list of heroes
+            return
+        self.call_from_thread(self.switch_game, GameState(ch, location=START_LOCATION))
+
+    def _ask_new_name(self, default: str) -> str | None:
+        """Ask for a name no saved game uses yet."""
+        while True:
+            name = self._ask(NamePrompt(default, "hero"), None)
+            if not name or not save_path_for(name).exists():
+                return name
+            self.call_from_thread(self.notify, f"There's already a saved game for {name}. Pick another name, "
+                                  "or use /load to continue it.", severity="warning", timeout=8)
+            default = name
 
     def _start_placeholder(self) -> None:
         self.placeholder = False

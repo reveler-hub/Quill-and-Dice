@@ -29,8 +29,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **Character creation in the app.** You can now pick one premade per class, but not build your own (choose
-      species, background, ability scores, skills).
 
 ## Low
 
@@ -42,6 +40,11 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Build your own hero in the app (`dungeon/creation.py`): class, species and lineage/ancestry, background,
+      level 1 or 3, ability scores (recommended or assign the standard array), the background's +2/+1, skills,
+      expertise, gear and name, with a summary to confirm and Back on every step. Name clashes with a save are
+      refused.
 
 - [x] Class features: Fighter Tactical Mind (2) and Tactical Shift (5); Rogue Cunning Strike (5: Trip,
       Withdraw, Poison); Sneak Attack with a companion beside the target. Ability Score Improvements are a

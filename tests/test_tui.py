@@ -97,3 +97,30 @@ def test_load_switches_between_saved_games(saves):
               type_command("/load"), keys("2")])
     assert app.state.character.name == "Mira Thistlewick" and app.state.location == "Tower"
     assert sorted(p.name for p in saves.glob("*.json")) == ["brakka-stonehide.json", "mira-thistlewick.json"]
+
+
+def test_build_your_own_hero_in_the_app(saves):
+    titles = []
+
+    def note(app):
+        titles.append(app.screen.title_text if isinstance(app.screen, ChoicePrompt) else type(app.screen).__name__)
+
+    steps = [keys("6")]                       # Build your own hero
+    for key in ["3",                          # Rogue
+                "7",                          # Human
+                "2",                          # Criminal
+                "1",                          # Level 3
+                "1",                          # recommended scores
+                "1",                          # first ability boost option
+                "1", "1", "1", "1",           # four class skills
+                "1",                          # Skillful (human)
+                "1", "1",                     # two expertise picks
+                "2"]:                         # 50 GP
+        steps += [check(note), keys(key)]
+    steps += [check(note), name_hero("Wren Ashdown"), check(note), keys("1")]  # name, then Start
+    app = DungeonApp()
+    run(app, steps)
+    assert titles[0] == "⚔ Build your hero: class" and titles[-1] == "✅ Your hero"
+    ch = app.state.character
+    assert ch.name == "Wren Ashdown" and ch.cls == "rogue" and ch.species == "human" and len(ch.expertise) == 2
+    assert sorted(p.name for p in saves.glob("*.json")) == ["wren-ashdown.json"]
