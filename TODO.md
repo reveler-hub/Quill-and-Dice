@@ -6,9 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **Spell durations never run out [V].** Shield of Faith stayed active 10 hours later, and Hunter's Mark
-      could be moved a day later. Fix: clear 1-minute spells when combat ends, and expire the others with
-      `state.advance` (Shield of Faith 10 min, Hunter's Mark 1 h, Bless 1 min).
 - [ ] **The GM can't balance fights.** `start_combat` lists monster names only. Show CR and XP, add the 2024
       XP budget, or have the tool report how dangerous the fight is.
 - [ ] **No level 2 or 3 spells.** Casters get L2 and L3 slots but nothing to cast with them, and level-up never
@@ -32,6 +29,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Spells run out: Bless after 1 minute (10 rounds), Shield of Faith after 10 minutes, Hunter's Mark after an
+      hour. Rounds count in a fight, game time outside one, and a fight takes a minute per 10 rounds. The GM and
+      the sidebar show how long is left; old saves drop a spell that had no timer.
 
 - [x] Melee monsters move and attack in the same turn. "Far" is about 30 feet; monsters have a speed (wolf 40,
       zombie 20, most 30). One that's too slow to cover it (a zombie, Slow mastery, standing up from prone)

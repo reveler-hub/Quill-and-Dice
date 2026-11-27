@@ -82,6 +82,19 @@ class GameState:
         self.log.append({"kind": kind, "text": text})
         del self.log[:-LOG_LIMIT]
 
+    def spell_time_left(self) -> str:
+        """How long the concentration spell has left, e.g. '7 rounds left' or '42 minutes left'."""
+        c, enc = self.character, self.encounter
+        if enc and c.concentration_turn is not None:
+            n = c.concentration_turn - enc.player_turns
+            if n <= 10:  # a minute or less: count rounds
+                return f"{n} round{'s' if n != 1 else ''} left"
+        if c.concentration_until is None:
+            return ""
+        left = max(0, c.concentration_until - self.clock)
+        h, m = divmod(left, 60)
+        return f"{h}h {m:02d}m left" if h else f"{m} minute{'s' if m != 1 else ''} left"
+
     def condition_note(self, c: str) -> str:
         """How a condition ends, e.g. ' (2 more rounds; a DC 13 CON save ends it)', or '' if it has no timer."""
         t = self.character.condition_timers.get(c)
@@ -121,7 +134,8 @@ class GameState:
         if extras:
             lines.append("Features: " + ", ".join(extras))
         if c.concentration:
-            lines.append(f"Concentrating on: {c.concentration}")
+            left = self.spell_time_left()
+            lines.append(f"Concentrating on: {c.concentration}" + (f" ({left})" if left else ""))
         active = [e for e in c.effects if e != "hidden" and e != c.concentration]
         if active:
             lines.append(f"Active effects: {', '.join(active)}")
@@ -192,6 +206,10 @@ class GameState:
         if not st.encounter and c.hp > 0 and "prone" in c.conditions:  # older saves left you lying down after a fight
             c.conditions.remove("prone")
             c.condition_timers.pop("prone", None)
+        if not st.encounter and c.concentration and c.concentration_until is None:  # from before spells ran out
+            if c.concentration in c.effects:
+                c.effects.remove(c.concentration)
+            c.concentration = c.marked = None
         return st
 
     def companion(self, query: str | None) -> Companion | None:

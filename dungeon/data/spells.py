@@ -34,13 +34,15 @@ SPELLS: dict[str, dict] = {
                       "school": "abjuration", "desc": "Touch heals 2d8 + your spellcasting modifier."},
     "healing word":  {"level": 1, "kind": "heal", "heal": "2d4", "upcast": "2d4", "time": "bonus",
                       "school": "abjuration", "desc": "Bonus action. Heals 2d4 + your spellcasting modifier."},
-    "hunter's mark": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "targeted": True,
+    "hunter's mark": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "targeted": True, "minutes": 60,
                       "school": "divination",
                       "desc": "Bonus action. Mark a foe: your attack hits on it deal +1d6 force. Concentration. "
                               "If it drops, a bonus action moves the mark."},
-    "bless":         {"level": 1, "kind": "buff", "time": "action", "concentration": True, "school": "enchantment",
+    "bless":         {"level": 1, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                      "school": "enchantment",
                       "desc": "Add 1d4 to your attack rolls and saving throws. Concentration."},
-    "shield of faith": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "school": "abjuration",
+    "shield of faith": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "minutes": 10,
+                        "school": "abjuration",
                         "desc": "Bonus action. +2 AC. Concentration."},
 }
 

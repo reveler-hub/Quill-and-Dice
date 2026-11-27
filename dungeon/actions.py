@@ -292,18 +292,41 @@ def _concentration_check(state: GameState, dice: Dice, damage: int) -> list[Even
     return events
 
 
-def drop_concentration(state: GameState) -> list[Event]:
+def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     ch = state.character
     spell = ch.concentration
     if not spell:
         return []
-    ch.concentration = None
+    ch.concentration = ch.concentration_until = ch.concentration_turn = None
     if spell in ch.effects:
         ch.effects.remove(spell)
     if spell == "hunter's mark":
         ch.marked = None
+    if expired:
+        return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]", f"PC's {spell} has expired")]
     return [Event("info", f"[#bb9af7]Your concentration on {titled(spell)} breaks.[/]",
                   f"PC loses concentration on {spell}")]
+
+
+def start_spell_timer(state: GameState, minutes: int | None) -> None:
+    """Note when a concentration spell just cast runs out."""
+    ch, enc = state.character, state.encounter
+    if not minutes:
+        return
+    ch.concentration_until = state.clock + minutes
+    ch.concentration_turn = enc.player_turns + minutes * 10 if enc else None
+
+
+def expire_spells(state: GameState) -> list[Event]:
+    """End a concentration spell whose duration is up: by game time outside a fight, by rounds inside one."""
+    ch, enc = state.character, state.encounter
+    if not ch.concentration:
+        return []
+    if enc and ch.concentration_turn is not None:
+        done = enc.player_turns >= ch.concentration_turn
+    else:
+        done = ch.concentration_until is not None and state.clock >= ch.concentration_until
+    return drop_concentration(state, expired=True) if done else []
 
 
 def release_grapple(state: GameState) -> list[Event]:
@@ -821,7 +844,7 @@ def expire_conditions(state: GameState, end_of_combat: bool = False) -> list[Eve
                (end_of_combat and t.get("rounds") and t.get("until") is None)
         if done or c not in ch.conditions:
             events += set_condition(state, c, False)
-    return events
+    return events + expire_spells(state)
 
 
 def _exhaustion(state: GameState, delta: int) -> list[Event]:

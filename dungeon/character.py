@@ -59,6 +59,8 @@ class Character:
     conditions: list[str] = field(default_factory=list)
     effects: list[str] = field(default_factory=list)
     concentration: str | None = None
+    concentration_until: int | None = None  # game clock (minutes) when the spell's duration runs out
+    concentration_turn: int | None = None  # in a fight: the player turn it runs out at (a round is 6 seconds)
     marked: str | None = None
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options

@@ -123,6 +123,9 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
         enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current_id)
     else:
         enc.turn = 0
+        ch = state.character
+        if ch.concentration and ch.concentration_until is not None:  # a spell cast beforehand: count its rounds
+            ch.concentration_turn = 1 + max(0, ch.concentration_until - state.clock) * 10
     state.encounter = enc
 
     order = " → ".join(f"{c.name} ({c.initiative})" for c in enc.combatants)
@@ -172,7 +175,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
             ch.add_item(name)
         if not ch.weapon:
             ch.weapon = enc.thrown[0]
-    state.advance(1)
+    ch.concentration_turn = None
+    state.advance(max(1, -(-enc.round // 10)))  # a round is 6 seconds
     ended = actions.expire_conditions(state, end_of_combat=True) + actions.stand_up(state)
     label = {"victory": "Victory!", "enemies_fled": "The enemies flee!", "enemies_surrendered": "The enemies surrender!",
              "player_fled": "You escape!", "player_down": "You have fallen…"}.get(outcome, "Combat ends.")
@@ -231,13 +235,13 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 if ch.death.dead or (ch.death.stable and not enc.active_allies()):
                     return events + end_combat(state, "player_down", award_xp=False, dice=dice)
                 if ch.hp > 0:
-                    _begin_player_turn(state)
+                    events += _begin_player_turn(state)
                     return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
                 if ch.death.stable:  # out cold, but your companions fight on
                     events.append(Event("combat", "[dim]You lie unconscious while your companions fight on.[/dim]",
                                         "PC is unconscious and stable; companions keep fighting"))
             else:
-                _begin_player_turn(state)
+                events += _begin_player_turn(state)
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
             events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
@@ -247,7 +251,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
     return events
 
 
-def _begin_player_turn(state: GameState) -> None:
+def _begin_player_turn(state: GameState) -> list[Event]:
     enc = state.encounter
     enc.action_used = enc.bonus_used = False
     enc.attacks_left = 0
@@ -263,6 +267,7 @@ def _begin_player_turn(state: GameState) -> None:
         for name, (kind, n) in list(m.flags.items()):
             if kind == "start" and n < enc.player_turns:
                 del m.flags[name]
+    return actions.expire_spells(state)
 
 
 def end_turn(state: GameState, dice: Dice) -> list[Event]:
@@ -2031,6 +2036,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     if sp.get("concentration") and not moving_mark:
         events += actions.drop_concentration(state)
         ch.concentration = key
+        actions.start_spell_timer(state, sp.get("minutes"))
     slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else f" (level {slot} slot)" if slot
                  else f" (free: {titled(free)})" if free else "")
     events.insert(0, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",

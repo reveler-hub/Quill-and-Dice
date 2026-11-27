@@ -165,7 +165,9 @@ class SidePanel(VerticalScroll):
                     left = c.slots_left(lvl)
                     yield Static(f"L{lvl} slots  [b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]", classes="row")
             if c.concentration:
-                yield Static(f"[#bb9af7]◎ {titled(c.concentration)}[/] [dim](concentrating)[/dim]", classes="row")
+                left = self.state.spell_time_left()
+                yield Static(f"[#bb9af7]◎ {titled(c.concentration)}[/] [dim](concentrating"
+                             f"{', ' + left if left else ''})[/dim]", classes="row")
 
         yield Static("INVENTORY", classes="section-title")
         for item in c.inventory:
