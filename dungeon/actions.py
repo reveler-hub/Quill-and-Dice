@@ -310,12 +310,17 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     ch.concentration = ch.concentration_until = ch.concentration_turn = ch.guidance = None
     ch.concentration_slot = 0
     released = []
-    for m in state.encounter.combatants if state.encounter else []:  # Hold Person, Entangle...
+    for m in state.encounter.combatants if state.encounter else []:  # Hold Person, Entangle, Faerie Fire...
         for cond, (_, _, src) in list(m.save_ends.items()):
             if src == spell:
                 del m.save_ends[cond]
                 if cond in m.conditions:
                     m.conditions.remove(cond)
+                    released.append(m.name)
+        for flag, (kind, src) in list(m.flags.items()):
+            if kind == "spell" and src == spell:
+                del m.flags[flag]
+                if m.name not in released:
                     released.append(m.name)
     if spell in ch.effects:
         ch.effects.remove(spell)
@@ -662,7 +667,8 @@ def _refresh(ch, short: bool) -> list[str]:
             ch.used[name] = 0
             back.append(name)
     if not short:
-        for name in ("relentless endurance", "breath weapon", "giant ancestry", "magic initiate"):
+        for name in ["relentless endurance", "breath weapon", "giant ancestry", "magic initiate"] + \
+                [n for n in ch.used if n.endswith(" (free)")]:
             if ch.used.get(name):
                 ch.used[name] = 0
                 back.append(name)
@@ -806,6 +812,9 @@ def level_up(state: GameState) -> list[Event]:
     seen = set()
     notes = [n for n in notes if not (n in seen or seen.add(n)) and n != "Ability Score Improvement"]
     from . import spellbook  # (imported here: it imports this module)
+    gifts = spellbook.add_species_spells(ch)
+    if gifts:
+        notes.append(f"new {titled(ch.lineage or ch.species)} spell: {', '.join(titled(g) for g in gifts)}")
     return [Event("levelup", f"[b #e0af68]⬆ LEVEL UP! You are now level {ch.level}[/] · {', '.join(notes)}",
                   f"PC reached level {ch.level}: {', '.join(notes)}")] + \
         (spellbook.learn(state) if ch.cls in S.CLASS_SPELLS else [])

@@ -218,6 +218,8 @@ class GameState:
         if not st.encounter and c.hp > 0 and "prone" in c.conditions:  # older saves left you lying down after a fight
             c.conditions.remove("prone")
             c.condition_timers.pop("prone", None)
+        from . import spellbook  # (imported here: it imports this module)
+        spellbook.add_species_spells(c)  # saves from before species spells were added
         if not st.encounter and c.concentration and c.concentration_until is None:  # from before spells ran out
             if c.concentration in c.effects:
                 c.effects.remove(c.concentration)

@@ -367,9 +367,11 @@ def test_turn_options_for_prone_and_spent_slots():
     s.character.conditions.append("prone")
     s.character.slots_used[0] = 3
     s.character.used["favored enemy"] = 2
+    s.character.used["longstrider (free)"] = 1  # her Wood Elf Longstrider, once per long rest
     o = _options(s)
     assert o["Move"] == ["/stand"]
-    assert not any(c.startswith("/cast") for c in o["Action"] + o.get("Bonus action", []))
+    casts = [c for c in o["Action"] + o.get("Bonus action", []) if c.startswith("/cast")]
+    assert casts == ["/cast druidcraft"]  # only her Wood Elf cantrip is left
 
 
 def test_rogue_cunning_action_options_are_bonus_actions():

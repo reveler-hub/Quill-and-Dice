@@ -37,9 +37,7 @@ def granted(ch) -> set[str]:
         if f.startswith("magic initiate"):
             g = O.MAGIC_INITIATE[f.split("(")[1].rstrip(")")]
             out |= set(g["cantrips"]) | {g["spell"]}
-    legacy = O.SPECIES.get(ch.species, {}).get("legacy_cantrips", {}).get(ch.lineage or "")
-    if legacy:
-        out.add(legacy)
+    out |= set(ch.species_spells)
     for lvl, spells in DOMAIN.get(ch.subclass or "", {}).items():
         if ch.cls == "cleric" and ch.level >= lvl:
             out |= set(spells)
@@ -86,8 +84,16 @@ def add_domain_spells(ch) -> list[str]:
     return new
 
 
+def add_species_spells(ch) -> list[str]:
+    """Give a hero the spells their lineage or legacy grants at their level. Returns the new ones."""
+    new = [s for s in ch.species_spells if s in S.SPELLS and s not in ch.spells]
+    ch.spells += new
+    return new
+
+
 def fill(ch) -> None:
     """A new hero starts with every spell they should know (highest level first, in list order)."""
+    add_species_spells(ch)
     add_domain_spells(ch)
     for cantrip in (True, False):
         while owed(ch)[0 if cantrip else 1]:

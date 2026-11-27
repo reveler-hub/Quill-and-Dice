@@ -6,7 +6,8 @@ is licensed under the Creative Commons Attribution 4.0 International License.
 
 kind: attack (spell attack roll), save (targets save), auto (always hits),
       heal, buff, reaction (offered by the app at the right moment), utility (the GM narrates it),
-      teleport, aid, cure, goodberry. `upcast` is extra dice per slot level
+      teleport, aid, cure, goodberry, temphp. `flag` marks a creature that fails the save ("outlined" by
+      Faerie Fire, "enfeebled" by Ray of Enfeeblement) while you concentrate. `upcast` is extra dice per slot level
       above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
 `ranged: "any"` works at any distance with no penalty. `burst: N` hits up to N named enemies at any range;
 `reach` needs the target within reach; `save_ends` repeats the save at the end of each of its turns;
@@ -29,6 +30,28 @@ SPELLS: dict[str, dict] = {
     "guidance":      {"level": 0, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
                       "skill": True, "school": "divination",
                       "desc": "Pick a skill: for 1 minute you add 1d4 to ability checks with it. Concentration."},
+    "poison spray":  {"level": 0, "kind": "attack", "damage": "1d12", "type": "poison", "time": "action", "ranged": True,
+                      "school": "necromancy", "desc": "A spray of toxic mist. Ranged spell attack, 1d12 poison."},
+    "chill touch":   {"level": 0, "kind": "attack", "damage": "1d10", "type": "necrotic", "time": "action",
+                      "ranged": False, "school": "necromancy",
+                      "desc": "A ghostly hand. Melee spell attack (the target must be within reach), 1d10 necrotic."},
+    # Cantrips for flavour: the GM narrates them
+    "druidcraft":    {"level": 0, "kind": "utility", "time": "action", "school": "transmutation",
+                      "desc": "Small nature magic: predict the weather, make a flower bloom, light or snuff a small "
+                              "flame, or make a harmless sensory effect like falling leaves."},
+    "prestidigitation": {"level": 0, "kind": "utility", "time": "action", "school": "transmutation",
+                         "desc": "Minor magical tricks: a harmless sensory effect, light or snuff a candle, clean or "
+                                 "soil an object, chill or warm food, or make a small mark or trinket appear."},
+    "dancing lights": {"level": 0, "kind": "utility", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "illusion", "desc": "Up to four floating lights like torches, which you can move."},
+    "minor illusion": {"level": 0, "kind": "utility", "time": "action", "minutes": 1, "school": "illusion",
+                       "desc": "A sound or a still image of an object (no bigger than a 5-foot cube) for a minute. "
+                               "Someone who studies it can see through it with an Investigation check."},
+    "mending":       {"level": 0, "kind": "utility", "time": "action", "school": "transmutation",
+                      "desc": "Repair a single break or tear in an object, like a broken chain link or a torn cloak."},
+    "thaumaturgy":   {"level": 0, "kind": "utility", "time": "action", "minutes": 1, "school": "transmutation",
+                      "desc": "A minor wonder: your voice booms, flames flicker, the ground trembles harmlessly, or "
+                              "doors and windows fly open."},
     "sacred flame":  {"level": 0, "kind": "save", "save": "DEX", "damage": "1d8", "type": "radiant", "half": False,
                       "time": "action", "school": "evocation",
                       "desc": "Radiance descends on a foe. It makes a DEX save or takes 1d8 radiant."},
@@ -79,6 +102,22 @@ SPELLS: dict[str, dict] = {
     "goodberry":     {"level": 1, "kind": "goodberry", "time": "action", "school": "conjuration",
                       "desc": "Ten magic berries appear. Eating one (a bonus action) restores 1 HP, and a single "
                               "berry is a day's food."},
+    "faerie fire":   {"level": 1, "kind": "save", "save": "DEX", "type": "", "burst": 4, "flag": "outlined",
+                      "concentration": True, "minutes": 1, "time": "action", "school": "evocation",
+                      "desc": "A 20-foot cube of glittering light. Each creature in it makes a DEX save or glows: "
+                              "attacks against it have advantage, and it can't hide or be invisible. Concentration."},
+    "ray of sickness": {"level": 1, "kind": "attack", "damage": "2d8", "upcast": "1d8", "type": "poison",
+                        "ranged": True, "condition": "poisoned", "rounds": 1, "time": "action",
+                        "school": "necromancy",
+                        "desc": "A sickly green ray. Ranged spell attack, 2d8 poison, and the target is Poisoned "
+                                "until the end of its next turn."},
+    "false life":    {"level": 1, "kind": "temphp", "heal": "2d4+4", "upcast": 5, "time": "action",
+                      "school": "necromancy", "desc": "You gain 2d4 + 4 temporary HP (+5 per higher slot)."},
+    "hellish rebuke": {"level": 1, "kind": "reaction", "save": "DEX", "damage": "2d10", "upcast": "1d10",
+                       "type": "fire", "time": "reaction", "school": "evocation",
+                       "when": "a creature damages you",
+                       "desc": "Reaction when a creature damages you: it makes a DEX save, 2d10 fire, half on a "
+                               "success. The app offers it when you're hurt."},
     # Utility spells: the app spends the slot and keeps time; the GM narrates the effect.
     "detect magic":  {"level": 1, "kind": "utility", "time": "action", "ritual": True, "concentration": True,
                       "minutes": 10, "school": "divination",
@@ -118,6 +157,15 @@ SPELLS: dict[str, dict] = {
                       "school": "illusion",
                       "desc": "A creature you touch turns invisible for an hour, until it attacks, deals damage or "
                               "casts a spell."},
+    "darkness":      {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "evocation",
+                      "desc": "Magical darkness fills a 15-foot sphere for 10 minutes. Not even darkvision sees in it."},
+    "ray of enfeeblement": {"level": 2, "kind": "save", "save": "CON", "type": "", "flag": "enfeebled",
+                            "save_ends": True, "concentration": True, "minutes": 1, "time": "action",
+                            "school": "necromancy",
+                            "desc": "A black beam. The target makes a CON save or is weakened: disadvantage on "
+                                    "its Strength attacks (here, its melee attacks). It repeats the save at the "
+                                    "end of each of its turns. Concentration."},
     "aid":           {"level": 2, "kind": "aid", "time": "action", "minutes": 8 * 60, "school": "abjuration",
                       "desc": "You and your companions each gain 5 max HP and 5 HP for 8 hours (+5 per higher slot)."},
     "spiritual weapon": {"level": 2, "kind": "attack", "damage": "1d8", "upcast": "1d8", "type": "force",

@@ -355,10 +355,18 @@ def c_spells(state, dice, arg):
     ch = state.character
     if not ch.spells:
         return Outcome([info("You don't know any spells.")])
-    lines = [f"[b]Spells[/b]  · attack {ch.spell_attack:+d} · save DC {ch.spell_dc}"]
+    if ch.spell_ability:
+        lines = [f"[b]Spells[/b]  · attack {ch.spell_attack:+d} · save DC {ch.spell_dc}"]
+    else:
+        dc, parts = ch.species_spell_stats()
+        lines = [f"[b]Spells[/b] ({ch.species_spell_ability}) · attack {sum(v for _, v in parts):+d} · save DC {dc}"]
+    origin = titled(ch.lineage or ch.species)
     for s in ch.spells:
         sp = S.SPELLS[s]
         lvl = "cantrip" if sp["level"] == 0 else f"lvl {sp['level']}"
+        if s in ch.species_spells:
+            free = ch.resource_max(f"{s} (free)")
+            lvl += f", {origin}" + (f": {ch.uses_left(f'{s} (free)')}/{free} free per long rest" if free else "")
         lines.append(f"  [b #bb9af7]{titled(s)}[/] [dim]({lvl})[/dim] {sp['desc']}")
     slots = [f"L{i + 1}: {ch.slots_left(i + 1)}/{m}" for i, m in enumerate(ch.slots_max) if m]
     lines.append("  Slots: " + (", ".join(slots) if slots else "none yet"))

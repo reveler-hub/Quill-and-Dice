@@ -122,6 +122,11 @@ spell (`/swap cure wounds for entangle`). A wizard can copy a spell scroll into 
 spell scroll (fireball)`, 2 hours and 50 GP per spell level), or copy from a teacher's book when the GM
 offers one.
 
+Some species bring their own magic (2024): elves by lineage (Wood Elf: Druidcraft, then Longstrider at level 3
+and Pass without Trace at 5; also High Elf and Drow), gnomes (Forest and Rock) and tieflings by legacy (with
+Hellish Rebuke offered as a reaction when you're hurt). They don't count against your class's spells, and
+anything above a cantrip can be cast free once per long rest, or with a spell slot.
+
 Distance is simplified. Each enemy is either *close* (in reach) or *far*: about 30 feet off, so you need a
 ranged attack, and a melee monster has to move in before it attacks. Most monsters cover that and still
 attack in the same turn. A slow one (a zombie, or one hit by the Slow mastery) has to Dash and can't attack

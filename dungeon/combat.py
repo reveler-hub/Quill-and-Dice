@@ -532,7 +532,7 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
 
 def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: dict, adv: int) -> list[Event]:
     near = t.range == "close"
-    sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), adv]
+    sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t), adv]
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     hit = r.natural == 20 or (r.natural != 1 and r.total >= t.ac)
     crit = hit and (r.natural == 20 or rules.auto_crit(t.conditions, near))
@@ -616,6 +616,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         del m.flags["sapped"]
         sources.append(-1)
         why.append("sapped")
+    if "enfeebled" in m.flags and not atk.get("ranged"):
+        sources.append(-1)
+        why.append("enfeebled")
     if enc.dodging and not rules.cannot_act(ch.conditions):
         sources.append(-1)
         why.append("you're dodging")
@@ -647,6 +650,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     before = ch.hp + ch.temp_hp
     events += actions.damage_player(state, dice, dealt, crit=crit)
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
+    events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
     on_hit = atk.get("on_hit", {})
     if ch.hp > 0 and on_hit.get("condition") and on_hit["condition"] not in ch.conditions:
         events += actions.set_condition(state, on_hit["condition"], True)
@@ -679,6 +683,37 @@ def _shield_spell(state: GameState, m: Combatant, atk: dict, r) -> list[Event]:
     ch.effects.append("shield spell")
     return [Event("info", f"   🛡 [#bb9af7]Shield![/] A barrier of force flares up: AC {ch.ac} until your next turn "
                           f"[dim](level {slot} slot)[/dim].", f"PC casts Shield (reaction, level {slot} slot): AC {ch.ac}")]
+
+
+def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> list[Event]:
+    """Hellish Rebuke: when a creature damages you, a reaction to wreathe it in flames (DEX save, 2d10 fire)."""
+    ch, enc = state.character, state.encounter
+    key = "hellish rebuke"
+    if (key not in ch.spells or enc.reaction_used or taken <= 0 or ch.hp <= 0 or not m.active
+            or rules.cannot_act(ch.conditions) or (ch.armor and not ch.trained_for(ch.armor))):
+        return []
+    free = key in ch.species_spells and ch.uses_left(f"{key} (free)")
+    slot = 0 if free else next((lvl for lvl in range(1, 10) if ch.slots_left(lvl) > 0), None)
+    if slot is None:
+        return []
+    cost = "free once per long rest" if free else f"uses a level {slot} slot ({ch.slots_left(slot)} left)"
+    if actions.choose("🔥 Hellish Rebuke", f"{m.name} hurt you for {taken}. Use your reaction to wreathe it in "
+                      f"flames? It makes a DEX save: 2d10 fire, half if it saves. ({cost})",
+                      ["Cast Hellish Rebuke", "Save it"], default=1) != 0:
+        return []
+    enc.reaction_used = True
+    if free:
+        ch.spend_use(f"{key} (free)")
+    else:
+        ch.slots_used[slot - 1] += 1
+    sp = S.SPELLS[key]
+    dc = ch.species_spell_stats()[0] if key in ch.species_spells else ch.spell_dc
+    dmg = dice.roll(_scaled(sp, ch.level, max(0, slot - 1)))
+    ev, ok = _monster_save(dice, m, "DEX", dc)
+    return [Event("info", f"   🔥 [#bb9af7]Hellish Rebuke![/] Flames engulf {m.name}.", f"PC casts Hellish Rebuke "
+                                                                                       f"at {m.name}"),
+            ev, Event("roll", f"   🎲 Fire · {dmg.detail()}" + (" (halved)" if ok else ""))] + \
+        damage_monster(state, dice, m, {"fire": dmg.total // 2 if ok else dmg.total})
 
 
 def _storms_thunder(state: GameState, dice: Dice, m: Combatant, taken: int) -> list[Event]:
@@ -804,7 +839,7 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
     if state and dice and m.active:
         events += _spirit_guardians(state, dice, m)
         for cond, (ab, dc, spell) in list(m.save_ends.items()):
-            if not m.active or cond not in m.conditions:
+            if not m.active or (cond not in m.conditions and cond not in m.flags):
                 m.save_ends.pop(cond, None)
                 continue
             ev, ok = _monster_save(dice, m, ab, dc)
@@ -812,6 +847,7 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
             if ok:
                 del m.save_ends[cond]
                 _clear_condition(m, cond)
+                m.flags.pop(cond, None)
                 events.append(Event("combat", f"[#e0af68]{m.name} shakes off your {titled(spell)}: no longer "
                                               f"{cond}.[/]", f"{m.name} no longer {cond}"))
     for cond in list(m.timers):
@@ -1147,6 +1183,7 @@ def _castable(state: GameState, time: str) -> list[str]:
             out.append(key)
             continue
         free = ((key == "hunter's mark" and ch.cls == "ranger" and ch.uses_left("favored enemy"))
+                or (key in ch.species_spells and ch.uses_left(f"{key} (free)"))
                 or (_initiate_spell(ch) == key and ch.uses_left("magic initiate")))
         slot = not (enc and enc.slot_spell_cast) and any(ch.slots_left(lvl) for lvl in range(sp["level"], 10))
         if free or slot:
@@ -1257,7 +1294,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     else:
         ab = "STR"
     bonus = _weapon_parts(ch, wname, w, ab)
-    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near)]
+    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t)]
     why = []
     if ch.armor_penalty(ab):
         sources.append(-1)
@@ -1831,6 +1868,11 @@ def channel_divinity(state: GameState, dice: Dice, power: str, target: str | Non
 
 # ── Stunts and thrown items ─────────────────────────────────────────────────
 
+def _outlined(t: Combatant) -> int:
+    """Faerie Fire: attacks against a creature outlined in light have advantage."""
+    return 1 if "outlined" in t.flags else 0
+
+
 def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int) -> tuple[Event, bool]:
     ab = ability.upper()[:3]
     if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
@@ -1957,7 +1999,7 @@ def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, 
             near = t.range == "close"
             ab = (ability or ("STR" if near else "DEX")).upper()[:3]
             adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), ch.armor_penalty(ab),
-                                rules.attacked_effect(t.conditions, near), -1 if not near and _threatened(state) else 0)
+                                rules.attacked_effect(t.conditions, near), _outlined(t), -1 if not near and _threatened(state) else 0)
             r, notes = d20_test(state, dice, [(ab, ch.mod(ab))], adv, target=t.ac, attack=True,
                                 label=f"Improvised attack on {t.name}")
             crit = r.natural == 20
@@ -2027,7 +2069,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                       f"Take it off first: /unequip armor.")]
     sp = S.SPELLS[key]
     if sp["kind"] == "reaction":
-        return [error(f"{titled(key)} is a reaction. The app offers it when an attack would hit you.")]
+        return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
     guided = None  # the skill Guidance helps with
@@ -2046,6 +2088,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     ritual = sp.get("ritual") and not enc and not scroll  # outside a fight, a ritual needs no slot
     free = None  # a feature (or a scroll) that casts it without a slot
     spell_dc, attack_parts = ch.spell_dc, ch.spell_attack_parts()
+    lineage = key in ch.species_spells and not scroll  # from the hero's species: their own ability, a free use
+    if lineage:
+        spell_dc, attack_parts = ch.species_spell_stats()
     if scroll:  # no slot: the scroll is used up instead, and its level sets the DC and attack bonus
         slot, free = 0, "scroll"
         spell_dc, bonus = E.SCROLL_STATS[sp["level"]]
@@ -2056,6 +2101,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         slot = ch.concentration_slot
     elif key == "hunter's mark" and not slot and ch.uses_left("favored enemy"):
         slot, free = 0, "favored enemy"
+    elif lineage and not slot and ch.uses_left(f"{key} (free)"):
+        slot, free = 0, f"{key} (free)"
+    elif lineage and not any(ch.slots_max):
+        return [error(f"You've used your free casting of {titled(key)}. It comes back after a long rest.")]
     elif not slot and ch.uses_left("magic initiate") and _initiate_spell(ch) == key:
         slot, free = 0, "magic initiate"
     else:
@@ -2157,7 +2206,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else
                  " as a ritual (10 minutes, no slot)" if ritual else
                  " (the weapon strikes again)" if again else
-                 f" (level {slot} slot)" if slot else f" (free: {titled(free)})" if free else "")
+                 f" (level {slot} slot)" if slot else
+                 " (free, from your lineage: once per long rest)" if free and free.endswith(" (free)") else
+                 f" (free: {titled(free)})" if free else "")
     events.insert(0, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",
                            f"PC casts {key}{slot_note}" + (f" at {', '.join(c.name for c in chosen)}" if chosen else "")))
     if kind != "teleport":
@@ -2189,6 +2240,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if dmg:
                 amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
                 events += damage_monster(state, dice, t, {sp["type"]: amount})
+            flag = sp.get("flag")
+            if flag and not ok and t.active:
+                t.flags[flag] = ["spell", key]
+                if sp.get("save_ends"):
+                    t.save_ends[flag] = [sp["save"], spell_dc, key]
+                what = {"outlined": "is outlined in glittering light: attacks against it have advantage",
+                        "enfeebled": "is weakened: its melee attacks have disadvantage"}.get(flag, f"is {flag}")
+                events.append(Event("combat", f"   [#e0af68]{t.name} {what}.[/]", f"{t.name} {flag}"))
             cond = sp.get("condition")
             if cond and not ok and t.active:
                 if _add_condition(t, cond):
@@ -2291,6 +2350,12 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                                + (f" and {', '.join(helped)}" if helped else "")))
     elif kind == "cure":
         events += actions.set_condition(state, cure, False)
+    elif kind == "temphp":
+        r = dice.roll(sp["heal"])
+        amount = r.total + sp.get("upcast", 0) * extra_levels
+        events.append(Event("roll", f"   🎲 Temporary HP · {r.detail()}" + (f" +{amount - r.total}" if amount > r.total
+                                                                           else "")))
+        events += actions.gain_temp_hp(state, amount, titled(key))
     elif kind == "goodberry":
         ch.add_item("goodberry", 10)
         events.append(info("   🫐 Ten goodberries appear in your hand. Eat one with /use goodberry (a bonus action, "
@@ -2311,7 +2376,7 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     ch, events = state.character, []
     near = t.range == "close"
     ranged = sp.get("ranged", True)
-    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near),
+    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t),
                -1 if ranged is True and _threatened(state) else 0]
     for flag in ("vexed", "guided"):
         if flag in t.flags:
@@ -2342,6 +2407,9 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
             t.reaction_used = True
             events.append(Event("combat", f"   ⚡ {t.name} can't make opportunity attacks until its turn.",
                                 f"{t.name} has no reaction"))
+        if sp.get("condition") and t.active and _add_condition(t, sp["condition"], sp.get("rounds")):
+            events.append(Event("combat", f"   [#e0af68]{t.name} is {sp['condition']}.[/]",
+                                f"{t.name} is {sp['condition']}"))
         if key == "guiding bolt" and t.active:
             _flag(state, t, "guided", "end")
             events.append(Event("combat", f"   ✨ {t.name} glows: the next attack against it has advantage.",

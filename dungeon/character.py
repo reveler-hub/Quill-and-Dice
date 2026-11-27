@@ -204,6 +204,24 @@ class Character:
         return C.CLASSES[self.cls]["spell_ability"]
 
     @property
+    def species_spells(self) -> list[str]:
+        """Spells from this hero's lineage or legacy, at their level (e.g. a Wood Elf's Druidcraft)."""
+        return O.lineage_spells(self.species, self.lineage, self.level)
+
+    @property
+    def species_spell_ability(self) -> str:
+        """2024: species spells use INT, WIS or CHA (the player's pick). Here: the class's casting ability if it's
+        one of those, otherwise the highest of the three."""
+        if self.spell_ability in ("INT", "WIS", "CHA"):
+            return self.spell_ability
+        return max(("WIS", "CHA", "INT"), key=lambda ab: self.abilities[ab])
+
+    def species_spell_stats(self) -> tuple[int, list[tuple[str, int]]]:
+        """(save DC, attack bonus parts) for a species spell."""
+        ab = self.species_spell_ability
+        return 8 + self.prof + self.mod(ab), [(ab, self.mod(ab)), ("proficiency", self.prof)]
+
+    @property
     def spell_dc(self) -> int:
         return 8 + self.prof + self.mod(self.spell_ability) if self.spell_ability else 0
 
@@ -276,6 +294,8 @@ class Character:
             return self.prof if sp.get("giant_ancestry") else 0
         if name == "magic initiate":
             return 1 if any(f.startswith("magic initiate") for f in self.feats) else 0
+        if name.endswith(" (free)") and name[:-7] in self.species_spells:  # a lineage spell without a slot
+            return O.free_casts(self.species, self.lineage, name[:-7], self.prof)
         return 0
 
     def uses_left(self, name: str) -> int:
@@ -292,7 +312,8 @@ class Character:
 
     def resources(self) -> list[tuple[str, int, int]]:
         """(name, uses left, max) for every resource this character has."""
-        return [(n, self.uses_left(n), self.resource_max(n)) for n in self.RESOURCE_NAMES if self.resource_max(n)]
+        names = list(self.RESOURCE_NAMES) + [f"{s} (free)" for s in self.species_spells]
+        return [(n, self.uses_left(n), self.resource_max(n)) for n in names if self.resource_max(n)]
 
     # ── Inventory ───────────────────────────────────────────────────────────
     def find_item(self, name: str) -> Item | None:
@@ -498,9 +519,6 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         if feat.startswith("magic initiate"):
             grant = O.MAGIC_INITIATE[feat.split("(")[1].rstrip(")")]
             spells += [s for s in grant["cantrips"] + [grant["spell"]] if s not in spells]
-    cantrip = sp.get("legacy_cantrips", {}).get(lineage or "")
-    if cantrip and cantrip not in spells:
-        spells.append(cantrip)
 
     kit = data["kit"]
     ch = Character(

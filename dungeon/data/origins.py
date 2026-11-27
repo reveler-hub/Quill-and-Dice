@@ -54,10 +54,45 @@ SPECIES: dict[str, dict] = {
     "tiefling": {
         "size": "medium", "speed": 30, "darkvision": 60,
         "legacies": {"abyssal": "poison", "chthonic": "necrotic", "infernal": "fire"},
-        "legacy_cantrips": {"infernal": "fire bolt"},
         "traits": ["Darkvision", "Fiendish Legacy", "Otherworldly Presence"],
     },
 }
+
+# Spells from a species' lineage or legacy (2024), by the character level they arrive: {species: {lineage:
+# {level: [spells]}}}. "*" applies to every lineage. Spells above cantrips can be cast once per long rest
+# without a slot (Forest Gnome: Speak with Animals a number of times equal to the proficiency bonus), and with
+# spell slots if the character has them.
+LINEAGE_SPELLS = {
+    "elf": {"drow": {1: ["dancing lights"], 3: ["faerie fire"], 5: ["darkness"]},
+            "high elf": {1: ["prestidigitation"], 3: ["detect magic"], 5: ["misty step"]},
+            "wood elf": {1: ["druidcraft"], 3: ["longstrider"], 5: ["pass without trace"]}},
+    "gnome": {"forest gnome": {1: ["minor illusion", "speak with animals"]},
+              "rock gnome": {1: ["mending", "prestidigitation"]}},
+    "tiefling": {"*": {1: ["thaumaturgy"]},
+                 "abyssal": {1: ["poison spray"], 3: ["ray of sickness"], 5: ["hold person"]},
+                 "chthonic": {1: ["chill touch"], 3: ["false life"], 5: ["ray of enfeeblement"]},
+                 "infernal": {1: ["fire bolt"], 3: ["hellish rebuke"], 5: ["darkness"]}},
+}
+
+
+def lineage_spells(species: str, lineage: str | None, level: int) -> list[str]:
+    """The spells a hero of this species, lineage and level has from it."""
+    table = LINEAGE_SPELLS.get(species, {})
+    out = []
+    for key in ("*", lineage or ""):
+        for lvl, spells in sorted(table.get(key, {}).items()):
+            if level >= lvl:
+                out += [sp for sp in spells if sp not in out]
+    return out
+
+
+def free_casts(species: str, lineage: str | None, spell: str, prof: int) -> int:
+    """How often a species spell can be cast without a slot per long rest (0 for cantrips: those are free)."""
+    from .spells import SPELLS
+    if SPELLS.get(spell, {}).get("level", 0) == 0:
+        return 0
+    return prof if (lineage == "forest gnome" and spell == "speak with animals") else 1
+
 
 # Old 2014 species names, so earlier saves still describe themselves sensibly.
 SPECIES_ALIASES = {"half-elf": "elf", "half-orc": "orc"}

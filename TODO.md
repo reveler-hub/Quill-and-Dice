@@ -17,6 +17,14 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Done
 
+- [x] Species spells for every lineage that has them (2024): Drow, High and Wood Elf; Forest and Rock Gnome;
+      Abyssal, Chthonic and Infernal Tiefling (plus Thaumaturgy). They arrive at levels 1, 3 and 5 (older saves
+      catch up on load), don't count against class spells, and spells above cantrips are free once per long
+      rest (Forest Gnome: Speak with Animals proficiency-bonus times), then use slots. They use the class's
+      casting ability, or the best of INT/WIS/CHA. New spells: Druidcraft, Prestidigitation, Dancing Lights,
+      Minor Illusion, Mending, Thaumaturgy, Poison Spray, Chill Touch, Faerie Fire, Ray of Sickness, False Life,
+      Hellish Rebuke (a reaction offered when you're hurt), Darkness and Ray of Enfeeblement.
+
 - [x] Feats at Ability Score Improvement levels: a popup asks "feat or ability scores", then lists the feats you
       qualify for: Tough, Resilient, War Caster, Sharpshooter, Great Weapon Master (its extra damage; not Hew),
       Alert and Savage Attacker. Feats with +1 ask which ability, and Back works throughout. Grappler is listed
