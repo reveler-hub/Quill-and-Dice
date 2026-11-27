@@ -56,9 +56,11 @@ class GameState:
 
     # ── GM context ──────────────────────────────────────────────────────────
     def summary_for_gm(self) -> str:
-        """A few compact lines of state. This is all Claude sees of the numbers."""
+        """A few compact lines of what changes from turn to turn. The rest is in Character.gm_sheet()."""
         c = self.character
-        lines = [f"PC: {c.name}, {c.summary_line}. HP {c.hp}/{c.hp_max}, AC {c.ac}."]
+        xp = f"XP {c.xp}/{c.xp_next}" if c.xp_next else f"XP {c.xp}"
+        lines = [f"PC: {c.name}, {c.summary_line}. HP {c.hp}/{c.hp_max}"
+                 + (f" (+{c.temp_hp} temp)" if c.temp_hp else "") + f", AC {c.ac}. {xp}."]
         status = list(c.conditions)
         if c.exhaustion:
             status = [x for x in status if x != "exhaustion"] + [f"exhaustion {c.exhaustion}"]
@@ -74,6 +76,9 @@ class GameState:
             lines.append("Features: " + ", ".join(extras))
         if c.concentration:
             lines.append(f"Concentrating on: {c.concentration}")
+        active = [e for e in c.effects if e != "hidden" and e != c.concentration]
+        if active:
+            lines.append(f"Active effects: {', '.join(active)}")
         lines.append(f"Where: {self.location}. {self.time_str}.")
         if self.encounter:
             enc = self.encounter
@@ -94,9 +99,9 @@ class GameState:
             lines.append("Quests: " + "; ".join(active))
         gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")
-        if c.spells:
-            slots = "/".join(str(c.slots_left(i + 1)) for i, m in enumerate(c.slots_max) if m)
-            lines.append(f"Spells: {', '.join(c.spells)}" + (f" (slots left: {slots})" if slots else ""))
+        slots = ", ".join(f"L{i + 1} {c.slots_left(i + 1)}/{m}" for i, m in enumerate(c.slots_max) if m)
+        if slots:
+            lines.append(f"Spell slots left: {slots}")
         if self.pending_roll:
             p = self.pending_roll
             lines.append(f"Waiting on player roll: {p['stat']} {p['kind']} DC {p['dc']}")

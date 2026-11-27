@@ -9,6 +9,7 @@ from . import rules
 from .data import classes as C
 from .data import equipment as E
 from .data import origins as O
+from .dice import signed
 
 
 def _item_name(name: str) -> str:
@@ -284,6 +285,74 @@ class Character:
         sub = f" ({C.SUBCLASSES.get(self.subclass, self.subclass)})" if self.subclass and self.level >= 3 else ""
         bg = f" · {rules.titled(self.background)}" if self.background else ""
         return f"{who} {rules.titled(self.cls)} {self.level}{sub}{bg}"
+
+    @property
+    def speed(self) -> int:
+        sp = self.species_data
+        return sp.get("lineages", {}).get(self.lineage or "", {}).get("speed", sp.get("speed", 30))
+
+    @property
+    def darkvision(self) -> int:
+        sp = self.species_data
+        return sp.get("lineages", {}).get(self.lineage or "", {}).get("darkvision", sp.get("darkvision", 0))
+
+    def passive(self, skill: str) -> int:
+        return 10 + self.skill_bonus(skill)
+
+    def gm_sheet(self) -> str:
+        """The parts of the character sheet that rarely change, for the GM to judge scenes by."""
+        sp = self.species_data
+        t = rules.titled
+        lines = [f"{self.name}: {self.summary_line}. Proficiency bonus {signed(self.prof)}."]
+        lines.append("Abilities: " + ", ".join(f"{ab} {self.abilities[ab]} ({signed(self.mod(ab))})"
+                                               for ab in rules.ABILITIES))
+        lines.append("Saving throws: " + ", ".join(
+            f"{ab} {signed(self.save_bonus(ab))}" + ("*" if ab in self.save_profs else "") for ab in rules.ABILITIES)
+            + "  (* proficient)")
+        lines.append("Skills: " + ", ".join(
+            f"{t(sk)} {signed(self.skill_bonus(sk))}"
+            + ("**" if sk in self.expertise and sk in self.skill_profs else "*" if sk in self.skill_profs else "")
+            for sk in rules.SKILLS) + "  (* proficient, ** expertise)")
+        senses = [f"passive Perception {self.passive('perception')}", f"passive Insight {self.passive('insight')}",
+                  f"passive Investigation {self.passive('investigation')}"]
+        senses.append(f"darkvision {self.darkvision} ft" if self.darkvision else "no darkvision")
+        lines.append(f"Senses: {', '.join(senses)}. Speed {self.speed} ft. Size {t(sp.get('size', 'medium'))}. "
+                     f"Initiative {signed(self.initiative)}.")
+        traits = list(sp.get("traits", []))
+        if self.lineage:  # "Elven Lineage" -> "Elven Lineage (Wood Elf)"
+            traits = [f"{tr} ({t(self.lineage)})" if tr.split()[-1] in ("Lineage", "Ancestry", "Legacy") else tr
+                      for tr in traits]
+        extras = [f"resistant to {', '.join(self.resist)} damage"] if self.resist else []
+        if sp.get("save_adv_vs"):
+            extras.append(f"advantage on saves against being {' or '.join(sp['save_adv_vs'])}")
+        if sp.get("save_adv"):
+            extras.append(f"advantage on {'/'.join(sp['save_adv'])} saves")
+        lines.append(f"{t(self.species)} traits: {', '.join(traits)}" + (f" ({'; '.join(extras)})" if extras else "") + ".")
+        feats = [f for lvl in range(1, self.level + 1) for f in C.features_at(self.cls, lvl)
+                 if f != "Ability Score Improvement"]
+        lines.append(f"{t(self.cls)} features: {', '.join(feats)}.")
+        if self.feats:
+            lines.append(f"Feats: {', '.join(t(f) for f in self.feats)}.")
+        if self.masteries:
+            lines.append("Weapon masteries: " + ", ".join(
+                f"{t(w)} ({t(E.weapon(w)['mastery'])})" if E.weapon(w) else t(w) for w in self.masteries) + ".")
+        cls = C.CLASSES[self.cls]
+        armor = ", ".join(cls["armor"]) or "none"
+        weapons = ", ".join(w.replace("martial-finesse-or-light", "martial (finesse or light)") for w in cls["weapons"])
+        trained = f"Trained with armor: {armor}; weapons: {weapons}"
+        bg = O.BACKGROUNDS.get(self.background or "", {})
+        if bg.get("tool"):
+            trained += f"; tools: {bg['tool']}"
+        lines.append(trained + ".")
+        worn = [f"{t(self.weapon)} in hand" if self.weapon else "no weapon in hand",
+                f"{t(self.armor)} armor" if self.armor else "no armor"]
+        if self.shield:
+            worn.append("shield")
+        lines.append(f"Equipped: {', '.join(worn)}.")
+        if self.spells:
+            lines.append(f"Spellcasting ({self.spell_ability}): spell save DC {self.spell_dc}, spell attack "
+                         f"{signed(self.spell_attack)}. Spells: {', '.join(self.spells)}.")
+        return "\n".join(lines)
 
     # ── Persistence ─────────────────────────────────────────────────────────
     def to_dict(self) -> dict:

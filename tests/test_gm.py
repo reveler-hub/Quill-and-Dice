@@ -1,6 +1,7 @@
 """GM client tests using a fake Claude that returns scripted replies."""
 
 import random
+from types import SimpleNamespace as NS
 
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 
@@ -34,11 +35,15 @@ class FakeStream:
     def __exit__(self, *exc):
         return False
 
-    @property
-    def text_stream(self):
+    def __iter__(self):
+        """Raw stream events, the way the SDK sends them: each block starts, then its text arrives in pieces."""
         for b in self.message.content:
+            yield NS(type="content_block_start", content_block=NS(type=b.type))
             if b.type == "text":
-                yield from (b.text[:3], b.text[3:])
+                for piece in (b.text[:3], b.text[3:]):
+                    yield NS(type="content_block_delta", delta=NS(type="text_delta", text=piece))
+            yield NS(type="content_block_stop")
+        yield NS(type="message_stop")
 
     def get_final_message(self):
         return self.message
@@ -79,7 +84,8 @@ def test_plain_narration_streams_and_is_saved():
     assert call["cache_control"] == {"type": "ephemeral"}
     assert call["output_config"] == {"effort": "low"}
     first = call["messages"][0]["content"]
-    assert first[0]["text"].startswith("<state>") and first[-1]["text"] == "I walk north."
+    assert first[0]["text"].startswith("<sheet>") and first[1]["text"].startswith("<state>")
+    assert first[-1]["text"] == "I walk north."
     assert state.gm_usage["cache_read_input_tokens"] == 1000
 
 
@@ -114,6 +120,35 @@ def test_state_only_resent_when_it_changes():
     state.character.hp -= 3
     gm.turn("c")
     assert client.calls[2]["messages"][4]["content"][0]["text"].startswith("<state>")
+
+
+def test_sheet_sent_once_then_only_when_it_changes():
+    state, client, gm = make([reply("One."), reply("Two."), reply("Three."), reply("Four.")])
+    gm.turn("a")
+    gm.turn("b")
+    state.character.hp -= 3  # HP is in <state>, not the sheet
+    gm.turn("c")
+    sent = [[b["text"] for b in call["messages"][-1]["content"]] for call in client.calls]
+    assert sum(t.startswith("<sheet>") for msg in sent for t in msg) == 1
+    state.character.weapon = "shortsword"  # equipment is on the sheet
+    gm.turn("d")
+    last = [b["text"] for b in client.calls[3]["messages"][-1]["content"]]
+    assert last[0].startswith("<sheet>") and "Shortsword in hand" in last[0]
+
+
+def test_gm_sheet_has_what_a_gm_needs():
+    from dungeon.character import premade
+    sheet = premade().gm_sheet()
+    for part in ("DEX 17 (+3)", "Stealth +7**", "Perception +4*", "passive Perception 14", "darkvision 60 ft",
+                 "Speed 35 ft", "Elven Lineage (Wood Elf)", "Fey Ancestry", "advantage on saves against being charmed",
+                 "Favored Enemy", "Savage Attacker", "Archery", "Trained with armor: light, medium, shield",
+                 "Longbow in hand", "spell save DC 12"):
+        assert part in sheet, part
+
+
+def test_system_prompt_forbids_tailoring_dcs_to_the_bonus():
+    from dungeon.gm import SYSTEM_PROMPT
+    assert "Never raise or lower a DC because of the character's bonus" in SYSTEM_PROMPT
 
 
 def test_mechanics_are_sent_in_one_block():
@@ -183,3 +218,41 @@ def test_recap_reaches_both_backends_and_resumes_instead_of_restarting(monkeypat
     assert opening_prompt(state) == RESUME
     opts = CLIGameMaster(state, Dice())._options()
     assert "rescued a carter" in opts.system_prompt
+
+
+def test_gm_notes_to_itself_before_a_tool_call_are_not_shown():
+    state, _, gm = make([
+        reply("Sneaking is uncertain, so a stealth roll is needed. Darkvision lets her see.",
+              ("request_roll", {"kind": "check", "stat": "stealth", "dc": 13, "reason": "Creep down the steps"}),
+              stop="tool_use"),
+        reply("You ease down the rotten steps into the dark. Roll Stealth."),
+    ])
+    shown = []
+    result = gm.turn("I creep down.", on_text=shown.append)
+    assert "".join(shown) == result.text == "You ease down the rotten steps into the dark. Roll Stealth."
+    assert state.pending_roll["dc"] == 13
+
+
+def test_short_narration_before_a_tool_call_is_kept():
+    for line in ("Goblins!", "She draws a rusty knife and lunges.", "*The door bursts open.*"):
+        _, _, gm = make([reply(line, ("start_combat", {"enemies": [{"kind": "goblin"}]}), stop="tool_use"),
+                                  reply("They snarl at you.")])
+        assert gm.turn("I open the door.").text == line + "They snarl at you."
+
+
+def test_narration_streams_live_once_it_speaks_to_the_player():
+    from dungeon.gm import Narration
+    shown, starts = [], []
+    n = Narration(shown.append, lambda: starts.append(1), "Thalia Brightwind")
+    n.text_start()
+    n.chunk("The cellar is dark. ")
+    assert shown == []  # still deciding
+    n.chunk("You hear muttering")
+    assert shown == ["The cellar is dark. You hear muttering"] and starts == [1]
+    n.chunk(" below.")
+    assert shown[-1] == " below."
+    n.text_start()
+    n.chunk("Thalia needs a check here.")
+    n.tool_start()
+    assert n.dropped == ["Thalia needs a check here."]
+    assert n.text == "The cellar is dark. You hear muttering below."

@@ -24,7 +24,8 @@ TOOLS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "kind": {"type": "string", "enum": ["check", "save"]},
             "stat": {"type": "string", "description": "Skill for checks (e.g. stealth, perception) or ability (str, dex, con, int, wis, cha)."},
-            "dc": {"type": "integer", "minimum": 1, "maximum": 30, "description": "5 very easy, 10 easy, 15 medium, 20 hard, 25 very hard."},
+            "dc": {"type": "integer", "minimum": 1, "maximum": 30, "description": "How hard the task is in the world: 5 very easy, 10 easy, 15 medium, "
+                                                                     "20 hard, 25 very hard. Never adjust it for the character's bonus."},
             "reason": {"type": "string", "description": "Short reason shown to the player."},
             "advantage": {"type": "string", "enum": ["normal", "advantage", "disadvantage"]},
             "on_fail": {"type": "object", "properties": {

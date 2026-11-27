@@ -17,6 +17,7 @@ Token savers:
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -45,6 +46,20 @@ How this app works:
 Never roll dice, invent numbers, or do arithmetic yourself. Never contradict the numbers the app reports.
 - To make something happen mechanically, call a tool. When the outcome of something the player tries is uncertain, \
 call request_roll and stop: the player rolls, and you get the result next turn. Don't ask for rolls on trivial actions.
+- Setting a DC: judge only how hard the task is in the world (5 very easy, 10 easy, 15 medium, 20 hard, \
+25 very hard), as if anyone were trying it. Never raise or lower a DC because of the character's bonus: their \
+strengths should feel strong and their weaknesses should feel weak.
+- <sheet> is the character's full sheet (abilities, saves, skills, senses, species traits, features, training, \
+equipment). Use it to pick the skill that fits, and to skip rolls for things the character does easily anyway. \
+Use their senses: with darkvision they see in dim light and darkness (only in shades of gray), and their \
+passive Perception decides whether they notice something hidden without rolling (it does if it's at least the \
+DC you'd set for spotting it). Let their background, training and scores colour how they come across, but \
+when it's uncertain whether they know or notice something, ask for the check and let their bonus, high or low, \
+do the work: never decide they fail because a score is low. Don't read numbers from the sheet out to the \
+player unless they ask.
+- Everything you write is shown to the player as the story, so never write notes to yourself about rules, rolls, \
+senses or the sheet. When a reply needs tools, call them first with no text before them, then narrate once \
+you have the results.
 - To start a fight, call start_combat with monsters from the known list (or custom stats). The app rolls initiative \
 and runs every enemy turn. Pick fair fights for the player's level.
 - In combat, if the player describes an attack or a spell, call player_attack or player_cast for them. When their \
@@ -63,7 +78,8 @@ set_scene: only rest brings back spell slots, hit dice and features, and it move
 - Reward great play with grant_inspiration now and then. When a roll fails, the app itself offers the player their \
 Heroic Inspiration reroll, so don't ask about it. If a result says Inspiration was spent, the player no longer has it; \
 the state always says whether they do.
-- Messages from the app arrive as <state> (the current situation) and <mechanics> (what was just resolved). \
+- Messages from the app arrive as <sheet> (the character sheet, sent again whenever it changes), <state> \
+(the current situation) and <mechanics> (what was just resolved). \
 Narrate the mechanics vividly but faithfully: a miss is a miss, and damage is exactly what was reported.
 - Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct.
 
@@ -101,6 +117,81 @@ class TurnResult:
     error: str | None = None
 
 
+_SECOND_PERSON = re.compile(r"\byou(?:r|rs|rself|'re|'ll|'d|'ve)?\b", re.IGNORECASE)
+_RULES_TALK = re.compile(r"\b(?:rolls?|rolling|checks?|saving throws?|DC|uncertain|darkvision|request|tools?|"
+                         r"the player|PC)\b", re.IGNORECASE)
+NOTE_MAX = 300
+
+
+class Narration:
+    """Streams the GM's text to the screen, holding back notes it writes to itself before a tool call.
+
+    Narration speaks to the player ("you"). A short block that comes right before a tool call, never says
+    "you" and talks about rules or the character by name ("Stealth is uncertain, so ask for a roll.
+    Darkvision lets her see.") is the GM thinking out loud, so it's dropped. Text streams live as soon
+    as it says "you"; until then it waits to see what follows it.
+    """
+
+    def __init__(self, on_text: Callable[[str], None] | None, on_text_start: Callable[[], None] | None,
+                 name: str = ""):
+        self.on_text, self.on_text_start = on_text, on_text_start
+        first = name.split()[0] if name.split() else ""
+        self.name = re.compile(rf"\b{re.escape(first)}\b") if first else None
+        self.text = ""  # everything shown to the player
+        self.dropped: list[str] = []
+        self._held: str | None = None  # the current block, while it's still being held back
+        self._live = False
+
+    def text_start(self) -> None:
+        self._settle(drop=False)
+        self._held, self._live = "", False
+
+    def chunk(self, text: str) -> None:
+        if self._live:
+            self._emit(text)
+        elif self._held is not None:
+            self._held += text
+            if _SECOND_PERSON.search(self._held) or len(self._held) > NOTE_MAX:
+                self._go_live()
+        else:  # text without a block start: just show it
+            self._held, self._live = None, True
+            if self.on_text_start:
+                self.on_text_start()
+            self._emit(text)
+
+    def tool_start(self) -> None:
+        self._settle(drop=True)
+
+    def finish(self) -> None:
+        self._settle(drop=False)
+
+    def _is_note(self, text: str) -> bool:
+        return bool(_RULES_TALK.search(text) or (self.name and self.name.search(text)))
+
+    def _settle(self, drop: bool) -> None:
+        held, self._held, self._live = self._held, None, False
+        if not held or not held.strip():
+            return
+        if drop and self._is_note(held):
+            self.dropped.append(held)
+            return
+        if self.on_text_start:
+            self.on_text_start()
+        self._emit(held)
+
+    def _go_live(self) -> None:
+        held, self._held, self._live = self._held or "", None, True
+        if self.on_text_start:
+            self.on_text_start()
+        self._emit(held)
+
+    def _emit(self, text: str) -> None:
+        if text:
+            self.text += text
+            if self.on_text:
+                self.on_text(text)
+
+
 def api_key_available() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
@@ -116,7 +207,7 @@ class GameMaster:
             import anthropic
             client = anthropic.Anthropic()
         self.client = client
-        self._last_state_sent: str | None = None
+        self._last_state_sent: tuple[str, str] | None = None
 
     @property
     def online(self) -> bool:
@@ -138,11 +229,12 @@ class GameMaster:
         checkpoint = len(history)
         history.append({"role": "user", "content": self._user_blocks(player_text, mechanics)})
         result = TurnResult()
+        narration = Narration(on_text, on_text_start, self.state.character.name)
         try:
             for _ in range(MAX_TOOL_ROUNDS):
-                message = self._call(on_text, on_text_start)
+                message = self._call(narration)
                 history.append({"role": "assistant", "content": [_dump(b) for b in message.content]})
-                result.text += "".join(b.text for b in message.content if b.type == "text")
+                result.text = narration.text
                 if message.stop_reason != "tool_use":
                     break
                 tool_results = []
@@ -192,20 +284,23 @@ class GameMaster:
             system.append({"type": "text", "text": f"Story so far:\n{self.state.story_summary}"})
         return system
 
-    def _call(self, on_text, on_text_start):
+    def _call(self, narration: Narration):
         kwargs = dict(
             model=self.model, max_tokens=MAX_TOKENS, system=self._system(), tools=gm_tools.TOOLS,
             messages=self.state.gm_history, cache_control={"type": "ephemeral"},
             output_config={"effort": self.effort},
         )
-        started = False
         with self.client.messages.stream(**kwargs) as stream:
-            for text in stream.text_stream:
-                if not started and on_text_start:
-                    on_text_start()
-                started = True
-                if on_text:
-                    on_text(text)
+            for event in stream:
+                if event.type == "content_block_start":
+                    kind = event.content_block.type
+                    if kind == "text":
+                        narration.text_start()
+                    elif kind == "tool_use":
+                        narration.tool_start()
+                elif event.type == "content_block_delta" and event.delta.type == "text_delta":
+                    narration.chunk(event.delta.text)
+            narration.finish()
             message = stream.get_final_message()
         self._track(message.usage)
         return message
@@ -256,14 +351,18 @@ class GameMaster:
         self._last_state_sent = None
 
 
-def user_blocks(state: GameState, last_sent: str | None, player_text: str | None,
-                mechanics: list[str] | None) -> tuple[list[dict], str | None]:
-    """Build the player's message: state (only if changed), resolved mechanics, then their words."""
+def user_blocks(state: GameState, last_sent: tuple[str, str] | None, player_text: str | None,
+                mechanics: list[str] | None) -> tuple[list[dict], tuple[str, str]]:
+    """Build the player's message: the character sheet and state (each only if changed), resolved
+    mechanics, then their words. last_sent is what was sent before (None to send everything)."""
     blocks = []
-    summary = state.summary_for_gm()
-    if summary != last_sent:
+    sheet, summary = state.character.gm_sheet(), state.summary_for_gm()
+    old_sheet, old_summary = last_sent or (None, None)
+    if sheet != old_sheet:
+        blocks.append({"type": "text", "text": f"<sheet>\n{sheet}\n</sheet>"})
+    if summary != old_summary:
         blocks.append({"type": "text", "text": f"<state>\n{summary}\n</state>"})
-        last_sent = summary
+    last_sent = (sheet, summary)
     if mechanics:
         blocks.append({"type": "text", "text": "<mechanics>\n" + "\n".join(mechanics) + "\n</mechanics>"})
     if player_text:

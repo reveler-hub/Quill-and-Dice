@@ -26,14 +26,18 @@ imagination: describing the world, voicing characters, and deciding what happens
 Claude never rolls a die or does maths. It calls a small set of tools
 (`dungeon/gm_tools.py`), for example *ask for a DC 13 Perception check* or
 *start a fight with 2 goblins*. The app does the mechanics and sends back a
-single short line. Claude also sees a compact summary of the game state
-(`GameState.summary_for_gm`), not your full character sheet.
+single short line. Claude also sees your character sheet (`Character.gm_sheet`: abilities,
+skills, senses, traits, features, training and gear) and a compact summary of what changes
+from turn to turn (`GameState.summary_for_gm`: HP, conditions, combat, quests, slots). It
+uses the sheet to pick the right skill and to know what your character can see and sense.
+It's told to set every DC by how hard the task is, never by your bonus.
 
 Ways the game keeps Claude's bill down (`dungeon/gm.py`):
 
 - **Prompt caching.** The instructions, tools and earlier story are re-read from cache
   each turn at about 5% of the normal price.
-- **State only when it changes.** The game-state summary is only resent after something changes.
+- **Sheet and state only when they change.** The character sheet is sent once and again only
+  when it changes (a level-up, new gear). The state summary is resent only after something changes.
 - **One message per combat round.** Your attacks and spells are held until you end your
   turn (`/end` or F2). Then that round's results, including every enemy turn, go to
   Claude together.

@@ -1,0 +1,86 @@
+# Fix list
+
+The rules are the 2024 ones (SRD 5.2.1). Items come from playtesting and from a rules review by an experienced
+D&D player (Nov 2026). Tick items off as they're done. **[V]** means the problem was confirmed by running the
+engine, and **[R]** means it was found by reading the code.
+
+## High
+
+- [ ] **Prone sticks after combat.** The save showed "Conditions: prone" on Day 3, long after the fight. Nothing
+      stands you up when combat ends, and the GM sees it every turn. Stand the player up when combat ends
+      (unless unconscious).
+- [ ] **Melee monsters can be locked out of a fight [V].** A "far" monster spends its whole turn closing in.
+      Slow stops it closing at all, and Push sends it back to far (`combat.py` monster_turn, `_mastery`). In 2024
+      a creature moves *and* attacks. Fix: closing in uses the monster's move and it still attacks. Slow and Push
+      should only matter against something already moving its full distance. Push should be optional, since at
+      level 5 it pushes the target out of reach before the second attack.
+- [ ] **Spell durations never run out [V].** Shield of Faith stayed active 10 hours later, and Hunter's Mark
+      could be moved a day later. Fix: clear 1-minute spells when combat ends, and expire the others with
+      `state.advance` (Shield of Faith 10 min, Hunter's Mark 1 h, Bless 1 min).
+- [ ] **The GM can't balance fights.** `start_combat` lists monster names only. Show CR and XP, add the 2024
+      XP budget, or have the tool report how dangerous the fight is.
+- [ ] **No level 2 or 3 spells.** Casters get L2 and L3 slots but nothing to cast with them, and level-up never
+      teaches new spells. Add the common ones (Misty Step, Scorching Ray, Spiritual Weapon, Aid, Fireball,
+      Spirit Guardians...) and learning spells on level-up.
+- [ ] **No Shield or Mage Armor** for the wizard (AC 12, 8 HP at level 1, alone). Also add Guidance, Spare the
+      Dying and more cantrips.
+
+## Medium
+
+- [ ] **Armor training is ignored [V].** A wizard can wear plate and still cast. In untrained armor: disadvantage
+      on STR/DEX d20 tests and no spellcasting. `armor_training` (`character.py`) is never stored, and
+      `STRENGTH_NEEDED` is never used.
+- [ ] **Rests have no limits [V].** A long rest works at 0 HP and several times in a row. It needs at least 1 HP,
+      and only one is allowed per 24 h.
+- [ ] **`/hide` works in open ground [V].** 2024 Hide needs heavy obscurement or three-quarters cover and being
+      out of sight. Let the GM mark cover, or have `/hide` check with the GM.
+- [ ] **Arrows are never recovered [V].** Recover half the ammunition used after a fight.
+- [ ] **Area spells ignore range [V].** Burning Hands hits far enemies, and errors with no target. It should hit
+      every close enemy.
+- [ ] **Conditions on the player never expire.** `set_condition` and `request_roll` on_fail have no duration or
+      repeat save, so the GM forgets to remove poisoned or frightened.
+- [ ] **No guidance after the player goes down.** Combat ends with "player_down", but the GM prompt doesn't cover
+      capture, waking after 1d4 hours, or death.
+- [ ] **Character creation in the app.** You always get the premade ranger, so the other four classes and nine
+      species can't be played. At least offer one premade per class.
+- [ ] **Missing class features:** Rogue Cunning Strike (5), Fighter Tactical Mind (2) and Tactical Shift (5).
+      ASI always gives +2 to the main ability, with no choice and no feats.
+
+## Low
+
+- [ ] Thrown weapons aren't picked automatically against far enemies (a fighter with javelins gets "too far
+      for your greatsword").
+- [ ] Arcane Recovery spends itself on the first short rest and gets back only one L1 slot. It should be a choice
+      worth up to half your wizard level.
+- [ ] Divine Spark can heal the cleric themselves (the rule says another creature). Goliath Hill and Storm
+      ancestry, Nimble Escape, and the Push/prone choice on Shove do nothing.
+- [ ] Allied NPCs who can fight beside you (a big gap for a solo game).
+- [ ] No way to learn spells or copy scrolls.
+
+## New-player experience
+
+- [ ] Break attack bonuses down on rolls, e.g. "+3 DEX +2 prof +2 Archery".
+- [ ] On your turn, list what you can still do: bonus actions (Hunter's Mark, off-hand attack, Cunning Action),
+      features and the move.
+- [ ] One premade per class with a one-line pitch.
+- [ ] The low-HP tip should suggest asking the GM for a safe place to rest, not just `/rest short`.
+- [ ] Ask before spending one-off choices (Push, Arcane Recovery, Giant Ancestry) instead of doing it silently.
+
+## Done
+
+- [x] GM sees the full character sheet (`Character.gm_sheet`): abilities, saves, skills, passive scores,
+      senses, speed, species traits, features, feats, masteries, training, equipment and spellcasting. It's
+      sent only when it changes. The GM is told to set DCs by the task, never by the bonus, and never to
+      decide a check fails just because a score is low.
+- [x] The GM's notes to itself before a tool call ("Stealth is uncertain, so ask for a roll") are no longer
+      shown (`gm.Narration`), and the GM is told to call tools before writing anything.
+
+- [x] Off-hand and Light weapon attacks, bonus actions, Nick.
+- [x] Stunts that affect enemies (`affect_enemy`).
+- [x] Range bands, opportunity attacks, Disengage and Dash.
+- [x] Armor swaps and AC; potions as a bonus action.
+- [x] Monsters choosing melee or ranged attacks by distance.
+- [x] Full switch to the 2024 rules.
+- [x] Heroic Inspiration offered on failed rolls, naming the roll and the stakes; the GM is told when it's spent.
+- [x] GM `rest` tool, so long rests restore slots and features.
+- [x] Underscored names from the GM ("sleight_of_hand").

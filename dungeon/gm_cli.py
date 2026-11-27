@@ -22,7 +22,14 @@ from pathlib import Path
 from . import gm_tools
 from .dice import Dice
 from .events import Event
-from .gm import DEFAULT_EFFORT, SYSTEM_PROMPT, TurnResult, opening_prompt, user_blocks
+from .gm import (
+    DEFAULT_EFFORT,
+    SYSTEM_PROMPT,
+    Narration,
+    TurnResult,
+    opening_prompt,
+    user_blocks,
+)
 from .state import SAVE_DIR, GameState
 
 SERVER = "dnd"
@@ -48,7 +55,7 @@ class CLIGameMaster:
         self.cli_path = shutil.which("claude")
         self._client = None
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._last_state_sent: str | None = None
+        self._last_state_sent: tuple[str, str] | None = None
         self._callbacks: dict = {}
         self._events: list[Event] = []
 
@@ -167,20 +174,24 @@ class CLIGameMaster:
             self._client = client
         await self._client.query(prompt)
         cb = self._callbacks
-        text, err = "", None
+        narration = Narration(cb.get("on_text"), cb.get("on_text_start"), self.state.character.name)
+        err = None
         async for msg in self._client.receive_response():
             if isinstance(msg, StreamEvent):
                 if msg.parent_tool_use_id:
                     continue
                 ev = msg.event
-                if ev.get("type") == "content_block_start" and ev.get("content_block", {}).get("type") == "text":
-                    if cb.get("on_text_start"):
-                        cb["on_text_start"]()
-                elif ev.get("type") == "content_block_delta" and ev.get("delta", {}).get("type") == "text_delta":
-                    chunk = ev["delta"].get("text", "")
-                    text += chunk
-                    if cb.get("on_text"):
-                        cb["on_text"](chunk)
+                kind = ev.get("type")
+                if kind == "content_block_start":
+                    block = ev.get("content_block", {}).get("type")
+                    if block == "text":
+                        narration.text_start()
+                    elif block in ("tool_use", "server_tool_use", "mcp_tool_use"):
+                        narration.tool_start()
+                elif kind == "content_block_delta" and ev.get("delta", {}).get("type") == "text_delta":
+                    narration.chunk(ev["delta"].get("text", ""))
+                elif kind == "message_stop":
+                    narration.finish()
             elif isinstance(msg, AssistantMessage) and msg.error:
                 err = _friendly_code(str(msg.error))
             elif isinstance(msg, ResultMessage):
@@ -190,7 +201,8 @@ class CLIGameMaster:
                 if msg.is_error and not err:
                     detail = "; ".join(msg.errors or []) or msg.result or msg.subtype
                     err = f"The GM ran into a problem: {detail}"
-        return text, err
+        narration.finish()
+        return narration.text, err
 
 
 async def _quietly(coro) -> None:
