@@ -708,7 +708,6 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         ab = "DEX" if ch.mod("DEX") >= ch.mod("STR") else "STR"
     else:
         ab = "STR"
-    unarmed = wname == "unarmed strike"
     bonus = _weapon_parts(ch, wname, w, ab)
     sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near)]
     why = []
