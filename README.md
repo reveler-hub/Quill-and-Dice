@@ -65,9 +65,12 @@ There are two ways to connect Claude:
 
 If both are available the API key wins. Set `DUNGEON_BACKEND=cli` or `DUNGEON_BACKEND=api` to choose.
 
-On a new game, Claude opens the adventure. Then type what you do in plain English ("I sneak up and
-shoot the goblin"), or use `/help` to see the commands. Your game is saved automatically to
-`saves/`, and that includes the conversation with Claude, so you can pick up where you left off.
+The first time you play, you pick a hero: one ready-made level 3 character per class (a goliath fighter,
+a wood elf ranger, a halfling rogue, a gnome wizard and a dwarf cleric), and give them a name. Claude
+then opens the adventure. Type what you do in plain English ("I sneak up and shoot the goblin"), or use
+`/help` to see the commands. Your game is saved automatically to `saves/`, and that includes the
+conversation with Claude, so you can pick up where you left off. `/newgame` starts another hero (the
+current game stays saved, and an existing save is never overwritten), and `/load` switches between them.
 
 | Setting | Default | |
 |---|---|---|
@@ -90,8 +93,8 @@ yourself with the developer command `/gm`, for example:
 The rules are the 2024 versions from SRD 5.2.1. The main differences from the older (2014) rules:
 
 - **Character origins:** your background, not your species, raises your ability scores and gives you an
-  origin feat (Alert, Magic Initiate, Savage Attacker, Skilled). The sample hero is Thalia Brightwind, a
-  Wood Elf ranger (Hunter) with the Soldier background.
+  origin feat (Alert, Magic Initiate, Savage Attacker, Skilled). The ready-made heroes are in
+  `character.PREMADES`; Thalia Brightwind, a Wood Elf ranger (Hunter) with the Soldier background, is the default.
 - **Weapon mastery:** fighters, rangers and rogues unlock special tricks for some weapons (Nick, Vex, Sap,
   Slow, Push, Topple, Graze, Cleave). The app applies them automatically. Try `/rules vex`.
 - **Combat:** potions are a bonus action. Only one spell slot can be spent per turn. Surprise means

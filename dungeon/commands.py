@@ -41,6 +41,7 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]
   [b #7aa2f7]/spells[/]                list your spells and slots
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
+  [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
 Anything without a / is what your character says or does, and it goes to the GM."""
 
 

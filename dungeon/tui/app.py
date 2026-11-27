@@ -14,7 +14,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 
 from .. import actions, combat, commands, rules
-from ..character import premade
+from ..character import PREMADES, premade
 from ..data import equipment as E
 from ..data import spells as S
 from ..dice import Dice
@@ -286,6 +286,32 @@ class ChoicePrompt(ModalScreen[int]):
             self.dismiss(pick)
 
 
+class NamePrompt(ModalScreen[str | None]):
+    """Name your new hero. Enter starts the game, Esc goes back to the list."""
+
+    def __init__(self, default: str, what: str):
+        super().__init__()
+        self.default, self.what = default, what
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="choice"):
+            yield Static(f"[b #e0af68]Name your {escape(self.what)}[/]")
+            yield Input(value=self.default, id="name")
+            yield Static("[dim]Enter to start the adventure · Esc to go back[/dim]")
+
+    def on_mount(self) -> None:
+        self.query_one("#name", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self.dismiss(" ".join(event.value.split()) or self.default)
+
+    def on_key(self, event) -> None:
+        if event.key == "escape":
+            event.stop()
+            self.dismiss(None)
+
+
 class RerollPrompt(ModalScreen[bool]):
     """Offers Heroic Inspiration after a failed roll."""
 
@@ -329,6 +355,8 @@ class DungeonApp(App):
 
     def __init__(self, state: GameState | None = None, dice: Dice | None = None, gm: GameMaster | None = None):
         super().__init__()
+        # First time here (no saves): Thalia is a stand-in until the player picks a hero.
+        self.placeholder = state is None and not saved_games()
         self.state = state or load_or_new()
         self.dice = dice or Dice()
         self.gm = gm or make_game_master(self.state, self.dice)
@@ -353,7 +381,18 @@ class DungeonApp(App):
         yield Footer()
 
     def on_mount(self) -> None:
+        actions.ask_reroll = self.ask_reroll
+        actions.ask_choice = self.ask_choice
+        if self.placeholder:
+            self.new_game(first=True)  # the story starts once a hero is chosen
+            return
+        self._show_story()
+        if self.gm.online and not self.gm.started:
+            self.ask_gm(None, opening=True)
+
+    def _show_story(self) -> None:
         log = self.query_one(StoryLog)
+        log.remove_children()
         if not self.state.log:
             self.state.add_log("system", f"[b]Welcome, {self.state.character.name}.[/b] Type [b #7aa2f7]/help[/] "
                                          "to see what you can do. Dice and rules are handled here on your computer.")
@@ -364,8 +403,91 @@ class DungeonApp(App):
                               "ANTHROPIC_API_KEY. Commands like /roll and /check work without it.[/dim]")
         self.refresh_panels()
         self.query_one(Input).focus()
-        actions.ask_reroll = self.ask_reroll
-        actions.ask_choice = self.ask_choice
+
+    # ── Choosing and switching games ────────────────────────────────────────
+    def new_game(self, first: bool = False) -> None:
+        """Pick one of the ready-made heroes, then name them."""
+        if self.busy:
+            self.notify("Wait for the GM to finish first.")
+            return
+        order = list(PREMADES)
+        body = "\n".join(f"{i}. {titled(cls)}: {PREMADES[cls][1]}" for i, cls in enumerate(order, 1))
+        body += ("\n\nAll are level 3, with a healing potion." if first
+                 else "\n\nYour current game stays saved: /load switches back to it.")
+        labels = [f"{titled(cls)}: {PREMADES[cls][0]}" for cls in order]
+        labels.append(f"Cancel (start as {self.state.character.name})" if first else "Cancel")
+
+        def picked(i: int | None) -> None:
+            if i is None or i >= len(order):
+                if first:
+                    self._start_placeholder()
+                return
+            self._name_hero(order[i], first)
+
+        self.push_screen(ChoicePrompt("⚔ Choose your hero", body, labels), picked)
+
+    def _name_hero(self, cls: str, first: bool, name: str | None = None) -> None:
+        def named(chosen: str | None) -> None:
+            if not chosen:
+                self.new_game(first)  # back to the list
+                return
+            state = GameState(premade(cls, chosen), location=START_LOCATION)
+            if state.save_path().exists():
+                self.notify(f"There's already a saved game for {chosen}. Use /load to continue it, or pick "
+                            "another name.", severity="warning", timeout=8)
+                self._name_hero(cls, first, chosen)
+                return
+            self.switch_game(state)
+
+        self.push_screen(NamePrompt(name or PREMADES[cls][0], titled(cls)), named)
+
+    def _start_placeholder(self) -> None:
+        self.placeholder = False
+        self.state.save()
+        self._show_story()
+        if self.gm.online and not self.gm.started:
+            self.ask_gm(None, opening=True)
+
+    def load_game(self) -> None:
+        """Switch to another saved game. The current one is saved first."""
+        if self.busy:
+            self.notify("Wait for the GM to finish first.")
+            return
+        here = self.state.save_path().resolve()
+        games = []
+        for path in saved_games()[:8]:
+            try:
+                st = GameState.load(path)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            now = " (playing now)" if path.resolve() == here else ""
+            games.append((path, (f"{st.character.name}, {st.character.summary_line.split(' · ')[0]}, "
+                                 f"{st.time_str.split(' (')[0]}{now}")))
+        if not games:
+            self.notify("There are no saved games yet.")
+            return
+
+        def picked(i: int | None) -> None:
+            if i is None or i >= len(games) or games[i][0].resolve() == here:
+                return
+            self.switch_game(GameState.load(games[i][0]))
+
+        self.push_screen(ChoicePrompt("📂 Load a saved game", "Your current game is saved before switching.",
+                                      [label for _, label in games] + ["Cancel"]), picked)
+
+    def switch_game(self, state: GameState) -> None:
+        """Save this game and carry on with another one, with its own GM conversation."""
+        if not self.placeholder:
+            self.state.save()
+        self.placeholder = False
+        self.gm.close()
+        self.state = state
+        self.gm = make_game_master(state, self.dice)
+        self.held_mechanics = []
+        self.query_one(CharacterSheet).state = state
+        self.query_one(SidePanel).state = state
+        state.save()
+        self._show_story()
         if self.gm.online and not self.gm.started:
             self.ask_gm(None, opening=True)
 
@@ -424,6 +546,13 @@ class DungeonApp(App):
     def run_command(self, line: str) -> None:
         if self.busy:
             self.notify("The GM is still talking…")
+            return
+        word = line.split()[0].lower()
+        if word in ("/newgame", "/new"):
+            self.new_game()
+            return
+        if word == "/load":
+            self.load_game()
             return
         self.busy = True
         self._command_worker(line)
@@ -561,14 +690,21 @@ class DungeonApp(App):
         self.notify(f"Saved to {path}")
 
 
+START_LOCATION = "The road to Phandal"
+
+
+def saved_games() -> list[Path]:
+    """Save files, most recently played first."""
+    return sorted(SAVE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
 def load_or_new() -> GameState:
-    saves = sorted(SAVE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    if saves:
+    for path in saved_games()[:1]:
         try:
-            return GameState.load(saves[0])
+            return GameState.load(path)
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    return GameState(premade(), location="The road to Phandal")
+    return GameState(premade(), location=START_LOCATION)
 
 
 def main() -> None:

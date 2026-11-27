@@ -41,8 +41,8 @@ engine, and **[R]** means it was found by reading the code.
       repeat save, so the GM forgets to remove poisoned or frightened.
 - [ ] **No guidance after the player goes down.** Combat ends with "player_down", but the GM prompt doesn't cover
       capture, waking after 1d4 hours, or death.
-- [ ] **Character creation in the app.** You always get the premade ranger, so the other four classes and nine
-      species can't be played. At least offer one premade per class.
+- [ ] **Character creation in the app.** You can now pick one premade per class, but not build your own (choose
+      species, background, ability scores, skills).
 - [ ] **Missing class features:** Rogue Cunning Strike (5), Fighter Tactical Mind (2) and Tactical Shift (5).
       ASI always gives +2 to the main ability, with no choice and no feats.
 
@@ -57,9 +57,12 @@ engine, and **[R]** means it was found by reading the code.
 
 ## New-player experience
 
-- [ ] One premade per class with a one-line pitch.
 
 ## Done
+
+- [x] One ready-made level 3 hero per class, each with a one-line pitch (`character.PREMADES`). The first launch
+      asks you to pick and name one; `/newgame` starts another (never overwriting a save) and `/load` switches
+      between saved games.
 
 - [x] One-off choices ask first, in a popup (`actions.choose`, `ChoicePrompt`): Push ("push it away or leave it
       in reach?"), Arcane Recovery (pick which spent slots to recover, or save it for later), Fire's Burn /

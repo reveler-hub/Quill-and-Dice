@@ -1,0 +1,99 @@
+"""The terminal app, driven headless: choosing a hero, naming them and switching saved games."""
+
+import asyncio
+
+import pytest
+
+import dungeon.state as st
+import dungeon.tui.app as appmod
+from dungeon.character import PREMADES, premade
+from dungeon.gm import GameMaster
+from dungeon.state import GameState
+from dungeon.tui.app import ChoicePrompt, DungeonApp, NamePrompt
+
+
+@pytest.fixture
+def saves(tmp_path, monkeypatch):
+    folder = tmp_path / "saves"
+    monkeypatch.setattr(st, "SAVE_DIR", folder)
+    monkeypatch.setattr(appmod, "SAVE_DIR", folder)
+    monkeypatch.setattr(appmod, "make_game_master", lambda s, d: GameMaster(s, d, client=None))  # stay offline
+    return folder
+
+
+def run(app, steps):
+    async def go():
+        async with app.run_test(size=(160, 45)) as pilot:
+            await pilot.pause(0.2)
+            for step in steps:
+                await step(app, pilot)
+                await pilot.pause(0.2)
+    asyncio.run(go())
+
+
+def keys(*names):
+    async def step(app, pilot):
+        await pilot.press(*names)
+    return step
+
+
+def type_command(line):
+    async def step(app, pilot):
+        app.query_one("#main Input").value = line
+        await pilot.press("enter")
+    return step
+
+
+def name_hero(name):
+    async def step(app, pilot):
+        app.screen.query_one("#name").value = name
+        await pilot.press("enter")
+    return step
+
+
+def check(fn):
+    async def step(app, pilot):
+        fn(app)
+    return step
+
+
+def test_every_class_has_a_ready_made_hero():
+    assert set(PREMADES) == {"fighter", "ranger", "rogue", "wizard", "cleric"}
+    for cls in PREMADES:
+        c = premade(cls)
+        assert c.cls == cls and c.level == 3 and c.find_item("potion of healing") and c.hp > 0
+
+
+def test_first_launch_asks_for_a_hero_and_saves_only_the_chosen_one(saves):
+    app = DungeonApp()
+    run(app, [
+        check(lambda a: isinstance(a.screen, ChoicePrompt)),
+        keys("3"),
+        check(lambda a: isinstance(a.screen, NamePrompt)),
+        name_hero("Nim Quickfingers"),
+    ])
+    assert app.state.character.name == "Nim Quickfingers" and app.state.character.cls == "rogue"
+    assert sorted(p.name for p in saves.glob("*.json")) == ["nim-quickfingers.json"]
+
+
+def test_new_game_never_overwrites_an_existing_save(saves):
+    old = GameState(premade(), location="Somewhere")
+    old.add_log("gm", "Thalia's story so far.")
+    old.save()
+    before = (saves / "thalia-brightwind.json").read_text()
+    app = DungeonApp()
+    run(app, [type_command("/newgame"), keys("2"), name_hero("Thalia Brightwind"),
+              check(lambda a: isinstance(a.screen, NamePrompt)),  # refused: still asking for a name
+              keys("escape"), keys("escape")])
+    assert (saves / "thalia-brightwind.json").read_text() == before
+    assert app.state.character.name == "Thalia Brightwind" and app.state.location == "Somewhere"
+
+
+def test_load_switches_between_saved_games(saves):
+    GameState(premade("wizard"), location="Tower").save()
+    app = DungeonApp()  # opens the most recent save: the wizard
+    run(app, [type_command("/newgame"), keys("1"), name_hero("Brakka Stonehide"),
+              check(lambda a: a.state.character.cls == "fighter"),
+              type_command("/load"), keys("2")])
+    assert app.state.character.name == "Mira Thistlewick" and app.state.location == "Tower"
+    assert sorted(p.name for p in saves.glob("*.json")) == ["brakka-stonehide.json", "mira-thistlewick.json"]

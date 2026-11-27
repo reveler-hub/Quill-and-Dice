@@ -485,19 +485,51 @@ def _improve(scores: dict[str, int], ability: str) -> None:
     scores[ability] += min(2, room)
 
 
-def premade() -> Character:
-    """A ready-to-play level 3 ranger for jumping straight in.
+# Ready-to-play level 3 heroes, one per class: (name, one-line pitch, build_character arguments). Each uses the
+# 2024 standard array (15, 14, 13, 12, 10, 8) before the background's +2/+1, and took the background's 50 GP
+# instead of its gear to buy a Potion of Healing.
+PREMADES: dict[str, tuple[str, str, dict]] = {
+    "fighter": (
+        "Brakka Stonehide",
+        ("Goliath fighter. A tough front-line warrior with a greatsword who shrugs off blows. "
+         "The easiest to play."),
+        {"species": "goliath", "lineage": "stone", "background": "soldier", "background_bonus": {"STR": 2, "CON": 1},
+         "abilities": {"STR": 15, "DEX": 13, "CON": 14, "INT": 8, "WIS": 12, "CHA": 10}},
+    ),
+    "ranger": (
+        "Thalia Brightwind",
+        ("Wood elf ranger. An archer and tracker: deadly at range, quiet in the woods, with a little "
+         "nature magic."),
+        {"species": "elf", "lineage": "wood elf", "background": "soldier", "background_bonus": {"DEX": 2, "CON": 1},
+         "abilities": {"STR": 12, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 10},
+         "skills": ["perception", "stealth", "survival"], "species_skill": "insight", "expertise": ["stealth"],
+         "masteries": ["scimitar", "shortsword"], "fighting_style": "archery"},
+    ),
+    "rogue": (
+        "Pip Underbough",
+        "Halfling rogue. Quick and sneaky: big Sneak Attack damage, the best at skills, and hard to pin down.",
+        {"species": "halfling", "background": "criminal", "background_bonus": {"DEX": 2, "CON": 1},
+         "abilities": {"STR": 8, "DEX": 15, "CON": 14, "INT": 12, "WIS": 13, "CHA": 10}},
+    ),
+    "wizard": (
+        "Mira Thistlewick",
+        "Gnome wizard. Powerful spells (fire, force and thunder) but fragile: stay back and think ahead.",
+        {"species": "gnome", "lineage": "rock gnome", "background": "sage", "background_bonus": {"INT": 2, "CON": 1},
+         "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 15, "WIS": 12, "CHA": 10}},
+    ),
+    "cleric": (
+        "Tamsin Ironvow",
+        "Dwarf cleric. A sturdy healer in armor with a shield: heals, protects, and burns undead.",
+        {"species": "dwarf", "background": "acolyte", "background_bonus": {"WIS": 2, "CHA": 1},
+         "abilities": {"STR": 13, "DEX": 10, "CON": 14, "INT": 8, "WIS": 15, "CHA": 12}},
+    ),
+}
 
-    Wood Elf Hunter with the Soldier background. Standard array (DEX 15, WIS 14, CON 13, STR 12, CHA 10, INT 8),
-    Soldier adds +2 DEX and +1 CON. Fights with a longbow (Archery) or a scimitar and shortsword together:
-    Nick on the scimitar makes the second strike part of the Attack action. Took the background's 50 GP
-    instead of its gear and bought a Potion of Healing with it.
-    """
-    return build_character(
-        "Thalia Brightwind", "elf", "ranger",
-        {"STR": 12, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 10}, level=3,
-        background="soldier", background_bonus={"DEX": 2, "CON": 1}, lineage="wood elf",
-        skills=["perception", "stealth", "survival"], species_skill="insight", expertise=["stealth"],
-        masteries=["scimitar", "shortsword"], fighting_style="archery", background_gear=False,
-        buy=[("potion of healing", 50)],
-    )
+
+def premade(cls: str = "ranger", name: str | None = None) -> Character:
+    """A ready-to-play level 3 hero for jumping straight in (see PREMADES). The default is Thalia Brightwind,
+    a Wood Elf Hunter ranger who fights with a longbow (Archery) or a scimitar and shortsword together."""
+    default_name, _, kw = PREMADES[cls]
+    kw = dict(kw)
+    return build_character(name or default_name, kw.pop("species"), cls, kw.pop("abilities"), level=3,
+                           background_gear=False, buy=[("potion of healing", 50)], **kw)
