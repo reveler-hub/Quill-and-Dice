@@ -135,11 +135,23 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
     return events
 
 
-def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True) -> list[Event]:
+def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True,
+               dice: Dice | None = None) -> list[Event]:
     enc = state.encounter
     if not enc:
         return []
     ch = state.character
+    aftermath: list[Event] = []
+    if ch.hp <= 0 and not ch.death.dead and not ch.death.stable:  # the fight is over but you're still dying
+        helper = next((a.name for a in enc.active_allies()), None)
+        if helper:
+            ch.death.stable = True
+            aftermath.append(info(f"[#9ece6a]{helper} kneels beside you and binds your wounds: you're stable.[/]",
+                                  f"{helper} stabilizes the PC (0 HP, unconscious)"))
+        else:  # nobody to help: the death saves go on until you stabilize, die or wake
+            dice = dice or Dice()
+            while ch.hp <= 0 and not ch.death.dead and not ch.death.stable:
+                aftermath += actions.death_save(state, dice)
     xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "surrendered"))
     if outcome in ("enemies_fled", "enemies_surrendered"):
         # Driving enemies off is worth half their XP.
@@ -179,7 +191,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         events.append(info(f"[dim]You gather up your thrown weapons ({', '.join(enc.thrown)}).[/dim]"))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
         events += actions.gain_xp(state, xp, "combat")
-    return events + ended
+    return aftermath + events + ended
 
 
 def _check_end(state: GameState) -> list[Event]:
@@ -213,14 +225,16 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             if ch.death.dead:
                 return events + end_combat(state, "player_down", award_xp=False)
             if ch.hp <= 0:
-                if ch.death.stable:
-                    return events + end_combat(state, "player_down", award_xp=False)
-                events += actions.death_save(state, dice)
-                if ch.death.dead or ch.death.stable:
-                    return events + end_combat(state, "player_down", award_xp=False)
+                if not ch.death.stable:
+                    events += actions.death_save(state, dice)
+                if ch.death.dead or (ch.death.stable and not enc.active_allies()):
+                    return events + end_combat(state, "player_down", award_xp=False, dice=dice)
                 if ch.hp > 0:
                     _begin_player_turn(state)
                     return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
+                if ch.death.stable:  # out cold, but your companions fight on
+                    events.append(Event("combat", "[dim]You lie unconscious while your companions fight on.[/dim]",
+                                        "PC is unconscious and stable; companions keep fighting"))
             else:
                 _begin_player_turn(state)
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]

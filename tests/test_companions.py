@@ -103,3 +103,51 @@ def test_gm_can_dismiss_and_heal_companions():
     s2, d2 = game(20, 1)
     _, events = gm_tools.dispatch(s2, d2, "companion", {"action": "join", "name": "Nessa", "kind": "dragon"})
     assert events[0].kind == "error" and s2.companions == []
+
+
+# ── When the player goes down ───────────────────────────────────────────────
+
+def knock_out(s, stable=True):
+    ch = s.character
+    ch.hp = 0
+    ch.conditions += ["unconscious", "prone"]
+    ch.death.stable = stable
+
+
+def test_companions_fight_on_while_the_player_lies_stable():
+    s, d = with_sildar(20, 10, 1)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    knock_out(s)
+    s.encounter.enemies()[0].hp = 1
+    # Sildar misses (1), the goblin misses him (2), your turn passes while you're out cold, then Sildar's
+    # mace (18 to hit, 4 damage) finishes the goblin. Before, the fight ended with "player_down" at your turn.
+    events = combat.end_turn(s, Dice(Scripted([1, 2, 18, 4])))
+    text = " ".join(e.gm or "" for e in events)
+    assert "companions keep fighting" in text and "Combat over: victory" in text and s.encounter is None
+
+
+def test_a_companion_stabilizes_you_if_the_fight_ends_while_youre_dying():
+    s, d = with_sildar(20, 10, 1)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    knock_out(s, stable=False)
+    events = combat.end_combat(s, "victory")
+    assert s.character.death.stable and "binds your wounds" in events[0].text
+
+
+def test_with_nobody_to_help_the_death_saves_play_out():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    knock_out(s, stable=False)
+    combat.end_combat(s, "victory", dice=Dice(Scripted([15, 15, 15])))
+    assert s.character.death.stable and s.character.death.successes == 3
+
+
+def test_coming_round_after_1d4_hours():
+    s, d = game(3)
+    assert actions.come_round(s, d)[0].kind == "error"  # not at 0 HP
+    knock_out(s)
+    start = s.clock
+    _, events = gm_tools.dispatch(s, d, "rest", {"kind": "come_round"})
+    ch = s.character
+    assert ch.hp == 1 and "unconscious" not in ch.conditions and "prone" in ch.conditions
+    assert s.clock - start == 180 and "after 3 hours" in events[1].text

@@ -29,8 +29,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **No guidance after the player goes down.** Combat ends with "player_down", but the GM prompt doesn't cover
-      capture, waking after 1d4 hours, or death.
 - [ ] **Character creation in the app.** You can now pick one premade per class, but not build your own (choose
       species, background, ability scores, skills).
 - [ ] **Missing class features:** Rogue Cunning Strike (5), Fighter Tactical Mind (2) and Tactical Shift (5).
@@ -43,6 +41,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Going down: the fight continues while companions stand (and can still be won); a standing companion
+      stabilizes you if it ends while you're dying, otherwise your death saves play out. The GM's `rest` tool has
+      `come_round` (1 HP after 1d4 hours), and the GM is told how to handle defeat, capture and death.
 
 - [x] Conditions on the player can end on their own: after rounds (counted at the end of your turn, and ended
       with the fight), after minutes of game time (checked when time passes and on rests), or with a repeat save

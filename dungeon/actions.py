@@ -559,6 +559,27 @@ def _refresh(ch, short: bool) -> list[str]:
     return back
 
 
+def come_round(state: GameState, dice: Dice) -> list[Event]:
+    """2024: a stable creature at 0 HP regains 1 HP after 1d4 hours. The app rolls how long it takes."""
+    ch = state.character
+    if state.encounter:
+        return [error("Not during a fight.")]
+    if ch.death.dead:
+        return [error("The player is dead.")]
+    if ch.hp > 0:
+        return [error("The player isn't unconscious at 0 HP.")]
+    r = dice.roll("1d4")
+    state.advance(r.total * 60)
+    ch.hp = 1
+    ch.death.reset()
+    if "unconscious" in ch.conditions:
+        ch.conditions.remove("unconscious")
+    events = [Event("roll", f"🎲 Out cold · {r.detail()} hours", f"PC unconscious for {r.total} hours"),
+              info(f"[#9ece6a]You come round with 1 HP[/] after {r.total} hour{'s' if r.total > 1 else ''}. "
+                   f"[dim]{state.time_str}.[/dim]", f"PC wakes with 1 HP, {state.time_str}")]
+    return events + expire_conditions(state)
+
+
 LONG_REST_GAP = 16 * 60  # 2024: after a long rest ends, wait at least 16 hours before the next one
 
 
