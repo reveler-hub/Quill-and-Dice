@@ -73,6 +73,8 @@ class Character:
     exhaustion: int = 0
     used: dict[str, int] = field(default_factory=dict)  # resource -> uses spent since its rest
     grappled_by: dict | None = None  # {"id": monster id, "dc": escape DC} or {"web": hp left, "ac": 10}
+    # How conditions end: {"poisoned": {"until": clock minute, "rounds": n, "save": "CON", "dc": 13}}
+    condition_timers: dict[str, dict] = field(default_factory=dict)
 
     # ── Derived stats ───────────────────────────────────────────────────────
     def mod(self, ability: str) -> int:

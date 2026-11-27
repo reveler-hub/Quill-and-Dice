@@ -160,6 +160,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         if not ch.weapon:
             ch.weapon = enc.thrown[0]
     state.advance(1)
+    ended = actions.expire_conditions(state, end_of_combat=True)
     label = {"victory": "Victory!", "enemies_fled": "The enemies flee!", "enemies_surrendered": "The enemies surrender!",
              "player_fled": "You escape!", "player_down": "You have fallen…"}.get(outcome, "Combat ends.")
     events = [Event("combat", f"[b #9ece6a]🏆 {label}[/]" if outcome != "player_down" else f"[b #f7768e]{label}[/]",
@@ -178,7 +179,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         events.append(info(f"[dim]You gather up your thrown weapons ({', '.join(enc.thrown)}).[/dim]"))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
         events += actions.gain_xp(state, xp, "combat")
-    return events
+    return events + ended
 
 
 def _check_end(state: GameState) -> list[Event]:
@@ -259,7 +260,8 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         for name, (kind, n) in list(m.flags.items()):
             if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
                 del m.flags[name]
-    return _advance(enc) + _run_until_player(state, dice)
+    events = actions.end_of_turn_conditions(state, dice)
+    return events + _advance(enc) + _run_until_player(state, dice)
 
 
 def _flag(state: GameState, m: Combatant, name: str, until: str) -> None:

@@ -29,8 +29,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **Conditions on the player never expire.** `set_condition` and `request_roll` on_fail have no duration or
-      repeat save, so the GM forgets to remove poisoned or frightened.
 - [ ] **No guidance after the player goes down.** Combat ends with "player_down", but the GM prompt doesn't cover
       capture, waking after 1d4 hours, or death.
 - [ ] **Character creation in the app.** You can now pick one premade per class, but not build your own (choose
@@ -45,6 +43,11 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Conditions on the player can end on their own: after rounds (counted at the end of your turn, and ended
+      with the fight), after minutes of game time (checked when time passes and on rests), or with a repeat save
+      at the end of each turn. The GM sets these on set_condition and request_roll's on_fail; the GM's state
+      and the tips panel show what's left.
 
 - [x] Hiding needs somewhere to hide (2024): the GM marks places with cover (`cover` on set_scene and
       start_combat; a new location resets it). `/hide` explains what's missing, and refuses while an enemy right

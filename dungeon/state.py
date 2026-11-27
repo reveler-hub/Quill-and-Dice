@@ -76,6 +76,22 @@ class GameState:
         self.log.append({"kind": kind, "text": text})
         del self.log[:-LOG_LIMIT]
 
+    def condition_note(self, c: str) -> str:
+        """How a condition ends, e.g. ' (2 more rounds; a DC 13 CON save ends it)', or '' if it has no timer."""
+        t = self.character.condition_timers.get(c)
+        if not t:
+            return ""
+        bits = []
+        if t.get("rounds"):
+            bits.append(f"{t['rounds']} more round{'s' if t['rounds'] != 1 else ''}")
+        if t.get("until") is not None:
+            left = max(0, t["until"] - self.clock)
+            h, m = divmod(left, 60)
+            bits.append(f"{h}h {m:02d}m more" if h else f"{m} more minute{'s' if m != 1 else ''}")
+        if t.get("save"):
+            bits.append(f"a DC {t['dc']} {t['save']} save at the end of your turn ends it")
+        return f" ({'; '.join(bits)})"
+
     # ── GM context ──────────────────────────────────────────────────────────
     def summary_for_gm(self) -> str:
         """A few compact lines of what changes from turn to turn. The rest is in Character.gm_sheet()."""
@@ -83,7 +99,7 @@ class GameState:
         xp = f"XP {c.xp}/{c.xp_next}" if c.xp_next else f"XP {c.xp}"
         lines = [f"PC: {c.name}, {c.summary_line}. HP {c.hp}/{c.hp_max}"
                  + (f" (+{c.temp_hp} temp)" if c.temp_hp else "") + f", AC {c.ac}. {xp}."]
-        status = list(c.conditions)
+        status = [x + self.condition_note(x) for x in c.conditions]
         if c.exhaustion:
             status = [x for x in status if x != "exhaustion"] + [f"exhaustion {c.exhaustion}"]
         if c.grappled_by:

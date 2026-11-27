@@ -91,7 +91,9 @@ def _pending_followup(state: GameState, dice: Dice, kind: str, success: bool | N
                                 f"PC takes {amount} {fail.get('damage_type', '')}"))
             events += actions.damage_player(state, dice, amount, fail.get("damage_type", ""))
         if fail.get("condition") and success is False:
-            events += actions.set_condition(state, fail["condition"], True)
+            ab = p["stat"].upper()[:3] if p["kind"] == "save" else None
+            events += actions.set_condition(state, fail["condition"], True, fail.get("rounds"), fail.get("minutes"),
+                                            ab if fail.get("save_ends") else None, p["dc"])
     return events
 
 

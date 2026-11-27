@@ -196,7 +196,9 @@ class SidePanel(VerticalScroll):
         if c.hp == 0 and not c.death.dead:
             return "DEATH SAVES", rules.GLOSSARY["death saves"]
         for cond in c.conditions:
-            return cond.upper(), rules.CONDITIONS[cond]["desc"] + (" /escape to break free." if c.grappled_by else "")
+            ends = s.condition_note(cond).strip(" ()")
+            return cond.upper(), (rules.CONDITIONS[cond]["desc"] + (" /escape to break free." if c.grappled_by else "")
+                                  + (f" Ends: {ends}." if ends else ""))
         if s.encounter:
             return "HOW TURNS WORK", rules.GLOSSARY["turn"] + " What you can still do is listed under YOUR TURN above."
         if c.hp < c.hp_max // 2:

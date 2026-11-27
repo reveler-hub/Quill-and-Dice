@@ -663,3 +663,48 @@ def test_untrained_shield_gives_no_ac_and_the_gm_doesnt_force_armor_on():
     assert ch.ac == ac and "gives you no AC" in events[-1].text
     gm_tools.dispatch(s, Dice(), "change_inventory", {"item": "chain mail", "qty": 1})
     assert ch.armor is None and ch.find_item("chain mail")
+
+
+# ── Conditions that end on their own ────────────────────────────────────────
+
+def test_a_condition_with_a_duration_wears_off_as_time_passes():
+    s, d = game()
+    gm_tools.dispatch(s, d, "set_condition", {"condition": "poisoned", "active": True, "minutes": 60})
+    assert "poisoned (1h 00m more)" in s.summary_for_gm()
+    gm_tools.dispatch(s, d, "set_scene", {"advance_minutes": 30})
+    assert "poisoned" in s.character.conditions
+    _, events = gm_tools.dispatch(s, d, "set_scene", {"advance_minutes": 30})
+    assert "poisoned" not in s.character.conditions and any("no longer poisoned" in e.text for e in events)
+
+
+def test_a_repeat_save_at_the_end_of_your_turn_ends_a_condition():
+    s, d = game(20, 1, 2, 18)  # first save fails (2), the second succeeds (18)
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    actions.set_condition(s, "frightened", True, save="WIS", dc=13)
+    s.encounter.combatants[1].attacks = []  # keep the goblin quiet
+    combat.end_turn(s, d)
+    assert "frightened" in s.character.conditions
+    events = combat.end_turn(s, d)
+    assert "frightened" not in s.character.conditions and any("Wisdom save" in e.text for e in events)
+
+
+def test_round_based_conditions_count_down_and_end_with_the_fight():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    s.encounter.combatants[1].attacks = []
+    actions.set_condition(s, "blinded", True, rounds=2)
+    actions.set_condition(s, "deafened", True, rounds=5)
+    combat.end_turn(s, d)
+    assert "blinded" in s.character.conditions
+    combat.end_turn(s, d)
+    assert "blinded" not in s.character.conditions and "deafened" in s.character.conditions
+    combat.end_combat(s, "victory")
+    assert "deafened" not in s.character.conditions
+
+
+def test_a_failed_requested_save_can_set_a_condition_the_save_ends():
+    s, d = game(2)
+    gm_tools.dispatch(s, d, "request_roll", {"kind": "save", "stat": "wis", "dc": 14, "reason": "The hag's glare",
+                                             "on_fail": {"condition": "frightened", "save_ends": True}})
+    commands.handle(s, d, "/save")
+    assert s.character.condition_timers["frightened"] == {"save": "WIS", "dc": 14}

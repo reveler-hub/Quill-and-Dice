@@ -470,6 +470,7 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
     spend_dice = max(0, min(spend_dice, ch.hit_dice))
     events = [Event("info", "⛺ [b]Short rest[/b] (1 hour)", f"PC takes a short rest, spends {spend_dice} hit dice")]
     state.advance(60)
+    events += expire_conditions(state)
     for _ in range(spend_dice):
         if ch.hp >= ch.hp_max:
             break
@@ -601,7 +602,8 @@ def long_rest(state: GameState) -> list[Event]:
         notes.append("Heroic Inspiration (Resourceful)")
     state.advance(8 * 60)
     state.last_long_rest = state.clock
-    return [Event("info", f"🌙 [b]Long rest[/b]: {', '.join(notes)}.", "PC takes a long rest (8h), fully restored")]
+    expired = expire_conditions(state)
+    return [Event("info", f"🌙 [b]Long rest[/b]: {', '.join(notes)}.", "PC takes a long rest (8h), fully restored")] + expired
 
 
 def gain_xp(state: GameState, amount: int, reason: str = "") -> list[Event]:
@@ -655,25 +657,75 @@ def level_up(state: GameState) -> list[Event]:
                   f"PC reached level {ch.level}: {', '.join(notes)}")]
 
 
-def set_condition(state: GameState, condition: str, active: bool) -> list[Event]:
+def set_condition(state: GameState, condition: str, active: bool, rounds: int | None = None,
+                  minutes: int | None = None, save: str | None = None, dc: int | None = None) -> list[Event]:
+    """Add or remove a condition on the player. A new one can say how it ends: after some combat rounds,
+    after some minutes of game time, and/or when the player succeeds on a save at the end of a turn."""
     ch = state.character
     c = condition.lower().strip()
     if c not in rules.CONDITIONS:
         return [error(f"Unknown condition '{condition}'.")]
     if c == "exhaustion":
         return _exhaustion(state, 1 if active else -1)
-    if active and c not in ch.conditions:
+    if active:
+        timer = {}
+        if rounds:
+            timer["rounds"] = int(rounds)
+        if minutes:
+            timer["until"] = state.clock + int(minutes)
+        if save and dc:
+            timer["save"], timer["dc"] = save.upper()[:3], int(dc)
+        if timer:
+            ch.condition_timers[c] = timer
+        if c in ch.conditions:
+            return [info(f"[dim]You're still {c}{state.condition_note(c)}.[/dim]", f"PC still {c}")] if timer else []
         ch.conditions.append(c)
-        events = [Event("info", f"[#e0af68]⚠ You are {c}.[/] [dim]{rules.CONDITIONS[c]['desc']}[/dim]", f"PC is now {c}")]
+        events = [Event("info", f"[#e0af68]⚠ You are {c}{state.condition_note(c)}.[/] "
+                                f"[dim]{rules.CONDITIONS[c]['desc']}[/dim]", f"PC is now {c}{state.condition_note(c)}")]
         if rules.cannot_act([c]) and ch.concentration:
             events += drop_concentration(state)  # Incapacitated ends Concentration
         return events
-    if not active and c in ch.conditions:
+    ch.condition_timers.pop(c, None)
+    if c in ch.conditions:
         ch.conditions.remove(c)
         if c in ("grappled", "restrained"):
             ch.grappled_by = None
         return [Event("info", f"[#9ece6a]You are no longer {c}.[/]", f"PC no longer {c}")]
     return []
+
+
+def end_of_turn_conditions(state: GameState, dice: Dice) -> list[Event]:
+    """At the end of the player's turn: repeat saves against conditions, and count down timed ones."""
+    ch = state.character
+    events: list[Event] = []
+    for c, t in list(ch.condition_timers.items()):
+        if c not in ch.conditions:
+            del ch.condition_timers[c]
+            continue
+        if t.get("save"):
+            ev, ok = saving_throw(state, dice, t["save"], t["dc"], vs_condition=c, why=f"to shake off being {c}",
+                                  stakes=f"If it stands, you stay {c}.")
+            events += ev
+            if ok:
+                events += set_condition(state, c, False)
+                continue
+        if t.get("rounds"):
+            t["rounds"] -= 1
+            if t["rounds"] <= 0:
+                events += set_condition(state, c, False)
+    return events
+
+
+def expire_conditions(state: GameState, end_of_combat: bool = False) -> list[Event]:
+    """Remove conditions whose time is up. Round-based ones end with the fight."""
+    ch = state.character
+    events: list[Event] = []
+    for c, t in list(ch.condition_timers.items()):
+        done = (t.get("until") is not None and state.clock >= t["until"]) or \
+               (end_of_combat and t.get("rounds") and t.get("until") is None)
+        if done or c not in ch.conditions:
+            events += set_condition(state, c, False)
+    return events
 
 
 def _exhaustion(state: GameState, delta: int) -> list[Event]:

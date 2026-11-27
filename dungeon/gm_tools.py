@@ -42,6 +42,10 @@ TOOLS: list[dict] = [
                 "damage_type": {"type": "string"},
                 "half_on_success": {"type": "boolean"},
                 "condition": {"type": "string", "enum": sorted(rules.CONDITIONS)},
+                "rounds": {"type": "integer", "description": "How long the condition lasts in a fight."},
+                "minutes": {"type": "integer", "description": "How long the condition lasts in game time."},
+                "save_ends": {"type": "boolean",
+                              "description": "The player repeats this save at the end of each turn to end it."},
             }},
         }, "required": ["kind", "stat", "dc", "reason"]},
     },
@@ -202,10 +206,16 @@ TOOLS: list[dict] = [
     },
     {
         "name": "set_condition",
-        "description": "Add or remove a condition on the player. For exhaustion, active true adds one level and "
-                       "false removes one.",
+        "description": "Add or remove a condition on the player. When adding one, say how it ends, so the app "
+                       "can remove it: rounds (in a fight), minutes (game time, e.g. 60 for an hour), and/or save "
+                       "+ dc (the player repeats the save at the end of each turn; success ends it). Prone, "
+                       "grappled and restrained end on their own (standing, escaping). For exhaustion, active "
+                       "true adds one level and false removes one.",
         "input_schema": {"type": "object", "properties": {
             "condition": {"type": "string", "enum": sorted(rules.CONDITIONS)}, "active": {"type": "boolean"},
+            "rounds": {"type": "integer", "minimum": 1}, "minutes": {"type": "integer", "minimum": 1},
+            "save": {"type": "string", "enum": ["STR", "DEX", "CON", "INT", "WIS", "CHA"]},
+            "dc": {"type": "integer", "minimum": 1, "maximum": 30},
         }, "required": ["condition", "active"]},
     },
     {
@@ -349,7 +359,8 @@ def _heal_player(state, dice, a):
 
 
 def _set_condition(state, dice, a):
-    return actions.set_condition(state, a["condition"], bool(a["active"]))
+    return actions.set_condition(state, a["condition"], bool(a["active"]), a.get("rounds"), a.get("minutes"),
+                                 a.get("save"), a.get("dc"))
 
 
 def _change_inventory(state, dice, a):
@@ -430,6 +441,7 @@ def _set_scene(state, dice, a):
     if a.get("advance_minutes"):
         state.advance(int(a["advance_minutes"]))
         events.append(info(f"[dim]🕯 {state.time_str}[/dim]", f"Time: {state.time_str}"))
+        events += actions.expire_conditions(state)
     return events or [info("", "ok")]
 
 
