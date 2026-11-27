@@ -382,7 +382,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         enc.reaction_used = True  # Uncanny Dodge
         dealt = [(a // 2, kind) for a, kind in dealt]
         events.append(info("   🌀 Uncanny Dodge! You twist away and halve the damage.", "PC used Uncanny Dodge"))
-    events += _stone_endurance(state, dice, dealt)
+    events += _stone_endurance(state, dice, dealt, m.name)
     events += actions.damage_player(state, dice, dealt, crit=crit)
     on_hit = atk.get("on_hit", {})
     if ch.hp > 0 and on_hit.get("condition") and on_hit["condition"] not in ch.conditions:
@@ -394,13 +394,22 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     return events
 
 
-def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]]) -> list[Event]:
-    """Goliath (Stone Giant): a reaction to shrug off a big hit."""
+def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]], who: str = "The hit") -> list[Event]:
+    """Goliath (Stone Giant): a reaction to shrug off a hit. The player decides when it's worth it."""
     ch, enc = state.character, state.encounter
     total = sum(a for a, _ in dealt)
-    if (ch.species != "goliath" or ch.lineage != "stone" or enc.reaction_used or not total
-            or not (total >= 10 or total >= ch.hp) or not ch.spend_use("giant ancestry")):
+    if (ch.species != "goliath" or ch.lineage != "stone" or enc.reaction_used or total < 5
+            or not ch.uses_left("giant ancestry")):
         return []
+    big = total >= 10 or total >= ch.hp
+    left = ch.uses_left("giant ancestry")
+    if actions.choose("🪨 Stone's Endurance",
+                      f"{who} hits you for {total} damage (you have {ch.hp} HP"
+                      + (", so this would drop you" if total >= ch.hp else "") + f"). Use your reaction to reduce it "
+                      f"by 1d12{signed(ch.mod('CON'))}? You have {left} use{'s' if left > 1 else ''} left until a "
+                      "long rest.", ["Use Stone's Endurance", "Take the hit"], default=0 if big else 1) != 0:
+        return []
+    ch.spend_use("giant ancestry")
     enc.reaction_used = True
     r = dice.roll(f"1d12{signed(ch.mod('CON'))}")
     cut = max(0, r.total)
@@ -895,6 +904,15 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     return events
 
 
+def _use_giant_ancestry(ch, t: Combatant) -> bool:
+    fire = ch.lineage == "fire"
+    name, extra = ("Fire's Burn", "1d10 fire damage") if fire else ("Frost's Chill", "1d6 cold damage and slow it")
+    left = ch.uses_left("giant ancestry")
+    return actions.choose(f"{'🔥' if fire else '❄'} {name}",
+                          f"You hit {t.name}. Use {name} to add {extra}? You have {left} use{'s' if left > 1 else ''} "
+                          "left until a long rest.", [f"Use {name}", "Save it"]) == 0
+
+
 def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> list[dict]:
     """Extra damage that rides on a hit: Hunter's Mark, Colossus Slayer, Sneak Attack, Giant Ancestry."""
     ch, enc = state.character, state.encounter
@@ -909,8 +927,9 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
     finesse_or_ranged = "finesse" in w["props"] or "ranged" in w["props"]
     if ch.sneak_attack_dice and finesse_or_ranged and r.advantage == 1 and enc.once_per_turn("sneak attack"):
         parts.append({"expr": f"{ch.sneak_attack_dice}d6", "type": w["type"], "label": "sneak attack"})
-    if ch.species == "goliath" and ch.lineage in ("fire", "frost") and enc.once_per_turn("giant ancestry") \
-            and ch.spend_use("giant ancestry"):
+    if ch.species == "goliath" and ch.lineage in ("fire", "frost") and ch.uses_left("giant ancestry") \
+            and enc.once.get("giant ancestry") != [enc.round, enc.turn] and _use_giant_ancestry(ch, t) \
+            and enc.once_per_turn("giant ancestry") and ch.spend_use("giant ancestry"):
         parts.append({"expr": "1d10" if ch.lineage == "fire" else "1d6",
                       "type": "fire" if ch.lineage == "fire" else "cold",
                       "label": "Fire's Burn" if ch.lineage == "fire" else "Frost's Chill"})
@@ -933,6 +952,13 @@ def _mastery(state: GameState, dice: Dice, t: Combatant, wname: str, mastery: st
         _flag(state, t, "vexed", "end")
         return [Event("combat", f"   🎯 Vex: you have advantage on your next attack against {t.name}.", f"{t.name} vexed")]
     if mastery == "push" and t.range == "close":
+        left = state.encounter.attacks_left if state.encounter else 0
+        more = (f" You have {left} more attack{'s' if left > 1 else ''} this turn, and you'd have to move back in "
+                "to use them up close." if left else "")
+        if actions.choose("💨 Push", f"Your {titled(wname)} hit {t.name}. Push it 10 feet away, out of your reach?\n"
+                          "That's good for getting away from it or shooting it next, and bad if you want to keep "
+                          f"hitting it up close.{more}", ["Push it away", "Leave it in reach"]) != 0:
+            return []
         t.range = "far"
         return [Event("combat", f"   💨 Push: you drive {t.name} 10 feet back, out of your reach.", f"{t.name} pushed away")]
     if mastery == "topple":

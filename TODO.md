@@ -50,8 +50,6 @@ engine, and **[R]** means it was found by reading the code.
 
 - [ ] Thrown weapons aren't picked automatically against far enemies (a fighter with javelins gets "too far
       for your greatsword").
-- [ ] Arcane Recovery spends itself on the first short rest and gets back only one L1 slot. It should be a choice
-      worth up to half your wizard level.
 - [ ] Divine Spark can heal the cleric themselves (the rule says another creature). Goliath Hill and Storm
       ancestry, Nimble Escape, and the Push/prone choice on Shove do nothing.
 - [ ] Allied NPCs who can fight beside you (a big gap for a solo game).
@@ -60,9 +58,12 @@ engine, and **[R]** means it was found by reading the code.
 ## New-player experience
 
 - [ ] One premade per class with a one-line pitch.
-- [ ] Ask before spending one-off choices (Push, Arcane Recovery, Giant Ancestry) instead of doing it silently.
 
 ## Done
+
+- [x] One-off choices ask first, in a popup (`actions.choose`, `ChoicePrompt`): Push ("push it away or leave it
+      in reach?"), Arcane Recovery (pick which spent slots to recover, or save it for later), Fire's Burn /
+      Frost's Chill and Stone's Endurance (spend a Giant Ancestry use or save it).
 
 - [x] On your turn, the side panel lists what you can still do, split into Action, Bonus action and Move, with
       ready-to-type commands (`combat.turn_options`): attacks, castable spells, off-hand strikes (marked free

@@ -439,3 +439,57 @@ def test_low_hp_tip_offers_real_ways_to_heal_and_asking_the_gm_to_rest():
     c.slots_used[0] = 3
     tip = low_hp_tip(c)
     assert "/use" not in tip and "/cast" not in tip and tip.startswith("You're at 9/28 HP. Tell the GM")
+
+
+# ── Asking before one-off choices ───────────────────────────────────────────
+
+def _answer(monkeypatch, *picks):
+    asked = []
+    picks = list(picks)
+    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: asked.append((title, options))
+                        or picks.pop(0))
+    return asked
+
+
+def test_push_asks_and_respects_no(monkeypatch):
+    for pick, where in ((1, "close"), (0, "far")):
+        asked = _answer(monkeypatch, pick)
+        ch = hero("fighter")
+        ch.add_item("warhammer")
+        ch.masteries.append("warhammer")
+        ch.weapon = "warhammer"
+        s, d = fight(ch, ["goblin"], 20, 1, 1, 18, 5, 5)  # a Champion rolls initiative with advantage
+        combat.player_attack(s, d, "goblin", "warhammer")
+        assert asked[0][0] == "💨 Push" and asked[0][1] == ["Push it away", "Leave it in reach"]
+        assert s.encounter.enemies()[0].range == where
+
+
+def test_arcane_recovery_offers_the_best_sets_or_saving_it(monkeypatch):
+    ch = hero("wizard", level=5)
+    ch.slots_used[:3] = [2, 1, 0]
+    asked = _answer(monkeypatch, 2)  # save it
+    s = GameState(ch, location="Test")
+    actions.short_rest(s, Dice(Scripted([4])), 0)
+    assert asked[0][1] == ["a level 2 slot + a level 1 slot", "a level 1 slot + a level 1 slot", "Save it for later"]
+    assert ch.slots_used[:2] == [2, 1] and ch.uses_left("arcane recovery") == 1
+    _answer(monkeypatch, 0)
+    actions.short_rest(s, Dice(Scripted([4])), 0)
+    assert ch.slots_used[:2] == [1, 0] and ch.uses_left("arcane recovery") == 0
+
+
+def test_fires_burn_asks_and_declining_keeps_the_use(monkeypatch):
+    asked = _answer(monkeypatch, 1)
+    ch = hero("fighter", "goliath", lineage="fire")
+    s, d = fight(ch, ["bandit"], 20, 1, 1, 18, 5, 5, 5)
+    combat.player_attack(s, d, "bandit")
+    assert asked and asked[0][0] == "🔥 Fire's Burn"
+    assert ch.uses_left("giant ancestry") == ch.prof
+
+
+def test_stones_endurance_asks_with_the_damage(monkeypatch):
+    asked = []
+    monkeypatch.setattr(actions, "ask_choice", lambda t, body, o: asked.append(body) or 1)
+    ch = hero("fighter", "goliath", lineage="stone")
+    s, _ = fight(ch, ["bugbear"], 1, 1, 20, 18, 6, 6, 6, 6)  # the bugbear goes first and hits hard
+    assert asked and "hits you for" in asked[0] and ch.uses_left("giant ancestry") == ch.prof
+    assert s.encounter.round == 1

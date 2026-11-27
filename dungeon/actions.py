@@ -19,6 +19,22 @@ ADV_WORD = {1: " with advantage", -1: " with disadvantage", 0: ""}
 # The TUI sets this; without it, only an armed /inspiration rerolls.
 ask_reroll: Callable[[str], bool] | None = None
 
+# Asks the player to pick one of several options: called with a title, an explanation and the option
+# labels (the last one is always the "no thanks" choice). Returns the chosen index. The TUI sets this;
+# without it, choose() uses its default.
+ask_choice: Callable[[str, str, list[str]], int | None] | None = None
+
+
+def choose(title: str, body: str, options: list[str], default: int = 0) -> int:
+    """Let the player decide a one-off choice (spend a feature, push an enemy...). Returns an option index."""
+    if ask_choice is None:
+        return default
+    try:
+        pick = ask_choice(title, body, options)
+    except Exception:  # noqa: BLE001 - a prompt that can't be shown must never break the game
+        return default
+    return pick if isinstance(pick, int) and 0 <= pick < len(options) else default
+
 
 def roll(state: GameState, dice: Dice, expr: str, adv: int = 0) -> list[Event]:
     try:
@@ -470,21 +486,41 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
 
 
 def _arcane_recovery(ch) -> list[Event]:
-    """Wizard: once per long rest, a short rest recovers slots totalling up to half your level (none above 5)."""
-    if not any(ch.slots_used[:5]) or not ch.spend_use("arcane recovery"):
-        return []
+    """Wizard: once per long rest, a short rest recovers slots totalling up to half your level (none above 5).
+    The player picks which slots, or saves it for a later short rest."""
     budget = (ch.level + 1) // 2
-    got = []
-    for lvl in range(5, 0, -1):
-        while ch.slots_used[lvl - 1] and lvl <= budget:
-            ch.slots_used[lvl - 1] -= 1
-            budget -= lvl
-            got.append(lvl)
-    if not got:
-        ch.used["arcane recovery"] -= 1
+    options = _recovery_options(ch, budget)
+    if not options or not ch.uses_left("arcane recovery"):
         return []
-    return [info(f"📖 Arcane Recovery: regained spell slots of level {', '.join(map(str, got))}.",
-                 "PC used Arcane Recovery")]
+    spent = ", ".join(f"{n} level {lvl}" for lvl, n in enumerate(ch.slots_used[:5], 1) if n)
+    labels = [" + ".join(f"a level {lvl} slot" for lvl in combo) for combo in options]
+    pick = choose("📖 Arcane Recovery",
+                  f"Once a day, a short rest lets you recover spent spell slots worth up to {budget} level"
+                  f"{'s' if budget > 1 else ''} in total. You've spent: {spent}.\n"
+                  "Use it now, or save it for a later short rest today?",
+                  labels + ["Save it for later"], default=0)
+    if pick >= len(options):
+        return [info("[dim]📖 You save Arcane Recovery for a later short rest.[/dim]")]
+    ch.spend_use("arcane recovery")
+    for lvl in options[pick]:
+        ch.slots_used[lvl - 1] -= 1
+    return [info(f"📖 Arcane Recovery: you regain {labels[pick]}.", "PC used Arcane Recovery")]
+
+
+def _recovery_options(ch, budget: int) -> list[tuple[int, ...]]:
+    """Sets of spent slots Arcane Recovery could bring back, best first: as many levels as possible."""
+    spent = [lvl for lvl in range(1, 6) for _ in range(ch.slots_used[lvl - 1]) if lvl <= budget]
+    combos: set[tuple[int, ...]] = set()
+    for mask in range(1, 2 ** len(spent)):
+        combo = tuple(sorted((spent[i] for i in range(len(spent)) if mask >> i & 1), reverse=True))
+        if sum(combo) > budget:
+            continue
+        left = list(spent)
+        for lvl in combo:
+            left.remove(lvl)
+        if all(lvl > budget - sum(combo) for lvl in left):  # nothing else fits: no point taking less
+            combos.add(combo)
+    return sorted(combos, key=lambda c: (-sum(c), -c[0]))[:4]
 
 
 def _refresh(ch, short: bool) -> list[str]:

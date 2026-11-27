@@ -251,6 +251,41 @@ class StoryLog(VerticalScroll):
         return w
 
 
+class ChoicePrompt(ModalScreen[int]):
+    """Asks the player to pick one of several options. Number keys pick, y/n work for two options,
+    and Esc picks the last option (always the "no thanks" one)."""
+
+    def __init__(self, title: str, body: str, options: list[str]):
+        super().__init__()
+        self.title_text, self.body, self.options = title, body, options
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="choice"):
+            yield Static(f"[b #e0af68]{escape(self.title_text)}[/]")
+            yield Static(escape(self.body), id="choice-body")
+            with Vertical(id="choice-buttons"):
+                for i, label in enumerate(self.options):
+                    key = ("y" if i == 0 else "n") if len(self.options) == 2 else str(i + 1)
+                    yield Button(f"{label}  ({key})", id=f"opt{i}", variant="warning" if i == 0 else "default")
+
+    def on_mount(self) -> None:
+        self.query_one("#opt0", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(int(event.button.id[3:]))
+
+    def on_key(self, event) -> None:
+        n = len(self.options)
+        pick = {"escape": n - 1}.get(event.key)
+        if n == 2:
+            pick = {"y": 0, "n": 1}.get(event.key, pick)
+        elif event.key.isdigit() and 1 <= int(event.key) <= n:
+            pick = int(event.key) - 1
+        if pick is not None:
+            event.stop()
+            self.dismiss(pick)
+
+
 class RerollPrompt(ModalScreen[bool]):
     """Offers Heroic Inspiration after a failed roll."""
 
@@ -330,29 +365,41 @@ class DungeonApp(App):
         self.refresh_panels()
         self.query_one(Input).focus()
         actions.ask_reroll = self.ask_reroll
+        actions.ask_choice = self.ask_choice
         if self.gm.online and not self.gm.started:
             self.ask_gm(None, opening=True)
 
     def on_unmount(self) -> None:
         if actions.ask_reroll == self.ask_reroll:
             actions.ask_reroll = None
+        if actions.ask_choice == self.ask_choice:
+            actions.ask_choice = None
         self.gm.close()
 
     def ask_reroll(self, what: str) -> bool:
-        """Ask the player about Heroic Inspiration. Called from a worker thread, which waits for the answer."""
-        if threading.current_thread() is threading.main_thread():
-            return False  # waiting here would freeze the screen
-        answered = threading.Event()
-        answer: list[bool] = []
+        """Ask the player about Heroic Inspiration."""
+        return bool(self._ask(RerollPrompt(what), False))
 
-        def done(yes: bool | None) -> None:
-            answer.append(bool(yes))
+    def ask_choice(self, title: str, body: str, options: list[str]) -> int | None:
+        """Ask the player to pick an option (spend a feature, push an enemy...)."""
+        return self._ask(ChoicePrompt(title, body, options), None)
+
+    def _ask(self, screen: ModalScreen, fallback):
+        """Show a question and wait for the answer. Called from a worker thread (commands and the GM run
+        in one), which waits; on the UI thread itself waiting would freeze the screen, so it gives up."""
+        if threading.current_thread() is threading.main_thread():
+            return fallback
+        answered = threading.Event()
+        answer: list = []
+
+        def done(result) -> None:
+            answer.append(result)
             answered.set()
 
-        self.call_from_thread(self.push_screen, RerollPrompt(what), done)
+        self.call_from_thread(self.push_screen, screen, done)
         while not answered.wait(0.25):
             if not self.is_running:
-                return False
+                return fallback
         return answer[0]
 
     # ── Input ───────────────────────────────────────────────────────────────
