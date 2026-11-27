@@ -708,3 +708,27 @@ def test_a_failed_requested_save_can_set_a_condition_the_save_ends():
                                              "on_fail": {"condition": "frightened", "save_ends": True}})
     commands.handle(s, d, "/save")
     assert s.character.condition_timers["frightened"] == {"save": "WIS", "dc": 14}
+
+
+# ── Class features: Fighter ─────────────────────────────────────────────────
+
+def test_tactical_mind_adds_1d10_and_only_costs_second_wind_on_a_success(monkeypatch):
+    monkeypatch.setattr(actions, "ask_choice", lambda t, b, o: 0)
+    s = GameState(hero("fighter", level=2), location="T")
+    ch = s.character
+    left = ch.uses_left("second wind")
+    events, ok = actions.ability_check(s, Dice(Scripted([5, 9])), "history", 12)  # 5 +0, then +9 = 14
+    assert ok and ch.uses_left("second wind") == left - 1 and "Tactical Mind: +9" in events[0].text
+    events, ok = actions.ability_check(s, Dice(Scripted([2, 3])), "history", 12)  # 2 + 3 = 5: still fails
+    assert ok is False and ch.uses_left("second wind") == left - 1 and "Second Wind kept" in events[0].text
+
+
+def test_tactical_shift_lets_a_fighter_slip_away_after_second_wind():
+    ch = hero("fighter", level=5)
+    ch.hp = 10
+    s, d = fight(ch, ["goblin"], 20, 1, 1, 5)
+    commands.handle(s, d, "/feature second wind")
+    hp = ch.hp
+    events = commands.handle(s, d, "/move away").events
+    assert s.encounter.enemies()[0].range == "far" and ch.hp == hp
+    assert any("Tactical Shift" in e.text for e in events)

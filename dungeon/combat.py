@@ -251,7 +251,7 @@ def _begin_player_turn(state: GameState) -> None:
     enc.action_used = enc.bonus_used = False
     enc.attacks_left = 0
     enc.moves_left = 1
-    enc.disengaged = enc.reaction_used = enc.attack_action = False
+    enc.disengaged = enc.reaction_used = enc.attack_action = enc.tactical_shift = False
     enc.main_weapon = None
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
     enc.extra_actions = 0
@@ -1460,14 +1460,17 @@ def _leave_reach(state: GameState, dice: Dice) -> list[Event]:
     """The player moves away from everyone in reach. Each may take an opportunity attack."""
     enc, ch = state.encounter, state.character
     events: list[Event] = []
+    safe = enc.disengaged or enc.tactical_shift
     for e in enc.close_enemies():
-        if not enc.disengaged and ch.hp > 0:
+        if not safe and ch.hp > 0:
             events += _opportunity_attack(state, dice, e)
         e.range = "far"
         if "grappled" in e.conditions:  # you can't hold on to it from over there
             _clear_condition(e, "grappled")
-    if enc.disengaged and not events:
-        events.append(info("[dim]You disengaged, so no one gets a free swing.[/dim]"))
+    if safe and not events:
+        why = "disengaged" if enc.disengaged else "used Tactical Shift"
+        events.append(info(f"[dim]You {why}, so no one gets a free swing.[/dim]"))
+    enc.tactical_shift = False
     return events
 
 
@@ -1540,8 +1543,14 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
             return [error(err)]
         ch.spend_use("second wind")
         r = dice.roll(f"1d10+{ch.level}")
-        return [Event("roll", f"🌬 [b]Second Wind[/b] · {r.detail()}", "PC uses Second Wind")] + \
+        events = [Event("roll", f"🌬 [b]Second Wind[/b] · {r.detail()}", "PC uses Second Wind")] + \
             actions.heal_player(state, r.total)
+        if ch.cls == "fighter" and ch.level >= 5:  # Tactical Shift
+            enc.tactical_shift = True
+            enc.moves_left += 1
+            events.append(info("🛡 Tactical Shift: you can move once more this turn, and that move doesn't give "
+                               "anyone a free attack.", "PC gets a free move without opportunity attacks"))
+        return events
     if kind == "action surge":
         if not ch.uses_left("action surge"):
             return [error("You have no Action Surge left. A short rest brings it back.")]

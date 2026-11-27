@@ -83,6 +83,7 @@ class Encounter:
     last_target: str | None = None
     moves_left: int = 1
     disengaged: bool = False
+    tactical_shift: bool = False  # Fighter level 5: the next move after Second Wind provokes no opportunity attacks
     reaction_used: bool = False
     attack_action: bool = False  # took the Attack action this turn (needed for an off-hand attack)
     main_weapon: str | None = None

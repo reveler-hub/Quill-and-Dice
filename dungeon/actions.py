@@ -135,7 +135,28 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
     label = rules.stat_label(kind, key)
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
                         label=f"{label} check" + (f": {why}" if why else ""), stakes=stakes)
-    return _resolve_d20(f"{label} check", r, dc, notes)
+    extra = _tactical_mind(state, dice, f"{label} check", r, dc, notes)
+    return _resolve_d20(f"{label} check", r, dc, notes, extra)
+
+
+def _tactical_mind(state: GameState, dice: Dice, label: str, r: Roll, dc: int | None, notes: list[str]) -> int:
+    """Fighter (level 2): after a failed ability check, spend a Second Wind to add 1d10. If the check still
+    fails, the Second Wind isn't used up. Returns what to add to the roll."""
+    ch = state.character
+    if dc is None or r.total >= dc or ch.cls != "fighter" or ch.level < 2 or not ch.uses_left("second wind"):
+        return 0
+    left = ch.uses_left("second wind")
+    if choose("🧠 Tactical Mind", f"{label}: {r.total} vs DC {dc}, a fail. Spend a Second Wind to add 1d10? If you "
+              f"still fail, you keep the Second Wind. ({left} left until a short rest.)",
+              ["Add 1d10", "Keep the roll"], default=1) != 0:
+        return 0
+    extra = dice.roll("1d10")
+    if r.total + extra.total >= dc:
+        ch.spend_use("second wind")
+        notes.append(f"🧠 Tactical Mind: +{extra.total} (Second Wind spent)")
+    else:
+        notes.append(f"🧠 Tactical Mind: +{extra.total}, still short (Second Wind kept)")
+    return extra.total
 
 
 def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = None,
@@ -164,12 +185,14 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
     return _resolve_d20(label, r, dc, notes)
 
 
-def _resolve_d20(label: str, r: Roll, dc: int | None, notes: list[str] | None = None) -> tuple[list[Event], bool | None]:
-    text = f"🎲 [b]{label}[/b] · {r.detail()}"
-    gm = f"{label}: {r.total}"
+def _resolve_d20(label: str, r: Roll, dc: int | None, notes: list[str] | None = None,
+                 extra: int = 0) -> tuple[list[Event], bool | None]:
+    total = r.total + extra
+    text = f"🎲 [b]{label}[/b] · {r.detail()}" + (f" +{extra} = {total}" if extra else "")
+    gm = f"{label}: {total}"
     success = None
     if dc is not None:
-        success = r.total >= dc
+        success = total >= dc
         verdict = "[b #9ece6a]SUCCESS[/]" if success else "[b #f7768e]FAIL[/]"
         text += f" vs DC {dc} · {verdict}"
         gm += f" vs DC {dc}, {'success' if success else 'failure'}"
