@@ -11,9 +11,6 @@ engine, and **[R]** means it was found by reading the code.
       Spirit Guardians...) and learning spells on level-up. Then add learning spells from a teacher (a GM
       tool) and a wizard copying a scroll into their spellbook (2 hours and 50 GP per spell level). Both have
       nothing to teach until there are more spells than each class starts with.
-- [ ] **No Shield or Mage Armor** for the wizard (AC 12, 8 HP at level 1, alone). Also add Guidance, Spare the
-      Dying and more cantrips.
-
 ## Medium
 
 
@@ -27,6 +24,13 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Wizard defences and more cantrips. Shield pops up as a reaction only when +5 AC would turn a hit into a
+      miss (not on a natural 20), and lasts until your next turn. Mage Armor gives AC 13 + DEX for 8 hours and
+      ends if you put armor on. Guidance (cleric) adds 1d4 to one skill for a minute (`/cast guidance
+      stealth`). Ray of Frost slows the target, and Shocking Grasp needs reach and stops its opportunity
+      attacks. Spare the Dying was left out: downed companions are already stable here, and you can't cast it
+      on yourself.
 
 - [x] The GM can size fights: the monster list shows CR and XP, the state shows the 2024 XP budget (Low,
       Moderate, High) between fights, with companions counted as half a hero, and start_combat reports how hard

@@ -300,9 +300,14 @@ def c_cast(state, dice, arg):
     if m:
         slot = int(m.group(1))
         arg = arg[: m.start()]
-    parts = re.split(r"\s+(?:at|on)\s+", arg, maxsplit=1)
+    parts = re.split(r"\s+(?:at|on|for)\s+", arg, maxsplit=1)
     spell = parts[0].strip()
     targets = [t.strip() for t in re.split(r",|\band\b", parts[1])] if len(parts) > 1 else None
+    words = spell.split()
+    if not targets and not S.find(spell):  # "/cast guidance stealth"
+        cut = next((i for i in range(len(words) - 1, 0, -1) if S.find(" ".join(words[:i]))), None)
+        if cut:
+            spell, targets = " ".join(words[:cut]), [" ".join(words[cut:])]
     events = combat.cast_spell(state, dice, spell, [t for t in targets or [] if t] or None, slot)
     return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 

@@ -5,17 +5,36 @@ by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD
 is licensed under the Creative Commons Attribution 4.0 International License.
 
 kind: attack (spell attack roll), save (targets save), auto (always hits),
-      heal, buff. `upcast` is extra dice per slot level above the spell's level.
+      heal, buff, reaction (offered by the app at the right moment). `upcast` is extra dice per slot level
+      above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack.
 """
 
 SPELLS: dict[str, dict] = {
     # Cantrips
     "fire bolt":     {"level": 0, "kind": "attack", "damage": "1d10", "type": "fire", "time": "action", "ranged": True,
                       "school": "evocation", "desc": "Hurl a mote of fire. Ranged spell attack, 1d10 fire."},
+    "ray of frost":  {"level": 0, "kind": "attack", "damage": "1d8", "type": "cold", "time": "action", "ranged": True,
+                      "slow": True, "school": "evocation",
+                      "desc": "A frigid beam. Ranged spell attack, 1d8 cold, and the target's speed drops by 10 "
+                              "feet until your next turn."},
+    "shocking grasp": {"level": 0, "kind": "attack", "damage": "1d8", "type": "lightning", "time": "action",
+                       "ranged": False, "school": "evocation",
+                       "desc": "Lightning springs from your hand. Melee spell attack (the target must be within "
+                               "reach), 1d8 lightning, and it can't make opportunity attacks until its next turn."},
+    "guidance":      {"level": 0, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                      "skill": True, "school": "divination",
+                      "desc": "Pick a skill: for 1 minute you add 1d4 to ability checks with it. Concentration."},
     "sacred flame":  {"level": 0, "kind": "save", "save": "DEX", "damage": "1d8", "type": "radiant", "half": False,
                       "time": "action", "school": "evocation",
                       "desc": "Radiance descends on a foe. It makes a DEX save or takes 1d8 radiant."},
     # Level 1
+    "mage armor":    {"level": 1, "kind": "buff", "time": "action", "minutes": 8 * 60, "school": "abjuration",
+                      "desc": "While you wear no armor, your base AC is 13 + your DEX modifier. Lasts 8 hours, "
+                              "and ends if you put armor on."},
+    "shield":        {"level": 1, "kind": "reaction", "time": "reaction", "school": "abjuration",
+                      "desc": "Reaction when an attack hits you: +5 AC until the start of your next turn, "
+                              "including against that attack. The app offers it when it would turn a hit into "
+                              "a miss."},
     "magic missile": {"level": 1, "kind": "auto", "damage": "1d4+1", "darts": 3, "type": "force", "time": "action",
                       "school": "evocation",
                       "desc": "Three darts that always hit, 1d4+1 force each. +1 dart per higher slot."},
@@ -47,8 +66,9 @@ SPELLS: dict[str, dict] = {
 }
 
 CLASS_SPELLS = {
-    "wizard": ["fire bolt", "magic missile", "burning hands", "thunderwave"],
-    "cleric": ["sacred flame", "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith"],
+    "wizard": ["fire bolt", "ray of frost", "shocking grasp", "magic missile", "burning hands", "thunderwave",
+               "mage armor", "shield"],
+    "cleric": ["guidance", "sacred flame", "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith"],
     "ranger": ["hunter's mark", "cure wounds"],
 }
 

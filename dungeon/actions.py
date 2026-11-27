@@ -48,7 +48,7 @@ def roll(state: GameState, dice: Dice, expr: str, adv: int = 0) -> list[Event]:
 
 def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], adv: int = 0, target: int | None = None,
              attack: bool = False, bless: bool = True, label: str = "Roll",
-             stakes: str = "") -> tuple[Roll, list[str]]:
+             stakes: str = "", bonus_die: tuple[str, str] | None = None) -> tuple[Roll, list[str]]:
     """Roll one of the player's D20 Tests (ability check, saving throw or attack roll).
 
     Applies Exhaustion (-2 per level), Bless (+1d4 on attacks and saves), Halfling Luck (reroll a 1)
@@ -63,6 +63,9 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
         bonus = sum(v for _, v in parts)
     expr = f"1d20{signed(bonus - 2 * ch.exhaustion)}" + ("+1d4" if bless and "bless" in ch.effects else "")
     notes: list[str] = [breakdown(parts)] if parts else []
+    if bonus_die:  # e.g. ("1d4", "Guidance")
+        expr += f"+{bonus_die[0]}"
+        notes.append(f"{bonus_die[1]} +{bonus_die[0]}")
     r = dice.roll(expr, adv)
     if r.natural == 1 and ch.species_data.get("luck"):
         r = dice.roll(expr, adv)
@@ -133,8 +136,10 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
     if key == "athletics" and ch.subclass == "champion" and ch.level >= 3:
         sources.append(1)  # Remarkable Athlete
     label = rules.stat_label(kind, key)
+    guided = kind == "skill" and ch.guidance == key and ch.concentration == "guidance"
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
-                        label=f"{label} check" + (f": {why}" if why else ""), stakes=stakes)
+                        label=f"{label} check" + (f": {why}" if why else ""), stakes=stakes,
+                        bonus_die=("1d4", "Guidance") if guided else None)
     extra = _tactical_mind(state, dice, f"{label} check", r, dc, notes)
     return _resolve_d20(f"{label} check", r, dc, notes, extra)
 
@@ -297,7 +302,7 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     spell = ch.concentration
     if not spell:
         return []
-    ch.concentration = ch.concentration_until = ch.concentration_turn = None
+    ch.concentration = ch.concentration_until = ch.concentration_turn = ch.guidance = None
     if spell in ch.effects:
         ch.effects.remove(spell)
     if spell == "hunter's mark":
@@ -320,13 +325,21 @@ def start_spell_timer(state: GameState, minutes: int | None) -> None:
 def expire_spells(state: GameState) -> list[Event]:
     """End a concentration spell whose duration is up: by game time outside a fight, by rounds inside one."""
     ch, enc = state.character, state.encounter
+    events: list[Event] = []
+    for name, until in list(ch.effect_until.items()):  # spells without concentration, like Mage Armor
+        if state.clock >= until or name not in ch.effects:
+            del ch.effect_until[name]
+            if name in ch.effects:
+                ch.effects.remove(name)
+                events.append(Event("info", f"[#bb9af7]{titled(name)} ends: its duration is up.[/]",
+                                    f"PC's {name} has expired"))
     if not ch.concentration:
-        return []
+        return events
     if enc and ch.concentration_turn is not None:
         done = enc.player_turns >= ch.concentration_turn
     else:
         done = ch.concentration_until is not None and state.clock >= ch.concentration_until
-    return drop_concentration(state, expired=True) if done else []
+    return events + (drop_concentration(state, expired=True) if done else [])
 
 
 def release_grapple(state: GameState) -> list[Event]:
@@ -501,8 +514,13 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
         if err:
             return [error(err)]
     target = None if unequip else item.name
+    ended = []
     if kind == "armor":
         ch.armor = target
+        if target and "mage armor" in ch.effects:  # Mage Armor ends when you put armor on
+            ch.effects.remove("mage armor")
+            ch.effect_until.pop("mage armor", None)
+            ended.append(info("[dim]Your Mage Armor fades as you put real armor on.[/dim]", "PC's mage armor ends"))
     elif kind == "shield":
         ch.shield = not unequip
     else:
@@ -512,6 +530,7 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
                                                              ("Readied" if kind == "weapon" else "Equipped"))
     ac = f" AC is now {ch.ac}" + (f" (was {before})" if ch.ac != before else "") + "." if kind != "weapon" else ""
     events = [info(f"{verb} {what}.{ac}", f"PC {verb.lower()} {what}" + (f", AC {before}→{ch.ac}" if ch.ac != before else ""))]
+    events += ended
     warning = ch.armor_warning() if kind in ("armor", "shield") and not unequip else None
     if warning:
         events.append(info(f"[#e0af68]⚠ Careful: {warning}.[/]", f"Armor warning: {warning}"))

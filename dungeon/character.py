@@ -61,6 +61,8 @@ class Character:
     concentration: str | None = None
     concentration_until: int | None = None  # game clock (minutes) when the spell's duration runs out
     concentration_turn: int | None = None  # in a fight: the player turn it runs out at (a round is 6 seconds)
+    effect_until: dict[str, int] = field(default_factory=dict)  # other spells that time out (game clock minutes)
+    guidance: str | None = None  # the skill Guidance helps with
     marked: str | None = None
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options
@@ -107,7 +109,9 @@ class Character:
             if self.has_feat("defense"):
                 ac += 1
         else:
-            ac = 10 + dex
+            ac = (13 if "mage armor" in self.effects else 10) + dex
+        if "shield spell" in self.effects:
+            ac += 5
         if self.shield and "shield" in self.armor_training:  # 2024: no AC from an untrained shield
             ac += 2 + self.shield_bonus
         if "shield of faith" in self.effects:

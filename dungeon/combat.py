@@ -162,6 +162,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
     state.encounter = None
     ch.marked = None
+    if "shield spell" in ch.effects:
+        ch.effects.remove("shield spell")
     actions.release_grapple(state)
     downed = []
     for a in enc.allies():
@@ -263,6 +265,9 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.moved = enc.dodging = enc.steady_aim = False
     enc.spells_cast = []
     enc.player_turns += 1
+    ch = state.character
+    if "shield spell" in ch.effects:  # Shield lasts until the start of your next turn
+        ch.effects.remove("shield spell")
     for m in enc.enemies():  # effects that last "until the start of your next turn"
         for name, (kind, n) in list(m.flags.items()):
             if kind == "start" and n < enc.player_turns:
@@ -613,12 +618,16 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         sources.append(-1)
         why.append("you're dodging")
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    ac = ch.ac
+    hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
+    shield = _shield_spell(state, m, atk, r) if hit else []
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ch.ac)
     crit = hit and (r.natural == 20 or rules.auto_crit(ch.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
-    events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] · {atk['name']} · {r.detail()} vs your AC {ch.ac} · {verdict}{note}",
-                    f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")]
+    shown = f"{ac} → {ch.ac} with Shield" if shield else f"{ch.ac}"
+    events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] · {atk['name']} · {r.detail()} vs your AC {shown} · {verdict}{note}",
+                    f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")] + shield
     if not hit:
         return events
     parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
@@ -644,6 +653,30 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         events += actions.set_condition(state, "grappled", True)
         events[-1].text += f" [dim](escape DC {on_hit['grapple']}: /escape)[/dim]"
     return events
+
+
+def _shield_spell(state: GameState, m: Combatant, atk: dict, r) -> list[Event]:
+    """The Shield spell: when an attack would hit, a reaction for +5 AC (until your next turn) that turns it
+    into a miss. Only offered when it would work: not on a natural 20."""
+    ch, enc = state.character, state.encounter
+    if ("shield" not in ch.spells or enc.reaction_used or r.natural == 20 or r.total >= ch.ac + 5
+            or "shield spell" in ch.effects or ch.hp <= 0 or rules.cannot_act(ch.conditions)
+            or (ch.armor and not ch.trained_for(ch.armor))):
+        return []
+    slot = next((lvl for lvl in range(1, 10) if ch.slots_left(lvl) > 0), None)
+    if not slot:
+        return []
+    left = ch.slots_left(slot)
+    if actions.choose("🛡 Shield", f"{m.name}'s {atk['name']} rolled {r.total}: that hits your AC {ch.ac}.\n"
+                      f"Cast Shield with your reaction? +5 AC until the start of your next turn (AC {ch.ac + 5}), "
+                      f"so this attack misses. It uses a level {slot} slot ({left} left).",
+                      ["Cast Shield", "Take the hit"], default=1) != 0:
+        return []
+    enc.reaction_used = True
+    ch.slots_used[slot - 1] += 1
+    ch.effects.append("shield spell")
+    return [Event("info", f"   🛡 [#bb9af7]Shield![/] A barrier of force flares up: AC {ch.ac} until your next turn "
+                          f"[dim](level {slot} slot)[/dim].", f"PC casts Shield (reaction, level {slot} slot): AC {ch.ac}")]
 
 
 def _storms_thunder(state: GameState, dice: Dice, m: Combatant, taken: int) -> list[Event]:
@@ -1127,6 +1160,8 @@ def _cast_hint(key: str, target: str, hurt_ally: str | None = None) -> str:
         return f"/cast {key} on {hurt_ally}"
     if sp.get("area"):
         return f"/cast {key} (hits every enemy within reach)"
+    if sp.get("skill"):
+        return f"/cast {key} <skill>"
     return f"/cast {key}" + (f" at {target}" if aimed else "")
 
 
@@ -1965,6 +2000,19 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error(f"You can't cast spells while wearing armor you're not trained with ({ch.armor}). "
                       f"Take it off first: /unequip armor.")]
     sp = S.SPELLS[key]
+    if sp["kind"] == "reaction":
+        return [error(f"{titled(key)} is a reaction. The app offers it when an attack would hit you.")]
+    if key == "mage armor" and ch.armor:
+        return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
+    guided = None  # the skill Guidance helps with
+    if sp.get("skill"):
+        try:
+            what, guided = rules.resolve_stat(targets[0] if targets else "")
+        except ValueError:
+            what = None
+        if what != "skill":
+            return [error(f"Pick a skill for {titled(key)}, e.g. /cast {key} stealth.")]
+        targets = None
     moving_mark = key == "hunter's mark" and ch.concentration == "hunter's mark"
     free = None  # a feature (or a scroll) that casts it without a slot
     spell_dc, attack_parts = ch.spell_dc, ch.spell_attack_parts()
@@ -2003,6 +2051,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             t = _target(state, q)
             if isinstance(t, Event):
                 return [t]
+            if sp["kind"] == "attack" and sp.get("ranged") is False and t.range == "far":
+                return [error(f"{t.name} is out of reach. {titled(key)} needs you right next to it: move in first "
+                              f"(/move {t.name.lower()}).")]
             if sp.get("area") and t.range == "far":
                 return [error(f"{t.name} is too far away for {titled(key)}, which only reaches 15 feet. Move in "
                               f"(/move {t.name.lower()}), or cast it at the enemies within reach.")]
@@ -2072,6 +2123,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             totals, detail = _roll_parts(dice, parts, crit)
             events.append(Event("roll", f"   🎲 Damage · {detail}"))
             events += damage_monster(state, dice, t, totals, crit=crit)
+            if sp.get("slow") and t.active:
+                _flag(state, t, "slowed", "start")
+                events.append(Event("combat", f"   🐌 {t.name}'s speed drops by 10 feet until your next turn.",
+                                    f"{t.name} slowed"))
+            if key == "shocking grasp" and t.active:
+                t.reaction_used = True
+                events.append(Event("combat", f"   ⚡ {t.name} can't make opportunity attacks until its turn.",
+                                    f"{t.name} has no reaction"))
             if key == "guiding bolt" and t.active:
                 _flag(state, t, "guided", "end")
                 events.append(Event("combat", f"   ✨ {t.name} glows: the next attack against it has advantage.",
@@ -2121,9 +2180,16 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 lore = [f"{k}: {', '.join(v)}" for k, v in (("immune", t.immune), ("resists", t.resist),
                                                              ("vulnerable", t.vulnerable)) if v]
                 events.append(info(f"   [dim]Hunter's Lore: {'; '.join(lore) or 'no immunities, resistances or vulnerabilities'}.[/dim]"))
+        elif key == "guidance":
+            ch.guidance = guided
+            events.append(info(f"   🙏 For the next minute you add 1d4 to {titled(guided)} checks.",
+                               f"Guidance: +1d4 on {guided} checks"))
         elif key not in ch.effects:
             ch.effects.append(key)
-            events.append(info(f"   {sp['desc']}"))
+            if not sp.get("concentration") and sp.get("minutes"):
+                ch.effect_until[key] = state.clock + sp["minutes"]
+            note = f" AC is now {ch.ac}." if key == "mage armor" else ""
+            events.append(info(f"   {sp['desc']}{note}"))
     events += _check_end(state)
     return events
 
