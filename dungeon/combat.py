@@ -575,6 +575,15 @@ def _default_weapon(ch, melee_only: bool = False) -> str:
     return names[0] if names else "unarmed strike"
 
 
+def _reaches_far(ch, name: str) -> bool:
+    """Can this weapon hit a far enemy: a ranged weapon with ammunition left, or a thrown one?"""
+    props = _weapon_stats(name)["props"]
+    if "thrown" in props:
+        return True
+    ammo = _weapon_stats(name).get("ammo")
+    return "ranged" in props and (not ammo or bool(ch.find_item(ammo)))
+
+
 def _redirect(state: GameState, t: Combatant) -> tuple[Combatant, list[Event]]:
     """Goblin Boss: Redirect Attack swaps an ally into the way of an attack."""
     if "redirect attack" not in t.traits or t.reaction_used or rules.cannot_act(t.conditions):
@@ -613,8 +622,11 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
         # Default to the equipped weapon, but pick something that can reach the target.
         wname = _default_weapon(ch)
         w = _weapon_stats(wname)
-        if t.range == "far" and "ranged" not in w["props"] and "thrown" not in w["props"]:
-            wname = next((n for n in ch.weapons() if "ranged" in _weapon_stats(n)["props"]), wname)
+        if t.range == "far" and not _reaches_far(ch, wname):
+            # A bow (with ammunition) first, then something to throw, like a javelin or a handaxe.
+            options = [n for n in ch.weapons() if _reaches_far(ch, n)]
+            options.sort(key=lambda n: "ranged" not in _weapon_stats(n)["props"])
+            wname = options[0] if options else wname
         elif t.range == "close" and "ranged" in w["props"]:
             melee = _default_weapon(ch, melee_only=True)
             if melee != "unarmed strike":  # draw a blade rather than shoot point-blank

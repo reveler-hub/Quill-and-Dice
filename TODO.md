@@ -48,8 +48,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] Thrown weapons aren't picked automatically against far enemies (a fighter with javelins gets "too far
-      for your greatsword").
 - [ ] Divine Spark can heal the cleric themselves (the rule says another creature). Goliath Hill and Storm
       ancestry, Nimble Escape, and the Push/prone choice on Shove do nothing.
 - [ ] Allied NPCs who can fight beside you (a big gap for a solo game).
@@ -59,6 +57,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Against a far enemy, `/attack` picks a bow that still has ammunition, then a thrown weapon (javelin,
+      dagger, handaxe), instead of failing with "too far away for your greatsword".
 
 - [x] One ready-made level 3 hero per class, each with a one-line pitch (`character.PREMADES`). The first launch
       asks you to pick and name one; `/newgame` starts another (never overwriting a save) and `/load` switches

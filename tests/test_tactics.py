@@ -363,3 +363,22 @@ def test_every_listed_option_actually_works():
             trial = copy.deepcopy(s)
             out = commands.handle(trial, d, cmd.partition(" (")[0])
             assert not any(e.kind == "error" for e in out.events), (part, cmd, [e.text for e in out.events])
+
+
+def test_far_enemy_gets_a_thrown_weapon_when_you_have_no_bow():
+    from dungeon.character import premade
+    s = GameState(premade("fighter"), location="T")
+    d = Dice(Scripted([20, 1, 1, 15, 4, 4]))  # a Champion rolls initiative with advantage
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    first = combat.player_attack(s, d, "goblin")[0].text
+    assert "Javelin" in first and "(thrown)" in first
+
+
+def test_far_enemy_skips_a_bow_with_no_arrows_for_a_thrown_weapon():
+    s, d = game(20, 1, 15, 4, 4)
+    ch = s.character
+    ch.remove_item("arrows", 20)
+    ch.add_item("dagger", 2)
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    first = combat.player_attack(s, d, "goblin")[0].text
+    assert "Dagger" in first and "(thrown)" in first
