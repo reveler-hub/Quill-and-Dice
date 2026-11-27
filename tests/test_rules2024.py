@@ -782,6 +782,8 @@ def test_asi_defaults_to_the_main_ability():
 def test_asi_can_go_to_con_and_raises_hp_for_earlier_levels(monkeypatch):
     asked = []
     def pick(title, body, options):
+        if "Raise ability scores (recommended)" in options:
+            return options.index("Raise ability scores (recommended)")
         asked.append(options)
         return next(i for i, o in enumerate(options) if o.startswith("+2 CON"))
     monkeypatch.setattr(actions, "ask_choice", pick)
@@ -796,6 +798,8 @@ def test_asi_can_go_to_con_and_raises_hp_for_earlier_levels(monkeypatch):
 def test_asi_split_gives_plus_one_to_two_abilities(monkeypatch):
     picks = iter([None, "STR", "WIS"])
     def pick(title, body, options):
+        if "Raise ability scores (recommended)" in options:
+            return options.index("Raise ability scores (recommended)")
         want = next(picks)
         if want is None:
             return options.index("+1 to two different abilities")
@@ -803,3 +807,67 @@ def test_asi_split_gives_plus_one_to_two_abilities(monkeypatch):
     monkeypatch.setattr(actions, "ask_choice", pick)
     _, ch, _ = _to_level_4()
     assert (ch.abilities["STR"], ch.abilities["WIS"], ch.abilities["DEX"]) == (13, 15, 17)
+
+
+def test_a_feat_instead_of_an_asi(monkeypatch):
+    from dungeon.data import origins as O
+    answers = iter(["Take a feat instead", "Tough", "Raise ability scores (recommended)"])
+
+    def pick(title, body, options):
+        want = next(answers)
+        return next(i for i, o in enumerate(options) if o.startswith(want))
+    monkeypatch.setattr(actions, "ask_choice", pick)
+    hp_max = premade().hp_max
+    _, ch, events = _to_level_4()
+    assert "tough" in ch.feats and ch.abilities["DEX"] == 17
+    assert ch.hp_max == hp_max + 6 + 2 + 2 * 4  # level 4's HP, plus 2 for every level with Tough
+    assert "feat: Tough" in " ".join(e.text for e in events)
+    assert "war caster" in actions.eligible_feats(premade("wizard")) and "tough" not in actions.eligible_feats(ch)
+    assert set(actions.eligible_feats(premade("wizard"))) <= set(O.ASI_FEATS)
+
+
+def test_resilient_raises_an_ability_and_adds_its_save(monkeypatch):
+    answers = iter(["Take a feat instead", "Resilient", "+1 CON"])
+
+    def pick(title, body, options):
+        want = next(answers)
+        return next(i for i, o in enumerate(options) if o.startswith(want))
+    monkeypatch.setattr(actions, "ask_choice", pick)
+    _, ch, _ = _to_level_4()
+    assert ch.abilities["CON"] == 15 and "CON" in ch.save_profs
+
+
+def test_back_from_the_feat_list_returns_to_the_first_question(monkeypatch):
+    answers = iter(["Take a feat instead", "◀ Back", "Raise ability scores (recommended)", "+2 DEX"])
+
+    def pick(title, body, options):
+        want = next(answers)
+        return next(i for i, o in enumerate(options) if o.startswith(want))
+    monkeypatch.setattr(actions, "ask_choice", pick)
+    _, ch, _ = _to_level_4()
+    assert ch.abilities["DEX"] == 19 and not {"tough", "resilient"} & set(ch.feats)
+
+
+def test_sharpshooter_and_war_caster_and_great_weapon_master():
+    from tests.test_tactics import Recording
+    s, _ = game()
+    s.character.feats.append("sharpshooter")
+    d = Recording(20, 1, 15, 5)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    events = commands.handle(s, d, "/attack goblin with longbow").events
+    assert "enemy in reach" not in " ".join(e.text for e in events)
+    assert ("1d20+7", -1) not in d.calls
+
+    w = GameState(premade("wizard"), location="T")
+    w.character.feats.append("war caster")
+    w.character.concentration = "fog cloud"
+    d = Recording(5, 15)
+    actions._concentration_check(w, d, 10)
+    assert d.calls[0][1] == 1  # advantage on the save
+
+    f = GameState(premade("fighter"), location="T")
+    f.character.feats.append("great weapon master")
+    d = Dice(Scripted([20, 20, 1, 18, 5, 5, 5, 5]))  # (Remarkable Athlete: initiative with advantage)
+    combat.start_combat(f, d, [{"kind": "tough"}])
+    events = commands.handle(f, d, "/attack tough").events
+    assert "great weapon master" in " ".join(e.text for e in events)

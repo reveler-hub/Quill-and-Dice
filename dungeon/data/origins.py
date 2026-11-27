@@ -91,6 +91,7 @@ FEATS: dict[str, dict] = {
     "savage attacker": {"category": "origin",
                         "desc": "Once per turn when you hit with a weapon, roll its damage dice twice and use the higher."},
     "skilled": {"category": "origin", "desc": "Proficiency in three skills or tools of your choice."},
+    "tough": {"category": "origin", "desc": "+2 max HP for every level you have, and 2 more each level after."},
     # Fighting styles
     "archery": {"category": "fighting style", "desc": "+2 to attack rolls with Ranged weapons."},
     "defense": {"category": "fighting style", "desc": "+1 AC while wearing armor."},
@@ -101,7 +102,23 @@ FEATS: dict[str, dict] = {
     # General
     "ability score improvement": {"category": "general", "desc": "+2 to one ability or +1 to two (max 20)."},
     "grappler": {"category": "general", "desc": "Advantage against creatures you're grappling; hit and grab at once."},
+    "resilient": {"category": "general", "plus1": ["STR", "DEX", "CON", "INT", "WIS", "CHA"],
+                  "desc": "+1 to an ability, and proficiency in its saving throws."},
+    "war caster": {"category": "general", "plus1": ["INT", "WIS", "CHA"], "needs": "spellcasting",
+                   "desc": "+1 INT, WIS or CHA, and advantage on saves to keep your concentration."},
+    "sharpshooter": {"category": "general", "plus1": ["DEX"], "needs": {"DEX": 13},
+                     "desc": "+1 DEX. No disadvantage on ranged weapon attacks with an enemy in reach."},
+    "great weapon master": {"category": "general", "plus1": ["STR"], "needs": {"STR": 13},
+                            "desc": "+1 STR. Hits with a Heavy weapon on your turn deal extra damage equal to your "
+                                    "proficiency bonus."},
 }
+
+# Feats you can take instead of an Ability Score Improvement (the ones this app makes work), level 4+.
+ASI_FEATS = ["tough", "resilient", "war caster", "sharpshooter", "great weapon master", "alert", "savage attacker"]
+FEAT_BRIEF = {"tough": "+2 max HP per level", "resilient": "+1 to an ability and its saves",
+              "war caster": "+1 INT/WIS/CHA, hold concentration", "sharpshooter": "+1 DEX, shoot up close freely",
+              "great weapon master": "+1 STR, heavy weapons hit harder", "alert": "+proficiency to initiative",
+              "savage attacker": "roll weapon damage twice, keep the best"}
 
 # What the Magic Initiate feat grants here (from the spells this app implements).
 MAGIC_INITIATE = {"cleric": {"cantrips": ["sacred flame"], "spell": "bless"},

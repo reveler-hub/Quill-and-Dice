@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from . import rules
 from .data import classes as C
+from .data import origins as O
 from .data import equipment as E
 from .data import spells as S
 from .dice import Dice, DiceError, Roll, signed
@@ -292,7 +293,8 @@ def _concentration_check(state: GameState, dice: Dice, damage: int) -> list[Even
         return []  # Relentless Hunter
     dc = min(30, max(10, damage // 2))
     spell = titled(ch.concentration)
-    events, ok = saving_throw(state, dice, "CON", dc, label="Concentration (CON save)",
+    events, ok = saving_throw(state, dice, "CON", dc, adv=1 if ch.has_feat("war caster") else 0,
+                              label="Concentration (CON save)",
                               why=f"you took {damage} damage while concentrating on {spell}",
                               stakes=f"If it stands, your {spell} ends.")
     if not ok:
@@ -756,9 +758,17 @@ def level_up(state: GameState) -> list[Event]:
     data = C.CLASSES[ch.cls]
     ch.level += 1
     notes = []
-    if ch.level in C.ASI_LEVELS:  # Ability Score Improvement: the player picks (main ability +2 by default)
+    if ch.level in C.ASI_LEVELS:  # Ability Score Improvement, or a feat: the player picks (main +2 by default)
         con_before = ch.mod("CON")
-        raised = _choose_asi(ch, data["primary"])
+        feat, raised = _asi_or_feat(ch, data["primary"])
+        if feat:
+            ch.feats.append(feat)
+            notes.append(f"feat: {titled(feat)}")
+            if feat == "tough":  # +2 HP for each earlier level (this level's comes below)
+                ch.hp_max += 2 * (ch.level - 1)
+                ch.hp += 2 * (ch.level - 1)
+            if feat == "resilient":
+                ch.save_profs += [ab for ab in raised if ab not in ch.save_profs]
         for ab, n in raised.items():
             before = ch.abilities[ab]
             ch.abilities[ab] = min(20, before + n)
@@ -768,7 +778,8 @@ def level_up(state: GameState) -> list[Event]:
             ch.hp_max += back
             ch.hp += back
             notes.append(f"+{back} HP from your higher CON")
-    gain = max(1, data["hp_per_level"] + ch.mod("CON") + ch.species_data.get("hp_per_level", 0))
+    gain = max(1, data["hp_per_level"] + ch.mod("CON") + ch.species_data.get("hp_per_level", 0)
+               + (2 if ch.has_feat("tough") else 0))
     ch.hp_max += gain
     ch.hp += gain
     ch.hit_dice += 1
@@ -798,6 +809,48 @@ def level_up(state: GameState) -> list[Event]:
     return [Event("levelup", f"[b #e0af68]⬆ LEVEL UP! You are now level {ch.level}[/] · {', '.join(notes)}",
                   f"PC reached level {ch.level}: {', '.join(notes)}")] + \
         (spellbook.learn(state) if ch.cls in S.CLASS_SPELLS else [])
+
+
+def eligible_feats(ch) -> list[str]:
+    """Feats this hero could take instead of an Ability Score Improvement."""
+    out = []
+    for f in O.ASI_FEATS:
+        need = O.FEATS[f].get("needs")
+        if f in ch.feats or (need == "spellcasting" and not ch.spell_ability) or \
+                (isinstance(need, dict) and any(ch.abilities[ab] < n for ab, n in need.items())):
+            continue
+        out.append(f)
+    return out
+
+
+def _asi_or_feat(ch, main: str) -> tuple[str | None, dict[str, int]]:
+    """Ask whether to raise ability scores or take a feat. Returns (feat or None, ability increases)."""
+    while True:
+        feats = eligible_feats(ch)
+        if not feats or choose("⬆ Ability Score Improvement", f"Level {ch.level}: raise your ability scores, or "
+                               "take a feat (a special talent) instead.",
+                               ["Take a feat instead", "Raise ability scores (recommended)"], default=1) != 0:
+            return None, _choose_asi(ch, main)
+        body = "Each feat is a lasting talent, and you can take each one once.\n" + "\n".join(
+            f"• {titled(f)}: {O.FEATS[f]['desc']}" for f in feats)
+        i = choose("⬆ Pick a feat", body, [f"{titled(f)}: {O.FEAT_BRIEF.get(f, '')}" for f in feats] + ["◀ Back"],
+                   default=len(feats))
+        if i >= len(feats):
+            continue
+        f = feats[i]
+        room = [ab for ab in O.FEATS[f].get("plus1", []) if ch.abilities[ab] < 20
+                and not (f == "resilient" and ab in ch.save_profs)]
+        if not O.FEATS[f].get("plus1") or not room:
+            return f, {}
+        if len(room) == 1:
+            return f, {room[0]: 1}
+        j = choose(f"⬆ {titled(f)}: +1 to which ability?",
+                   "Resilient also makes you proficient in that ability's saving throws." if f == "resilient" else
+                   "Pick the ability to raise by 1.",
+                   [f"+1 {ab} ({ch.abilities[ab]}→{ch.abilities[ab] + 1})" for ab in room] + ["◀ Back"],
+                   default=len(room))
+        if j < len(room):
+            return f, {room[j]: 1}
 
 
 def _choose_asi(ch, main: str) -> dict[str, int]:

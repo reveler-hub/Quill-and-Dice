@@ -1262,7 +1262,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if ch.armor_penalty(ab):
         sources.append(-1)
         why.append(f"untrained in {ch.armor}")
-    if ranged and _threatened(state):
+    if ranged and _threatened(state) and not ch.has_feat("sharpshooter"):
         sources.append(-1)
         why.append("enemy in reach")
     if ch.grappled_by and ch.grappled_by.get("id") not in (None, t.id):
@@ -1315,6 +1315,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         savage = ch.has_feat("savage attacker") and enc.once_per_turn("savage attacker")
         parts.append({"expr": f"{die}{signed(dmg_mod) if dmg_mod else ''}", "type": w["type"], "floor": gwf,
                       "twice": savage})
+        if ch.has_feat("great weapon master") and "heavy" in props and enc.is_player_turn:
+            parts.append({"expr": str(ch.prof), "type": w["type"], "label": "great weapon master"})
     parts += _on_hit_extras(state, t, w, r, weapon=True)
     hp_before = t.hp
     totals, detail = _roll_parts(dice, parts, crit)

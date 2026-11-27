@@ -11,14 +11,16 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] Feats at Ability Score Improvement levels: the 2024 rules let you take a general feat instead of +2.
-      Only a couple of general feats exist in the app so far, so the choice is between ability scores for now.
-
 
 ## New-player experience
 
 
 ## Done
+
+- [x] Feats at Ability Score Improvement levels: a popup asks "feat or ability scores", then lists the feats you
+      qualify for: Tough, Resilient, War Caster, Sharpshooter, Great Weapon Master (its extra damage; not Hew),
+      Alert and Savage Attacker. Feats with +1 ask which ability, and Back works throughout. Grappler is listed
+      in the data but not offered, since the app doesn't run it yet.
 
 - [x] Wizards copy spells: `/copy` a spell scroll (2 hours and 50 GP per spell level, and the scroll is used
       up), or from a teacher's book with the GM's `teach_spell` tool (which can be free). Clerics and rangers
