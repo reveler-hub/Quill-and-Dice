@@ -114,9 +114,11 @@ fights. You can heal them (`/cast cure wounds on sildar`, or a cleric's Divine S
 **Spell scrolls.** A scroll of a spell on your class's list can be read (`/read spell scroll at goblin`) to cast
 it without a spell slot, using the scroll's own save DC and attack bonus. Then it crumbles to dust.
 
-Distance is simplified. Each enemy is either *close* (in reach) or *far* (needs a ranged attack; a melee
-monster spends its turn closing in). Features that only make sense on a battle map, such as exact ranges
-and speeds, are left to the GM's narration.
+Distance is simplified. Each enemy is either *close* (in reach) or *far*: about 30 feet off, so you need a
+ranged attack, and a melee monster has to move in before it attacks. Most monsters cover that and still
+attack in the same turn. A slow one (a zombie, or one hit by the Slow mastery) has to Dash and can't attack
+until next turn. Features that only make sense on a battle map, such as exact ranges, are left to the GM's
+narration.
 
 ## Layout
 

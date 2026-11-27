@@ -76,8 +76,8 @@ MASTERIES = {
             "stays free (once per turn).",
     "push": "On a hit you shove the target up to 10 feet away, out of your reach.",
     "sap": "On a hit, the target has disadvantage on its next attack roll before your next turn.",
-    "slow": "On a hit, the target's speed drops by 10 feet until your next turn. Here: it can't close in "
-            "on you from range on its next turn.",
+    "slow": "On a hit, the target's speed drops by 10 feet until your next turn. Here: a far enemy that's "
+            "slowed to under 30 feet has to Dash to reach you, so it can't attack that turn.",
     "topple": "On a hit, the target makes a CON save (DC 8 + your attack modifier + proficiency) or falls Prone.",
     "vex": "On a hit, you have advantage on your next attack roll against that target before the end of your "
            "next turn.",

@@ -44,18 +44,46 @@ def test_goblin_shoots_from_far_and_slashes_up_close():
     assert "Scimitar" in texts(close) and "Shortbow" not in texts(close)
 
 
-def test_melee_only_monster_closes_in_then_attacks():
+def test_melee_only_monster_moves_in_and_attacks_the_same_turn():
     s, d = game(1, 20)
     events = combat.start_combat(s, d, [{"kind": "wolf", "range": "far"}])
-    assert "rushes in" in texts(events) and "Bite" not in texts(events)
+    assert "rushes in" in texts(events) and "Bite" in texts(events)
     assert enemy(s).range == "close"
-    assert "Bite" in texts(combat.end_turn(s, d))
 
 
-def test_brutes_charge_instead_of_throwing():
+def test_brutes_charge_and_swing_instead_of_shooting():
     s, d = game(1, 20)
     events = combat.start_combat(s, d, [{"kind": "hobgoblin warrior", "range": "far"}])
-    assert "rushes in" in texts(events) and "Longbow" not in texts(events)
+    assert "rushes in" in texts(events) and "Longsword" in texts(events) and "Longbow" not in texts(events)
+
+
+def _far_turn(kind, slowed=False, prone=False):
+    """A far monster's turn, with the player going first."""
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": kind, "range": "far"}])
+    m = enemy(s)
+    if slowed:
+        combat._flag(s, m, "slowed", "start")
+    if prone:
+        m.conditions.append("prone")
+    return m, texts(combat.monster_turn(s, d, m))
+
+
+def test_slow_and_slow_movers_must_dash_but_still_arrive():
+    for kind, slowed, prone in (("giant rat", True, False), ("zombie", False, False), ("giant rat", False, True)):
+        m, text = _far_turn(kind, slowed, prone)
+        assert m.range == "close" and "dashes to reach you" in text and "hits" not in text and "misses" not in text
+    m, text = _far_turn("wolf", slowed=True)  # 40 ft, slowed to 30: still enough to walk up and bite
+    assert m.range == "close" and "Bite" in text
+
+
+def test_a_held_monster_cant_close_in():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "giant rat", "range": "far"}])
+    m = enemy(s)
+    m.conditions.append("restrained")
+    text = texts(combat.monster_turn(s, d, m))
+    assert m.range == "far" and "can't reach you" in text
 
 
 def test_ranged_only_monster_in_reach_shoots_with_disadvantage():

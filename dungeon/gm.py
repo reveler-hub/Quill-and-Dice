@@ -65,7 +65,7 @@ and runs every enemy turn. Pick fair fights for the player's level.
 - In combat, if the player describes an attack or a spell, call player_attack or player_cast for them. When their \
 message covers their whole turn, call end_player_turn: the app runs the enemies and tells you what happened.
 - Combat distance is simple: each enemy is close (within the player's reach) or far. Set far in start_combat \
-for enemies at a distance, like archers. Far enemies shoot; melee ones spend a turn closing in. When the player \
+for enemies at a distance, like archers. Far enemies shoot; melee ones move in and attack (slow ones need the whole turn to arrive). When the player \
 moves, call move_player (close, far, stand, dash, disengage); backing away provokes opportunity attacks.
 - A turn is an action, a bonus action and a move, and the state shows what's left. Only one spell slot can be \
 spent per turn. A second Light weapon strike is player_attack with offhand.

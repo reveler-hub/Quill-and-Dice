@@ -1,8 +1,8 @@
 """Combat: initiative, turns, attacks, spells and monster turns, all run locally (D&D 2024 rules).
 
 Distance is kept simple. Each enemy is either "close" (within the player's reach) or "far"
-(out of reach: you need a bow, a thrown weapon or a spell, and a melee monster has to spend
-its turn closing in).
+(about 30 feet off: you need a bow, a thrown weapon or a spell). A melee monster at far moves
+in and attacks; one slowed below 30 feet has to Dash, so it arrives without attacking.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
                          "ranged": bool(custom.get("ranged", False))}],
             "multiattack": int(custom.get("multiattack", 1)),
             "traits": [t for t in custom.get("traits", []) if t in ("pack tactics",)],
-            "size": str(custom.get("size", "medium")).lower(),
+            "size": str(custom.get("size", "medium")).lower(), "speed": int(custom.get("speed", 30)),
         }
     else:
         base = M.MONSTERS[kind]
@@ -52,7 +52,8 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         multiattack=base.get("multiattack", 1), xp=rules.CR_XP.get(base["cr"], 0),
         resist=list(base.get("resist", [])), immune=list(base.get("immune", [])),
         vulnerable=list(base.get("vulnerable", [])), prefers=base.get("prefers", ""),
-        ctype=base.get("type", ""), size=base.get("size", "medium"), saves=dict(base.get("saves", {})),
+        ctype=base.get("type", ""), size=base.get("size", "medium"), speed=base.get("speed", 30),
+        saves=dict(base.get("saves", {})),
         traits=list(base.get("traits", [])),
         specials=[{**s, "ready": True} for s in base.get("specials", [])],
         condition_immune=list(base.get("condition_immune", [])),
@@ -322,15 +323,19 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         _clear_condition(m, "prone")  # standing up uses half its movement
         stood = True
         events.append(Event("combat", f"[dim]{m.name} gets back on its feet.[/dim]", f"{m.name} stands up"))
-    can_close = not stood and not rules.cannot_move(m.conditions) and "slowed" not in m.flags
     near = m.range == "close"
 
     victim = _pick_victim(state, dice, m)  # None: the player
     special = next((s for s in m.specials if s["ready"] and not ch.grappled_by and victim is None), None)
     if special:
         return events + _use_special(state, dice, m, special) + _tick(m)
-    if not near and m.prefers == "melee" and m.melee_attack and can_close:
-        return events + _charge(m) + _tick(m)
+    if not near and m.melee_attack and (m.prefers == "melee" or not _choose_attack(state, m, False)[0]):
+        how = _closing(m, stood)
+        if how == "walk":  # it moves up and still attacks
+            events += _charge(m)
+            near = True
+        elif how == "dash":  # too slow this turn: it spends its action catching up
+            return events + _charge(m, dashed=True) + _tick(m)
     if (near and "nimble escape" in m.traits and m.bloodied and m.ranged_attack and not stood
             and not rules.cannot_move(m.conditions)):
         # Nimble Escape: a bonus-action Disengage, then it backs off and shoots this same turn
@@ -342,12 +347,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for _ in range(max(1, m.multiattack)):
         atk, adv = _choose_attack(state, m, near)
         if not atk:
-            if not near and m.melee_attack and can_close:
-                events += _charge(m)
-            else:
-                why = " (slowed)" if "slowed" in m.flags else ""
-                events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
-                                    f"{m.name} can't reach the PC"))
+            why = " (slowed)" if "slowed" in m.flags else ""
+            events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
+                                f"{m.name} can't reach the PC"))
             break
         if victim is not None:
             events += _monster_attack_ally(state, dice, m, atk, adv, victim)
@@ -537,8 +539,27 @@ def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: 
     return events + damage_monster(state, dice, t, totals, crit=crit)
 
 
-def _charge(m: Combatant) -> list[Event]:
-    m.range = "close"  # closing the distance takes its whole turn
+FAR_GAP = 30  # feet: how far a "far" enemy has to move to reach you
+
+
+def _closing(m: Combatant, stood: bool) -> str | None:
+    """How a monster at range gets to you: 'walk' (a normal move, so it can still attack), 'dash' (its whole
+    turn), or None (it can't). Slow takes 10 feet off its speed; standing up from prone costs half of it."""
+    if rules.cannot_move(m.conditions):
+        return None
+    speed = max(0, m.speed - (10 if "slowed" in m.flags else 0))
+    move = speed - (m.speed // 2 if stood else 0)
+    if move >= FAR_GAP:
+        return "walk"
+    return "dash" if speed and move + speed >= FAR_GAP else None
+
+
+def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
+    m.range = "close"
+    if dashed:
+        why = "slowed" if "slowed" in m.flags else "slow"
+        return [Event("combat", f"[#f7768e]{m.name} dashes to reach you[/] [dim](too {why} to attack as well).[/dim]",
+                      f"{m.name} dashes to close range (no attack)")]
     return [Event("combat", f"[#f7768e]{m.name} rushes in to fight you up close![/]", f"{m.name} moves to close range")]
 
 
@@ -1342,7 +1363,7 @@ def _mastery(state: GameState, dice: Dice, t: Combatant, wname: str, mastery: st
         return [Event("combat", f"   🌀 Sap: {t.name} has disadvantage on its next attack.", f"{t.name} sapped")]
     if mastery == "slow" and dealt:
         _flag(state, t, "slowed", "start")
-        return [Event("combat", f"   🐌 Slow: {t.name} is slowed and can't close in on its next turn.", f"{t.name} slowed")]
+        return [Event("combat", f"   🐌 Slow: {t.name}'s speed drops by 10 feet until your next turn.", f"{t.name} slowed")]
     if mastery == "vex" and dealt:
         _flag(state, t, "vexed", "end")
         return [Event("combat", f"   🎯 Vex: you have advantage on your next attack against {t.name}.", f"{t.name} vexed")]

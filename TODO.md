@@ -6,11 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **Melee monsters can be locked out of a fight [V].** A "far" monster spends its whole turn closing in.
-      Slow stops it closing at all, and Push sends it back to far (`combat.py` monster_turn, `_mastery`). In 2024
-      a creature moves *and* attacks. Fix: closing in uses the monster's move and it still attacks. Slow and Push
-      should only matter against something already moving its full distance. Push should be optional, since at
-      level 5 it pushes the target out of reach before the second attack.
 - [ ] **Spell durations never run out [V].** Shield of Faith stayed active 10 hours later, and Hunter's Mark
       could be moved a day later. Fix: clear 1-minute spells when combat ends, and expire the others with
       `state.advance` (Shield of Faith 10 min, Hunter's Mark 1 h, Bless 1 min).
@@ -37,6 +32,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Melee monsters move and attack in the same turn. "Far" is about 30 feet; monsters have a speed (wolf 40,
+      zombie 20, most 30). One that's too slow to cover it (a zombie, Slow mastery, standing up from prone)
+      Dashes and arrives without attacking, and one that's held can't come at all. Push already asks first.
 
 - [x] Prone no longer sticks after a fight: you get up when combat ends, when you come round outside a fight, and
       when an old save that left you lying down is loaded. `/stand` works outside combat too (it's free there).

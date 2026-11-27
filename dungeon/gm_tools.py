@@ -22,7 +22,7 @@ CUSTOM_STATS = {"type": "object", "description": "Stats for a creature not in th
     "attack_name": {"type": "string"}, "attack_bonus": {"type": "integer"},
     "damage": {"type": "string"}, "damage_type": {"type": "string"},
     "ranged": {"type": "boolean"}, "multiattack": {"type": "integer"},
-    "cr": {"type": "string"},
+    "cr": {"type": "string"}, "speed": {"type": "integer", "description": "Feet; default 30."},
     "size": {"type": "string", "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"]}}}
 
 TOOLS: list[dict] = [

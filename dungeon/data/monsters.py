@@ -14,6 +14,8 @@ Attack fields:
   adv_extra extra dice of the same type when the attack roll had advantage
   on_hit    {"condition": "prone"} or {"grapple": escape DC}
   adv_vs_grappled  advantage against a target this monster is grappling
+
+Speed is 30 feet unless a block says otherwise.
 """
 
 
@@ -59,7 +61,7 @@ MONSTERS: dict[str, dict] = {
         "traits": ["nimble escape", "redirect attack"],
     },
     "wolf": {
-        "name": "Wolf", "type": "beast", "ac": 12, "hp": 11, "cr": "1/4",
+        "name": "Wolf", "type": "beast", "ac": 12, "hp": 11, "cr": "1/4", "speed": 40,
         "abilities": _ab(14, 15, 12, 3, 12, 6),
         "attacks": [_atk("Bite", 4, "1d6+2", "piercing", on_hit={"condition": "prone"})],
         "traits": ["pack tactics"],
@@ -71,7 +73,7 @@ MONSTERS: dict[str, dict] = {
         "vulnerable": ["bludgeoning"], "immune": ["poison"], "condition_immune": ["exhaustion", "poisoned"],
     },
     "zombie": {
-        "name": "Zombie", "type": "undead", "ac": 8, "hp": 15, "cr": "1/4",
+        "name": "Zombie", "type": "undead", "ac": 8, "hp": 15, "cr": "1/4", "speed": 20,
         "abilities": _ab(13, 6, 16, 3, 6, 5), "saves": {"WIS": 0},
         "attacks": [_atk("Slam", 3, "1d8+1", "bludgeoning")],
         "immune": ["poison"], "condition_immune": ["exhaustion", "poisoned"],
