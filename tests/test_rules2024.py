@@ -546,3 +546,40 @@ def test_bloodied_goblin_uses_nimble_escape_to_back_off_and_shoot():
     events = combat.end_turn(s, d)
     text = " ".join(e.text for e in events)
     assert "Nimble Escape" in text and g.range == "far" and "Shortbow" in text
+
+
+# ── Spell scrolls ───────────────────────────────────────────────────────────
+
+def test_scroll_names_are_recognised():
+    from dungeon.data import equipment as E
+    assert E.scroll_spell("spell scroll (cure wounds)") == "cure wounds"
+    assert E.scroll_spell("Scroll of Magic Missile") == "magic missile"
+    assert E.kind_of("spell scroll (bless)") == "scroll" and E.scroll_spell("scroll case") is None
+
+
+def test_reading_a_scroll_casts_without_a_slot_and_uses_it_up():
+    s, d = game(20, 1, 4, 4)
+    ch = s.character
+    ch.hp = 10
+    ch.add_item("spell scroll (cure wounds)")
+    events = commands.handle(s, d, "/read spell scroll").events
+    assert "from a scroll, which crumbles to dust" in events[0].text
+    assert ch.hp > 10 and ch.slots_used[0] == 0 and not ch.find_item("spell scroll")
+
+
+def test_a_scroll_off_your_class_list_means_nothing_to_you():
+    s, d = game()
+    s.character.add_item("spell scroll (magic missile)")
+    events = commands.handle(s, d, "/use spell scroll").events
+    assert events[0].kind == "error" and "isn't on the ranger spell list" in events[0].text
+    assert s.character.find_item("spell scroll (magic missile)")
+
+
+def test_a_scroll_uses_its_own_attack_bonus_and_save_dc():
+    ch = hero("cleric", "dwarf")
+    ch.add_item("spell scroll (guiding bolt)")
+    s, d = fight(ch, ["goblin", "goblin"], 20, 1, 1, 15, 4, 4, 4, 4)
+    opts = dict(combat.turn_options(s))
+    assert "/use spell scroll (guiding bolt) at goblin warrior" in opts["Action"]
+    events = commands.handle(s, d, "/use spell scroll (guiding bolt) at goblin warrior").events
+    assert "(scroll +5)" in events[1].text and ch.slots_used[0] == 0

@@ -84,7 +84,9 @@ the state always says whether they do.
 - Messages from the app arrive as <sheet> (the character sheet, sent again whenever it changes), <state> \
 (the current situation) and <mechanics> (what was just resolved). \
 Narrate the mechanics vividly but faithfully: a miss is a miss, and damage is exactly what was reported.
-- Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct.
+- Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct. \
+A spell scroll is an item named like "spell scroll (cure wounds)", for one of the spells the app knows: the \
+player reads it with use_item to cast it without a slot, if it's on their class's spell list.
 
 Style:
 - Second person, present tense. Usually one or two short paragraphs. Keep combat narration to a few punchy sentences.

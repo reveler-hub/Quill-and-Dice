@@ -23,7 +23,8 @@ from ..gm import GameMaster, TurnResult, make_game_master
 from ..rules import titled
 from ..state import SAVE_DIR, GameState
 
-ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🫙", "gear": "•"}
+ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🫙", "scroll": "📜",
+         "gear": "•"}
 
 
 def gm_markup(text: str) -> str:

@@ -21,7 +21,9 @@ engine, and **[R]** means it was found by reading the code.
       XP budget, or have the tool report how dangerous the fight is.
 - [ ] **No level 2 or 3 spells.** Casters get L2 and L3 slots but nothing to cast with them, and level-up never
       teaches new spells. Add the common ones (Misty Step, Scorching Ray, Spiritual Weapon, Aid, Fireball,
-      Spirit Guardians...) and learning spells on level-up.
+      Spirit Guardians...) and learning spells on level-up. Then add learning spells from a teacher (a GM
+      tool) and a wizard copying a scroll into their spellbook (2 hours and 50 GP per spell level). Both have
+      nothing to teach until there are more spells than each class starts with.
 - [ ] **No Shield or Mage Armor** for the wizard (AC 12, 8 HP at level 1, alone). Also add Guidance, Spare the
       Dying and more cantrips.
 
@@ -48,12 +50,15 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] No way to learn spells or copy scrolls.
 
 ## New-player experience
 
 
 ## Done
+
+- [x] Spell scrolls: an item like "spell scroll (cure wounds)". `/use` or `/read` casts it without a slot if
+      it's on your class's list, using the scroll's DC and attack bonus (DC 13, +5 for level 1), and it crumbles.
+      The turn list offers readable scrolls, and the GM knows how to hand them out.
 
 - [x] Companions: NPCs who travel with you and fight beside you (`state.Companion`, GM tool `companion`).
       The app runs their turns, monsters can attack them, and at 0 HP they're down, not dead. HP carries between

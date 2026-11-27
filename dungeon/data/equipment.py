@@ -157,6 +157,19 @@ def throwable(name: str) -> dict | None:
     return THROWABLES.get(THROWABLE_ALIASES.get(n, n))
 
 
+# 2024 Spell Scroll: the spell's level sets the save DC and attack bonus when you cast from the scroll.
+SCROLL_STATS = {0: (13, 5), 1: (13, 5), 2: (13, 5), 3: (15, 7), 4: (15, 7), 5: (17, 9), 6: (17, 9),
+                7: (18, 10), 8: (18, 10), 9: (19, 11)}
+_SCROLL = re.compile(r"^(?:spell )?scroll (?:of )?\(?([a-z' ]+?)\)?$")
+
+
+def scroll_spell(name: str) -> str | None:
+    """The spell on a scroll: 'spell scroll (cure wounds)' or 'scroll of cure wounds' -> 'cure wounds'."""
+    from . import spells as S
+    m = _SCROLL.match(" ".join(name.lower().split()))
+    return S.find(m.group(1)) if m else None
+
+
 def kind_of(name: str) -> str:
     n, _ = split_magic(name)
     if n in WEAPONS:
@@ -169,4 +182,6 @@ def kind_of(name: str) -> str:
         return "consumable"
     if throwable(n):
         return "throwable"
+    if scroll_spell(n):
+        return "scroll"
     return "gear"

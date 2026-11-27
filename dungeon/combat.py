@@ -981,6 +981,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         action.append(f"/attack {name}" + (f" ({n} attacks)" if n > 1 else ""))
         if not enc.action_used:  # Action Surge's extra action can't cast spells
             action += [_cast_hint(s, name, hurt) for s in _castable(state, "action")]
+            action += [_scroll_hint(item, key, name, hurt) for item, key in _readable_scrolls(ch, "action")]
         if ch.grappled_by:
             action.append("/escape")
         throwable = next((i.name for i in ch.inventory if E.throwable(i.name)), None)
@@ -1003,6 +1004,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             if not marked or not marked.active:
                 bonus.append(f"/cast hunter's mark at {name} (move your mark, free)")
         bonus += [_cast_hint(s, name, hurt) for s in _castable(state, "bonus")]
+        bonus += [_scroll_hint(item, key, name, hurt) for item, key in _readable_scrolls(ch, "bonus")]
         if offhand and not offhand[1]:
             bonus.append(offhand[0])
         if any(E.kind_of(i.name) == "consumable" for i in ch.inventory):
@@ -1051,6 +1053,20 @@ def _castable(state: GameState, time: str) -> list[str]:
         if free or slot:
             out.append(key)
     return out
+
+
+def _readable_scrolls(ch, time: str) -> list[tuple[str, str]]:
+    """Spell scrolls you could read now: (item name, spell), for spells on your class's list."""
+    out = []
+    for item in ch.inventory:
+        key = E.scroll_spell(item.name)
+        if key and S.SPELLS[key]["time"] == time and (key in S.CLASS_SPELLS.get(ch.cls, []) or key in ch.spells):
+            out.append((item.name, key))
+    return out
+
+
+def _scroll_hint(item: str, key: str, target: str, hurt_ally: str | None = None) -> str:
+    return _cast_hint(key, target, hurt_ally).replace(f"/cast {key}", f"/use {item}", 1)
 
 
 def _cast_hint(key: str, target: str, hurt_ally: str | None = None) -> str:
@@ -1680,6 +1696,8 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
     item = state.character.find_item(name)
     if item and E.throwable(item.name):
         return throw_item(state, dice, item.name, target)
+    if item and E.scroll_spell(item.name):
+        return cast_spell(state, dice, E.scroll_spell(item.name), [target] if target else None, scroll=item.name)
     return actions.use_item(state, dice, name)
 
 
@@ -1796,18 +1814,28 @@ def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, 
 # ── Spells ──────────────────────────────────────────────────────────────────
 
 def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | None = None,
-               slot: int | None = None) -> list[Event]:
+               slot: int | None = None, scroll: str | None = None) -> list[Event]:
+    """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll."""
     ch = state.character
     enc = state.encounter
     key = S.find(spell)
     if not key:
         return [error(f"Unknown spell '{spell}'.")]
-    if key not in ch.spells:
+    if scroll:
+        if key not in S.CLASS_SPELLS.get(ch.cls, []) and key not in ch.spells:
+            return [error(f"The scroll's writing means nothing to you: {titled(key)} isn't on the {ch.cls} spell "
+                          "list. Someone who casts it could use it, or you could sell it.")]
+    elif key not in ch.spells:
         return [error(f"You don't know {titled(key)}. Your spells: {', '.join(titled(s) for s in ch.spells) or 'none'}.")]
     sp = S.SPELLS[key]
     moving_mark = key == "hunter's mark" and ch.concentration == "hunter's mark"
-    free = None  # a feature that casts it without a slot
-    if sp["level"] == 0 or moving_mark:
+    free = None  # a feature (or a scroll) that casts it without a slot
+    spell_dc, attack_parts = ch.spell_dc, ch.spell_attack_parts()
+    if scroll:  # no slot: the scroll is used up instead, and its level sets the DC and attack bonus
+        slot, free = 0, "scroll"
+        spell_dc, bonus = E.SCROLL_STATS[sp["level"]]
+        attack_parts = [("scroll", bonus)]
+    elif sp["level"] == 0 or moving_mark:
         slot = 0
     elif key == "hunter's mark" and not slot and ch.uses_left("favored enemy"):
         slot, free = 0, "favored enemy"
@@ -1854,13 +1882,16 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         ch.slots_used[slot - 1] += 1
         if enc:
             enc.slot_spell_cast = True
-    if free:
+    if free == "scroll":
+        ch.remove_item(scroll)
+    elif free:
         ch.spend_use(free)
     events: list[Event] = []
     if sp.get("concentration") and not moving_mark:
         events += actions.drop_concentration(state)
         ch.concentration = key
-    slot_note = f" (level {slot} slot)" if slot else (f" (free: {titled(free)})" if free else "")
+    slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else f" (level {slot} slot)" if slot
+                 else f" (free: {titled(free)})" if free else "")
     events.insert(0, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",
                            f"PC casts {key}{slot_note}" + (f" at {', '.join(c.name for c in chosen)}" if chosen else "")))
     events += _reveal(state)
@@ -1880,7 +1911,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if flag in t.flags:
                 del t.flags[flag]
                 sources.append(1)
-        r, notes = d20_test(state, dice, ch.spell_attack_parts(), rules.combine(*sources), target=t.ac, attack=True,
+        r, notes = d20_test(state, dice, attack_parts, rules.combine(*sources), target=t.ac, attack=True,
                             label=f"Your {titled(key)} spell attack on {t.name}")
         crit = r.natural == 20
         hit = crit or (r.natural != 1 and r.total >= t.ac)
@@ -1906,7 +1937,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         dmg = dice.roll(_scaled(sp, ch.level, extra_levels))
         events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
         for t in chosen:
-            ev, ok = _monster_save(dice, t, sp["save"], ch.spell_dc)
+            ev, ok = _monster_save(dice, t, sp["save"], spell_dc)
             amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
             events.append(ev)
             events += damage_monster(state, dice, t, {sp["type"]: amount})

@@ -393,4 +393,4 @@ COMMANDS = {
 }
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
-           "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use"}
+           "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use"}
