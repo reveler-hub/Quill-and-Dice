@@ -16,6 +16,15 @@ from .dice import Dice, DiceError
 from .events import Event, error, info
 from .state import GameState, Quest
 
+# Stats for a creature not in the monster list (enemies and companions alike).
+CUSTOM_STATS = {"type": "object", "description": "Stats for a creature not in the list.", "properties": {
+    "ac": {"type": "integer"}, "hp": {"type": "integer"}, "dex": {"type": "integer"},
+    "attack_name": {"type": "string"}, "attack_bonus": {"type": "integer"},
+    "damage": {"type": "string"}, "damage_type": {"type": "string"},
+    "ranged": {"type": "boolean"}, "multiattack": {"type": "integer"},
+    "cr": {"type": "string"},
+    "size": {"type": "string", "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"]}}}
+
 TOOLS: list[dict] = [
     {
         "name": "request_roll",
@@ -39,6 +48,7 @@ TOOLS: list[dict] = [
     {
         "name": "start_combat",
         "description": "Start a fight (or add reinforcements to one). The app rolls initiative and runs all monster turns. "
+                       "The player's companions join automatically. "
                        f"Known monsters: {', '.join(sorted(M.MONSTERS))}. For anything else, give 'custom' stats.",
         "input_schema": {"type": "object", "properties": {
             "enemies": {"type": "array", "items": {"type": "object", "properties": {
@@ -48,13 +58,7 @@ TOOLS: list[dict] = [
                 "range": {"type": "string", "enum": ["close", "far"],
                           "description": "close (default): within reach of the player. far: at a distance, "
                                          "e.g. archers on a ridge. Far enemies shoot if they can."},
-                "custom": {"type": "object", "description": "Stats for a creature not in the list.", "properties": {
-                    "ac": {"type": "integer"}, "hp": {"type": "integer"}, "dex": {"type": "integer"},
-                    "attack_name": {"type": "string"}, "attack_bonus": {"type": "integer"},
-                    "damage": {"type": "string"}, "damage_type": {"type": "string"},
-                    "ranged": {"type": "boolean"}, "multiattack": {"type": "integer"},
-                    "cr": {"type": "string"},
-                    "size": {"type": "string", "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"]}}},
+                "custom": CUSTOM_STATS,
             }, "required": ["kind"]}},
             "surprise": {"type": "string", "enum": ["none", "enemies_surprised", "player_surprised"],
                          "description": "Whoever is caught unawares rolls initiative with disadvantage."},
@@ -113,7 +117,8 @@ TOOLS: list[dict] = [
         "name": "player_action",
         "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth), escape (break a "
                        "grapple or web), and features: second_wind, action_surge, steady_aim, adrenaline_rush, "
-                       "breath_weapon, divine_spark (radiant damage to a target; it can't heal the player), turn_undead, preserve_life, "
+                       "breath_weapon, divine_spark (radiant damage to an enemy, or healing for a companion; never the player), "
+                       "turn_undead, preserve_life, "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
                        "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
@@ -121,7 +126,7 @@ TOOLS: list[dict] = [
             "action": {"type": "string", "enum": ["dodge", "hide", "escape", "dash", "disengage", "second_wind",
                                                   "action_surge", "steady_aim", "adrenaline_rush", "breath_weapon",
                                                   "divine_spark", "turn_undead", "preserve_life", "clouds_jaunt"]},
-            "target": {"type": "string", "description": "Enemy, for divine_spark or breath_weapon."},
+            "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for divine_spark."},
         }, "required": ["action"]},
     },
     {
@@ -199,6 +204,22 @@ TOOLS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "condition": {"type": "string", "enum": sorted(rules.CONDITIONS)}, "active": {"type": "boolean"},
         }, "required": ["condition", "active"]},
+    },
+    {
+        "name": "companion",
+        "description": "An NPC joins the player (join), leaves (leave), or is healed by something in the story (heal). "
+                       "Companions fight beside the player in every fight: the app runs their turns, monsters may "
+                       "attack them, and at 0 HP they're down, not dead. Their HP carries between fights, and rests "
+                       "heal them. For join, give a stat block from the monster list (tough for a guard or soldier, "
+                       "bandit for a scrappy fighter...) or custom stats.",
+        "input_schema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["join", "leave", "heal"]},
+            "name": {"type": "string"},
+            "kind": {"type": "string", "description": f"For join: one of {', '.join(sorted(M.MONSTERS))}, or a "
+                                                      "made-up kind together with custom stats."},
+            "custom": CUSTOM_STATS,
+            "dice": {"type": "string", "description": "For heal: dice to roll, e.g. 2d4+2."},
+        }, "required": ["action", "name"]},
     },
     {
         "name": "grant_inspiration",
@@ -420,6 +441,19 @@ def _player_action(state, dice, a):
     return combat.take_action(state, dice, act)
 
 
+def _companion(state, dice, a):
+    act = a["action"]
+    if act == "join":
+        return combat.companion_join(state, dice, a["name"], a.get("kind") or "tough", a.get("custom"))
+    if act == "leave":
+        return combat.companion_leave(state, a["name"])
+    ally = combat.find_ally(state, a["name"])
+    if not ally:
+        return [error(f"No companion called '{a['name']}'.")]
+    r = dice.roll(a.get("dice") or "2d4+2")
+    return [Event("roll", f"💚 {ally.name} is healed · {r.detail()}")] + combat.heal_ally(state, ally, max(0, r.total))
+
+
 def _grant_inspiration(state, dice, a):
     ch = state.character
     if ch.heroic_inspiration:
@@ -467,7 +501,7 @@ _HANDLERS = {
     "end_combat": _end_combat, "player_attack": _player_attack, "player_cast": _player_cast,
     "end_player_turn": _end_player_turn, "move_player": _move_player, "affect_enemy": _affect_enemy,
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
-    "grant_inspiration": _grant_inspiration, "damage_player": _damage_player, "heal_player": _heal_player,
+    "grant_inspiration": _grant_inspiration, "companion": _companion, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
     "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest,
 }

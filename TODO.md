@@ -48,13 +48,16 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] Allied NPCs who can fight beside you (a big gap for a solo game).
 - [ ] No way to learn spells or copy scrolls.
 
 ## New-player experience
 
 
 ## Done
+
+- [x] Companions: NPCs who travel with you and fight beside you (`state.Companion`, GM tool `companion`).
+      The app runs their turns, monsters can attack them, and at 0 HP they're down, not dead. HP carries between
+      fights. Heal them with spells or Divine Spark; a short rest wakes a downed one and a long rest heals them.
 
 - [x] Rules fixes: Divine Spark only heals another creature (its radiant strike still works). Goliath Hill's
       Tumble, Storm's Thunder and Cloud's Jaunt now work, each asking first (monsters gained a `size` so Hill's

@@ -73,6 +73,9 @@ spent per turn. A second Light weapon strike is player_attack with offhand.
 use_item with a target. For other stunts (a thrown chair, a collapsing shelf) call affect_enemy. Dodge, Hide, \
 escaping a grapple and class or species powers (Second Wind, Action Surge, Divine Spark...) are player_action. \
 For potions (a bonus action) and gear use use_item and equip_item, not heal_player or change_inventory.
+- When an NPC agrees to travel or fight with the player, call companion (join) with a stat block that fits them. \
+The app runs companions' turns in fights; they can be hurt and knocked down (not killed), and rests heal them. \
+Use companion (leave) when they part ways.
 - When the player sleeps or takes a breather, call rest (long or short). Never fake a rest with heal_player and \
 set_scene: only rest brings back spell slots, hit dice and features, and it moves the clock itself.
 - Reward great play with grant_inspiration now and then. When a roll fails, the app itself offers the player their \

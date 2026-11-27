@@ -25,7 +25,7 @@ class Combatant:
     vulnerable: list[str] = field(default_factory=list)
     conditions: list[str] = field(default_factory=list)
     timers: dict[str, int] = field(default_factory=dict)  # condition -> rounds left
-    status: str = "active"  # active | dead | fled | surrendered
+    status: str = "active"  # active | dead | fled | surrendered | down (an ally at 0 HP)
     range: str = "close"  # close (within reach of the player) | far
     reaction_used: bool = False
     prefers: str = ""  # "melee": charges in even when it could shoot
@@ -37,6 +37,7 @@ class Combatant:
     condition_immune: list[str] = field(default_factory=list)
     flags: dict[str, list] = field(default_factory=dict)  # short effects: sapped, vexed, guided, slowed, burning...
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent
+    ally: bool = False  # a companion fighting on the player's side; the app runs its turns
 
     @property
     def melee_attack(self) -> dict | None:
@@ -105,7 +106,13 @@ class Encounter:
         return bool(self.combatants) and self.current().is_player
 
     def enemies(self) -> list[Combatant]:
-        return [c for c in self.combatants if not c.is_player]
+        return [c for c in self.combatants if not c.is_player and not c.ally]
+
+    def allies(self) -> list[Combatant]:
+        return [c for c in self.combatants if c.ally]
+
+    def active_allies(self) -> list[Combatant]:
+        return [c for c in self.allies() if c.active]
 
     def active_enemies(self) -> list[Combatant]:
         return [c for c in self.enemies() if c.active]
@@ -150,5 +157,6 @@ class Encounter:
     @classmethod
     def from_dict(cls, d: dict) -> Encounter:
         d = dict(d)
-        d["combatants"] = [Combatant(**c) for c in d["combatants"]]
+        known = Combatant.__dataclass_fields__
+        d["combatants"] = [Combatant(**{k: v for k, v in c.items() if k in known}) for c in d["combatants"]]
         return cls(**d)

@@ -15,6 +15,20 @@ LOG_LIMIT = 300
 
 
 @dataclass
+class Companion:
+    """An NPC travelling with the player, who fights beside them. Their HP carries over between fights."""
+    name: str
+    kind: str  # a monster stat block (e.g. "tough"), or a made-up kind when custom stats are given
+    hp: int
+    hp_max: int
+    custom: dict | None = None  # stats for a creature not in the monster list
+
+    @property
+    def down(self) -> bool:
+        return self.hp <= 0
+
+
+@dataclass
 class Quest:
     title: str
     status: str = "active"  # active | completed | failed
@@ -26,6 +40,7 @@ class GameState:
     character: Character
     encounter: Encounter | None = None
     quests: list[Quest] = field(default_factory=list)
+    companions: list[Companion] = field(default_factory=list)
     location: str = "Unknown"
     day: int = 1
     minutes: int = 8 * 60  # time of day, minutes after midnight
@@ -94,6 +109,13 @@ class GameState:
             else:
                 turn = f"{enc.current().name}'s turn"
             lines.append(f"COMBAT round {enc.round}, {turn}: {foes}")
+        if self.companions:
+            allies = {a.name: a for a in self.encounter.allies()} if self.encounter else {}
+            def mate(c):
+                a = allies.get(c.name)
+                hp, mx = (a.hp, a.hp_max) if a else (c.hp, c.hp_max)
+                return f"{c.name} ({c.kind}, {hp}/{mx} HP" + (", down" if hp <= 0 else "") + ")"
+            lines.append("Companions: " + "; ".join(mate(c) for c in self.companions))
         active = [q.title for q in self.quests if q.status == "active"]
         if active:
             lines.append("Quests: " + "; ".join(active))
@@ -114,6 +136,7 @@ class GameState:
             "character": self.character.to_dict(),
             "encounter": self.encounter.to_dict() if self.encounter else None,
             "quests": [asdict(q) for q in self.quests],
+            "companions": [asdict(c) for c in self.companions],
             "location": self.location, "day": self.day, "minutes": self.minutes,
             "pending_roll": self.pending_roll, "log": self.log,
             "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
@@ -126,12 +149,25 @@ class GameState:
             character=Character.from_dict(d["character"]),
             encounter=Encounter.from_dict(d["encounter"]) if d.get("encounter") else None,
             quests=[Quest(**q) for q in d.get("quests", [])],
+            companions=[Companion(**c) for c in d.get("companions", [])],
             location=d.get("location", "Unknown"), day=d.get("day", 1),
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
             log=d.get("log", []), gm_history=d.get("gm_history", []),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
             gm_session_id=d.get("gm_session_id"),
         )
+
+    def companion(self, query: str | None) -> Companion | None:
+        """Find a companion by name, or part of it ("sildar" finds "Sildar Hallwinter")."""
+        q = " ".join((query or "").lower().split())
+        if not q:
+            return None
+        for test in (lambda n: n == q, lambda n: n.startswith(q), lambda n: q in n,
+                     lambda n: set(q.split()) <= set(n.split())):
+            hit = next((c for c in self.companions if test(c.name.lower())), None)
+            if hit:
+                return hit
+        return None
 
     def save_path(self) -> Path:
         slug = re.sub(r"[^a-z0-9]+", "-", self.character.name.lower()).strip("-") or "hero"

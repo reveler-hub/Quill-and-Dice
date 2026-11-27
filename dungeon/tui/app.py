@@ -128,6 +128,10 @@ class SidePanel(VerticalScroll):
                 if cb.is_player:
                     yield Static(f"{mark} {cb.name.split()[0]:<13}[dim]{cb.initiative:>3}[/dim]  {c.hp}/{c.hp_max}",
                                  classes="combatant player")
+                elif cb.ally:
+                    hp = f"{cb.hp}/{cb.hp_max}" if cb.active else cb.status
+                    yield Static(f"{mark} [#9ece6a]{_short(cb.name):<13}[/][dim]{cb.initiative:>3}[/dim]  {hp} "
+                                 "[dim]ally[/dim]", classes="combatant")
                 elif cb.active:
                     where = "[#f7768e]close[/]" if cb.range == "close" else "[#7dcfff]far[/]"
                     yield Static(f"{mark} {_short(cb.name):<13}[dim]{cb.initiative:>3}[/dim]  {_bar(cb.hp / cb.hp_max)} {where}",
@@ -146,6 +150,12 @@ class SidePanel(VerticalScroll):
                     else:
                         yield Static(f"[dim]○ {part} (used)[/dim]", classes="row")
                 yield Static(f"{fmt_command('/end')} [dim]when you're done[/dim]", classes="row")
+
+        if s.companions and not enc:
+            yield Static("COMPANIONS", classes="section-title")
+            for comp in s.companions:
+                hp = f"{comp.hp}/{comp.hp_max} HP" if not comp.down else "[#f7768e]down[/]"
+                yield Static(f"🛡 [#9ece6a]{_short(comp.name, 18)}[/] {hp}", classes="row")
 
         if any(c.slots_max) or c.spells:
             yield Static("SPELLS", classes="section-title")

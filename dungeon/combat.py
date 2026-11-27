@@ -19,7 +19,7 @@ from .dice import parse as parse_dice
 from .encounter import Combatant, Encounter
 from .events import Event, error, info
 from .rules import titled
-from .state import GameState
+from .state import Companion, GameState
 
 HIT = "[b #9ece6a]HIT[/]"
 MISS = "[dim]MISS[/dim]"
@@ -101,6 +101,12 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
                                         dex_mod=ch.initiative, is_player=True))
         surprised = " [dim](surprised!)[/dim]" if surprise == "player_surprised" else ""
         events.append(Event("roll", with_notes(f"🎲 [b]Initiative[/b] · {r.detail()}{surprised}", notes)))
+    if not joining:
+        for i, comp in enumerate(c for c in state.companions if not c.down):
+            ally = _ally_combatant(comp, i + 1)
+            ally.initiative = dice.roll(f"1d20{signed(ally.dex_mod)}").total
+            enc.combatants.append(ally)
+            events.append(Event("combat", f"[#9ece6a]🛡 {ally.name} fights at your side.[/]", f"{ally.name} fights with the PC"))
     for m in new:
         adv = -1 if surprise == "enemies_surprised" and not joining else 0
         m.initiative = dice.roll(f"1d20{signed(m.dex_mod)}", adv).total
@@ -140,6 +146,13 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     state.encounter = None
     ch.marked = None
     actions.release_grapple(state)
+    downed = []
+    for a in enc.allies():
+        comp = state.companion(a.name)
+        if comp:
+            comp.hp = max(0, min(a.hp, comp.hp_max))
+            if comp.down:
+                downed.append(comp.name)
     if enc.thrown:
         for name in enc.thrown:
             ch.add_item(name)
@@ -150,6 +163,10 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
              "player_fled": "You escape!", "player_down": "You have fallen…"}.get(outcome, "Combat ends.")
     events = [Event("combat", f"[b #9ece6a]🏆 {label}[/]" if outcome != "player_down" else f"[b #f7768e]{label}[/]",
                     f"Combat over: {outcome}")]
+    if downed:
+        events.append(info(f"[#e0af68]{', '.join(downed)} {'is' if len(downed) == 1 else 'are'} down but still "
+                           "breathing. Healing brings them round; so does a rest.[/]",
+                           f"Companions down (0 HP, stable): {', '.join(downed)}"))
     if enc.thrown and outcome != "player_down":
         events.append(info(f"[dim]You gather up your thrown weapons ({', '.join(enc.thrown)}).[/dim]"))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
@@ -200,8 +217,8 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 _begin_player_turn(state)
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
-            events += monster_turn(state, dice, c)
-            if not enc.active_enemies():  # it fell on its own turn (Storm's Thunder)
+            events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
+            if not enc.active_enemies():  # the last enemy fell (to an ally, or Storm's Thunder)
                 return events + end_combat(state, "victory")
         events += _advance(enc)
     return events
@@ -264,7 +281,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         else:
             events.append(Event("combat", f"[dim]{m.name} can't act.[/dim]", f"{m.name} can't act"))
         return events + _tick(m)
-    if ch.hp <= 0 or ch.death.dead or not m.attacks:
+    player_down = ch.hp <= 0 or ch.death.dead
+    if not m.attacks or (player_down and not state.encounter.active_allies()):
         return events + _tick(m)
     for sp in m.specials:  # Recharge abilities roll a d6 at the start of the monster's turn
         if not sp["ready"] and dice.roll("1d6").total >= sp.get("recharge", 6):
@@ -284,7 +302,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     can_close = not stood and not rules.cannot_move(m.conditions) and "slowed" not in m.flags
     near = m.range == "close"
 
-    special = next((s for s in m.specials if s["ready"] and not ch.grappled_by), None)
+    victim = _pick_victim(state, dice, m)  # None: the player
+    special = next((s for s in m.specials if s["ready"] and not ch.grappled_by and victim is None), None)
     if special:
         return events + _use_special(state, dice, m, special) + _tick(m)
     if not near and m.prefers == "melee" and m.melee_attack and can_close:
@@ -307,6 +326,15 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
                                     f"{m.name} can't reach the PC"))
             break
+        if victim is not None:
+            events += _monster_attack_ally(state, dice, m, atk, adv, victim)
+            if not m.active:
+                break
+            if not victim.active:  # it falls: the rest of the attacks go to someone else
+                victim = _pick_victim(state, dice, m)
+                if victim is None and (ch.hp <= 0 or ch.death.dead):
+                    break
+            continue
         hp_before = ch.hp
         events += _monster_attack(state, dice, m, atk, adv)
         if ch.hp <= 0 or not m.active:
@@ -321,6 +349,169 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             if ch.hp <= 0:
                 break
     return events + _tick(m)
+
+
+# ── Companions ──────────────────────────────────────────────────────────────
+
+def _ally_combatant(comp: Companion, n: int) -> Combatant:
+    a = make_monster(comp.kind, comp.name, f"ally-{n}", comp.custom)
+    a.ally, a.xp, a.range = True, 0, "close"
+    a.hp, a.hp_max = comp.hp, comp.hp_max
+    return a
+
+
+def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: dict | None = None) -> list[Event]:
+    """An NPC joins the player. Mid-fight, they join it straight away."""
+    if state.companion(name) and state.companion(name).name.lower() == name.lower():
+        return [error(f"{name} is already with you.")]
+    key = re.sub(r"\W+", "-", kind.lower()) if custom else M.find(kind)
+    if not key:
+        return [error(f"Unknown stat block '{kind}'. Known: {', '.join(sorted(M.MONSTERS))}. Or pass custom stats.")]
+    m = make_monster(key, name, "new", custom)
+    comp = Companion(name=name, kind=key, hp=m.hp, hp_max=m.hp_max, custom=custom)
+    state.companions.append(comp)
+    events = [info(f"🛡 [b]{name}[/b] joins you ({m.hp} HP, AC {m.ac}). They'll fight at your side.",
+                   f"{name} joins the PC as a companion ({key}, {m.hp} HP, AC {m.ac})")]
+    enc = state.encounter
+    if enc:
+        ally = _ally_combatant(comp, len(enc.allies()) + 1)
+        ally.initiative = dice.roll(f"1d20{signed(ally.dex_mod)}").total
+        current = enc.current().id
+        enc.combatants.append(ally)
+        enc.combatants.sort(key=lambda c: (-c.initiative, -c.dex_mod, not c.is_player))
+        enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current)
+        events.append(Event("combat", f"[#9ece6a]{name} joins the fight![/]", f"{name} joins the fight"))
+    return events
+
+
+def companion_leave(state: GameState, name: str) -> list[Event]:
+    comp = state.companion(name)
+    if not comp:
+        return [error(f"No companion called '{name}'.")]
+    state.companions.remove(comp)
+    if state.encounter:
+        for a in state.encounter.allies():
+            if a.name == comp.name:
+                a.status = "fled"
+    return [info(f"{comp.name} goes their own way.", f"{comp.name} leaves the party")]
+
+
+def find_ally(state: GameState, query: str | None) -> Combatant | Companion | None:
+    """An ally to heal: their combatant during a fight, otherwise the companion record."""
+    comp = state.companion(query)
+    if not comp:
+        return None
+    if state.encounter:
+        return next((a for a in state.encounter.allies() if a.name == comp.name), comp)
+    return comp
+
+
+def heal_ally(state: GameState, ally: Combatant | Companion, amount: int) -> list[Event]:
+    before = ally.hp
+    ally.hp = min(ally.hp_max, ally.hp + max(0, amount))
+    events = [Event("info", f"[#9ece6a]💚 {ally.name} regains {ally.hp - before} HP[/] ({ally.hp}/{ally.hp_max}).",
+                    f"{ally.name} healed {ally.hp - before}, now {ally.hp}/{ally.hp_max}")]
+    if isinstance(ally, Combatant):
+        if ally.status == "down" and ally.hp > 0:
+            ally.status = "active"
+            events.append(info(f"[#9ece6a]{ally.name} gets back up![/]", f"{ally.name} is back up"))
+        comp = state.companion(ally.name)
+        if comp:
+            comp.hp = ally.hp
+    elif before == 0 and ally.hp > 0:
+        events.append(info(f"[#9ece6a]{ally.name} comes round.[/]", f"{ally.name} is conscious again"))
+    return events
+
+
+def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None:
+    """Who a monster goes for: the player (None) or one of their allies. They stand together, so anyone
+    the monster can reach is fair game."""
+    allies = state.encounter.active_allies()
+    if not allies:
+        return None
+    ch = state.character
+    pool: list[Combatant | None] = ([] if ch.hp <= 0 or ch.death.dead else [None]) + allies
+    if len(pool) == 1:
+        return pool[0]
+    return pool[dice.roll(f"1d{len(pool)}").total - 1]
+
+
+def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, adv: int, a: Combatant) -> list[Event]:
+    near = m.range == "close"
+    sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(a.conditions, near), adv]
+    if "sapped" in m.flags:
+        del m.flags["sapped"]
+        sources.append(-1)
+    r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
+    crit = hit and r.natural == 20
+    events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] → [#9ece6a]{a.name}[/] · {atk['name']} · {r.detail()} vs AC {a.ac} · "
+                            f"{CRIT if crit else HIT if hit else MISS}",
+                    f"{m.name} attacks {a.name}: {'crit' if crit else 'hit' if hit else 'miss'}")]
+    if not hit:
+        return events
+    parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
+    rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
+    total = sum(max(0, rr.total) for rr, _ in rolled)
+    a.hp = max(0, a.hp - total)
+    events.append(Event("roll", "   💥 " + " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled),
+                        f"{a.name} takes {total} damage ({a.hp}/{a.hp_max} left)"))
+    if a.hp == 0:
+        a.status = "down"
+        events.append(Event("combat", f"[b #f7768e]{a.name} falls![/] [dim](down, not dead: heal them to get them "
+                                      "back up)[/dim]", f"{a.name} is down (0 HP)"))
+    return events
+
+
+def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
+    """A companion's turn: hit an enemy in reach, or shoot one. They go after your target when they can."""
+    enc = state.encounter
+    a.reaction_used = False
+    events: list[Event] = []
+    if rules.cannot_act(a.conditions):
+        return [Event("combat", f"[dim]{a.name} can't act.[/dim]", f"{a.name} can't act")] + _tick(a)
+    if "prone" in a.conditions and not rules.cannot_move(a.conditions):
+        _clear_condition(a, "prone")
+        events.append(Event("combat", f"[dim]{a.name} gets back on their feet.[/dim]", f"{a.name} stands up"))
+    for _ in range(max(1, a.multiattack)):
+        foes = enc.active_enemies()
+        close = [e for e in foes if e.range == "close"]
+        if not foes:
+            break
+        if close and a.melee_attack:
+            atk, pool, adv = a.melee_attack, close, 0
+        elif a.ranged_attack:
+            atk, pool = a.ranged_attack, foes
+            adv = -1 if any(not rules.cannot_act(e.conditions) for e in close) else 0
+        else:
+            events.append(Event("combat", f"[dim]{a.name} can't reach anyone from your side.[/dim]",
+                                f"{a.name} can't reach an enemy"))
+            break
+        mark = enc.get(enc.last_target) if enc.last_target else None
+        t = mark if mark in pool else min(pool, key=lambda e: e.hp)
+        events += _ally_attack(state, dice, a, t, atk, adv)
+    return events + _tick(a)
+
+
+def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: dict, adv: int) -> list[Event]:
+    near = t.range == "close"
+    sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), adv]
+    r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    hit = r.natural == 20 or (r.natural != 1 and r.total >= t.ac)
+    crit = hit and (r.natural == 20 or rules.auto_crit(t.conditions, near))
+    events = [Event("roll", f"🛡 [#9ece6a]{a.name}[/] → {t.name} · {atk['name']} · {r.detail()} vs AC {t.ac} · "
+                            f"{CRIT if crit else HIT if hit else MISS}",
+                    f"{a.name} attacks {t.name}: {'crit' if crit else 'hit' if hit else 'miss'}")]
+    if not hit:
+        return events
+    totals: dict[str, int] = {}
+    details = []
+    for expr, kind in [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]:
+        rr = dice.roll(expr, crit=crit)
+        totals[kind] = totals.get(kind, 0) + max(0, rr.total)
+        details.append(f"{rr.detail()} {kind}")
+    events.append(Event("roll", f"   🎲 Damage · {' + '.join(details)}"))
+    return events + damage_monster(state, dice, t, totals, crit=crit)
 
 
 def _charge(m: Combatant) -> list[Event]:
@@ -772,6 +963,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
     target = (close or foes or [None])[0]
     name = target.name.lower() if target else "<enemy>"
     cunning = ch.cls == "rogue" and ch.level >= 2
+    hurting = [a for a in enc.allies() if a.hp < a.hp_max and a.status in ("active", "down")]
+    hurt = min(hurting, key=lambda a: a.hp).name.lower() if hurting else None  # an ally who needs healing
     offhand = None
     if enc.light_attacked and not enc.extra_attack_used and not ch.shield:
         w = _offhand_weapon(ch, enc.main_weapon)
@@ -787,7 +980,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         n = ch.attacks_per_action
         action.append(f"/attack {name}" + (f" ({n} attacks)" if n > 1 else ""))
         if not enc.action_used:  # Action Surge's extra action can't cast spells
-            action += [_cast_hint(s, name) for s in _castable(state, "action")]
+            action += [_cast_hint(s, name, hurt) for s in _castable(state, "action")]
         if ch.grappled_by:
             action.append("/escape")
         throwable = next((i.name for i in ch.inventory if E.throwable(i.name)), None)
@@ -809,7 +1002,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             marked = enc.get(ch.marked)
             if not marked or not marked.active:
                 bonus.append(f"/cast hunter's mark at {name} (move your mark, free)")
-        bonus += [_cast_hint(s, name) for s in _castable(state, "bonus")]
+        bonus += [_cast_hint(s, name, hurt) for s in _castable(state, "bonus")]
         if offhand and not offhand[1]:
             bonus.append(offhand[0])
         if any(E.kind_of(i.name) == "consumable" for i in ch.inventory):
@@ -860,9 +1053,11 @@ def _castable(state: GameState, time: str) -> list[str]:
     return out
 
 
-def _cast_hint(key: str, target: str) -> str:
+def _cast_hint(key: str, target: str, hurt_ally: str | None = None) -> str:
     sp = S.SPELLS[key]
     aimed = sp["kind"] in ("attack", "save", "auto") or sp.get("targeted")
+    if sp["kind"] == "heal" and hurt_ally:
+        return f"/cast {key} on {hurt_ally}"
     return f"/cast {key}" + (f" at {target}" if aimed else "")
 
 
@@ -1363,10 +1558,13 @@ def channel_divinity(state: GameState, dice: Dice, power: str, target: str | Non
         return [error("Channel Divinity options: divine spark (heal or harm), turn undead, preserve life.")]
     if power == "preserve life" and ch.hp >= ch.hp_max // 2:
         return [error("Preserve Life only heals Bloodied creatures, up to half their maximum HP.")]
+    ally = find_ally(state, target) if power in ("spark heal", "spark harm") and target else None
+    if ally:
+        power = "spark ally"
     if power == "spark heal":  # 2024: you point your holy symbol at *another* creature
         return [error("Divine Spark heals another creature, not you. Point it at an enemy to burn it with "
-                      "radiant light instead: /feature spark <enemy>. To heal yourself, use Cure Wounds or "
-                      "Healing Word.")]
+                      "radiant light instead (/feature spark <enemy>), or heal a companion (/feature spark <name>). "
+                      "To heal yourself, use Cure Wounds or Healing Word.")]
     t = None
     if power == "spark harm":
         if not enc:
@@ -1379,6 +1577,11 @@ def channel_divinity(state: GameState, dice: Dice, power: str, target: str | Non
         if err:
             return [error(err)]
     ch.spend_use("channel divinity")
+    if power == "spark ally":
+        n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
+        r = dice.roll(f"{n}d8{signed(ch.mod('WIS'))}")
+        return [Event("roll", f"✨ [b]Divine Spark[/b] → {ally.name} · {r.detail()}",
+                      f"PC uses Divine Spark to heal {ally.name}")] + heal_ally(state, ally, max(0, r.total))
     if power == "spark harm":
         n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
         r = dice.roll(f"{n}d8{signed(ch.mod('WIS'))}")
@@ -1632,6 +1835,15 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if t not in chosen:
                 chosen.append(t)
 
+    patient = None  # who a healing spell is for: an ally, or (None) the player
+    if sp["kind"] == "heal" and targets:
+        q = targets[0].lower().strip()
+        if q not in ("me", "self", "myself") and not ch.name.lower().startswith(q):
+            patient = find_ally(state, q)
+            if not patient:
+                names = ", ".join(c.name for c in state.companions) or "none"
+                return [error(f"No companion called '{targets[0]}'. Companions: {names}.")]
+
     if slot and enc and enc.is_player_turn and enc.slot_spell_cast:
         return [error("You've already spent a spell slot this turn. 2024 rules: one slotted spell per turn "
                       "(cantrips are fine).")]
@@ -1721,7 +1933,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             bonus += 2 + slot  # Disciple of Life
         r = dice.roll(f"{dice_expr}{signed(bonus)}")
         events.append(Event("roll", f"   🎲 Healing · {r.detail()}"))
-        events += actions.heal_player(state, max(1, r.total))
+        events += heal_ally(state, patient, max(1, r.total)) if patient else actions.heal_player(state, max(1, r.total))
     elif kind == "buff":
         if key == "hunter's mark":
             t = chosen[0]

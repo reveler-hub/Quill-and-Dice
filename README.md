@@ -104,6 +104,11 @@ The rules are the 2024 versions from SRD 5.2.1. The main differences from the ol
   tactics: Pack Tactics, a bugbear's grab, a spider's web, a zombie's Undead Fortitude.
 - **Heroic Inspiration and Exhaustion** work the 2024 way: a saved reroll, and −2 per exhaustion level.
 
+**Companions.** When an NPC agrees to travel with you, the GM can add them as a companion (using a stat block
+from the monster list, such as a *tough* for a guard). They fight beside you in every fight, and the app runs
+their turns. Monsters can attack them too, and at 0 HP they're down, not dead. Their HP carries between
+fights. You can heal them (`/cast cure wounds on sildar`, or a cleric's Divine Spark), and rests heal them.
+
 Distance is simplified. Each enemy is either *close* (in reach) or *far* (needs a ranged attack; a melee
 monster spends its turn closing in). Features that only make sense on a battle map, such as exact ranges
 and speeds, are left to the GM's narration.

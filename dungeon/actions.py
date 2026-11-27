@@ -473,6 +473,10 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
         events.append(Event("roll", f"🎲 Hit die · {r.detail()}"))
         events += heal_player(state, max(1, r.total))
     regained = _refresh(ch, short=True)
+    for comp in state.companions:
+        if comp.down:  # an hour's rest brings a downed companion round
+            comp.hp = 1
+            regained.append(f"{comp.name} comes round with 1 HP")
     if ch.cls == "wizard":
         events += _arcane_recovery(ch)
     if ch.cls == "ranger" and ch.level >= 10 and ch.exhaustion:
@@ -572,6 +576,10 @@ def long_rest(state: GameState) -> list[Event]:
         if not ch.exhaustion and "exhaustion" in ch.conditions:
             ch.conditions.remove("exhaustion")
     _refresh(ch, short=False)
+    for comp in state.companions:
+        comp.hp = comp.hp_max
+    if state.companions:
+        notes.append("your companions are rested too")
     if ch.species_data.get("heroic_inspiration") and not ch.heroic_inspiration:
         ch.heroic_inspiration = True
         notes.append("Heroic Inspiration (Resourceful)")
