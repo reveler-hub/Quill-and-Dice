@@ -1237,6 +1237,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     events.append(Event("roll", f"   🎲 Damage · {detail}"))
     events += damage_monster(state, dice, t, totals, crit=crit)
     dealt = t.hp < hp_before
+    cunning = next((p["cunning"] for p in parts if p.get("cunning")), None)
+    if cunning:
+        events += _apply_cunning_strike(state, dice, t, cunning)
     if t.active and mastery:
         events += _mastery(state, dice, t, wname, mastery, ab, dealt)
     if dealt:
@@ -1259,6 +1262,48 @@ def _use_giant_ancestry(ch, t: Combatant) -> bool:
                           "left until a long rest.", [f"Use {name}", "Save it"]) == 0
 
 
+def _cunning_strike(state: GameState, t: Combatant) -> str | None:
+    """Rogue (level 5): trade 1d6 of Sneak Attack for a trick. Returns trip, withdraw, poison or None."""
+    ch, enc = state.character, state.encounter
+    if ch.cls != "rogue" or ch.level < 5:
+        return None
+    dc = 8 + ch.mod("DEX") + ch.prof
+    options = []
+    if t.size not in ("huge", "gargantuan"):
+        options.append(("trip", f"Trip: it makes a DC {dc} DEX save or falls prone"))
+    if enc.close_enemies():
+        options.append(("withdraw", "Withdraw: you slip out of reach without opportunity attacks"))
+    if ch.find_item("poisoner's kit"):
+        options.append(("poison", f"Poison: it makes a DC {dc} CON save or is poisoned for a minute"))
+    if not options:
+        return None
+    labels = [label.split(":")[0] for _, label in options] + ["Just the damage"]
+    body = (f"Your Sneak Attack hits {t.name}. Give up 1d6 of its damage for a Cunning Strike?\n"
+            + "\n".join(f"• {label}" for _, label in options))
+    pick = actions.choose("🗡 Cunning Strike", body, labels, default=len(options))
+    return options[pick][0] if pick < len(options) else None
+
+
+def _apply_cunning_strike(state: GameState, dice: Dice, t: Combatant, effect: str) -> list[Event]:
+    ch, enc = state.character, state.encounter
+    dc = 8 + ch.mod("DEX") + ch.prof
+    if effect == "withdraw":
+        for e in enc.close_enemies():
+            e.range = "far"
+            if "grappled" in e.conditions:
+                _clear_condition(e, "grappled")
+        return [Event("combat", "   🗡 Cunning Strike (Withdraw): you slip out of reach, and no one gets a free "
+                                "swing.", "PC withdraws out of reach (Cunning Strike)")]
+    if not t.active:
+        return []
+    save, cond = ("DEX", "prone") if effect == "trip" else ("CON", "poisoned")
+    ev, ok = _monster_save(dice, t, save, dc)
+    events = [Event("combat", f"   🗡 Cunning Strike ({effect.title()}) → {t.name}"), ev]
+    if not ok and _add_condition(t, cond, 10 if cond == "poisoned" else None):
+        events.append(Event("combat", f"   [#e0af68]{t.name} is {cond}.[/]", f"{t.name} is {cond}"))
+    return events
+
+
 def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> list[dict]:
     """Extra damage that rides on a hit: Hunter's Mark, Colossus Slayer, Sneak Attack, Giant Ancestry."""
     ch, enc = state.character, state.encounter
@@ -1271,8 +1316,12 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
     if ch.subclass == "hunter" and t.hp < t.hp_max and enc.once_per_turn("colossus slayer"):
         parts.append({"expr": "1d8", "type": w["type"], "label": "colossus slayer"})
     finesse_or_ranged = "finesse" in w["props"] or "ranged" in w["props"]
-    if ch.sneak_attack_dice and finesse_or_ranged and r.advantage == 1 and enc.once_per_turn("sneak attack"):
-        parts.append({"expr": f"{ch.sneak_attack_dice}d6", "type": w["type"], "label": "sneak attack"})
+    # Sneak Attack: advantage, or an ally next to the target (and no disadvantage). Companions stand with you.
+    beside = t.range == "close" and bool(enc.active_allies()) and r.advantage != -1
+    if ch.sneak_attack_dice and finesse_or_ranged and (r.advantage == 1 or beside) and enc.once_per_turn("sneak attack"):
+        n, effect = ch.sneak_attack_dice, _cunning_strike(state, t)
+        parts.append({"expr": f"{n - (1 if effect else 0)}d6", "type": w["type"], "label": "sneak attack",
+                      "cunning": effect})
     if ch.species == "goliath" and ch.lineage in ("fire", "frost") and ch.uses_left("giant ancestry") \
             and enc.once.get("giant ancestry") != [enc.round, enc.turn] and _use_giant_ancestry(ch, t) \
             and enc.once_per_turn("giant ancestry") and ch.spend_use("giant ancestry"):

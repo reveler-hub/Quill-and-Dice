@@ -151,3 +151,11 @@ def test_coming_round_after_1d4_hours():
     ch = s.character
     assert ch.hp == 1 and "unconscious" not in ch.conditions and "prone" in ch.conditions
     assert s.clock - start == 180 and "after 3 hours" in events[1].text
+
+
+def test_sneak_attack_works_with_a_companion_beside_the_target():
+    from tests.test_rules2024 import hero
+    s, d = with_sildar(20, 10, 1, 15, 3, 3, 3, 3, hero=hero("rogue", "halfling"))
+    combat.start_combat(s, d, [{"kind": "tough"}])
+    text = " ".join(e.text for e in combat.player_attack(s, d, "tough"))
+    assert "sneak attack" in text

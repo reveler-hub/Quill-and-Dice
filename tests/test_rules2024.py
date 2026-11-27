@@ -732,3 +732,35 @@ def test_tactical_shift_lets_a_fighter_slip_away_after_second_wind():
     events = commands.handle(s, d, "/move away").events
     assert s.encounter.enemies()[0].range == "far" and ch.hp == hp
     assert any("Tactical Shift" in e.text for e in events)
+
+
+# ── Class features: Rogue ───────────────────────────────────────────────────
+
+def _rogue5_with_advantage(*faces):
+    ch = hero("rogue", "halfling", level=5)
+    s, d = fight(ch, ["tough", "goblin"], 20, 1, 1, *faces)
+    ch.conditions.append("invisible")  # unseen: advantage, so Sneak Attack applies
+    return s, d
+
+
+def test_cunning_strike_trip_trades_a_sneak_attack_die_for_prone(monkeypatch):
+    asked = []
+    monkeypatch.setattr(actions, "ask_choice", lambda t, b, o: asked.append(o) or 0)
+    s, d = _rogue5_with_advantage(15, 15, 3, 3, 3, 3, 1)  # attack (adv), damage, then the tough's DEX save: 1
+    text = " ".join(e.text for e in combat.player_attack(s, d, "tough"))
+    assert asked[0][:2] == ["Trip", "Withdraw"] and asked[0][-1] == "Just the damage"
+    assert "2d6" in text and "Cunning Strike (Trip)" in text
+    assert "prone" in s.encounter.find("tough").conditions
+
+
+def test_cunning_strike_withdraw_slips_out_of_reach(monkeypatch):
+    monkeypatch.setattr(actions, "ask_choice", lambda t, b, o: o.index("Withdraw"))
+    s, d = _rogue5_with_advantage(15, 15, 3, 3, 3, 3)
+    combat.player_attack(s, d, "tough")
+    assert all(e.range == "far" for e in s.encounter.active_enemies())
+
+
+def test_no_cunning_strike_keeps_all_the_sneak_attack_dice():
+    s, d = _rogue5_with_advantage(15, 15, 3, 3, 3, 3, 3, 3)
+    text = " ".join(e.text for e in combat.player_attack(s, d, "tough"))
+    assert "3d6" in text and "Cunning Strike" not in text
