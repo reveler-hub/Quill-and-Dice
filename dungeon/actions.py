@@ -665,15 +665,24 @@ def level_up(state: GameState) -> list[Event]:
     ch = state.character
     data = C.CLASSES[ch.cls]
     ch.level += 1
-    if ch.level in C.ASI_LEVELS:  # Ability Score Improvement: +2 to the class's main ability
-        main = data["primary"]
-        before = ch.abilities[main]
-        ch.abilities[main] = min(20, before + 2)
+    notes = []
+    if ch.level in C.ASI_LEVELS:  # Ability Score Improvement: the player picks (main ability +2 by default)
+        con_before = ch.mod("CON")
+        raised = _choose_asi(ch, data["primary"])
+        for ab, n in raised.items():
+            before = ch.abilities[ab]
+            ch.abilities[ab] = min(20, before + n)
+            notes.append(f"{ab} {before}→{ch.abilities[ab]}")
+        if ch.mod("CON") > con_before:  # a higher CON modifier adds 1 HP for every earlier level too
+            back = (ch.mod("CON") - con_before) * (ch.level - 1)
+            ch.hp_max += back
+            ch.hp += back
+            notes.append(f"+{back} HP from your higher CON")
     gain = max(1, data["hp_per_level"] + ch.mod("CON") + ch.species_data.get("hp_per_level", 0))
     ch.hp_max += gain
     ch.hp += gain
     ch.hit_dice += 1
-    notes = [f"+{gain} max HP"]
+    notes.insert(0, f"+{gain} max HP")
     if ch.level == 3 and data.get("subclass"):
         ch.subclass = data["subclass"]
     style = data.get("fighting_style")
@@ -688,8 +697,6 @@ def level_up(state: GameState) -> list[Event]:
     if ch.cls == "rogue" and ch.level == 6 or ch.cls == "ranger" and ch.level in (2, 9):
         for skill in [s for s in ch.skill_profs if s not in ch.expertise][: 1 if ch.level == 2 else 2]:
             ch.expertise.append(skill)
-    if ch.level in C.ASI_LEVELS:
-        notes.append(f"Ability Score Improvement: {data['primary']} {before}→{ch.abilities[data['primary']]}")
     notes += C.features_at(ch.cls, ch.level)
     if C.spell_slots(ch.cls, ch.level) != C.spell_slots(ch.cls, ch.level - 1):
         notes.append("new spell slots")
@@ -699,6 +706,38 @@ def level_up(state: GameState) -> list[Event]:
     notes = [n for n in notes if not (n in seen or seen.add(n)) and n != "Ability Score Improvement"]
     return [Event("levelup", f"[b #e0af68]⬆ LEVEL UP! You are now level {ch.level}[/] · {', '.join(notes)}",
                   f"PC reached level {ch.level}: {', '.join(notes)}")]
+
+
+def _choose_asi(ch, main: str) -> dict[str, int]:
+    """Ask how to spend an Ability Score Improvement: +2 to one ability or +1 to two (20 at most).
+    The class's main ability is last in each list and is what Esc (or no UI) picks."""
+    scores = ch.abilities
+    room = [ab for ab in rules.ABILITIES if scores[ab] < 20]
+    if not room:
+        return {}
+    order = [ab for ab in room if ab != main] + ([main] if main in room else [])
+
+    def label(ab: str, n: int) -> str:
+        tip = " (recommended)" if ab == main else ""
+        return f"+{n} {ab} ({scores[ab]}→{min(20, scores[ab] + n)}){tip}"
+
+    now = ", ".join(f"{ab} {scores[ab]}" for ab in rules.ABILITIES)
+    body = (f"Level {ch.level}: raise one ability by 2, or two abilities by 1 each (20 is the most).\n"
+            f"Now: {now}.\nRecommended: {main}, your class's main ability. A modifier only goes up on an even "
+            "score, and a higher CON modifier also raises your HP.")
+    split = len(order) >= 2
+    labels = [label(ab, 2) for ab in order[:-1]] + (["+1 to two different abilities"] if split else []) + \
+             [label(order[-1], 2)]
+    pick = choose("⬆ Ability Score Improvement", body, labels, default=len(labels) - 1)
+    if not split or pick < len(order) - 1:
+        return {order[pick] if pick < len(order) - 1 else order[-1]: 2}
+    if pick == len(labels) - 1:
+        return {order[-1]: 2}
+    first = order[choose("⬆ First +1", body, [label(ab, 1) for ab in order], default=len(order) - 1)]
+    rest = [ab for ab in order if ab != first]
+    second = rest[choose("⬆ Second +1", f"First +1 goes to {first}. Now pick a different ability.",
+                         [label(ab, 1) for ab in rest], default=len(rest) - 1)]
+    return {first: 1, second: 1}
 
 
 def set_condition(state: GameState, condition: str, active: bool, rounds: int | None = None,

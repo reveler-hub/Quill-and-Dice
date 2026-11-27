@@ -31,16 +31,22 @@ engine, and **[R]** means it was found by reading the code.
 
 - [ ] **Character creation in the app.** You can now pick one premade per class, but not build your own (choose
       species, background, ability scores, skills).
-- [ ] **Missing class features:** Rogue Cunning Strike (5), Fighter Tactical Mind (2) and Tactical Shift (5).
-      ASI always gives +2 to the main ability, with no choice and no feats.
 
 ## Low
+
+- [ ] Feats at Ability Score Improvement levels: the 2024 rules let you take a general feat instead of +2.
+      Only a couple of general feats exist in the app so far, so the choice is between ability scores for now.
 
 
 ## New-player experience
 
 
 ## Done
+
+- [x] Class features: Fighter Tactical Mind (2) and Tactical Shift (5); Rogue Cunning Strike (5: Trip,
+      Withdraw, Poison); Sneak Attack with a companion beside the target. Ability Score Improvements are a
+      choice (+2 to one, or +1 to two; main ability recommended), and a higher CON modifier adds HP for earlier
+      levels.
 
 - [x] Going down: the fight continues while companions stand (and can still be won); a standing companion
       stabilizes you if it ends while you're dying, otherwise your death saves play out. The GM's `rest` tool has

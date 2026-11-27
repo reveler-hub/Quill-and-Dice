@@ -764,3 +764,42 @@ def test_no_cunning_strike_keeps_all_the_sneak_attack_dice():
     s, d = _rogue5_with_advantage(15, 15, 3, 3, 3, 3, 3, 3)
     text = " ".join(e.text for e in combat.player_attack(s, d, "tough"))
     assert "3d6" in text and "Cunning Strike" not in text
+
+
+# ── Ability Score Improvement ───────────────────────────────────────────────
+
+def _to_level_4():
+    s, _ = game()
+    ch = s.character
+    return s, ch, actions.gain_xp(s, 2700 - ch.xp)
+
+
+def test_asi_defaults_to_the_main_ability():
+    s, ch, events = _to_level_4()
+    assert ch.level == 4 and ch.abilities["DEX"] == 19 and "DEX 17→19" in " ".join(e.text for e in events)
+
+
+def test_asi_can_go_to_con_and_raises_hp_for_earlier_levels(monkeypatch):
+    asked = []
+    def pick(title, body, options):
+        asked.append(options)
+        return next(i for i, o in enumerate(options) if o.startswith("+2 CON"))
+    monkeypatch.setattr(actions, "ask_choice", pick)
+    hp_max = premade().hp_max
+    s, ch, events = _to_level_4()
+    assert asked[0][-1] == "+2 DEX (17→19) (recommended)" and "+1 to two different abilities" in asked[0]
+    assert ch.abilities["CON"] == 16 and ch.abilities["DEX"] == 17
+    # level 4 at the new CON +3 (6 + 3 = 9), plus 1 for each of the 3 earlier levels
+    assert ch.hp_max == hp_max + 9 + 3 and "+3 HP from your higher CON" in " ".join(e.text for e in events)
+
+
+def test_asi_split_gives_plus_one_to_two_abilities(monkeypatch):
+    picks = iter([None, "STR", "WIS"])
+    def pick(title, body, options):
+        want = next(picks)
+        if want is None:
+            return options.index("+1 to two different abilities")
+        return next(i for i, o in enumerate(options) if o.startswith(f"+1 {want}"))
+    monkeypatch.setattr(actions, "ask_choice", pick)
+    s, ch, _ = _to_level_4()
+    assert (ch.abilities["STR"], ch.abilities["WIS"], ch.abilities["DEX"]) == (13, 15, 17)
