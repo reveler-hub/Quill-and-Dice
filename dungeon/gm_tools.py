@@ -62,6 +62,8 @@ TOOLS: list[dict] = [
             }, "required": ["kind"]}},
             "surprise": {"type": "string", "enum": ["none", "enemies_surprised", "player_surprised"],
                          "description": "Whoever is caught unawares rolls initiative with disadvantage."},
+            "cover": {"type": "boolean", "description": "True if the battlefield has places to hide (darkness, "
+                                                        "brush, pillars...)."},
         }, "required": ["enemies"]},
     },
     {
@@ -115,7 +117,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "player_action",
-        "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth), escape (break a "
+        "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth; only when they're heavily obscured "
+                       "or behind solid cover and out of every enemy's sight), escape (break a "
                        "grapple or web), and features: second_wind, action_surge, steady_aim, adrenaline_rush, "
                        "breath_weapon, divine_spark (radiant damage to an enemy, or healing for a companion; never the player), "
                        "turn_undead, preserve_life, "
@@ -265,9 +268,13 @@ TOOLS: list[dict] = [
     },
     {
         "name": "set_scene",
-        "description": "Update the current location and/or move time forward.",
+        "description": "Update the current location and/or move time forward, and say whether there are places "
+                       "to hide (for the player's /hide).",
         "input_schema": {"type": "object", "properties": {
             "location": {"type": "string"}, "advance_minutes": {"type": "integer", "minimum": 0},
+            "cover": {"type": "boolean", "description": "True if there's darkness, thick brush, crates or other "
+                                                        "cover to hide behind here. A new location resets it to "
+                                                        "false unless you say."},
         }},
     },
 ]
@@ -313,6 +320,8 @@ def _request_roll(state, dice, a):
 
 
 def _start_combat(state, dice, a):
+    if "cover" in a:
+        state.cover = bool(a["cover"])
     return combat.start_combat(state, dice, a["enemies"], a.get("surprise", "none"))
 
 
@@ -414,6 +423,9 @@ def _set_scene(state, dice, a):
     events = []
     if a.get("location"):
         state.location = a["location"]
+        state.cover = False
+    if "cover" in a:
+        state.cover = bool(a["cover"])
         events.append(info(f"📍 [b]{state.location}[/b]", f"Location: {state.location}"))
     if a.get("advance_minutes"):
         state.advance(int(a["advance_minutes"]))
@@ -438,7 +450,7 @@ def _player_action(state, dice, a):
         return combat.cloud_jaunt(state, dice, a.get("target"))
     if act in ("turn undead", "preserve life"):
         return combat.channel_divinity(state, dice, act)
-    return combat.take_action(state, dice, act)
+    return combat.take_action(state, dice, act, gm=True)
 
 
 def _companion(state, dice, a):

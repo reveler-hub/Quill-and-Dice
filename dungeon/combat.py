@@ -1002,7 +1002,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             action.append("/feature breath")
         action.append("/dodge")
         if not cunning:
-            action += ["/dash", "/disengage", "/hide"]
+            action += ["/dash", "/disengage"] + ([] if hide_problem(state) else ["/hide"])
     if offhand and offhand[1]:
         action.append(offhand[0])
 
@@ -1021,7 +1021,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         if ch.uses_left("second wind"):
             bonus.append("/feature second wind")
         if cunning:
-            bonus += ["/dash", "/disengage", "/hide"]
+            bonus += ["/dash", "/disengage"] + ([] if hide_problem(state) else ["/hide"])
             if ch.level >= 3 and not enc.moved:
                 bonus.append("/feature steady aim")
         if ch.uses_left("adrenaline rush"):
@@ -1455,9 +1455,26 @@ def _leave_reach(state: GameState, dice: Dice) -> list[Event]:
     return events
 
 
-def take_action(state: GameState, dice: Dice, kind: str) -> list[Event]:
-    """Dash, Disengage, Dodge, Hide, and class/species actions like Second Wind or Steady Aim."""
+def hide_problem(state: GameState) -> str | None:
+    """Why the player can't Hide right now (2024: you need heavy obscurement or solid cover, out of sight)."""
+    enc = state.encounter
+    if not state.cover:
+        return ("Hiding needs somewhere to hide: darkness, thick brush, or something solid to duck behind. "
+                "Tell the GM how you hide (e.g. \"I slip behind the barrels\") and they'll decide if there's "
+                "enough cover.")
+    if enc and any(not rules.cannot_act(e.conditions) and "blinded" not in e.conditions for e in enc.close_enemies()):
+        return ("You can't hide with an enemy right next to you watching. Get away first (/disengage, then "
+                "/move away), or tell the GM how you break its line of sight.")
+    return None
+
+
+def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> list[Event]:
+    """Dash, Disengage, Dodge, Hide, and class/species actions like Second Wind or Steady Aim.
+
+    gm: the GM asked for it, having judged the scene (so Hide skips the cover check)."""
     enc, ch = state.encounter, state.character
+    if kind == "hide" and not gm and hide_problem(state):
+        return [error(hide_problem(state))]
     if kind == "hide" and not enc:
         events, ok = actions.ability_check(state, dice, "stealth", 15)
         return events + (_become_hidden(state) if ok else [])

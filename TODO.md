@@ -29,8 +29,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **`/hide` works in open ground [V].** 2024 Hide needs heavy obscurement or three-quarters cover and being
-      out of sight. Let the GM mark cover, or have `/hide` check with the GM.
 - [ ] **Conditions on the player never expire.** `set_condition` and `request_roll` on_fail have no duration or
       repeat save, so the GM forgets to remove poisoned or frightened.
 - [ ] **No guidance after the player goes down.** Combat ends with "player_down", but the GM prompt doesn't cover
@@ -47,6 +45,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Hiding needs somewhere to hide (2024): the GM marks places with cover (`cover` on set_scene and
+      start_combat; a new location resets it). `/hide` explains what's missing, and refuses while an enemy right
+      next to you is watching. When the GM calls hide itself, it's judged the cover, so that always works.
 
 - [x] Armor training (2024): untrained armor gives disadvantage on STR/DEX checks, saves, attacks and initiative,
       and blocks spellcasting; an untrained shield gives no AC; heavy armor without its STR score costs 10 ft of

@@ -51,6 +51,7 @@ class GameState:
     gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
     gm_session_id: str | None = None  # Claude Code session, when playing through the CLI login
     last_long_rest: int | None = None  # when the last long rest ended (minutes since day 1 began)
+    cover: bool = False  # the GM says there are places to hide here (darkness, thick brush, crates...)
 
     # ── Time ────────────────────────────────────────────────────────────────
     @property
@@ -102,7 +103,8 @@ class GameState:
         active = [e for e in c.effects if e != "hidden" and e != c.concentration]
         if active:
             lines.append(f"Active effects: {', '.join(active)}")
-        lines.append(f"Where: {self.location}. {self.time_str}.")
+        lines.append(f"Where: {self.location}. {self.time_str}."
+                     + (" There are places to hide here." if self.cover else ""))
         if self.encounter:
             enc = self.encounter
             def foe(e):
@@ -148,7 +150,7 @@ class GameState:
             "location": self.location, "day": self.day, "minutes": self.minutes,
             "pending_roll": self.pending_roll, "log": self.log,
             "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
-            "gm_session_id": self.gm_session_id, "last_long_rest": self.last_long_rest,
+            "gm_session_id": self.gm_session_id, "last_long_rest": self.last_long_rest, "cover": self.cover,
         }
 
     @classmethod
@@ -162,7 +164,7 @@ class GameState:
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
             log=d.get("log", []), gm_history=d.get("gm_history", []),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
-            gm_session_id=d.get("gm_session_id"), last_long_rest=d.get("last_long_rest"),
+            gm_session_id=d.get("gm_session_id"), last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
         )
 
     def companion(self, query: str | None) -> Companion | None:

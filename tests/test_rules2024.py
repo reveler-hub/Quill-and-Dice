@@ -192,8 +192,28 @@ def test_steady_aim_and_hide():
 
 def test_hiding_gives_advantage_until_you_attack():
     s, d = game(20, 1, 20)
+    s.cover = True  # the GM says there's somewhere to hide
     combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
     commands.handle(s, d, "/hide")
+    assert "invisible" in s.character.conditions
+
+
+def test_hiding_needs_cover_and_no_enemy_watching_up_close():
+    s, d = game(20, 1, 20)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    assert "needs somewhere to hide" in commands.handle(s, d, "/hide").events[0].text
+    s.cover = True
+    assert "enemy right next to you" in commands.handle(s, d, "/hide").events[0].text
+    assert "/hide" not in dict(combat.turn_options(s))["Action"]
+    s.encounter.enemies()[0].range = "far"
+    assert "/hide" in dict(combat.turn_options(s))["Action"]
+    gm_tools.dispatch(s, d, "set_scene", {"location": "Open field"})
+    assert not s.cover  # a new place resets it
+
+
+def test_the_gm_can_judge_cover_itself():
+    s, d = game(20)
+    gm_tools.dispatch(s, d, "player_action", {"action": "hide"})
     assert "invisible" in s.character.conditions
 
 

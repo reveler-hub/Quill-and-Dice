@@ -348,7 +348,8 @@ def test_rogue_cunning_action_options_are_bonus_actions():
     s = GameState(build_character("Vex", "halfling", "rogue", {"STR": 8, "DEX": 15, "CON": 14, "INT": 12, "WIS": 10, "CHA": 13},
                                   level=3, background="criminal"), location="T")
     d = Dice(Scripted([20, 1, 1]))
-    combat.start_combat(s, d, [{"kind": "goblin"}])
+    s.cover = True
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
     o = _options(s)
     assert {"/dash", "/disengage", "/hide", "/feature steady aim"} <= set(o["Bonus action"])
     assert "/dash" not in o["Action"]
