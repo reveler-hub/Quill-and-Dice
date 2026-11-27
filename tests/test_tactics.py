@@ -382,3 +382,15 @@ def test_far_enemy_skips_a_bow_with_no_arrows_for_a_thrown_weapon():
     combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
     first = combat.player_attack(s, d, "goblin")[0].text
     assert "Dagger" in first and "(thrown)" in first
+
+
+def test_half_the_arrows_shot_come_back_after_the_fight():
+    s, d = game(20, 1, 1, 1, 1, 1, 1)  # every shot misses
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    for _ in range(5):
+        s.encounter.action_used = False
+        combat.player_attack(s, d, "goblin")
+    assert s.character.find_item("arrows").qty == 15
+    events = combat.end_combat(s, "victory")
+    assert s.character.find_item("arrows").qty == 17
+    assert any("recover 2 of the 5 arrows" in e.text for e in events)

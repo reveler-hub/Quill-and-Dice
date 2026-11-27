@@ -97,6 +97,7 @@ class Encounter:
     once: dict[str, list] = field(default_factory=dict)  # once-per-turn features -> [round, turn] when used
     spells_cast: list[str] = field(default_factory=list)
     thrown: list[str] = field(default_factory=list)  # thrown weapons to pick up after the fight
+    ammo_used: dict[str, int] = field(default_factory=dict)  # arrows, bolts... shot this fight
 
     def current(self) -> Combatant:
         return self.combatants[self.turn]

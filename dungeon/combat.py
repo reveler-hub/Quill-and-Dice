@@ -167,6 +167,12 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         events.append(info(f"[#e0af68]{', '.join(downed)} {'is' if len(downed) == 1 else 'are'} down but still "
                            "breathing. Healing brings them round; so does a rest.[/]",
                            f"Companions down (0 HP, stable): {', '.join(downed)}"))
+    if outcome not in ("player_down", "player_fled"):  # 2024: recover half your ammunition (round down)
+        for ammo, used in enc.ammo_used.items():
+            if used // 2:
+                ch.add_item(ammo, used // 2)
+                events.append(info(f"[dim]You recover {used // 2} of the {used} {ammo} you used.[/dim]",
+                                   f"PC recovers {used // 2} {ammo}"))
     if enc.thrown and outcome != "player_down":
         events.append(info(f"[dim]You gather up your thrown weapons ({', '.join(enc.thrown)}).[/dim]"))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
@@ -927,6 +933,7 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
         return [error(err)]
     if ammo:
         ch.remove_item(ammo)
+        enc.ammo_used[ammo] = enc.ammo_used.get(ammo, 0) + 1
     if thrown:
         ch.remove_item(wname)
         enc.thrown.append(wname)

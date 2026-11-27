@@ -34,7 +34,6 @@ engine, and **[R]** means it was found by reading the code.
       `STRENGTH_NEEDED` is never used.
 - [ ] **`/hide` works in open ground [V].** 2024 Hide needs heavy obscurement or three-quarters cover and being
       out of sight. Let the GM mark cover, or have `/hide` check with the GM.
-- [ ] **Arrows are never recovered [V].** Recover half the ammunition used after a fight.
 - [ ] **Area spells ignore range [V].** Burning Hands hits far enemies, and errors with no target. It should hit
       every close enemy.
 - [ ] **Conditions on the player never expire.** `set_condition` and `request_roll` on_fail have no duration or
@@ -53,6 +52,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] After a fight you recover half the ammunition you used, rounded down (not if you fled or fell).
 
 - [x] Long rests need at least 1 HP, and 16 hours must pass after one ends before the next (2024). The time
       of the last long rest is saved; the error says how long is left.
