@@ -77,3 +77,29 @@ def test_a_long_rest_takes_aid_away_properly():
     s.last_long_rest = None
     actions.long_rest(s)
     assert s.character.hp_max == hp and s.character.hp == hp and not s.character.aid
+
+
+def test_a_wizard_copies_a_scroll_for_time_and_gold():
+    s, d = hero("wizard")
+    s.character.copper = 100 * 100
+    s.character.add_item("spell scroll (fly)")  # level 3: too high at level 3
+    assert "level 3 spell slots" in texts(commands.handle(s, d, "/copy fly").events)
+    s.character.add_item("spell scroll (charm person)")
+    clock = s.clock
+    events = commands.handle(s, d, "/copy charm person").events
+    assert "charm person" in s.character.spells and s.clock == clock + 120 and s.character.copper == 50 * 100
+    assert "magic is spent" in texts(events) and not s.character.find_item("spell scroll (charm person)")
+    r, d = hero("ranger")
+    r.character.add_item("spell scroll (entangle)")
+    assert "Only wizards" in texts(commands.handle(r, d, "/copy entangle").events)
+
+
+def test_the_gm_can_have_a_teacher_share_a_spell():
+    from dungeon import gm_tools
+    s, d = hero("wizard")
+    s.character.copper = 0
+    result, _ = gm_tools.dispatch(s, d, "teach_spell", {"spell": "fog cloud", "source": "Hesk's spellbook"})
+    assert result.startswith("error") and "GP" in result
+    result, _ = gm_tools.dispatch(s, d, "teach_spell", {"spell": "fog cloud", "source": "Hesk's spellbook",
+                                                         "free": True})
+    assert "copies fog cloud" in result and "fog cloud" in s.character.spells

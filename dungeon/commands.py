@@ -41,6 +41,7 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]
   [b #7aa2f7]/spells[/]                list your spells and slots   [b #7aa2f7]/learn[/]  pick spells you're owed
   [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
+  [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
 Anything without a / is what your character says or does, and it goes to the GM."""
@@ -378,6 +379,13 @@ def c_learn(state, dice, arg):
     return Outcome(spellbook.learn(state))
 
 
+def c_copy(state, dice, arg):
+    if not arg:
+        return Outcome([error("Copy which scroll? e.g. /copy spell scroll (fireball)")])
+    events = spellbook.copy_scroll(state, arg)
+    return Outcome(events, narrate=not _failed(events))
+
+
 def c_swap(state, dice, arg):
     parts = re.split(r"\s+(?:for|with|to)\s+", arg, maxsplit=1)
     if len(parts) != 2:
@@ -423,7 +431,7 @@ COMMANDS = {
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
-    "learn": c_learn, "swap": c_swap,
+    "learn": c_learn, "swap": c_swap, "copy": c_copy,
 }
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",

@@ -282,6 +282,19 @@ TOOLS: list[dict] = [
         }, "required": ["kind"]},
     },
     {
+        "name": "teach_spell",
+        "description": "A wizard copies a spell into their spellbook from another wizard's book, a teacher or a "
+                       "found page: 2 hours and 50 GP of ink per spell level (the app takes the time and gold; "
+                       "free: true if someone else pays). Only wizards copy spells. Clerics and rangers can "
+                       "prepare any spell on their list after a long rest (the player types /swap). A spell scroll "
+                       "the player carries is copied with /copy.",
+        "input_schema": {"type": "object", "properties": {
+            "spell": {"type": "string"},
+            "source": {"type": "string", "description": "Where it's copied from, e.g. \"Hesk's spellbook\"."},
+            "free": {"type": "boolean"},
+        }, "required": ["spell", "source"]},
+    },
+    {
         "name": "set_scene",
         "description": "Update the current location and/or move time forward, and say whether there are places "
                        "to hide (for the player's /hide).",
@@ -436,6 +449,11 @@ def _update_quest(state, dice, a):
     return events or [info(f"[dim]Quest updated: {q.title}[/dim]", "Quest note added")]
 
 
+def _teach_spell(state, dice, a):
+    from . import spellbook
+    return spellbook.copy_spell(state, a["spell"], a["source"], bool(a.get("free")))
+
+
 def _rest(state, dice, a):
     if a.get("kind") == "long":
         return actions.long_rest(state)
@@ -542,4 +560,5 @@ _HANDLERS = {
     "grant_inspiration": _grant_inspiration, "companion": _companion, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
     "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest,
+    "teach_spell": _teach_spell,
 }

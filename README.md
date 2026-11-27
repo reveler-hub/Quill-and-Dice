@@ -115,6 +115,13 @@ fights. You can heal them (`/cast cure wounds on sildar`, or a cleric's Divine S
 **Spell scrolls.** A scroll of a spell on your class's list can be read (`/read spell scroll at goblin`) to cast
 it without a spell slot, using the scroll's own save DC and attack bonus. Then it crumbles to dust.
 
+**Learning spells.** Spells run from cantrips to level 3 (Fireball, Spirit Guardians, Misty Step and more).
+How many you know follows the 2024 class tables. Levelling up opens a picker with a one-line summary of each
+spell, and `/learn` lets an older save catch up. After a long rest a cleric or ranger can change a prepared
+spell (`/swap cure wounds for entangle`). A wizard can copy a spell scroll into their spellbook (`/copy
+spell scroll (fireball)`, 2 hours and 50 GP per spell level), or copy from a teacher's book when the GM
+offers one.
+
 Distance is simplified. Each enemy is either *close* (in reach) or *far*: about 30 feet off, so you need a
 ranged attack, and a melee monster has to move in before it attacks. Most monsters cover that and still
 attack in the same turn. A slow one (a zombie, or one hit by the Slow mastery) has to Dash and can't attack

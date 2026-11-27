@@ -8,6 +8,7 @@ species, feat or Divine Domain don't count against the limits.
 from __future__ import annotations
 
 from . import actions
+from .data import equipment as E
 from .data import origins as O
 from .data import spells as S
 from .events import Event, error, info
@@ -162,6 +163,55 @@ def learn(state: GameState) -> list[Event]:
             ch.spells.append(key)
             events.append(info(f"📖 You learn [b #bb9af7]{titled(key)}[/]. [dim]{S.SPELLS[key]['desc']}[/dim]",
                                f"PC learns {key}"))
+    return events
+
+
+def copy_spell(state: GameState, spell: str, source: str, free: bool = False) -> list[Event]:
+    """A wizard copies a spell into their spellbook: 2 hours and 50 GP of ink per spell level (2024).
+    source is where it comes from ("a spell scroll", "Old Hesk's spellbook"); free: someone else pays."""
+    ch = state.character
+    key = S.find(spell)
+    if ch.cls != "wizard":
+        return [error("Only wizards copy spells into a spellbook. Clerics and rangers can prepare any spell on "
+                      "their list instead: after a long rest, /swap one for another.")]
+    if state.encounter:
+        return [error("Copying a spell takes hours: not during a fight.")]
+    if not key:
+        return [error(f"Unknown spell '{spell}'.")]
+    sp = S.SPELLS[key]
+    if key in ch.spells:
+        return [error(f"{titled(key)} is already in your spellbook.")]
+    if key not in S.CLASS_SPELLS["wizard"]:
+        return [error(f"{titled(key)} isn't a wizard spell, so it can't go in your spellbook.")]
+    if sp["level"] == 0:
+        return [error("Cantrips can't be copied: you learn new ones as you level up.")]
+    if sp["level"] > max_level(ch):
+        return [error(f"{titled(key)} is level {sp['level']}: you need level {sp['level']} spell slots before you "
+                      "can make sense of it.")]
+    cost = 0 if free else 50 * sp["level"]
+    if ch.copper < cost * 100:
+        return [error(f"Copying {titled(key)} takes {cost} GP of rare inks, and you have {ch.gold_str}.")]
+    ch.copper -= cost * 100
+    state.advance(120 * sp["level"])
+    ch.spells.append(key)
+    paid = f", {cost} GP of ink" if cost else ""
+    return [info(f"📖 You spend {2 * sp['level']} hours{paid} copying [b #bb9af7]{titled(key)}[/] from {source} "
+                 f"into your spellbook. [dim]{sp['desc']}[/dim]",
+                 f"PC copies {key} into their spellbook ({2 * sp['level']} h{paid})")]
+
+
+def copy_scroll(state: GameState, name: str) -> list[Event]:
+    """/copy: a wizard copies a spell scroll into their spellbook. The scroll is used up."""
+    ch = state.character
+    item = ch.find_item(name) or ch.find_item(f"spell scroll ({name})")
+    key = E.scroll_spell(item.name) if item else None
+    if not key:
+        scrolls = [i.name for i in ch.inventory if E.scroll_spell(i.name)]
+        return [error(f"You have no spell scroll '{name}'." + (f" Scrolls: {', '.join(scrolls)}." if scrolls else ""))]
+    events = copy_spell(state, key, "the scroll")
+    if events and events[0].kind != "error":
+        ch.remove_item(item.name)
+        events[0].text += " The scroll's magic is spent in the copying."
     return events
 
 

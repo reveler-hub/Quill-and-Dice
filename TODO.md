@@ -6,9 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **Learning spells from others.** A teacher (a GM tool), and a wizard copying a scroll into their
-      spellbook (2 hours and 50 GP per spell level).
-
 ## Medium
 
 
@@ -22,6 +19,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Wizards copy spells: `/copy` a spell scroll (2 hours and 50 GP per spell level, and the scroll is used
+      up), or from a teacher's book with the GM's `teach_spell` tool (which can be free). Clerics and rangers
+      are pointed to `/swap` instead, since they can prepare any spell on their list.
 
 - [x] Learning spells (2024 limits): wizards keep a spellbook (6 + 2 a level), clerics and rangers a prepared
       list; species, feat and Life Domain spells are extra. Levelling up opens a picker (one-line summaries,
