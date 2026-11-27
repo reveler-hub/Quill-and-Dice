@@ -11,6 +11,7 @@ engine, and **[R]** means it was found by reading the code.
       Spirit Guardians...) and learning spells on level-up. Then add learning spells from a teacher (a GM
       tool) and a wizard copying a scroll into their spellbook (2 hours and 50 GP per spell level). Both have
       nothing to teach until there are more spells than each class starts with.
+
 ## Medium
 
 
