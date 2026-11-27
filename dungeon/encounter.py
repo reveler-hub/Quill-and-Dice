@@ -37,6 +37,7 @@ class Combatant:
     specials: list[dict] = field(default_factory=list)  # recharge abilities like a spider's Web
     condition_immune: list[str] = field(default_factory=list)
     flags: dict[str, list] = field(default_factory=dict)  # short effects: sapped, vexed, guided, slowed, burning...
+    save_ends: dict[str, list] = field(default_factory=dict)  # condition -> [ability, DC, spell]: repeat the save
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent
     ally: bool = False  # a companion fighting on the player's side; the app runs its turns
 
@@ -127,6 +128,9 @@ class Encounter:
             return False
         self.once[key] = now
         return True
+
+    def far_enemies(self) -> list[Combatant]:
+        return [c for c in self.active_enemies() if c.range == "far"]
 
     def close_enemies(self) -> list[Combatant]:
         """Active enemies within reach of the player."""

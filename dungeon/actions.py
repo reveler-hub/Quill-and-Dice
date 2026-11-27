@@ -133,6 +133,8 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
     if key == "stealth" and ch.armor and E.split_magic(ch.armor)[0] in E.STEALTH_DISADVANTAGE:
         sources.append(-1)
     sources.append(ch.armor_penalty(rules.SKILLS[key] if kind == "skill" else key))
+    if key == "stealth" and ch.concentration == "pass without trace":
+        bonus = bonus + [("Pass without Trace", 10)]
     if key == "athletics" and ch.subclass == "champion" and ch.level >= 3:
         sources.append(1)  # Remarkable Athlete
     label = rules.stat_label(kind, key)
@@ -303,14 +305,38 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     if not spell:
         return []
     ch.concentration = ch.concentration_until = ch.concentration_turn = ch.guidance = None
+    ch.concentration_slot = 0
+    released = []
+    for m in state.encounter.combatants if state.encounter else []:  # Hold Person, Entangle...
+        for cond, (_, _, src) in list(m.save_ends.items()):
+            if src == spell:
+                del m.save_ends[cond]
+                if cond in m.conditions:
+                    m.conditions.remove(cond)
+                    released.append(m.name)
     if spell in ch.effects:
         ch.effects.remove(spell)
     if spell == "hunter's mark":
         ch.marked = None
+    freed = [info(f"[dim]{', '.join(released)} {'is' if len(released) == 1 else 'are'} free of it.[/dim]",
+                  f"{', '.join(released)} freed")] if released else []
     if expired:
-        return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]", f"PC's {spell} has expired")]
+        return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]",
+                      f"PC's {spell} has expired")] + freed
     return [Event("info", f"[#bb9af7]Your concentration on {titled(spell)} breaks.[/]",
-                  f"PC loses concentration on {spell}")]
+                  f"PC loses concentration on {spell}")] + freed
+
+
+def end_aid(state: GameState) -> None:
+    """Aid wears off: the extra max HP goes (and any HP above the new maximum)."""
+    ch = state.character
+    ch.hp_max -= ch.aid
+    ch.hp = min(ch.hp, ch.hp_max)
+    ch.aid = 0
+    for c in state.companions:
+        c.hp_max -= c.aid
+        c.hp = min(c.hp, c.hp_max)
+        c.aid = 0
 
 
 def start_spell_timer(state: GameState, minutes: int | None) -> None:
@@ -329,6 +355,8 @@ def expire_spells(state: GameState) -> list[Event]:
     for name, until in list(ch.effect_until.items()):  # spells without concentration, like Mage Armor
         if state.clock >= until or name not in ch.effects:
             del ch.effect_until[name]
+            if name == "aid":
+                end_aid(state)
             if name in ch.effects:
                 ch.effects.remove(name)
                 events.append(Event("info", f"[#bb9af7]{titled(name)} ends: its duration is up.[/]",
@@ -484,7 +512,8 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
     ch.remove_item(item.name)
     r = dice.roll(data["heal"])
     how = " [dim](bonus action)[/dim]" if state.encounter else ""
-    return [Event("roll", f"🧪 [b]{titled(item.name)}[/b]{how} · {r.detail()}", f"PC drinks {item.name}")] + \
+    verb = "eats" if data.get("eat") else "drinks"
+    return [Event("roll", f"🧪 [b]{titled(item.name)}[/b]{how} · {r.detail()}", f"PC {verb} {item.name}")] + \
         heal_player(state, r.total)
 
 

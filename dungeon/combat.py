@@ -314,10 +314,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events.append(Event("combat", f"[dim]{m.name} flees from your holy symbol.[/dim]", f"{m.name} flees (turned)"))
         else:
             events.append(Event("combat", f"[dim]{m.name} can't act.[/dim]", f"{m.name} can't act"))
-        return events + _tick(m)
+        return events + _tick(m, state, dice)
     player_down = ch.hp <= 0 or ch.death.dead
     if not m.attacks or (player_down and not state.encounter.active_allies()):
-        return events + _tick(m)
+        return events + _tick(m, state, dice)
     for sp in m.specials:  # Recharge abilities roll a d6 at the start of the monster's turn
         if not sp["ready"] and dice.roll("1d6").total >= sp.get("recharge", 6):
             sp["ready"] = True
@@ -326,7 +326,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         _add_condition(m, "prone")
         events.append(Event("combat", f"{m.name} throws itself down and rolls out the flames.",
                             f"{m.name} puts out the fire (now prone)"))
-        return events + _tick(m)
+        return events + _tick(m, state, dice)
 
     stood = False
     if "prone" in m.conditions and not rules.cannot_move(m.conditions):
@@ -338,14 +338,16 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     victim = _pick_victim(state, dice, m)  # None: the player
     special = next((s for s in m.specials if s["ready"] and not ch.grappled_by and victim is None), None)
     if special:
-        return events + _use_special(state, dice, m, special) + _tick(m)
+        return events + _use_special(state, dice, m, special) + _tick(m, state, dice)
     if not near and m.melee_attack and (m.prefers == "melee" or not _choose_attack(state, m, False)[0]):
         how = _closing(m, stood)
         if how == "walk":  # it moves up and still attacks
-            events += _charge(m)
+            events += _charge(m) + _spirit_guardians(state, dice, m)
             near = True
+            if not m.active:
+                return events
         elif how == "dash":  # too slow this turn: it spends its action catching up
-            return events + _charge(m, dashed=True) + _tick(m)
+            return events + _charge(m, dashed=True) + _tick(m, state, dice)
     if (near and "nimble escape" in m.traits and m.bloodied and m.ranged_attack and not stood
             and not rules.cannot_move(m.conditions)):
         # Nimble Escape: a bonus-action Disengage, then it backs off and shoots this same turn
@@ -383,7 +385,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events += _monster_attack(state, dice, m, m.melee_attack)
             if ch.hp <= 0:
                 break
-    return events + _tick(m)
+    return events + _tick(m, state, dice)
 
 
 # ── Companions ──────────────────────────────────────────────────────────────
@@ -796,9 +798,22 @@ def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[E
     return events
 
 
-def _tick(m: Combatant) -> list[Event]:
-    """Count down timed conditions at the end of a monster's turn."""
+def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None) -> list[Event]:
+    """The end of a creature's turn: Spirit Guardians, repeat saves (Hold Person...), then timed conditions."""
     events = []
+    if state and dice and m.active:
+        events += _spirit_guardians(state, dice, m)
+        for cond, (ab, dc, spell) in list(m.save_ends.items()):
+            if not m.active or cond not in m.conditions:
+                m.save_ends.pop(cond, None)
+                continue
+            ev, ok = _monster_save(dice, m, ab, dc)
+            events.append(ev)
+            if ok:
+                del m.save_ends[cond]
+                _clear_condition(m, cond)
+                events.append(Event("combat", f"[#e0af68]{m.name} shakes off your {titled(spell)}: no longer "
+                                              f"{cond}.[/]", f"{m.name} no longer {cond}"))
     for cond in list(m.timers):
         m.timers[cond] -= 1
         if m.timers[cond] <= 0:
@@ -1128,7 +1143,7 @@ def _castable(state: GameState, time: str) -> list[str]:
         sp = S.SPELLS.get(key)
         if not sp or sp["time"] != time or (key == "hunter's mark" and ch.concentration == key):
             continue
-        if sp["level"] == 0:
+        if sp["level"] == 0 or (key == "spiritual weapon" and ch.concentration == key):
             out.append(key)
             continue
         free = ((key == "hunter's mark" and ch.cls == "ranger" and ch.uses_left("favored enemy"))
@@ -1162,6 +1177,14 @@ def _cast_hint(key: str, target: str, hurt_ally: str | None = None) -> str:
         return f"/cast {key} (hits every enemy within reach)"
     if sp.get("skill"):
         return f"/cast {key} <skill>"
+    if sp["kind"] == "teleport":
+        return f"/cast {key} (out of reach) or /cast {key} at {target}"
+    if sp["kind"] == "cure":
+        return f"/cast {key} <condition>"
+    if sp.get("group"):
+        return f"/cast {key} (you and your companions)"
+    if sp.get("burst"):
+        return f"/cast {key} at {target}, <another enemy>..."
     return f"/cast {key}" + (f" at {target}" if aimed else "")
 
 
@@ -1553,6 +1576,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
             t.range = "close"
             enc.last_target = t.id
             events.append(info(f"🏃 You close in on {t.name}.", f"PC moves into reach of {t.name}"))
+            events += _spirit_guardians(state, dice, t)
     elif to == "far":
         if not enc.close_enemies():
             return [error("No enemies are within reach. You're already at range.")]
@@ -2014,14 +2038,20 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"Pick a skill for {titled(key)}, e.g. /cast {key} stealth.")]
         targets = None
     moving_mark = key == "hunter's mark" and ch.concentration == "hunter's mark"
+    again = key == "spiritual weapon" and ch.concentration == key  # the weapon attacks again: no slot
+    if sp["time"] == "long" and enc:
+        return [error(f"{titled(key)} takes 10 minutes to cast, so it can't be done in a fight.")]
+    ritual = sp.get("ritual") and not enc and not scroll  # outside a fight, a ritual needs no slot
     free = None  # a feature (or a scroll) that casts it without a slot
     spell_dc, attack_parts = ch.spell_dc, ch.spell_attack_parts()
     if scroll:  # no slot: the scroll is used up instead, and its level sets the DC and attack bonus
         slot, free = 0, "scroll"
         spell_dc, bonus = E.SCROLL_STATS[sp["level"]]
         attack_parts = [("scroll", bonus)]
-    elif sp["level"] == 0 or moving_mark:
+    elif sp["level"] == 0 or moving_mark or ritual:
         slot = 0
+    elif again:
+        slot = ch.concentration_slot
     elif key == "hunter's mark" and not slot and ch.uses_left("favored enemy"):
         slot, free = 0, "favored enemy"
     elif not slot and ch.uses_left("magic initiate") and _initiate_spell(ch) == key:
@@ -2032,14 +2062,25 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"{titled(key)} needs at least a level {sp['level']} slot.")]
         if slot > 9 or ch.slots_left(slot) <= 0:
             return [error(f"You have no level {slot} spell slots left. A long rest restores them.")]
+    spends_slot = bool(slot) and not again
 
-    needs_enemy = sp["kind"] in ("attack", "save", "auto") or sp.get("targeted")
+    kind = sp["kind"]
+    needs_enemy = kind in ("attack", "save", "auto") or sp.get("targeted")
     chosen: list[Combatant] = []
     if needs_enemy:
         if not enc:
             return [error("There's nothing to target. Describe what you do and the GM will respond.")]
         queries = targets or [None]
-        if not sp.get("area") and sp["kind"] != "auto":
+        if sp.get("burst"):
+            if not targets:  # nobody named: everyone it can reach, up to its size
+                pool = enc.far_enemies() if sp.get("not_close") else (enc.close_enemies() or enc.far_enemies())
+                chosen = [e for e in pool if e.active][: sp["burst"]]
+                queries = []
+                if not chosen:
+                    return [error(f"No enemies at range for {titled(key)}." if sp.get("not_close") else
+                                  "There's nothing to target.")]
+            queries = queries[: sp["burst"]]
+        elif not sp.get("area") and kind != "auto" and not sp.get("rays"):
             queries = queries[:1]
         if sp.get("area") and not targets:  # a 15-foot cone or cube: everyone within reach
             queries = []
@@ -2051,31 +2092,51 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             t = _target(state, q)
             if isinstance(t, Event):
                 return [t]
-            if sp["kind"] == "attack" and sp.get("ranged") is False and t.range == "far":
+            if t.range == "far" and ((kind == "attack" and sp.get("ranged") is False) or sp.get("reach")):
                 return [error(f"{t.name} is out of reach. {titled(key)} needs you right next to it: move in first "
                               f"(/move {t.name.lower()}).")]
             if sp.get("area") and t.range == "far":
                 return [error(f"{t.name} is too far away for {titled(key)}, which only reaches 15 feet. Move in "
                               f"(/move {t.name.lower()}), or cast it at the enemies within reach.")]
+            if sp.get("not_close") and t.range == "close":
+                return [error(f"{t.name} is right next to you: {titled(key)} would catch you in the blast. Aim it "
+                              "at enemies at range, or back off first.")]
+            if sp.get("humanoid") and t.ctype != "humanoid":
+                return [error(f"{titled(key)} only works on humanoids, and {t.name} is "
+                              f"{'an' if t.ctype[:1] in 'aeiou' else 'a'} {t.ctype or 'monster'}.")]
             if t not in chosen:
                 chosen.append(t)
 
     patient = None  # who a healing spell is for: an ally, or (None) the player
-    if sp["kind"] == "heal" and targets:
+    if kind == "heal" and targets and not sp.get("group"):
         q = targets[0].lower().strip()
         if q not in ("me", "self", "myself") and not ch.name.lower().startswith(q):
             patient = find_ally(state, q)
             if not patient:
                 names = ", ".join(c.name for c in state.companions) or "none"
                 return [error(f"No companion called '{targets[0]}'. Companions: {names}.")]
+    cure = None
+    if kind == "cure":
+        curable = [c for c in sp["cures"] if c in ch.conditions]
+        cure = (targets[0].lower().strip() if targets else (curable[0] if len(curable) == 1 else None))
+        if cure not in curable:
+            return [error(f"{titled(key)} ends one of: {', '.join(sp['cures'])}. "
+                          + (f"You're {', '.join(curable)}: say which, e.g. /cast {key} {curable[0]}."
+                             if curable else "You have none of them."))]
+    leap = None  # Misty Step: next to this enemy, or (None) out of everyone's reach
+    if kind == "teleport" and enc and targets:
+        leap = _target(state, targets[0])
+        if isinstance(leap, Event):
+            return [leap]
 
-    if slot and enc and enc.is_player_turn and enc.slot_spell_cast:
+    if spends_slot and enc and enc.is_player_turn and enc.slot_spell_cast:
         return [error("You've already spent a spell slot this turn. 2024 rules: one slotted spell per turn "
                       "(cantrips are fine).")]
-    err = _spend(state, sp["time"], magic=sp["time"] != "bonus")
-    if err:
-        return [error(err)]
-    if slot:
+    if sp["time"] != "long":
+        err = _spend(state, sp["time"], magic=sp["time"] != "bonus")
+        if err:
+            return [error(err)]
+    if spends_slot:
         ch.slots_used[slot - 1] += 1
         if enc:
             enc.slot_spell_cast = True
@@ -2084,69 +2145,58 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     elif free:
         ch.spend_use(free)
     events: list[Event] = []
-    if sp.get("concentration") and not moving_mark:
+    if sp.get("concentration") and not moving_mark and not again:
         events += actions.drop_concentration(state)
         ch.concentration = key
+        ch.concentration_slot = slot or sp["level"]
         actions.start_spell_timer(state, sp.get("minutes"))
-    slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else f" (level {slot} slot)" if slot
-                 else f" (free: {titled(free)})" if free else "")
+    if ritual or sp["time"] == "long":
+        state.advance(10)
+    slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else
+                 " as a ritual (10 minutes, no slot)" if ritual else
+                 " (the weapon strikes again)" if again else
+                 f" (level {slot} slot)" if slot else f" (free: {titled(free)})" if free else "")
     events.insert(0, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",
                            f"PC casts {key}{slot_note}" + (f" at {', '.join(c.name for c in chosen)}" if chosen else "")))
-    events += _reveal(state)
+    if kind != "teleport":
+        events += _reveal(state)
     if chosen:
         enc.last_target = chosen[0].id
 
     extra_levels = max(0, slot - sp["level"]) if slot else 0
     potent = ch.subclass == "evoker" and ch.level >= 3 and sp["level"] == 0
-    kind = sp["kind"]
     if kind == "attack":
-        t = chosen[0]
-        near = t.range == "close"
-        ranged = sp.get("ranged", True)
-        sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near),
-                   -1 if ranged and _threatened(state) else 0]
-        for flag in ("vexed", "guided"):
-            if flag in t.flags:
-                del t.flags[flag]
-                sources.append(1)
-        r, notes = d20_test(state, dice, attack_parts, rules.combine(*sources), target=t.ac, attack=True,
-                            label=f"Your {titled(key)} spell attack on {t.name}")
-        crit = r.natural == 20
-        hit = crit or (r.natural != 1 and r.total >= t.ac)
-        crit = crit or (hit and rules.auto_crit(t.conditions, near))
-        events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {t.ac} · "
-                                               f"{CRIT if crit else HIT if hit else MISS}", notes),
-                            gm_notes(f"spell attack {'crit' if crit else 'hit' if hit else 'miss'}", notes)))
-        if hit:
-            parts = [{"expr": _scaled(sp, ch.level, extra_levels), "type": sp["type"]}]
-            parts += _on_hit_extras(state, t, {}, r, weapon=False)
-            totals, detail = _roll_parts(dice, parts, crit)
-            events.append(Event("roll", f"   🎲 Damage · {detail}"))
-            events += damage_monster(state, dice, t, totals, crit=crit)
-            if sp.get("slow") and t.active:
-                _flag(state, t, "slowed", "start")
-                events.append(Event("combat", f"   🐌 {t.name}'s speed drops by 10 feet until your next turn.",
-                                    f"{t.name} slowed"))
-            if key == "shocking grasp" and t.active:
-                t.reaction_used = True
-                events.append(Event("combat", f"   ⚡ {t.name} can't make opportunity attacks until its turn.",
-                                    f"{t.name} has no reaction"))
-            if key == "guiding bolt" and t.active:
-                _flag(state, t, "guided", "end")
-                events.append(Event("combat", f"   ✨ {t.name} glows: the next attack against it has advantage.",
-                                    f"{t.name} lit up by Guiding Bolt"))
-        elif potent:
-            d = dice.roll(_scaled(sp, ch.level, extra_levels))
-            events.append(Event("roll", f"   🎲 Potent Cantrip: half damage on a miss · {d.detail()}"))
-            events += damage_monster(state, dice, t, {sp["type"]: d.total // 2})
+        rays = sp.get("rays", 1) + (extra_levels if sp.get("rays") else 0)
+        for i in range(rays):
+            t = chosen[i % len(chosen)]
+            if not t.active:
+                alive = [c for c in chosen if c.active] or enc.active_enemies()
+                if not alive:
+                    break
+                t = alive[0]
+            if rays > 1:
+                events.append(Event("combat", f"   [dim]Ray {i + 1} of {rays}[/dim]"))
+            events += _spell_attack(state, dice, key, sp, t, attack_parts, extra_levels, potent)
     elif kind == "save":
-        dmg = dice.roll(_scaled(sp, ch.level, extra_levels))
-        events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
+        dmg = dice.roll(_scaled(sp, ch.level, extra_levels)) if sp.get("damage") else None
+        if dmg:
+            events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
         for t in chosen:
             ev, ok = _monster_save(dice, t, sp["save"], spell_dc)
-            amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
             events.append(ev)
-            events += damage_monster(state, dice, t, {sp["type"]: amount})
+            if dmg:
+                amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
+                events += damage_monster(state, dice, t, {sp["type"]: amount})
+            cond = sp.get("condition")
+            if cond and not ok and t.active:
+                if _add_condition(t, cond):
+                    if sp.get("save_ends"):
+                        t.save_ends[cond] = [sp["save"], spell_dc, key]
+                    events.append(Event("combat", f"   [#e0af68]{t.name} is {cond}.[/]" + (
+                        " [dim](It repeats the save at the end of each of its turns.)[/dim]"
+                        if sp.get("save_ends") else ""), f"{t.name} is {cond}"))
+                else:
+                    events.append(Event("combat", f"   [dim]{t.name} can't be {cond}.[/dim]", f"{t.name} immune"))
             if not ok and sp.get("push") and t.active and t.range == "close":
                 t.range = "far"
                 events.append(Event("combat", f"   {t.name} is blasted 10 feet away, out of your reach.",
@@ -2169,8 +2219,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if slot and ch.subclass == "life" and ch.level >= 3:
             bonus += 2 + slot  # Disciple of Life
         r = dice.roll(f"{dice_expr}{signed(bonus)}")
+        amount = max(1, r.total)
         events.append(Event("roll", f"   🎲 Healing · {r.detail()}"))
-        events += heal_ally(state, patient, max(1, r.total)) if patient else actions.heal_player(state, max(1, r.total))
+        if sp.get("group"):  # you and every companion
+            events += actions.heal_player(state, amount)
+            for a in (enc.allies() if enc else [c for c in state.companions]):
+                events += heal_ally(state, a, amount)
+        else:
+            events += heal_ally(state, patient, amount) if patient else actions.heal_player(state, amount)
     elif kind == "buff":
         if key == "hunter's mark":
             t = chosen[0]
@@ -2190,8 +2246,127 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 ch.effect_until[key] = state.clock + sp["minutes"]
             note = f" AC is now {ch.ac}." if key == "mage armor" else ""
             events.append(info(f"   {sp['desc']}{note}"))
+        if key == "spirit guardians" and enc:  # it washes over everyone already in reach
+            for t in enc.close_enemies():
+                events += _spirit_guardians(state, dice, t)
+    elif kind == "teleport":
+        if not enc:
+            events.append(info(f"   💨 {sp['desc']}", "PC teleports up to 30 feet"))
+        elif leap:
+            leap.range = "close"
+            enc.last_target = leap.id
+            events.append(info(f"   💨 You vanish and reappear right beside {leap.name}.",
+                               f"PC teleports next to {leap.name}"))
+            events += _spirit_guardians(state, dice, leap)
+        else:
+            for e in enc.close_enemies():
+                e.range = "far"
+            events += actions.release_grapple(state)
+            events.append(info("   💨 You vanish in silver mist and reappear 30 feet away, out of everyone's reach. "
+                               "[dim](Teleporting provokes no opportunity attacks.)[/dim]",
+                               "PC teleports out of reach of every enemy"))
+    elif kind == "aid":
+        amount = 5 * (1 + extra_levels)
+        if "aid" in ch.effects:  # it doesn't stack: the new casting just lasts longer
+            ch.effect_until["aid"] = state.clock + sp["minutes"]
+            events.append(info("   [dim]Aid is already on you: it now lasts another 8 hours.[/dim]"))
+        else:
+            ch.effects.append("aid")
+            ch.effect_until["aid"] = state.clock + sp["minutes"]
+            ch.aid, ch.hp_max, ch.hp = amount, ch.hp_max + amount, ch.hp + amount
+            helped = []
+            for c in state.companions:
+                c.aid, c.hp_max, c.hp = amount, c.hp_max + amount, c.hp + amount
+                a = enc.find(c.name) if enc else None
+                if a and a.ally:
+                    a.hp_max, a.hp = c.hp_max, c.hp
+                    if a.status == "down":
+                        a.status = "active"
+                helped.append(c.name)
+            who = "You" + (f" and {', '.join(helped)}" if helped else "")
+            events.append(info(f"   💪 {who} gain {amount} max HP and {amount} HP for 8 hours "
+                               f"({ch.hp}/{ch.hp_max}).", f"Aid: +{amount} max HP to PC"
+                               + (f" and {', '.join(helped)}" if helped else "")))
+    elif kind == "cure":
+        events += actions.set_condition(state, cure, False)
+    elif kind == "goodberry":
+        ch.add_item("goodberry", 10)
+        events.append(info("   🫐 Ten goodberries appear in your hand. Eat one with /use goodberry (a bonus action, "
+                           "1 HP each).", "PC has 10 goodberries"))
+    elif kind == "utility":
+        if not sp.get("concentration") and sp.get("minutes"):
+            if key not in ch.effects:
+                ch.effects.append(key)
+            ch.effect_until[key] = state.clock + sp["minutes"]
+        events.append(info(f"   {sp['desc']}", f"{key}: {sp['desc']} The GM decides what it reveals or does."))
     events += _check_end(state)
     return events
+
+
+def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant, attack_parts, extra_levels: int,
+                  potent: bool) -> list[Event]:
+    """One spell attack roll (a Fire Bolt, one Scorching Ray, a Spiritual Weapon swing...)."""
+    ch, events = state.character, []
+    near = t.range == "close"
+    ranged = sp.get("ranged", True)
+    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near),
+               -1 if ranged is True and _threatened(state) else 0]
+    for flag in ("vexed", "guided"):
+        if flag in t.flags:
+            del t.flags[flag]
+            sources.append(1)
+    r, notes = d20_test(state, dice, attack_parts, rules.combine(*sources), target=t.ac, attack=True,
+                        label=f"Your {titled(key)} spell attack on {t.name}")
+    crit = r.natural == 20
+    hit = crit or (r.natural != 1 and r.total >= t.ac)
+    crit = crit or (hit and rules.auto_crit(t.conditions, near))
+    events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {t.ac} · "
+                                           f"{CRIT if crit else HIT if hit else MISS}", notes),
+                        gm_notes(f"spell attack {'crit' if crit else 'hit' if hit else 'miss'}", notes)))
+    expr = _scaled(sp, ch.level, extra_levels)
+    if sp.get("add_mod") and ch.spell_ability:
+        expr += signed(ch.mod(ch.spell_ability))
+    if hit:
+        parts = [{"expr": expr, "type": sp["type"]}]
+        parts += _on_hit_extras(state, t, {}, r, weapon=False)
+        totals, detail = _roll_parts(dice, parts, crit)
+        events.append(Event("roll", f"   🎲 Damage · {detail}"))
+        events += damage_monster(state, dice, t, totals, crit=crit)
+        if sp.get("slow") and t.active:
+            _flag(state, t, "slowed", "start")
+            events.append(Event("combat", f"   🐌 {t.name}'s speed drops by 10 feet until your next turn.",
+                                f"{t.name} slowed"))
+        if key == "shocking grasp" and t.active:
+            t.reaction_used = True
+            events.append(Event("combat", f"   ⚡ {t.name} can't make opportunity attacks until its turn.",
+                                f"{t.name} has no reaction"))
+        if key == "guiding bolt" and t.active:
+            _flag(state, t, "guided", "end")
+            events.append(Event("combat", f"   ✨ {t.name} glows: the next attack against it has advantage.",
+                                f"{t.name} lit up by Guiding Bolt"))
+    elif potent:
+        d = dice.roll(expr)
+        events.append(Event("roll", f"   🎲 Potent Cantrip: half damage on a miss · {d.detail()}"))
+        events += damage_monster(state, dice, t, {sp["type"]: d.total // 2})
+    return events
+
+
+def _spirit_guardians(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Spirit Guardians: an enemy in reach makes a WIS save, once per turn (3d8 radiant, half on a success)."""
+    ch, enc = state.character, state.encounter
+    if ch.concentration != "spirit guardians" or not enc or m.ally or not m.active or m.range != "close":
+        return []
+    now = f"{enc.round}.{enc.turn}"
+    if m.flags.get("guarded", [None, None])[1] == now:
+        return []
+    m.flags["guarded"] = ["turn", now]
+    sp = S.SPELLS["spirit guardians"]
+    dmg = dice.roll(_scaled(sp, ch.level, max(0, ch.concentration_slot - sp["level"])))
+    ev, ok = _monster_save(dice, m, "WIS", ch.spell_dc)
+    amount = dmg.total // 2 if ok else dmg.total
+    return [Event("combat", f"   👻 The guardian spirits strike {m.name}."), ev,
+            Event("roll", f"   🎲 Radiant · {dmg.detail()}" + (" (halved)" if ok else ""))] + \
+        damage_monster(state, dice, m, {"radiant": amount})
 
 
 def _initiate_spell(ch) -> str | None:

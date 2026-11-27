@@ -6,11 +6,10 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **No level 2 or 3 spells.** Casters get L2 and L3 slots but nothing to cast with them, and level-up never
-      teaches new spells. Add the common ones (Misty Step, Scorching Ray, Spiritual Weapon, Aid, Fireball,
-      Spirit Guardians...) and learning spells on level-up. Then add learning spells from a teacher (a GM
-      tool) and a wizard copying a scroll into their spellbook (2 hours and 50 GP per spell level). Both have
-      nothing to teach until there are more spells than each class starts with.
+- [ ] **Learning spells.** Level-up never teaches new spells, so the new level 1-3 spells can't be learned yet.
+      Add learning on level-up (and catching up for heroes who know fewer than they should), then learning from
+      a teacher (a GM tool) and a wizard copying a scroll into their spellbook (2 hours and 50 GP per spell
+      level).
 
 ## Medium
 
@@ -25,6 +24,12 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Level 1-3 spells (SRD 5.2.1): Misty Step, Scorching Ray, Hold Person, Shatter, Fireball, Aid, Spiritual
+      Weapon, Lesser Restoration, Prayer of Healing, Mass Healing Word, Spirit Guardians, Pass without Trace,
+      Inflict Wounds, Entangle, Goodberry, plus utility spells the GM narrates (Detect Magic, Invisibility,
+      Fly, Silence...). Burst spells hit the enemies you name, Fireball can't go off next to you, held and
+      entangled enemies repeat their saves, and rituals cast outside a fight need no slot (10 minutes).
 
 - [x] Wizard defences and more cantrips. Shield pops up as a reaction only when +5 AC would turn a hit into a
       miss (not on a natural 20), and lasts until your next turn. Mage Armor gives AC 13 + DEX for 8 hours and

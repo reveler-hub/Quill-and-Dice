@@ -63,6 +63,8 @@ class Character:
     concentration_turn: int | None = None  # in a fight: the player turn it runs out at (a round is 6 seconds)
     effect_until: dict[str, int] = field(default_factory=dict)  # other spells that time out (game clock minutes)
     guidance: str | None = None  # the skill Guidance helps with
+    concentration_slot: int = 0  # the slot level the concentration spell was cast with (for its damage)
+    aid: int = 0  # extra max HP from the Aid spell
     marked: str | None = None
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options

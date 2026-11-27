@@ -5,8 +5,13 @@ by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD
 is licensed under the Creative Commons Attribution 4.0 International License.
 
 kind: attack (spell attack roll), save (targets save), auto (always hits),
-      heal, buff, reaction (offered by the app at the right moment). `upcast` is extra dice per slot level
-      above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack.
+      heal, buff, reaction (offered by the app at the right moment), utility (the GM narrates it),
+      teleport, aid, cure, goodberry. `upcast` is extra dice per slot level
+      above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
+`ranged: "any"` works at any distance with no penalty. `burst: N` hits up to N named enemies at any range;
+`reach` needs the target within reach; `save_ends` repeats the save at the end of each of its turns;
+`group` heals you and your companions; `ritual` can be cast outside a fight without a slot (10 more minutes);
+`time: "long"` can't be cast in a fight.
 """
 
 SPELLS: dict[str, dict] = {
@@ -63,13 +68,117 @@ SPELLS: dict[str, dict] = {
     "shield of faith": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "minutes": 10,
                         "school": "abjuration",
                         "desc": "Bonus action. +2 AC. Concentration."},
+    "inflict wounds": {"level": 1, "kind": "save", "save": "CON", "damage": "2d10", "upcast": "1d10",
+                       "type": "necrotic", "half": True, "reach": True, "time": "action", "school": "necromancy",
+                       "desc": "Touch a creature within reach: it makes a CON save, 2d10 necrotic, half on a success."},
+    "entangle":      {"level": 1, "kind": "save", "save": "STR", "type": "", "burst": 4, "condition": "restrained",
+                      "save_ends": True, "concentration": True, "minutes": 1, "time": "action",
+                      "school": "conjuration",
+                      "desc": "Grasping weeds and vines in a 20-foot square. Each creature in it makes a STR save "
+                              "or is Restrained. It repeats the save at the end of each of its turns. Concentration."},
+    "goodberry":     {"level": 1, "kind": "goodberry", "time": "action", "school": "conjuration",
+                      "desc": "Ten magic berries appear. Eating one (a bonus action) restores 1 HP, and a single "
+                              "berry is a day's food."},
+    # Utility spells: the app spends the slot and keeps time; the GM narrates the effect.
+    "detect magic":  {"level": 1, "kind": "utility", "time": "action", "ritual": True, "concentration": True,
+                      "minutes": 10, "school": "divination",
+                      "desc": "For 10 minutes you sense magic within 30 feet, and can see its aura and school."},
+    "charm person":  {"level": 1, "kind": "utility", "time": "action", "minutes": 60, "school": "enchantment",
+                      "desc": "A humanoid you can see makes a WIS save (with advantage if you're fighting it) or "
+                              "is Charmed by you for an hour, or until you or your allies harm it."},
+    "sanctuary":     {"level": 1, "kind": "utility", "time": "bonus", "minutes": 1, "school": "abjuration",
+                      "desc": "A creature you touch is warded for a minute: anyone who attacks it or targets it "
+                              "with a harmful spell must make a WIS save or pick another target. Ends if it attacks."},
+    "fog cloud":     {"level": 1, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                      "school": "conjuration", "desc": "A 20-foot sphere of thick fog that blocks sight."},
+    "speak with animals": {"level": 1, "kind": "utility", "time": "action", "ritual": True, "minutes": 10,
+                           "school": "divination", "desc": "For 10 minutes you can understand and talk with beasts."},
+    "longstrider":   {"level": 1, "kind": "utility", "time": "action", "minutes": 60, "school": "transmutation",
+                      "desc": "Your speed rises by 10 feet for an hour."},
+
+    # Level 2
+    "misty step":    {"level": 2, "kind": "teleport", "time": "bonus", "school": "conjuration",
+                      "desc": "Bonus action. You teleport up to 30 feet: out of everyone's reach (no opportunity "
+                              "attacks), or next to an enemy you name."},
+    "scorching ray": {"level": 2, "kind": "attack", "damage": "2d6", "type": "fire", "rays": 3, "ranged": True,
+                      "time": "action", "school": "evocation",
+                      "desc": "Three rays of fire, each a ranged spell attack for 2d6 fire. Aim them at one enemy "
+                              "or several. One more ray per higher slot."},
+    "hold person":   {"level": 2, "kind": "save", "save": "WIS", "type": "", "condition": "paralyzed",
+                      "humanoid": True, "save_ends": True, "concentration": True, "minutes": 1, "time": "action",
+                      "school": "enchantment",
+                      "desc": "A humanoid makes a WIS save or is Paralyzed (attacks against it have advantage, "
+                              "and hits from within 5 feet are critical). It repeats the save at the end of each "
+                              "of its turns. Concentration."},
+    "shatter":       {"level": 2, "kind": "save", "save": "CON", "damage": "3d8", "upcast": "1d8", "type": "thunder",
+                      "half": True, "burst": 3, "time": "action", "school": "evocation",
+                      "desc": "A ringing blast in a 10-foot sphere. Each creature in it makes a CON save: 3d8 "
+                              "thunder, half on a success. Name the enemies caught in it."},
+    "invisibility":  {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                      "school": "illusion",
+                      "desc": "A creature you touch turns invisible for an hour, until it attacks, deals damage or "
+                              "casts a spell."},
+    "aid":           {"level": 2, "kind": "aid", "time": "action", "minutes": 8 * 60, "school": "abjuration",
+                      "desc": "You and your companions each gain 5 max HP and 5 HP for 8 hours (+5 per higher slot)."},
+    "spiritual weapon": {"level": 2, "kind": "attack", "damage": "1d8", "upcast": "1d8", "type": "force",
+                         "ranged": "any", "add_mod": True, "concentration": True, "minutes": 1, "time": "bonus",
+                         "school": "evocation",
+                         "desc": "Bonus action. A floating spectral weapon makes a melee spell attack at any enemy: "
+                                 "1d8 + your spellcasting modifier force. On later turns, a bonus action makes it "
+                                 "attack again (no slot). Concentration, 1 minute."},
+    "lesser restoration": {"level": 2, "kind": "cure", "time": "bonus", "school": "abjuration",
+                           "cures": ["blinded", "deafened", "paralyzed", "poisoned"],
+                           "desc": "Bonus action. End one condition on yourself: Blinded, Deafened, Paralyzed or "
+                                   "Poisoned."},
+    "prayer of healing": {"level": 2, "kind": "heal", "heal": "2d8", "upcast": "1d8", "group": True, "time": "long",
+                          "school": "abjuration",
+                          "desc": "A 10-minute prayer (not in a fight): you and your companions each regain 2d8 + "
+                                  "your spellcasting modifier HP."},
+    "pass without trace": {"level": 2, "kind": "buff", "time": "action", "concentration": True, "minutes": 60,
+                           "school": "abjuration",
+                           "desc": "A veil of shadow: +10 to your Stealth checks for an hour. Concentration."},
+    "silence":       {"level": 2, "kind": "utility", "time": "action", "ritual": True, "concentration": True,
+                      "minutes": 10, "school": "illusion",
+                      "desc": "No sound can be made in or pass through a 20-foot sphere for 10 minutes. Nobody "
+                              "inside can cast spells that need speech."},
+
+    # Level 3
+    "fireball":      {"level": 3, "kind": "save", "save": "DEX", "damage": "8d6", "upcast": "1d6", "type": "fire",
+                      "half": True, "burst": 6, "not_close": True, "time": "action", "school": "evocation",
+                      "desc": "A bead of fire bursts in a 20-foot sphere. Each creature in it makes a DEX save: 8d6 "
+                              "fire, half on a success. Too big to set off next to yourself: it hits enemies at "
+                              "range."},
+    "spirit guardians": {"level": 3, "kind": "buff", "time": "action", "concentration": True, "minutes": 10,
+                         "save": "WIS", "damage": "3d8", "upcast": "1d8", "type": "radiant",
+                         "school": "conjuration",
+                         "desc": "Spirits circle you for 10 minutes. An enemy that starts its turn within reach, or "
+                                 "moves in, makes a WIS save: 3d8 radiant, half on a success. Concentration."},
+    "mass healing word": {"level": 3, "kind": "heal", "heal": "2d4", "upcast": "1d4", "group": True, "time": "bonus",
+                          "school": "abjuration",
+                          "desc": "Bonus action. You and your companions each regain 2d4 + your spellcasting "
+                                  "modifier HP."},
+    "fly":           {"level": 3, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "transmutation", "desc": "A creature you touch can fly (speed 60 feet) for 10 minutes."},
+    "dispel magic":  {"level": 3, "kind": "utility", "time": "action", "school": "abjuration",
+                      "desc": "End a spell on a creature, object or effect. Level 3 or lower ends at once; a higher "
+                              "one needs a check (the GM asks for it)."},
 }
 
+# Every spell each class can learn (the class spell lists, as far as this app has them).
 CLASS_SPELLS = {
-    "wizard": ["fire bolt", "ray of frost", "shocking grasp", "magic missile", "burning hands", "thunderwave",
-               "mage armor", "shield"],
-    "cleric": ["guidance", "sacred flame", "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith"],
-    "ranger": ["hunter's mark", "cure wounds"],
+    "wizard": ["fire bolt", "ray of frost", "shocking grasp",
+               "magic missile", "burning hands", "thunderwave", "mage armor", "shield", "detect magic", "charm person",
+               "fog cloud", "longstrider",
+               "misty step", "scorching ray", "hold person", "shatter", "invisibility",
+               "fireball", "fly", "dispel magic"],
+    "cleric": ["guidance", "sacred flame",
+               "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
+               "detect magic", "sanctuary",
+               "aid", "spiritual weapon", "lesser restoration", "prayer of healing", "hold person", "silence",
+               "spirit guardians", "mass healing word", "dispel magic"],
+    "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
+               "speak with animals", "longstrider",
+               "aid", "lesser restoration", "pass without trace", "silence"],
 }
 
 

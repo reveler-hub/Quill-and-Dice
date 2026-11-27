@@ -96,6 +96,7 @@ STRENGTH_NEEDED = {"chain mail": 13, "splint": 15, "plate": 15}
 # Healing potions: drinking or giving one is a Bonus Action in the 2024 rules.
 CONSUMABLES: dict[str, dict] = {
     "potion of healing":            {"heal": "2d4+2"},
+    "goodberry":                    {"heal": "1", "eat": True},
     "potion of healing (greater)":  {"heal": "4d4+4"},
     "potion of healing (superior)": {"heal": "8d4+8"},
     "potion of healing (supreme)":  {"heal": "10d4+20"},

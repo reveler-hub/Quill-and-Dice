@@ -28,6 +28,7 @@ class Companion:
     hp: int
     hp_max: int
     custom: dict | None = None  # stats for a creature not in the monster list
+    aid: int = 0  # extra max HP from the Aid spell
 
     @property
     def down(self) -> bool:
