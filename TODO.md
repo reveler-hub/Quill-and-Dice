@@ -29,9 +29,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **Armor training is ignored [V].** A wizard can wear plate and still cast. In untrained armor: disadvantage
-      on STR/DEX d20 tests and no spellcasting. `armor_training` (`character.py`) is never stored, and
-      `STRENGTH_NEEDED` is never used.
 - [ ] **`/hide` works in open ground [V].** 2024 Hide needs heavy obscurement or three-quarters cover and being
       out of sight. Let the GM mark cover, or have `/hide` check with the GM.
 - [ ] **Conditions on the player never expire.** `set_condition` and `request_roll` on_fail have no duration or
@@ -50,6 +47,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Armor training (2024): untrained armor gives disadvantage on STR/DEX checks, saves, attacks and initiative,
+      and blocks spellcasting; an untrained shield gives no AC; heavy armor without its STR score costs 10 ft of
+      speed. Equipping warns you, the GM sees it, and the GM's loot no longer auto-equips untrained armor.
 
 - [x] Area spells (Burning Hands, Thunderwave) reach 15 feet: with no target they hit every enemy within reach,
       a far target is refused before a slot is spent, and the turn list only offers them when someone is close.

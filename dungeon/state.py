@@ -89,6 +89,8 @@ class GameState:
             status.append(f"held by {c.grappled_by.get('name', 'something')}")
         if "hidden" in c.effects:
             status.append("hidden")
+        if c.armor_warning():
+            status.append(f"armor trouble: {c.armor_warning()}")
         if status:
             lines.append("Conditions: " + ", ".join(status))
         extras = [f"{n} {left}/{mx}" for n, left, mx in c.resources()]

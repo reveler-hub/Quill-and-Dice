@@ -352,7 +352,7 @@ def _change_inventory(state, dice, a):
         added = ch.add_item(item, qty)
         events.append(info(f"🎒 Gained: {item}" + (f" ×{qty}" if qty > 1 else ""), f"PC gains {item} x{qty}"))
         kind = E.kind_of(added.name)
-        if kind == "armor" and not ch.armor and not state.encounter:
+        if kind == "armor" and not ch.armor and not state.encounter and ch.trained_for(added.name):
             ch.armor = added.name
         elif kind == "weapon" and not ch.weapon:
             ch.weapon = added.name

@@ -104,11 +104,52 @@ class Character:
                 ac += 1
         else:
             ac = 10 + dex
-        if self.shield:
+        if self.shield and "shield" in self.armor_training:  # 2024: no AC from an untrained shield
             ac += 2 + self.shield_bonus
         if "shield of faith" in self.effects:
             ac += 2
         return ac
+
+    @property
+    def armor_training(self) -> list[str]:
+        """Armor categories this character is trained with: light, medium, heavy, shield."""
+        data = C.CLASSES[self.cls]
+        trained = list(data["armor"])
+        if self.cls == "cleric" and data.get("divine_order") == "protector":
+            trained.append("heavy")
+        return trained
+
+    def trained_for(self, item: str) -> bool:
+        if E.kind_of(item) == "shield":
+            return "shield" in self.armor_training
+        worn = E.armor(item)
+        return not worn or worn[1] in self.armor_training
+
+    @property
+    def untrained_armor(self) -> str | None:
+        """What you're wearing without training (armor first, then a shield), or None."""
+        if self.armor and not self.trained_for(self.armor):
+            return self.armor
+        if self.shield and not self.trained_for("shield"):
+            return "shield"
+        return None
+
+    def armor_penalty(self, ability: str) -> int:
+        """-1 (disadvantage) on STR and DEX d20 tests while wearing armor you aren't trained with."""
+        return -1 if ability in ("STR", "DEX") and self.armor and not self.trained_for(self.armor) else 0
+
+    def armor_warning(self) -> str | None:
+        """What's wrong with the armor you're wearing, in plain words, or None."""
+        notes = []
+        if self.armor and not self.trained_for(self.armor):
+            notes.append(f"you're not trained with {E.armor(self.armor)[1]} armor, so you have disadvantage on "
+                         "Strength and Dexterity rolls and can't cast spells")
+        if self.shield and not self.trained_for("shield"):
+            notes.append("you're not trained with shields, so it gives you no AC")
+        need = E.STRENGTH_NEEDED.get(E.split_magic(self.armor)[0]) if self.armor else None
+        if need and self.abilities["STR"] < need:
+            notes.append(f"{self.armor} needs STR {need}, so your speed drops by 10 feet")
+        return "; ".join(notes) or None
 
     @property
     def initiative(self) -> int:
@@ -308,7 +349,9 @@ class Character:
     @property
     def speed(self) -> int:
         sp = self.species_data
-        return sp.get("lineages", {}).get(self.lineage or "", {}).get("speed", sp.get("speed", 30))
+        base = sp.get("lineages", {}).get(self.lineage or "", {}).get("speed", sp.get("speed", 30))
+        need = E.STRENGTH_NEEDED.get(E.split_magic(self.armor)[0]) if self.armor else None
+        return base - 10 if need and self.abilities["STR"] < need else base
 
     @property
     def darkvision(self) -> int:
@@ -430,7 +473,6 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         skill_list.append(species_skill)
 
     weapons = list(data["weapons"])
-    armor_training = list(data["armor"])
     feats = [bg["feat"]]
     if sp.get("origin_feat"):
         feats.append(sp["origin_feat"])
@@ -438,8 +480,7 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
     if style and level >= data.get("fighting_style_level", 1):
         feats.append(style)
     if cls == "cleric" and data.get("divine_order") == "protector":
-        weapons.append("martial")
-        armor_training.append("heavy")
+        weapons.append("martial")  # heavy armor training comes from Character.armor_training
 
     spells = list(data["spells"])
     for feat in feats:

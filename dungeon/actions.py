@@ -129,6 +129,7 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
     sources = [adv, rules.condition_effect(ch.conditions, "check")]
     if key == "stealth" and ch.armor and E.split_magic(ch.armor)[0] in E.STEALTH_DISADVANTAGE:
         sources.append(-1)
+    sources.append(ch.armor_penalty(rules.SKILLS[key] if kind == "skill" else key))
     if key == "athletics" and ch.subclass == "champion" and ch.level >= 3:
         sources.append(1)  # Remarkable Athlete
     label = rules.stat_label(kind, key)
@@ -149,7 +150,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         text = f"🎲 [b]{label}[/b] · automatic failure (you're incapacitated)"
         return [Event("roll", text, f"{label}: auto-fail (incapacitated)")], False
     sp = ch.species_data
-    sources = [adv]
+    sources = [adv, ch.armor_penalty(ab)]
     if ab == "DEX":
         sources.append(rules.condition_effect(ch.conditions, "dex_save"))
         if state.encounter and state.encounter.dodging:
@@ -451,7 +452,11 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
     verb = "Took off" if unequip and kind != "weapon" else ("Put away" if unequip else
                                                              ("Readied" if kind == "weapon" else "Equipped"))
     ac = f" AC is now {ch.ac}" + (f" (was {before})" if ch.ac != before else "") + "." if kind != "weapon" else ""
-    return [info(f"{verb} {what}.{ac}", f"PC {verb.lower()} {what}" + (f", AC {before}→{ch.ac}" if ch.ac != before else ""))]
+    events = [info(f"{verb} {what}.{ac}", f"PC {verb.lower()} {what}" + (f", AC {before}→{ch.ac}" if ch.ac != before else ""))]
+    warning = ch.armor_warning() if kind in ("armor", "shield") and not unequip else None
+    if warning:
+        events.append(info(f"[#e0af68]⚠ Careful: {warning}.[/]", f"Armor warning: {warning}"))
+    return events
 
 
 # ── Rest & advancement ──────────────────────────────────────────────────────

@@ -614,3 +614,32 @@ def test_area_spell_with_no_one_in_reach_is_refused():
     s, d = fight(premade("wizard"), ["goblin"], 20, 1, range="far")
     assert "No enemies are close enough" in commands.handle(s, d, "/cast thunderwave").events[0].text
     assert not any(c.startswith("/cast thunderwave") for c in dict(combat.turn_options(s))["Action"])
+
+
+def test_untrained_armor_means_disadvantage_and_no_spells():
+    s = GameState(premade("wizard"), location="T")
+    ch = s.character
+    ch.add_item("plate")
+    events = actions.equip(s, "plate")
+    assert "not trained with heavy armor" in events[-1].text and ch.ac == 18
+    assert "Speed 20 ft" in ch.gm_sheet()  # plate needs STR 15
+    assert "armor trouble" in s.summary_for_gm()
+    rec = Recording(15, 3)
+    actions.saving_throw(s, rec, "DEX", 10)
+    assert rec.calls[0][1] == -1  # disadvantage on the DEX save
+    rec = Recording(15, 3)
+    actions.saving_throw(s, rec, "CON", 10)  # (not WIS: gnomes have advantage on those)
+    assert rec.calls[0][1] == 0
+    s2, d = fight(ch, ["goblin"], 20, 1)
+    assert "can't cast spells while wearing armor" in commands.handle(s2, d, "/cast fire bolt at goblin").events[0].text
+
+
+def test_untrained_shield_gives_no_ac_and_the_gm_doesnt_force_armor_on():
+    s = GameState(premade("wizard"), location="T")
+    ch = s.character
+    ac = ch.ac
+    ch.add_item("shield")
+    events = actions.equip(s, "shield")
+    assert ch.ac == ac and "gives you no AC" in events[-1].text
+    gm_tools.dispatch(s, Dice(), "change_inventory", {"item": "chain mail", "qty": 1})
+    assert ch.armor is None and ch.find_item("chain mail")
