@@ -59,7 +59,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## New-player experience
 
-- [ ] Break attack bonuses down on rolls, e.g. "+3 DEX +2 prof +2 Archery".
 - [ ] On your turn, list what you can still do: bonus actions (Hunter's Mark, off-hand attack, Cunning Action),
       features and the move.
 - [ ] One premade per class with a one-line pitch.
@@ -67,6 +66,10 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] Ask before spending one-off choices (Push, Arcane Recovery, Giant Ancestry) instead of doing it silently.
 
 ## Done
+
+- [x] Every roll shows where its bonus comes from, e.g. "(DEX +3, proficiency +2, Archery +2)": attacks,
+      spell attacks, checks, saves, initiative and contests. `/rules expertise` and `/rules bonus breakdown`
+      explain it.
 
 - [x] GM sees the full character sheet (`Character.gm_sheet`): abilities, saves, skills, passive scores,
       senses, speed, species traits, features, feats, masteries, training, equipment and spellcasting. It's

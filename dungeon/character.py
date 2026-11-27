@@ -112,7 +112,7 @@ class Character:
 
     @property
     def initiative(self) -> int:
-        return self.mod("DEX") + (self.prof if self.has_feat("alert") else 0)
+        return sum(v for _, v in self.initiative_parts())
 
     @property
     def crit_on(self) -> int:
@@ -121,12 +121,31 @@ class Character:
             return 18 if self.level >= 15 else 19 if self.level >= 3 else 20
         return 20
 
+    # The *_parts methods say where a bonus comes from, e.g. [("DEX", 3), ("expertise", 4)], so rolls can
+    # show it; the matching bonus is just their sum.
+    def save_parts(self, ability: str) -> list[tuple[str, int]]:
+        return [(ability, self.mod(ability))] + ([("proficiency", self.prof)] if ability in self.save_profs else [])
+
     def save_bonus(self, ability: str) -> int:
-        return self.mod(ability) + (self.prof if ability in self.save_profs else 0)
+        return sum(v for _, v in self.save_parts(ability))
+
+    def skill_parts(self, skill: str) -> list[tuple[str, int]]:
+        ab = rules.SKILLS[skill]
+        parts = [(ab, self.mod(ab))]
+        if skill in self.skill_profs:
+            parts.append(("expertise", 2 * self.prof) if skill in self.expertise else ("proficiency", self.prof))
+        return parts
 
     def skill_bonus(self, skill: str) -> int:
-        prof = self.prof * (2 if skill in self.expertise else 1) if skill in self.skill_profs else 0
-        return self.mod(rules.SKILLS[skill]) + prof
+        return sum(v for _, v in self.skill_parts(skill))
+
+    def initiative_parts(self) -> list[tuple[str, int]]:
+        return [("DEX", self.mod("DEX"))] + ([("Alert", self.prof)] if self.has_feat("alert") else [])
+
+    def spell_attack_parts(self) -> list[tuple[str, int]]:
+        if not self.spell_ability:
+            return [("no spellcasting", 0)]
+        return [(self.spell_ability, self.mod(self.spell_ability)), ("proficiency", self.prof)]
 
     @property
     def spell_ability(self) -> str | None:
@@ -138,7 +157,7 @@ class Character:
 
     @property
     def spell_attack(self) -> int:
-        return self.prof + self.mod(self.spell_ability) if self.spell_ability else 0
+        return sum(v for _, v in self.spell_attack_parts())
 
     @property
     def slots_max(self) -> list[int]:

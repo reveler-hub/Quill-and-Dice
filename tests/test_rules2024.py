@@ -412,3 +412,18 @@ def test_gm_item_and_spell_names_with_underscores_work():
     from dungeon.data import spells as S
     assert S.find("hunters_mark") == "hunter's mark"
     assert S.find("cure_wounds") == "cure wounds"
+
+
+def test_rolls_show_where_their_bonus_comes_from():
+    s, d = game(14, 3, 12, 15, 6)
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    attack = combat.player_attack(s, d, "goblin")[0].text
+    assert "(DEX +3, proficiency +2, Archery +2)" in attack
+    events, _ = actions.ability_check(s, d, "stealth", 12)
+    assert "(DEX +3, expertise +4)" in events[0].text
+    events, _ = actions.saving_throw(s, d, "CHA")
+    assert "(CHA +0)" in events[0].text
+    # the parts always add up to the bonus the sheet shows
+    ch = s.character
+    for sk in ("stealth", "perception", "history"):
+        assert sum(v for _, v in ch.skill_parts(sk)) == ch.skill_bonus(sk)

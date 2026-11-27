@@ -30,7 +30,7 @@ def roll(state: GameState, dice: Dice, expr: str, adv: int = 0) -> list[Event]:
 
 # ── D20 Tests ───────────────────────────────────────────────────────────────
 
-def d20_test(state: GameState, dice: Dice, bonus: int, adv: int = 0, target: int | None = None,
+def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], adv: int = 0, target: int | None = None,
              attack: bool = False, bless: bool = True, label: str = "Roll",
              stakes: str = "") -> tuple[Roll, list[str]]:
     """Roll one of the player's D20 Tests (ability check, saving throw or attack roll).
@@ -38,10 +38,15 @@ def d20_test(state: GameState, dice: Dice, bonus: int, adv: int = 0, target: int
     Applies Exhaustion (-2 per level), Bless (+1d4 on attacks and saves), Halfling Luck (reroll a 1)
     and Heroic Inspiration (reroll a failure, if armed or the player says yes when asked). Returns the roll
     and notes to show with it. label says which roll this is and stakes what failing means, for the question.
+    bonus can be a list of (source, amount) pairs, e.g. [("DEX", 3), ("proficiency", 2)]; the roll then
+    says where its bonus came from.
     """
     ch = state.character
+    parts = bonus if isinstance(bonus, list) else None
+    if parts is not None:
+        bonus = sum(v for _, v in parts)
     expr = f"1d20{signed(bonus - 2 * ch.exhaustion)}" + ("+1d4" if bless and "bless" in ch.effects else "")
-    notes: list[str] = []
+    notes: list[str] = [breakdown(parts)] if parts else []
     r = dice.roll(expr, adv)
     if r.natural == 1 and ch.species_data.get("luck"):
         r = dice.roll(expr, adv)
@@ -60,6 +65,12 @@ def d20_test(state: GameState, dice: Dice, bonus: int, adv: int = 0, target: int
 
 
 INSPIRED = "✨ Heroic Inspiration: rerolled"
+
+
+def breakdown(parts: list[tuple[str, int]]) -> str:
+    """'(DEX +3, proficiency +2, Archery +2)': where a roll's bonus comes from."""
+    shown = [(k, v) for k, v in parts if v] or parts[:1]
+    return "(" + ", ".join(f"{k} {signed(v)}" for k, v in shown) + ")"
 
 
 def gm_notes(gm: str, notes: list[str]) -> str:
@@ -98,7 +109,7 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         kind, key = rules.resolve_stat(stat)
     except ValueError as e:
         return [error(str(e))], None
-    bonus = ch.skill_bonus(key) if kind == "skill" else ch.mod(key)
+    bonus = ch.skill_parts(key) if kind == "skill" else [(key, ch.mod(key))]
     sources = [adv, rules.condition_effect(ch.conditions, "check")]
     if key == "stealth" and ch.armor and E.split_magic(ch.armor)[0] in E.STEALTH_DISADVANTAGE:
         sources.append(-1)
@@ -131,7 +142,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(1)  # Gnomish Cunning
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
         sources.append(1)  # Dwarven Resilience, Fey Ancestry, Brave
-    r, notes = d20_test(state, dice, ch.save_bonus(ab), rules.combine(*sources), dc,
+    r, notes = d20_test(state, dice, ch.save_parts(ab), rules.combine(*sources), dc,
                         label=label + (f": {why}" if why else ""), stakes=stakes)
     return _resolve_d20(label, r, dc, notes)
 

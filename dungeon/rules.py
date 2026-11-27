@@ -191,6 +191,10 @@ GLOSSARY = {
     "hp": "Hit Points. Damage takes them away. At 0 you fall unconscious.",
     "initiative": "Decides turn order in combat. Everyone rolls a d20 and adds their DEX modifier. Anyone caught by surprise rolls with disadvantage.",
     "surprise": "If you're caught unawares when a fight starts, you roll initiative with disadvantage. (In the 2024 rules you no longer lose your first turn.)",
+    "expertise": "Double your proficiency bonus on a skill you're especially good at. Rogues and rangers get it, "
+                 "so their best skills climb fast.",
+    "bonus breakdown": "Every roll shows where its bonus comes from, e.g. (DEX +3, proficiency +2, Archery +2): "
+                       "your ability modifier, your proficiency bonus if you're trained, and any feat or magic item.",
     "modifier": "A bonus that comes from an ability score: (score - 10) / 2, rounded down. A 16 gives +3.",
     "proficiency": "A bonus (+2 at levels 1-4) added to things you're trained in, such as your skills, weapons and some saving throws.",
     "long rest": "8 hours of sleep. Restores all HP, all your hit dice and all spell slots, and removes one level of exhaustion.",

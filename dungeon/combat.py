@@ -94,7 +94,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
                    1 if "invisible" in ch.conditions else 0,
                    -1 if rules.cannot_act(ch.conditions) else 0,
                    1 if ch.subclass == "champion" and ch.level >= 3 else 0]  # Remarkable Athlete
-        r, notes = d20_test(state, dice, ch.initiative, rules.combine(*sources), bless=False)
+        r, notes = d20_test(state, dice, ch.initiative_parts(), rules.combine(*sources), bless=False)
         enc.combatants.append(Combatant(id="player", name=ch.name, initiative=r.total,
                                         dex_mod=ch.initiative, is_player=True))
         surprised = " [dim](surprised!)[/dim]" if surprise == "player_surprised" else ""
@@ -683,6 +683,18 @@ def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str 
     return events + _check_end(state)
 
 
+def _weapon_parts(ch, wname: str, w: dict, ab: str) -> list[tuple[str, int]]:
+    """Where a weapon attack's bonus comes from: ability, proficiency, a magic weapon, Archery."""
+    parts = [(ab, ch.mod(ab))]
+    if wname == "unarmed strike" or ch.proficient_with(wname):
+        parts.append(("proficiency", ch.prof))
+    if w["magic"]:
+        parts.append((f"+{w['magic']} weapon", w["magic"]))
+    if "ranged" in w["props"] and ch.has_feat("archery"):
+        parts.append(("Archery", 2))
+    return parts
+
+
 def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: str, ranged: bool,
                            add_mod: bool = True, tag: str = "", cleave: bool = True) -> list[Event]:
     """Roll one weapon attack and its damage. Spending the action is up to the caller."""
@@ -697,9 +709,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     else:
         ab = "STR"
     unarmed = wname == "unarmed strike"
-    bonus = ch.mod(ab) + w["magic"] + (ch.prof if unarmed or ch.proficient_with(wname) else 0)
-    if "ranged" in props and ch.has_feat("archery"):
-        bonus += 2
+    bonus = _weapon_parts(ch, wname, w, ab)
     sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near)]
     why = []
     if ranged and _threatened(state):
@@ -883,7 +893,7 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
         wname = _default_weapon(ch)
         w = _weapon_stats(wname)
         ab = "DEX" if "ranged" in w["props"] or ("finesse" in w["props"] and ch.mod("DEX") >= ch.mod("STR")) else "STR"
-        bonus = ch.mod(ab) + w["magic"] + (ch.prof if wname == "unarmed strike" or ch.proficient_with(wname) else 0)
+        bonus = _weapon_parts(ch, wname, w, ab)
         r, notes = d20_test(state, dice, bonus, rules.condition_effect(ch.conditions, "attack"),
                             target=held["ac"], attack=True, label="Your attack on the web holding you",
                             stakes="If it stands, you miss and stay stuck.")
@@ -1291,7 +1301,7 @@ def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, 
             ab = (ability or ("STR" if near else "DEX")).upper()[:3]
             adv = rules.combine(rules.condition_effect(ch.conditions, "attack"),
                                 rules.attacked_effect(t.conditions, near), -1 if not near and _threatened(state) else 0)
-            r, notes = d20_test(state, dice, ch.mod(ab), adv, target=t.ac, attack=True,
+            r, notes = d20_test(state, dice, [(ab, ch.mod(ab))], adv, target=t.ac, attack=True,
                                 label=f"Improvised attack on {t.name}")
             crit = r.natural == 20
             success = crit or (r.natural != 1 and r.total >= t.ac)
@@ -1309,7 +1319,7 @@ def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, 
             if saved:
                 amount = amount // 2 if half else 0
         elif resolve == "contest":
-            mine, notes = d20_test(state, dice, ch.skill_bonus(skill), rules.condition_effect(ch.conditions, "check"),
+            mine, notes = d20_test(state, dice, ch.skill_parts(skill), rules.condition_effect(ch.conditions, "check"),
                                    bless=False)
             theirs = dice.roll(f"1d20{signed(max(t.mods.get('STR', 0), t.mods.get('DEX', 0)))}")
             success = mine.total > theirs.total
@@ -1415,7 +1425,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if flag in t.flags:
                 del t.flags[flag]
                 sources.append(1)
-        r, notes = d20_test(state, dice, ch.spell_attack, rules.combine(*sources), target=t.ac, attack=True,
+        r, notes = d20_test(state, dice, ch.spell_attack_parts(), rules.combine(*sources), target=t.ac, attack=True,
                             label=f"Your {titled(key)} spell attack on {t.name}")
         crit = r.natural == 20
         hit = crit or (r.natural != 1 and r.total >= t.ac)
