@@ -300,3 +300,66 @@ def test_old_saves_without_range_fields_still_load():
             c.pop(key)
     enc = Encounter.from_dict(data)
     assert enc.enemies()[0].range == "close" and enc.moves_left == 1
+
+
+# ── What you can still do this turn ─────────────────────────────────────────
+
+def _options(s):
+    return dict(combat.turn_options(s))
+
+
+def test_turn_options_follow_what_is_left_this_turn():
+    s, d = game(20, 1, 1, 15, 4, 18, 3, 15, 4, 15, 4)
+    combat.start_combat(s, d, [{"kind": "goblin"}, {"kind": "goblin", "range": "far"}])
+    o = _options(s)
+    assert o["Action"][0] == "/attack goblin warrior" and "/cast cure wounds" in o["Action"]
+    assert "/cast hunter's mark at goblin warrior" in o["Bonus action"] and "/use potion" in o["Bonus action"]
+    assert "/move goblin warrior 2" in o["Move"] and o["Done"] == ["/end"]
+    s.character.weapon = "scimitar"
+    commands.handle(s, d, "/attack goblin warrior with scimitar")
+    o = _options(s)
+    assert "Action" not in o  # the Attack action is spent; the shortsword strike isn't free (it has Vex, not Nick)
+    assert "/offhand goblin warrior" in o["Bonus action"]
+    commands.handle(s, d, "/offhand goblin warrior")
+    assert "Bonus action" not in _options(s)
+
+
+def test_nick_offhand_is_listed_as_free():
+    s, d = game(20, 1, 1, 15, 4, 18, 3)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    commands.handle(s, d, "/attack goblin with shortsword")
+    o = _options(s)
+    assert "/offhand goblin warrior (free with Nick)" in o["Action"]
+    assert "/offhand goblin warrior" not in o["Bonus action"]
+
+
+def test_turn_options_for_prone_and_spent_slots():
+    s, d = game(20, 1, 1)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    s.character.conditions.append("prone")
+    s.character.slots_used[0] = 3
+    s.character.used["favored enemy"] = 2
+    o = _options(s)
+    assert o["Move"] == ["/stand"]
+    assert not any(c.startswith("/cast") for c in o["Action"] + o.get("Bonus action", []))
+
+
+def test_rogue_cunning_action_options_are_bonus_actions():
+    s = GameState(build_character("Vex", "halfling", "rogue", {"STR": 8, "DEX": 15, "CON": 14, "INT": 12, "WIS": 10, "CHA": 13},
+                                  level=3, background="criminal"), location="T")
+    d = Dice(Scripted([20, 1, 1]))
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    o = _options(s)
+    assert {"/dash", "/disengage", "/hide", "/feature steady aim"} <= set(o["Bonus action"])
+    assert "/dash" not in o["Action"]
+
+
+def test_every_listed_option_actually_works():
+    import copy
+    s, d = game(*([20, 1, 1] + [12] * 60))
+    combat.start_combat(s, d, [{"kind": "goblin"}, {"kind": "goblin", "range": "far"}])
+    for part, cmds in combat.turn_options(s):
+        for cmd in cmds:
+            trial = copy.deepcopy(s)
+            out = commands.handle(trial, d, cmd.partition(" (")[0])
+            assert not any(e.kind == "error" for e in out.events), (part, cmd, [e.text for e in out.events])

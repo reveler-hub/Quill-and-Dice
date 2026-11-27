@@ -59,12 +59,15 @@ engine, and **[R]** means it was found by reading the code.
 
 ## New-player experience
 
-- [ ] On your turn, list what you can still do: bonus actions (Hunter's Mark, off-hand attack, Cunning Action),
-      features and the move.
 - [ ] One premade per class with a one-line pitch.
 - [ ] Ask before spending one-off choices (Push, Arcane Recovery, Giant Ancestry) instead of doing it silently.
 
 ## Done
+
+- [x] On your turn, the side panel lists what you can still do, split into Action, Bonus action and Move, with
+      ready-to-type commands (`combat.turn_options`): attacks, castable spells, off-hand strikes (marked free
+      with Nick), potions, features, Cunning Action, standing up, moving. Used parts are dimmed. The quick bar
+      shows a short version.
 
 - [x] The low-HP tip lists the ways you can heal right now (potion, healing spells with slots left) and
       suggests asking the GM for somewhere safe to rest, with how many Hit Dice you have left.

@@ -638,6 +638,122 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
     return events + _check_end(state)
 
 
+def _offhand_weapon(ch, main: str | None) -> str | None:
+    """The Light weapon to use for the extra attack: a Nick one first, and not the main one unless you have two."""
+    light = [n for n in ch.weapons() if E.is_light(n)]
+    nick = [n for n in light if ch.has_mastery(n) and _weapon_stats(n)["mastery"] == "nick"]
+    return next((n for n in nick + [n for n in light if n not in nick] if n != main or ch.find_item(n).qty >= 2),
+                None)
+
+
+def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
+    """What the player can still do this turn, as (part of the turn, [commands]), for the screen.
+
+    It follows the same rules as the commands themselves, so everything listed will work.
+    """
+    enc, ch = state.encounter, state.character
+    if not enc or not enc.is_player_turn:
+        return []
+    if rules.cannot_act(ch.conditions):
+        return [("You can't act this turn", ["/end"])]
+    foes = [e for e in enc.enemies() if e.active]
+    close = [e for e in foes if e.range == "close"]
+    far = [e for e in foes if e.range == "far"]
+    target = (close or foes or [None])[0]
+    name = target.name.lower() if target else "<enemy>"
+    cunning = ch.cls == "rogue" and ch.level >= 2
+    offhand = None
+    if enc.light_attacked and not enc.extra_attack_used and not ch.shield:
+        w = _offhand_weapon(ch, enc.main_weapon)
+        if w:
+            nick = ch.has_mastery(w) and _weapon_stats(w)["mastery"] == "nick" and enc.attack_action
+            offhand = (f"/offhand {name}" + (" (free with Nick)" if nick else ""), nick)
+
+    action: list[str] = []
+    if enc.attacks_left > 0:
+        n = enc.attacks_left
+        action.append(f"/attack {name} ({n} more attack{'s' if n > 1 else ''})")
+    elif not enc.action_used or enc.extra_actions > 0:
+        n = ch.attacks_per_action
+        action.append(f"/attack {name}" + (f" ({n} attacks)" if n > 1 else ""))
+        if not enc.action_used:  # Action Surge's extra action can't cast spells
+            action += [_cast_hint(s, name) for s in _castable(state, "action")]
+        if ch.grappled_by:
+            action.append("/escape")
+        throwable = next((i.name for i in ch.inventory if E.throwable(i.name)), None)
+        if throwable and target:
+            action.append(f"/throw {throwable} at {name}")
+        if ch.cls == "cleric" and ch.uses_left("channel divinity"):
+            action.append("/feature spark")
+        if ch.species == "dragonborn" and ch.uses_left("breath weapon"):
+            action.append("/feature breath")
+        action.append("/dodge")
+        if not cunning:
+            action += ["/dash", "/disengage", "/hide"]
+    if offhand and offhand[1]:
+        action.append(offhand[0])
+
+    bonus: list[str] = []
+    if not enc.bonus_used:
+        if ch.concentration == "hunter's mark" and ch.marked and target:
+            marked = enc.get(ch.marked)
+            if not marked or not marked.active:
+                bonus.append(f"/cast hunter's mark at {name} (move your mark, free)")
+        bonus += [_cast_hint(s, name) for s in _castable(state, "bonus")]
+        if offhand and not offhand[1]:
+            bonus.append(offhand[0])
+        if any(E.kind_of(i.name) == "consumable" for i in ch.inventory):
+            bonus.append("/use potion")
+        if ch.uses_left("second wind"):
+            bonus.append("/feature second wind")
+        if cunning:
+            bonus += ["/dash", "/disengage", "/hide"]
+            if ch.level >= 3 and not enc.moved:
+                bonus.append("/feature steady aim")
+        if ch.uses_left("adrenaline rush"):
+            bonus.append("/feature adrenaline rush")
+
+    move: list[str] = []
+    if enc.moves_left > 0:
+        if "prone" in ch.conditions:
+            move.append("/stand")
+        elif rules.cannot_move(ch.conditions) or ch.grappled_by:
+            move.append("you can't move (speed 0)")
+        else:
+            if far:
+                move.append(f"/move {far[0].name.lower()}")
+            if close:
+                move.append("/move away" + ("" if enc.disengaged else " (enemies in reach get a free attack)"))
+
+    out = [(part, cmds) for part, cmds in (("Action", action), ("Bonus action", bonus), ("Move", move)) if cmds]
+    return out + [("Done", ["/end"])]
+
+
+def _castable(state: GameState, time: str) -> list[str]:
+    """Spells with this casting time you could cast right now (a slot left, or a free use)."""
+    ch, enc = state.character, state.encounter
+    out = []
+    for key in ch.spells:
+        sp = S.SPELLS.get(key)
+        if not sp or sp["time"] != time or (key == "hunter's mark" and ch.concentration == key):
+            continue
+        if sp["level"] == 0:
+            out.append(key)
+            continue
+        free = ((key == "hunter's mark" and ch.cls == "ranger" and ch.uses_left("favored enemy"))
+                or (_initiate_spell(ch) == key and ch.uses_left("magic initiate")))
+        slot = not (enc and enc.slot_spell_cast) and any(ch.slots_left(lvl) for lvl in range(sp["level"], 10))
+        if free or slot:
+            out.append(key)
+    return out
+
+
+def _cast_hint(key: str, target: str) -> str:
+    sp = S.SPELLS[key]
+    aimed = sp["kind"] in ("attack", "save", "auto") or sp.get("targeted")
+    return f"/cast {key}" + (f" at {target}" if aimed else "")
+
+
 def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str | None) -> list[Event]:
     """The Light property: one extra attack with a different Light weapon. Nick makes it free."""
     enc, ch = state.encounter, state.character
@@ -654,11 +770,9 @@ def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str 
         if not item or not E.is_light(item.name):
             return [error(f"The extra attack needs a Light weapon you carry, not '{weapon}'.")]
         candidates = [item.name]
+        wname = next((n for n in candidates if n != main or ch.find_item(n).qty >= 2), None)
     else:
-        light = [n for n in ch.weapons() if E.is_light(n)]
-        nick = [n for n in light if ch.has_mastery(n) and _weapon_stats(n)["mastery"] == "nick"]
-        candidates = nick + [n for n in light if n not in nick]
-    wname = next((n for n in candidates if n != main or ch.find_item(n).qty >= 2), None)
+        wname = _offhand_weapon(ch, main)
     if not wname:
         return [error(f"You need a second, different Light weapon for the extra attack (you only have one {main}).")]
     w = _weapon_stats(wname)

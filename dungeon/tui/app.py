@@ -13,7 +13,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 
-from .. import actions, commands, rules
+from .. import actions, combat, commands, rules
 from ..character import premade
 from ..data import equipment as E
 from ..data import spells as S
@@ -137,11 +137,15 @@ class SidePanel(VerticalScroll):
                 else:
                     yield Static(f"[dim]  {_short(cb.name):<13}     {cb.status}[/dim]", classes="combatant")
             if enc.is_player_turn:
-                act = "[#9ece6a]●[/]" if not enc.action_used or enc.attacks_left else "[dim]○[/dim]"
-                bonus = "[#9ece6a]●[/]" if not enc.bonus_used else "[dim]○[/dim]"
-                move = "[#9ece6a]●[/]" if enc.moves_left > 0 else "[dim]○[/dim]"
-                yield Static(f"  Action {act}  Bonus {bonus}  Move {move}", classes="row")
-                yield Static("  [dim]/end when done[/dim]", classes="row")
+                yield Static("YOUR TURN", classes="section-title turn-title")
+                options = dict(combat.turn_options(s))
+                for part in ("Action", "Bonus action", "Move"):
+                    if part in options:
+                        yield Static(f"[#9ece6a]●[/] [b]{part}[/b]", classes="row")
+                        yield Static(" · ".join(fmt_command(c) for c in options[part]), classes="turn-cmds")
+                    else:
+                        yield Static(f"[dim]○ {part} (used)[/dim]", classes="row")
+                yield Static(f"{fmt_command('/end')} [dim]when you're done[/dim]", classes="row")
 
         if any(c.slots_max) or c.spells:
             yield Static("SPELLS", classes="section-title")
@@ -183,12 +187,27 @@ class SidePanel(VerticalScroll):
         for cond in c.conditions:
             return cond.upper(), rules.CONDITIONS[cond]["desc"] + (" /escape to break free." if c.grappled_by else "")
         if s.encounter:
-            return "YOUR TURN", rules.GLOSSARY["turn"] + " Try /attack or /cast, then /end."
+            return "HOW TURNS WORK", rules.GLOSSARY["turn"] + " What you can still do is listed under YOUR TURN above."
         if c.hp < c.hp_max // 2:
             return "LOW ON HP?", low_hp_tip(c)
         keys = sorted(rules.GLOSSARY)
         key = keys[len(s.log) % len(keys)]
         return key.upper(), rules.GLOSSARY[key]
+
+
+def _verb(cmd: str) -> str:
+    """'/cast hunter's mark at goblin warrior (free)' -> "/cast hunter's mark"; '/attack goblin' -> '/attack'."""
+    cmd = cmd.partition(" (")[0].partition(" at ")[0]
+    word = cmd.split()[0] if cmd.startswith("/") else cmd
+    return word if word in ("/attack", "/move", "/offhand", "/throw") else cmd
+
+
+def fmt_command(text: str) -> str:
+    """'/move away (enemies in reach get a free attack)' -> the command highlighted, the note dimmed."""
+    cmd, _, note = text.partition(" (")
+    if not cmd.startswith("/"):
+        return f"[dim]{escape(text)}[/dim]"
+    return f"[#7aa2f7]{escape(cmd)}[/]" + (f" [dim]({escape(note)}[/dim]" if note else "")
 
 
 def low_hp_tip(c) -> str:
@@ -464,8 +483,11 @@ class DungeonApp(App):
             quick.update(f"[b #e0af68]🎲 Roll {titled(p['stat'])} {p['kind']} (DC {p['dc']})[/]  "
                          "[dim]press Ctrl+R[/dim]")
         elif s.encounter and s.encounter.is_player_turn:
-            quick.update("Your turn: [b #7aa2f7]/attack[/] [b #7aa2f7]/cast[/] [b #7aa2f7]/use potion[/] "
-                         "[b #7aa2f7]/end[/]  [dim]or describe a move[/dim]")
+            short = {"Action": "Action", "Bonus action": "Bonus", "Move": "Move"}
+            bits = [f"{short[part]} {fmt_command(_verb(cmds[0]))}"
+                    for part, cmds in combat.turn_options(s) if part in short]
+            quick.update("Your turn: " + "  ·  ".join(bits + [fmt_command("/end")])
+                         + "  [dim](more on the right)[/dim]")
         else:
             quick.update("Quick: [b #7aa2f7]/roll 1d20[/]  [b #7aa2f7]/check perception[/]  "
                          "[b #7aa2f7]/rest short[/]  [b #7aa2f7]/rules[/]  [b #7aa2f7]/help[/]")

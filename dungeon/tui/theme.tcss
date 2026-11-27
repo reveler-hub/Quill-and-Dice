@@ -69,3 +69,6 @@ RerollPrompt { align: center middle; background: #0f111a 60%; }
 }
 #reroll-buttons { height: auto; margin-top: 1; align-horizontal: center; }
 #reroll-buttons Button { margin: 0 1; }
+
+.turn-title { color: #9ece6a; }
+.turn-cmds { padding: 0 0 0 2; color: #a9b1d6; }
