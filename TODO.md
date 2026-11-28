@@ -47,13 +47,14 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 ## Low
 
-- [ ] **[V]** Typing `[/]` in a command (`/use [/]`, `/rules [/i]`) or a hero name crashes the TUI with
-      a MarkupError. Player text needs escaping.
 
 ## New-player experience
 
 
 ## Done
+
+- [x] Stray brackets like `[/]` in a command, a hero's name, an item, a quest or a place no longer crash
+      the screen: error messages, names and the story log show them as typed.
 
 - [x] Prayer of Healing helps each creature once until its next long rest (2024). Anyone already
       helped is skipped, and if that's everyone the slot isn't spent.

@@ -124,3 +124,14 @@ def test_build_your_own_hero_in_the_app(saves):
     ch = app.state.character
     assert ch.name == "Wren Ashdown" and ch.cls == "rogue" and ch.species == "human" and len(ch.expertise) == 2
     assert sorted(p.name for p in saves.glob("*.json")) == ["wren-ashdown.json"]
+
+
+def test_stray_brackets_in_names_and_commands_dont_crash_the_screen(saves):
+    s = GameState(premade("wizard"), location="The [/] Inn")
+    s.character.name = "Mira [/]"
+    s.character.add_item("odd [/b] trinket")
+    s.add_log("info", "An old line with a stray [/] in it")
+    s.save()
+    app = DungeonApp()
+    run(app, [type_command("/use [/]"), type_command("/rules [/i]"), type_command("/cast [/]")])
+    assert app.return_code in (None, 0) and app.state.character.name == "Mira [/]"

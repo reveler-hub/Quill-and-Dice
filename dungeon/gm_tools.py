@@ -325,8 +325,12 @@ def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, 
 
 
 def _plain(text: str) -> str:
-    import re
-    return re.sub(r"\[/?[^\]]*\]", "", text).strip()
+    from rich.errors import MarkupError
+    from rich.text import Text
+    try:
+        return Text.from_markup(text).plain.strip()
+    except MarkupError:
+        return text.strip()
 
 
 def _request_roll(state, dice, a):

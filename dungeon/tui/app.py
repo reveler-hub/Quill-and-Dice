@@ -6,7 +6,8 @@ import re
 import threading
 from pathlib import Path
 
-from rich.markup import escape
+from rich.errors import MarkupError
+from rich.markup import escape, render
 from rich.table import Table
 from rich.text import Text
 from textual import work
@@ -76,8 +77,8 @@ class CharacterSheet(VerticalScroll):
 
     def compose(self) -> ComposeResult:
         c = self.state.character
-        yield Static(f"[b]{c.name}[/b]", classes="char-name")
-        yield Static(c.summary_line, classes="muted")
+        yield Static(f"[b]{escape(c.name)}[/b]", classes="char-name")
+        yield Static(escape(c.summary_line), classes="muted")
 
         temp = f" [#7dcfff]+{c.temp_hp} temp[/]" if c.temp_hp else ""
         yield Static(f"[b]HP[/b]  {c.hp} / {c.hp_max}{temp}", classes="stat-label")
@@ -127,7 +128,7 @@ class CharacterSheet(VerticalScroll):
             yield Static("CONDITIONS", classes="section-title")
             for cond in c.conditions:
                 label = f"Exhaustion {c.exhaustion}" if cond == "exhaustion" else titled(cond)
-                yield Static(f"☠ {label}", classes="condition")
+                yield Static(f"☠ {escape(label)}", classes="condition")
             if c.hp == 0 and not c.death.dead:
                 yield Static(f"Death saves  [#9ece6a]{'●' * c.death.successes}{'○' * (3 - c.death.successes)}[/]  "
                              f"[#f7768e]{'●' * c.death.failures}{'○' * (3 - c.death.failures)}[/]", classes="row")
@@ -165,7 +166,7 @@ class SidePanel(VerticalScroll):
                     yield Static(_combat_row(mark, escape(cb.name), _ordinal(place),
                                              f"{_bar(cb.hp / cb.hp_max)} {where}"), classes="combatant enemy")
                     if cb.conditions:
-                        yield Static(f"[dim]    {', '.join(cb.conditions)}[/dim]", classes="combatant")
+                        yield Static(f"[dim]    {escape(', '.join(cb.conditions))}[/dim]", classes="combatant")
             if enc.is_player_turn:
                 yield Static("YOUR TURN", classes="section-title turn-title")
                 options = dict(combat.turn_options(s))
@@ -182,7 +183,7 @@ class SidePanel(VerticalScroll):
             yield Static("COMPANIONS", classes="section-title")
             for comp in s.companions:
                 hp = f"{comp.hp}/{comp.hp_max} HP" if not comp.down else "[#f7768e]down[/]"
-                yield Static(f"🛡 [#9ece6a]{_short(comp.name, 18)}[/] {hp}", classes="row")
+                yield Static(f"🛡 [#9ece6a]{escape(_short(comp.name, 18))}[/] {hp}", classes="row")
 
         if any(c.slots_max) or c.spells:
             yield Static("SPELLS", classes="section-title")
@@ -201,18 +202,18 @@ class SidePanel(VerticalScroll):
             equipped = item.name in (c.weapon, c.armor) or (item.name == "shield" and c.shield)
             qty = f" ×{item.qty}" if item.qty > 1 else ""
             eq = " [#e0af68](equipped)[/]" if equipped else ""
-            yield Static(f"{ICONS[kind]} {titled(item.name)}[dim]{qty}[/dim]{eq}", classes="row")
+            yield Static(f"{ICONS[kind]} {escape(titled(item.name))}[dim]{qty}[/dim]{eq}", classes="row")
         yield Static(f"[dim]🪙 {c.gold_str}[/dim]", classes="row")
 
         if s.quests:
             yield Static("QUESTS", classes="section-title")
             for q in s.quests:
                 icon, style = {"active": ("◆", "b"), "completed": ("✓", "dim"), "failed": ("✗", "dim")}[q.status]
-                yield Static(f"[{style}]{icon} {q.title}[/{style}]", classes="row")
+                yield Static(f"[{style}]{icon} {escape(q.title)}[/{style}]", classes="row")
 
         title, tip = self.tip()
         yield Static(f"💡 {title}", classes="section-title tip-title")
-        yield Static(tip, classes="tip")
+        yield Static(safe_markup(tip), classes="tip")
 
     def tip(self) -> tuple[str, str]:
         """Pick a beginner tip that fits what's happening right now. No AI needed."""
@@ -291,11 +292,22 @@ def low_hp_tip(c) -> str:
     return f"You're at {c.hp}/{c.hp_max} HP. You could {', '.join(ways)}, or {rest}"
 
 
+def safe_markup(text: str) -> str:
+    """The text as it is if its markup is sound, or shown literally if a stray bracket (from something the
+    player or the GM typed, like "[/]") would break it, so the screen never crashes on it."""
+    try:
+        render(text)
+        return text
+    except MarkupError:
+        return escape(text)
+
+
 class StoryLog(VerticalScroll):
     def on_mount(self) -> None:
         self.anchor()  # stay pinned to the newest text as the story grows
 
     def add(self, kind: str, text: str) -> None:
+        text = safe_markup(text)
         if kind == "gm":
             w = Static(f"[b]🐉 Game Master[/b]\n{text}", classes="msg msg-gm")
         elif kind == "player":
@@ -739,7 +751,7 @@ class DungeonApp(App):
             gm = f"[#9ece6a]● GM: {escape(self.gm.label)}{spend}[/]"
         else:
             gm = "[#e0af68]● GM offline[/]"
-        self.query_one("#meta", Label).update(f"📍 {s.location}  ·  {s.time_str}  ·  {gm}")
+        self.query_one("#meta", Label).update(f"📍 {escape(s.location)}  ·  {s.time_str}  ·  {gm}")
         if self.busy:
             return
         quick = self.query_one("#quick", Static)

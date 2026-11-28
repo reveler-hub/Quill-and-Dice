@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from rich.markup import escape
+
 
 @dataclass
 class Event:
@@ -17,7 +19,8 @@ class Event:
 
 
 def error(text: str) -> Event:
-    return Event("error", f"[b #f7768e]✗[/] {text}")
+    """A refusal. Its text is plain (it often repeats what the player typed), so brackets show as typed."""
+    return Event("error", f"[b #f7768e]✗[/] {escape(text)}")
 
 
 def info(text: str, gm: str | None = None) -> Event:
