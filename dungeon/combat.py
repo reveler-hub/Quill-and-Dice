@@ -15,6 +15,7 @@ from .data import equipment as E
 from .data import monsters as M
 from .data import spells as S
 from .dice import Dice, DiceError, signed
+from .dice import average as average_dice
 from .dice import parse as parse_dice
 from .encounter import Combatant, Encounter
 from .events import Event, error, info
@@ -30,11 +31,26 @@ _spend = actions.spend  # shared with item use and equipping
 
 # ── Starting & ending ───────────────────────────────────────────────────────
 
+def _cr_value(cr: str) -> float:
+    num, _, den = str(cr).partition("/")
+    return int(num) / int(den or 1)
+
+
+def _custom_cr(cr: str, hp: int) -> str:
+    """A made-up monster's CR, for its XP: no more than its HP backs up (every monster in the list has at
+    least 10 HP per CR), so a 1 HP "dummy" can't be worth a CR 8 monster's XP."""
+    cr = str(cr) if str(cr) in rules.CR_XP else "1/4"
+    allowed = [c for c in rules.CR_XP if _cr_value(c) <= hp / 10]
+    best = max(allowed, key=_cr_value) if allowed else "0"
+    return cr if _cr_value(cr) <= _cr_value(best) else best
+
+
 def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> Combatant:
     if custom:
+        hp = max(1, int(custom.get("hp", 10)))
         base = {
-            "name": name, "ac": int(custom.get("ac", 12)), "hp": int(custom.get("hp", 10)),
-            "cr": str(custom.get("cr", "1/4")), "type": custom.get("type", ""),
+            "name": name, "ac": int(custom.get("ac", 12)), "hp": hp,
+            "cr": _custom_cr(custom.get("cr", "1/4"), hp), "type": custom.get("type", ""),
             "abilities": {"DEX": int(custom.get("dex", 10))},
             "attacks": [{"name": custom.get("attack_name", "Attack"), "bonus": int(custom.get("attack_bonus", 3)),
                          "damage": custom.get("damage", "1d6+1"), "type": custom.get("damage_type", "bludgeoning"),
@@ -401,6 +417,33 @@ def _ally_combatant(comp: Companion, n: int) -> Combatant:
     return a
 
 
+# The most damage one stunt can do, by the hero's level: the 2024 "deadly" improvised damage for that tier.
+STUNT_DAMAGE = {1: "4d10", 5: "10d10", 11: "18d10", 17: "24d10"}
+
+
+def _companion_limits(state: GameState, custom: dict) -> tuple[dict, list[str]]:
+    """Keep a made-up companion a sidekick, not a hero: HP up to twice the hero's, AC up to 18, an attack
+    bonus up to the hero's proficiency +4, damage averaging up to twice the hero's level +6, and one attack
+    (two from level 5). Returns the stats and what was lowered."""
+    ch, out, lowered = state.character, dict(custom), []
+    limits = {"hp": max(20, 2 * ch.hp_max), "ac": 18, "attack_bonus": ch.prof + 4,
+              "multiattack": 2 if ch.level >= 5 else 1}
+    for key, most in limits.items():
+        if key in out and int(out[key]) > most:
+            out[key] = most
+            lowered.append(f"{key.replace('_', ' ')} {most}")
+    dmg, most = out.get("damage"), 2 * ch.level + 6
+    if dmg:
+        try:
+            too_much = average_dice(dmg) > most
+        except DiceError:
+            too_much = True
+        if too_much:
+            out["damage"] = f"1d6+{most - 4}"
+            lowered.append(f"damage {out['damage']}")
+    return out, lowered
+
+
 def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: dict | None = None) -> list[Event]:
     """An NPC joins the player. Mid-fight, they join it straight away."""
     if state.companion(name) and state.companion(name).name.lower() == name.lower():
@@ -408,11 +451,15 @@ def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: d
     key = re.sub(r"\W+", "-", kind.lower()) if custom else M.find(kind)
     if not key:
         return [error(f"Unknown stat block '{kind}'. Known: {', '.join(sorted(M.MONSTERS))}. Or pass custom stats.")]
+    lowered: list[str] = []
+    if custom:
+        custom, lowered = _companion_limits(state, custom)
     m = make_monster(key, name, "new", custom)
     comp = Companion(name=name, kind=key, hp=m.hp, hp_max=m.hp_max, custom=custom)
     state.companions.append(comp)
+    note = f" (lowered to fit a companion: {', '.join(lowered)})" if lowered else ""
     events = [info(f"🛡 [b]{name}[/b] joins you ({m.hp} HP, AC {m.ac}). They'll fight at your side.",
-                   f"{name} joins the PC as a companion ({key}, {m.hp} HP, AC {m.ac})")]
+                   f"{name} joins the PC as a companion ({key}, {m.hp} HP, AC {m.ac}){note}")]
     enc = state.encounter
     if enc:
         ally = _ally_combatant(comp, len(enc.allies()) + 1)
@@ -2000,6 +2047,10 @@ def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, 
             parse_dice(damage)
         except DiceError as e:
             return [error(f"Bad damage dice '{damage}': {e}")]
+        tier = max(t for t in STUNT_DAMAGE if t <= ch.level)
+        if average_dice(damage) > average_dice(STUNT_DAMAGE[tier]):
+            return [error(f"{damage} is too much for a stunt at level {ch.level}: the most is "
+                          f"{STUNT_DAMAGE[tier]} (deadly, like being struck by lightning at this level).")]
     if cost != "free":
         err = _spend(state, cost)
         if err:

@@ -43,6 +43,12 @@ def parse(expr: str) -> tuple[list[tuple[int, int, int]], int]:
     return groups, mod
 
 
+def average(expr: str) -> float:
+    """The average roll of an expression: '2d6+3' -> 10.0."""
+    groups, mod = parse(expr)
+    return sum(sg * n * (sides + 1) / 2 for sg, n, sides in groups) + mod
+
+
 @dataclass
 class DieGroup:
     sign: int

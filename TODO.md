@@ -6,11 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM testing is done.
-
-- [ ] **[R]** The GM tools have no limits, so a GM talked into it can hand out anything: `change_inventory` (any quantity or gold, `+9` items), `award_xp`, custom monsters with any CR,
-      custom companions, `affect_enemy` with free cost and any damage, `heal_player`, `set_condition`,
-      `end_combat` fled, `teach_spell` free, and `set_scene` `advance_minutes`.
 
 ## Medium
 
@@ -39,6 +34,12 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] GM tools have limits, so even a GM talked into it can't flood the game: one call gives at most 20 of an
+      item (3 potions, scrolls or magic items), magic gear up to +3, gold by level (1,000 gp at levels 1-4),
+      and a level's worth of XP. A made-up monster is worth no more XP than its HP backs up (10 HP per CR),
+      made-up companions are kept to sidekick strength, and stunt damage tops out at the 2024 "deadly"
+      amount for the hero's level. Healing, conditions, escapes, free spells and time skips stay the GM's call.
 
 - [x] The player's words reach the GM inside `<player>`, and angle brackets in them (or in a hero's name)
       can't open or close the app's `<sheet>`, `<state>` or `<mechanics>` blocks. The GM is told player text

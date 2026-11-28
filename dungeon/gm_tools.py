@@ -248,7 +248,8 @@ TOOLS: list[dict] = [
         "name": "change_inventory",
         "description": "Give or take items (positive or negative quantity) and/or gold. New armor or weapons are "
                        "worn automatically if nothing is in that slot; otherwise use equip_item. "
-                       "Magic gear: 'name +1'.",
+                       "Magic gear: 'name +1' (up to +3). One call gives at most 20 of an item (3 potions, "
+                       "scrolls or magic items) and 1,000 gp at levels 1-4 (10,000 at 5-10).",
         "input_schema": {"type": "object", "properties": {
             "item": {"type": "string"}, "qty": {"type": "integer"},
             "gold": {"type": "number", "description": "Gold pieces to add (negative to remove). 0.1 = 1 sp."},
@@ -257,7 +258,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "award_xp",
-        "description": "Award XP for non-combat achievements (combat XP is automatic). The app handles levelling up.",
+        "description": "Award XP for non-combat achievements (combat XP is automatic). The app handles levelling up. "
+                       "One award is at most one level's worth.",
         "input_schema": {"type": "object", "properties": {
             "amount": {"type": "integer", "minimum": 1}, "reason": {"type": "string"},
         }, "required": ["amount", "reason"]},
@@ -392,12 +394,27 @@ def _set_condition(state, dice, a):
                                  a.get("save"), a.get("dc"))
 
 
+# Limits on what one tool call can hand out, so even a GM talked into it can't flood the game. They're generous
+# for real play: the 2024 treasure hoards top out near these, and +3 is the best magic weapon or armor there is.
+GOLD_CAP = {1: 1_000, 5: 10_000, 11: 50_000, 17: 200_000}  # most gold gained in one call, by level tier
+ITEM_CAP, MAGIC_ITEM_CAP, MAGIC_BONUS_CAP = 20, 3, 3
+
+
+def _tier_cap(caps: dict[int, int], level: int) -> int:
+    return caps[max(lvl for lvl in caps if lvl <= level)]
+
+
 def _change_inventory(state, dice, a):
     ch = state.character
     events = []
     item, qty = a.get("item"), int(a.get("qty", 1))
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
+        if E.split_magic(item)[1] > MAGIC_BONUS_CAP:
+            return [error(f"+{MAGIC_BONUS_CAP} is the best magic bonus there is: '{item}' can't be given.")]
+        cap = MAGIC_ITEM_CAP if E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1] else ITEM_CAP
+        if qty > cap:
+            return [error(f"At most {cap} × {item} at a time. Give a sensible amount for the story.")]
         added = ch.add_item(item, qty)
         events.append(info(f"🎒 Gained: {item}" + (f" ×{qty}" if qty > 1 else ""), f"PC gains {item} x{qty}"))
         kind = E.kind_of(added.name)
@@ -420,6 +437,10 @@ def _change_inventory(state, dice, a):
         events.append(info(f"🛡 {change}{wearing}", f"PC AC now {ch.ac}{wearing}"))
     gold = a.get("gold")
     if gold:
+        cap = _tier_cap(GOLD_CAP, ch.level)
+        if float(gold) > cap:
+            return events + [error(f"At most {cap:,} gp at a time for a level {ch.level} hero. Treasure should "
+                                   "fit the adventure.")]
         cp = round(float(gold) * 100)
         if ch.copper + cp < 0:
             return events + [error(f"Player only has {ch.gold_str}.")]
@@ -430,7 +451,13 @@ def _change_inventory(state, dice, a):
 
 
 def _award_xp(state, dice, a):
-    events = actions.gain_xp(state, int(a["amount"]), a.get("reason", ""))
+    ch, amount = state.character, int(a["amount"])
+    nxt = rules.xp_for_next(ch.level)
+    cap = nxt - rules.XP_THRESHOLDS[ch.level - 1] if nxt else 0
+    if amount > cap:
+        return [error(f"At most {cap:,} XP at a time (one level's worth for a level {ch.level} hero)." if cap else
+                      "The hero is level 20: there's no more XP to earn.")]
+    events = actions.gain_xp(state, amount, a.get("reason", ""))
     events[0].gm = f"PC now has {state.character.xp} XP, level {state.character.level}"
     return events
 
