@@ -130,9 +130,8 @@ def c_check(state, dice, arg):
     stat = " ".join(words)
     p = state.pending_roll
     if p and p["kind"] == "check" and (not stat or _same_stat(stat, p["stat"])):
-        events, ok = actions.ability_check(state, dice, p["stat"], p["dc"], rules.combine(adv, p.get("adv", 0)),
-                                           **_pending_context(p))
-        return Outcome(events + _pending_followup(state, dice, "check", ok), narrate=True)
+        events, ok = actions.ability_check(state, dice, p["stat"], p["dc"], p.get("adv", 0), **_pending_context(p))
+        return Outcome(_own_adv_ignored(adv) + events + _pending_followup(state, dice, "check", ok), narrate=True)
     if not stat:
         return Outcome([error("Check what? e.g. /check perception")])
     events, _ = actions.ability_check(state, dice, stat, dc, adv)
@@ -145,13 +144,21 @@ def c_save(state, dice, arg):
     p = state.pending_roll
     if p and p["kind"] == "save" and (not stat or _same_stat(stat, p["stat"])):
         cond = (p.get("on_fail") or {}).get("condition")
-        events, ok = actions.saving_throw(state, dice, p["stat"], p["dc"], rules.combine(adv, p.get("adv", 0)),
-                                          vs_condition=cond, **_pending_context(p))
-        return Outcome(events + _pending_followup(state, dice, "save", ok), narrate=True)
+        events, ok = actions.saving_throw(state, dice, p["stat"], p["dc"], p.get("adv", 0), vs_condition=cond,
+                                          **_pending_context(p))
+        return Outcome(_own_adv_ignored(adv) + events + _pending_followup(state, dice, "save", ok), narrate=True)
     if not stat:
         return Outcome([error("Save against what? e.g. /save dex")])
     events, _ = actions.saving_throw(state, dice, stat, dc, adv)
     return Outcome(events)
+
+
+def _own_adv_ignored(adv: int) -> list[Event]:
+    """A roll the GM asked for uses the GM's advantage or disadvantage (and your conditions), not your own."""
+    if not adv:
+        return []
+    return [info("[dim]The GM decides advantage on a roll they ask for, so your adv/dis was left off. "
+                 "Your conditions, features and spells still count.[/dim]")]
 
 
 def _same_stat(a: str, b: str) -> bool:

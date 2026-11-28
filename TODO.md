@@ -9,7 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** `/save adv` and `/check adv` give advantage on rolls the GM asks for (`commands.py:132`, `:147`).
 - [ ] **[V]** You can act outside combat while at 0 HP or paralyzed (potions, healing spells, Lesser
       Restoration on yourself). Aid at 0 HP leaves you "unconscious" at 5 HP (`actions.py:473`, `:505`).
 - [ ] **[V]** Rests: `/rest long` needs no GM approval and works while restrained or with a roll
@@ -34,6 +33,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] A roll the GM asks for uses the GM's advantage or disadvantage, not one you type (`/save adv` is
+      left off with a note); your conditions, features and spells still count.
 
 - [x] GM tools have limits, so even a GM talked into it can't flood the game: one call gives at most 20 of an
       item (3 potions, scrolls or magic items), magic gear up to +3, gold by level (1,000 gp at levels 1-4),
