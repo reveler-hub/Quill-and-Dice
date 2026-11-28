@@ -9,7 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Goodberries never go bad. They should vanish after 24 hours (`combat.py:2359`).
 - [ ] **[V]** Hand-edited saves are trusted: STR 30, negative used counts, `exhaustion: -5`, level 25 and
       999 HP are all accepted. A potion stack with a negative quantity never runs out (`character.py:456`,
       `state.py:205`, `actions.py:520`).
@@ -27,6 +26,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Goodberries wither 24 hours after the spell made them (eaten oldest first); berries in older saves
+      get a day from when the save is loaded.
 
 - [x] A roll the GM asks for comes first: until it's made, other game commands say so (looking things up
       and talking to the GM still work). If the GM asks for a new roll instead, it's told the old one was

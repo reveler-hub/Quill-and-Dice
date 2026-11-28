@@ -101,7 +101,7 @@ SPELLS: dict[str, dict] = {
                               "or is Restrained. It repeats the save at the end of each of its turns. Concentration."},
     "goodberry":     {"level": 1, "kind": "goodberry", "time": "action", "school": "conjuration",
                       "desc": "Ten magic berries appear. Eating one (a bonus action) restores 1 HP, and a single "
-                              "berry is a day's food."},
+                              "berry is a day's food. They wither after 24 hours."},
     "faerie fire":   {"level": 1, "kind": "save", "save": "DEX", "type": "", "burst": 4, "flag": "outlined",
                       "concentration": True, "minutes": 1, "time": "action", "school": "evocation",
                       "desc": "A 20-foot cube of glittering light. Each creature in it makes a DEX save or glows: "

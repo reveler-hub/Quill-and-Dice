@@ -540,6 +540,10 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
         return [Event("info", f"You use the {item.name}. [dim](The GM will decide what happens.)[/dim]",
                       f"PC uses {item.name}")]
     ch.remove_item(item.name)
+    if item.name == "goodberry" and ch.goodberries:  # eat from the oldest batch first
+        ch.goodberries[0][1] -= 1
+        if ch.goodberries[0][1] <= 0:
+            ch.goodberries.pop(0)
     r = dice.roll(data["heal"])
     how = " [dim](bonus action)[/dim]" if state.encounter else ""
     verb = "eats" if data.get("eat") else "drinks"
@@ -1017,7 +1021,24 @@ def expire_conditions(state: GameState, end_of_combat: bool = False) -> list[Eve
                (end_of_combat and t.get("rounds") and t.get("until") is None)
         if done or c not in ch.conditions:
             events += set_condition(state, c, False)
-    return events + expire_spells(state)
+    return events + expire_spells(state) + _wither_goodberries(state)
+
+
+def _wither_goodberries(state: GameState) -> list[Event]:
+    """Goodberries lose their magic 24 hours after the spell made them."""
+    ch = state.character
+    gone = 0
+    while ch.goodberries and state.clock >= ch.goodberries[0][0]:
+        _, left = ch.goodberries.pop(0)
+        item = ch.find_item("goodberry")
+        n = min(left, item.qty if item else 0)
+        if n:
+            ch.remove_item("goodberry", n)
+            gone += n
+    if not gone:
+        return []
+    return [info(f"[dim]🫐 {gone} goodberr{'y' if gone == 1 else 'ies'} wither: their magic has run out.[/dim]",
+                 f"{gone} goodberries withered")]
 
 
 def _exhaustion(state: GameState, delta: int) -> list[Event]:

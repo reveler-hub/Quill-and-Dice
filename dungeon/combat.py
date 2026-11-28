@@ -2465,8 +2465,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         events += actions.gain_temp_hp(state, amount, titled(key))
     elif kind == "goodberry":
         ch.add_item("goodberry", 10)
+        ch.goodberries.append([state.clock + 24 * 60, 10])
         events.append(info("   🫐 Ten goodberries appear in your hand. Eat one with /use goodberry (a bonus action, "
-                           "1 HP each).", "PC has 10 goodberries"))
+                           "1 HP each). They wither in 24 hours.", "PC has 10 goodberries (they last 24 hours)"))
     elif kind == "utility":
         if not sp.get("concentration") and sp.get("minutes"):
             if key not in ch.effects:
