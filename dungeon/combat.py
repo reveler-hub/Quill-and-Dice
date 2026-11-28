@@ -1773,7 +1773,8 @@ def _become_hidden(state: GameState) -> list[Event]:
 # ── Class and species powers ────────────────────────────────────────────────
 
 def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None) -> list[Event]:
-    """Dragonborn: replace one attack with a 15-foot cone (every enemy in reach, or the ones named)."""
+    """Dragonborn: replace one attack with a 15-foot cone (the enemies in reach, or the ones named) or a
+    30-foot line (one enemy further off: a line that long catches about one creature)."""
     ch, enc = state.character, state.encounter
     if ch.species != "dragonborn":
         return [error("Only dragonborn have a Breath Weapon.")]
@@ -1781,12 +1782,18 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
         return [error("You're not in combat.")]
     if not ch.uses_left("breath weapon"):
         return [error("No Breath Weapon uses left. They return on a long rest.")]
-    chosen = [_target(state, q) for q in targets] if targets else enc.close_enemies()
+    chosen = [_target(state, q) for q in targets] if targets else [e for e in enc.close_enemies() if e.active]
     bad = [c for c in chosen if isinstance(c, Event)]
     if bad:
         return [bad[0]]
+    chosen = list({c.id: c for c in chosen}.values())  # naming an enemy twice doesn't breathe on it twice
     if not chosen:
         return [error("No enemies are close enough to catch in your breath.")]
+    far = [c for c in chosen if c.range == "far"]
+    if far and len(chosen) > 1:
+        return [error(f"{far[0].name} is too far away for the cone, which only reaches 15 feet. Breathe a line "
+                      f"at {far[0].name} alone (/feature breath {far[0].name.lower()}), or a cone at the enemies "
+                      "within reach.")]
     err = _spend(state, "attack")
     if err:
         return [error(err)]
@@ -1795,8 +1802,9 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     n = 1 + (ch.level >= 5) + (ch.level >= 11) + (ch.level >= 17)
     dc = 8 + ch.mod("CON") + ch.prof
     r = dice.roll(f"{n}d10")
-    events = [Event("roll", f"🐉 [b]Breath Weapon[/b] ({dtype}) · {r.detail()} [dim](DEX save DC {dc})[/dim]",
-                    f"PC breathes {dtype}")]
+    shape = "a 30-foot line" if far else "a 15-foot cone"
+    events = [Event("roll", f"🐉 [b]Breath Weapon[/b] ({dtype}, {shape}) · {r.detail()} "
+                            f"[dim](DEX save DC {dc})[/dim]", f"PC breathes {dtype} in {shape}")]
     for t in chosen:
         ev, ok = _monster_save(dice, t, "DEX", dc)
         events.append(ev)

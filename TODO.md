@@ -8,8 +8,6 @@ engine, and **[R]** means it was found by reading the code.
 
 Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM testing is done.
 
-- [ ] **[V]** Dragonborn breath: `/feature breath bugbear, bugbear, ...` hits the same enemy once per name,
-      at any range (`combat.py:1771`). It should merge repeated names and reach only close enemies.
 - [ ] **[V]** Save-scumming: quitting at a reaction or Inspiration popup, or while the GM is still
       narrating, undoes the enemy hits, failed saves and GM events, which then reroll on reload
       (`tui/app.py:658`, `:706`, `:717`, `:583`).
@@ -46,6 +44,9 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Dragonborn Breath Weapon hits each enemy once, however often it's named. It's a 15-foot cone at the
+      enemies within reach, or a 30-foot line at one enemy further off (2024 lets you pick the shape).
 
 - [x] Hiding ends properly: the Invisible condition it gives goes when you attack, cast, rest or move
       somewhere new, not just the "hidden" marker. Invisibility the GM gives you isn't touched. Retrying
