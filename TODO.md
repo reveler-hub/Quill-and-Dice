@@ -6,11 +6,57 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
+Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM testing is done.
+
+- [ ] **[V]** `/gm` is open to the player: `/gm award_xp`, `/gm change_inventory` and the rest give any XP,
+      gold, items or rests (`commands.py:419`, `:438`). It should only work in developer mode.
+      `{"gold": Infinity}` also crashes it.
+- [ ] **[V]** Permanent invisibility: after `/hide`, `/rest long` clears "hidden" but leaves "invisible",
+      and nothing removes it after that (`actions.py:723`, `combat.py:1492`). Retrying `/hide` out of
+      combat is also free and unlimited (`combat.py:1670`).
+- [ ] **[V]** Dragonborn breath: `/feature breath bugbear, bugbear, ...` hits the same enemy once per name,
+      at any range (`combat.py:1771`). It should merge repeated names and reach only close enemies.
+- [ ] **[V]** Save-scumming: quitting at a reaction or Inspiration popup, or while the GM is still
+      narrating, undoes the enemy hits, failed saves and GM events, which then reroll on reload
+      (`tui/app.py:658`, `:706`, `:717`, `:583`).
+- [ ] **[R]** GM prompt injection: player text that copies the app's `<state>`/`<mechanics>` blocks looks
+      like real app output (`gm.py:386`, `gm_cli.py:75`), and so does a hero name. The GM tools have no
+      limits: `change_inventory` (any quantity or gold, `+9` items), `award_xp`, custom monsters with any CR,
+      custom companions, `affect_enemy` with free cost and any damage, `heal_player`, `set_condition`,
+      `end_combat` fled, `teach_spell` free, and `set_scene` `advance_minutes`.
+
 ## Medium
 
+- [ ] **[V]** `/save adv` and `/check adv` give advantage on rolls the GM asks for (`commands.py:132`, `:147`).
+- [ ] **[V]** You can act outside combat while at 0 HP or paralyzed (potions, healing spells, Lesser
+      Restoration on yourself). Aid at 0 HP leaves you "unconscious" at 5 HP (`actions.py:473`, `:505`).
+- [ ] **[V]** Rests: `/rest long` needs no GM approval and works while restrained or with a roll
+      pending, and sixteen `/rest short 0` get around the 16-hour limit (`commands.py:342`,
+      `actions.py:579`, `:702`).
+- [ ] **[V]** A GM-requested roll can be ignored, and its failure never applies (`commands.py:81`).
+- [ ] **[V]** Goodberries never go bad. They should vanish after 24 hours (`combat.py:2359`).
+- [ ] **[V]** Hand-edited saves are trusted: STR 30, negative used counts, `exhaustion: -5`, level 25 and
+      999 HP are all accepted. A potion stack with a negative quantity never runs out (`character.py:456`,
+      `state.py:205`, `actions.py:520`).
+- [ ] **[V]** Copying a scroll uses up a free level-up spell pick.
+- [ ] **[V]** Fighters miss their extra Ability Score Improvements at levels 6 and 14, and rogues miss
+      theirs at level 10.
+- [ ] **[V]** A grapple set by the GM with `set_condition` can't be escaped, because `/escape` says
+      nothing is holding you.
+- [ ] **[V]** Aid doesn't reach companions mid-fight.
 
 ## Low
 
+- [ ] **[V]** Hunter's Mark can be moved between unhurt enemies. It should only move after the marked
+      target drops (`combat.py:2084`).
+- [ ] **[V]** An off-hand hand crossbow needs no ammunition (`combat.py:1228`).
+- [ ] **[V]** A spell scroll above your slot level is cast with no check (2024: a DC 13 check) (`combat.py:2094`).
+- [ ] **[V]** Thrown weapons come back even after fleeing or going down (`combat.py:175`).
+- [ ] **[V]** Spell timers don't run outside combat until the GM moves time on, so Guidance and Bless last
+      for ages.
+- [ ] **[V]** Prayer of Healing can be recast back to back. 2024: once per long rest for each creature.
+- [ ] **[V]** Typing `[/]` in a command (`/use [/]`, `/rules [/i]`) or a hero name crashes the TUI with
+      a MarkupError. Player text needs escaping.
 
 ## New-player experience
 
