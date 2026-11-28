@@ -1726,6 +1726,8 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
     enc, ch = state.encounter, state.character
     if kind == "hide" and not gm and hide_problem(state):
         return [error(hide_problem(state))]
+    if not enc and actions.cant_act(state):
+        return [error(actions.cant_act(state))]
     if kind == "hide" and not enc:
         events, ok = actions.ability_check(state, dice, "stealth", 15)
         return events + (_become_hidden(state) if ok else [])
@@ -1886,10 +1888,9 @@ def channel_divinity(state: GameState, dice: Dice, power: str, target: str | Non
         t = _target(state, target)
         if isinstance(t, Event):
             return [t]
-    if enc:
-        err = _spend(state, "action", magic=True)
-        if err:
-            return [error(err)]
+    err = _spend(state, "action", magic=True)  # outside a fight this only checks you're able to act
+    if err:
+        return [error(err)]
     ch.spend_use("channel divinity")
     if power == "spark ally":
         n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
@@ -2267,6 +2268,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         err = _spend(state, sp["time"], magic=sp["time"] != "bonus")
         if err:
             return [error(err)]
+    elif actions.cant_act(state):
+        return [error(actions.cant_act(state))]
     if spends_slot:
         ch.slots_used[slot - 1] += 1
         if enc:

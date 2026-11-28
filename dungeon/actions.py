@@ -468,18 +468,33 @@ def death_save(state: GameState, dice: Dice) -> list[Event]:
 
 # ── Turn economy ────────────────────────────────────────────────────────────
 
+def cant_act(state: GameState) -> str | None:
+    """Why the player can't do anything themselves right now (knocked out, paralyzed...), or None."""
+    ch = state.character
+    if ch.death.dead:
+        return "You are dead."
+    if ch.hp <= 0:
+        return ("You're unconscious at 0 HP, so you can't do anything yourself. Someone has to heal you, or, if "
+                "you're stable, you come round with 1 HP after 1d4 hours.")
+    stuck = [c for c in ch.conditions if rules.CONDITIONS.get(c, {}).get("no_actions")]
+    if stuck:
+        return f"You can't act right now: you're {', '.join(stuck)}."
+    return None
+
+
 def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
     """Spend part of the player's turn ('attack', 'action', 'bonus'). Returns an error message or None.
 
     magic: the action is the Magic action (casting a spell), which Action Surge can't pay for.
     """
     enc = state.encounter
+    unable = cant_act(state)
+    if unable:
+        return unable
     if not enc:
         return None
     if not enc.is_player_turn:
         return "It's not your turn."
-    if rules.cannot_act(state.character.conditions):
-        return "You can't act right now."
     if cost == "bonus":
         if enc.bonus_used:
             return "You've already used your bonus action this turn."
@@ -513,6 +528,9 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
     if not item:
         return [error(f"You don't have '{name}'.")]
     data = E.potion(item.name)
+    unable = cant_act(state)
+    if unable:
+        return [error(unable)]
     if state.encounter:
         fast_hands = ch.subclass == "thief" and ch.level >= 3
         err = spend(state, "bonus" if data or fast_hands else "action")
@@ -547,6 +565,8 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
         kind = E.kind_of(item.name)
     if kind not in ("armor", "shield", "weapon"):
         return [error(f"You can't equip {item.name}.")]
+    if cant_act(state):
+        return [error(cant_act(state))]
     if kind == "armor" and state.encounter:
         return [error("Putting on or taking off armor takes at least a minute, so it can't be done mid-fight.")]
     if kind == "shield" and state.encounter:

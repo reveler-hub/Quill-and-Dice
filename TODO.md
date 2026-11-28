@@ -9,8 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** You can act outside combat while at 0 HP or paralyzed (potions, healing spells, Lesser
-      Restoration on yourself). Aid at 0 HP leaves you "unconscious" at 5 HP (`actions.py:473`, `:505`).
 - [ ] **[V]** Rests: `/rest long` needs no GM approval and works while restrained or with a roll
       pending, and sixteen `/rest short 0` get around the 16-hour limit (`commands.py:342`,
       `actions.py:579`, `:702`).
@@ -33,6 +31,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] At 0 HP, or when a condition stops you acting (paralyzed, stunned...), you can't do anything yourself
+      outside a fight either: no potions, spells, Channel Divinity, hiding or changing gear.
 
 - [x] A roll the GM asks for uses the GM's advantage or disadvantage, not one you type (`/save adv` is
       left off with a note); your conditions, features and spells still count.
