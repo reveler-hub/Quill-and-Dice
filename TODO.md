@@ -47,7 +47,6 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 ## Low
 
-- [ ] **[V]** Thrown weapons come back even after fleeing or going down (`combat.py:175`).
 - [ ] **[V]** Spell timers don't run outside combat until the GM moves time on, so Guidance and Bless last
       for ages.
 - [ ] **[V]** Prayer of Healing can be recast back to back. 2024: once per long rest for each creature.
@@ -58,6 +57,9 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Thrown weapons stay where they fell if you flee or go down, like spent ammunition; the GM is told,
+      so you can go back for them.
 
 - [x] Reading a spell scroll above the level you can cast takes a check with your spellcasting ability
       (DC 10 + the spell's level, 2024). On a failure the spell fades and the scroll crumbles.

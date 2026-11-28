@@ -172,7 +172,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
             comp.hp = max(0, min(a.hp, comp.hp_max))
             if comp.down:
                 downed.append(comp.name)
-    if enc.thrown:
+    lost = outcome in ("player_down", "player_fled")  # no time to pick anything up
+    if enc.thrown and not lost:
         for name in enc.thrown:
             ch.add_item(name)
         if not ch.weapon:
@@ -188,14 +189,17 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         events.append(info(f"[#e0af68]{', '.join(downed)} {'is' if len(downed) == 1 else 'are'} down but still "
                            "breathing. Healing brings them round; so does a rest.[/]",
                            f"Companions down (0 HP, stable): {', '.join(downed)}"))
-    if outcome not in ("player_down", "player_fled"):  # 2024: recover half your ammunition (round down)
+    if not lost:  # 2024: recover half your ammunition (round down)
         for ammo, used in enc.ammo_used.items():
             if used // 2:
                 ch.add_item(ammo, used // 2)
                 events.append(info(f"[dim]You recover {used // 2} of the {used} {ammo} you used.[/dim]",
                                    f"PC recovers {used // 2} {ammo}"))
-    if enc.thrown and outcome != "player_down":
+    if enc.thrown and not lost:
         events.append(info(f"[dim]You gather up your thrown weapons ({', '.join(enc.thrown)}).[/dim]"))
+    elif enc.thrown:
+        events.append(info(f"[dim]Your thrown weapons ({', '.join(enc.thrown)}) are left where they fell.[/dim]",
+                           f"PC's thrown weapons left on the battlefield: {', '.join(enc.thrown)}"))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
         events += actions.gain_xp(state, xp, "combat")
     return aftermath + events + ended
