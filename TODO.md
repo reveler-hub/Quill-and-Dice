@@ -47,8 +47,6 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 ## Low
 
-- [ ] **[V]** Hunter's Mark can be moved between unhurt enemies. It should only move after the marked
-      target drops (`combat.py:2084`).
 - [ ] **[V]** An off-hand hand crossbow needs no ammunition (`combat.py:1228`).
 - [ ] **[V]** A spell scroll above your slot level is cast with no check (2024: a DC 13 check) (`combat.py:2094`).
 - [ ] **[V]** Thrown weapons come back even after fleeing or going down (`combat.py:175`).
@@ -62,6 +60,9 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Hunter's Mark only moves (free, a bonus action) once the marked enemy drops; before that it says
+      who it's still on.
 
 - [x] Species spells for every lineage that has them (2024): Drow, High and Wood Elf; Forest and Rock Gnome;
       Abyssal, Chthonic and Infernal Tiefling (plus Thaumaturgy). They arrive at levels 1, 3 and 5 (older saves

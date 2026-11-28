@@ -2082,6 +2082,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"Pick a skill for {titled(key)}, e.g. /cast {key} stealth.")]
         targets = None
     moving_mark = key == "hunter's mark" and ch.concentration == "hunter's mark"
+    if moving_mark:  # the mark only moves once its target has dropped (2024)
+        marked = enc.get(ch.marked) if enc and ch.marked else None
+        if marked and marked.active:
+            return [error(f"Your Hunter's Mark is still on {marked.name}. It can move to a new target once "
+                          f"{marked.name} drops.")]
     again = key == "spiritual weapon" and ch.concentration == key  # the weapon attacks again: no slot
     if sp["time"] == "long" and enc:
         return [error(f"{titled(key)} takes 10 minutes to cast, so it can't be done in a fight.")]
