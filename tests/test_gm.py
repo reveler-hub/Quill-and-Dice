@@ -85,7 +85,7 @@ def test_plain_narration_streams_and_is_saved():
     assert call["output_config"] == {"effort": "low"}
     first = call["messages"][0]["content"]
     assert first[0]["text"].startswith("<sheet>") and first[1]["text"].startswith("<state>")
-    assert first[-1]["text"] == "I walk north."
+    assert first[-1]["text"] == "<player>\nI walk north.\n</player>"
     assert state.gm_usage["cache_read_input_tokens"] == 1000
 
 
