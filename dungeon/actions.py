@@ -613,10 +613,24 @@ def end_hiding(state: GameState) -> bool:
     return was
 
 
-def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]:
+def rest_problem(state: GameState) -> str | None:
+    """Why the player can't settle down to rest right now, or None."""
     ch = state.character
     if state.encounter:
-        return [error("You can't rest during combat!")]
+        return "You can't rest during combat!"
+    if state.pending_roll:
+        p = state.pending_roll
+        return f"Deal with what's happening first: the GM asked for a {titled(p['stat'])} {p['kind']} (/{p['kind']})."
+    held = [c for c in ("grappled", "restrained") if c in ch.conditions]
+    if held:
+        return f"You can't rest while you're {' and '.join(held)}. Get free first."
+    return None
+
+
+def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]:
+    ch = state.character
+    if rest_problem(state):
+        return [error(rest_problem(state))]
     if ch.hp <= 0:
         return [error("You need at least 1 HP to start a rest.")]
     spend_dice = max(0, min(spend_dice, ch.hit_dice))
@@ -739,8 +753,8 @@ LONG_REST_GAP = 16 * 60  # 2024: after a long rest ends, wait at least 16 hours 
 
 def long_rest(state: GameState) -> list[Event]:
     ch = state.character
-    if state.encounter:
-        return [error("You can't rest during combat!")]
+    if rest_problem(state):
+        return [error(rest_problem(state))]
     if ch.death.dead:
         return [error("You are dead.")]
     if ch.hp <= 0:

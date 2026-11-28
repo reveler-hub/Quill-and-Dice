@@ -89,8 +89,10 @@ If they died, tell the end of their story with care, and mention /newgame starts
 - Move the clock with set_scene advance_minutes whenever story time passes (a journey, a long search, a \
 conversation): timed spells and conditions only run out as it moves. Each check outside a fight already takes a \
 minute.
-- When the player sleeps or takes a breather, call rest (long or short). Never fake a rest with heal_player and \
-set_scene: only rest brings back spell slots, hit dice and features, and it moves the clock itself.
+- When the player sleeps or takes a breather, call rest (long or short), if the place is safe enough: in a \
+monster's lair or with enemies hunting them, say no or let the rest be interrupted (start_combat) instead. \
+Never fake a rest with heal_player and set_scene: only rest brings back spell slots, hit dice and features, \
+and it moves the clock itself.
 - Reward great play with grant_inspiration now and then. When a roll fails, the app itself offers the player their \
 Heroic Inspiration reroll, so don't ask about it. If a result says Inspiration was spent, the player no longer has it; \
 the state always says whether they do.

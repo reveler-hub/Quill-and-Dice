@@ -39,7 +39,7 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/feature second wind[/]   class & species powers   [dim](/feature on its own lists yours)[/dim]
   [b #7aa2f7]/inspiration[/]           auto-spend Heroic Inspiration on your next failure
   [b #7aa2f7]/end[/]                   end your turn in combat
-  [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]
+  [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]   [dim](the GM says if it's safe)[/dim]
   [b #7aa2f7]/spells[/]                list your spells and slots   [b #7aa2f7]/learn[/]  pick spells you're owed
   [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
   [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
@@ -347,10 +347,24 @@ def c_end(state, dice, arg):
     return Outcome(events, narrate=not _failed(events))
 
 
+# Set by the app while a GM is connected: then /rest asks the GM, who decides whether it's safe to rest here.
+gm_online = False
+
+
 def c_rest(state, dice, arg):
     words = arg.lower().split()
     if not words or words[0] not in ("short", "long"):
         return Outcome([error("/rest short [hit dice]  or  /rest long")])
+    if gm_online:
+        problem = actions.rest_problem(state)
+        if problem:
+            return Outcome([error(problem)])
+        n = int(words[1]) if words[0] == "short" and len(words) > 1 and words[1].isdigit() else 1
+        how = f"kind {words[0]}" + (f", hit_dice {n}" if words[0] == "short" else "")
+        return Outcome([info(f"⛺ You look for somewhere to take a {words[0]} rest…",
+                             f"PC wants to take a {words[0]} rest here. Decide whether they can rest undisturbed: "
+                             f"if so call rest ({how}); if not, narrate what stops them or interrupts the rest.")],
+                       narrate=True)
     if words[0] == "long":
         events = actions.long_rest(state)
     else:

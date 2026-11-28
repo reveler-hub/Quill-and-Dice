@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Rests: `/rest long` needs no GM approval and works while restrained or with a roll
-      pending, and sixteen `/rest short 0` get around the 16-hour limit (`commands.py:342`,
-      `actions.py:579`, `:702`).
 - [ ] **[V]** A GM-requested roll can be ignored, and its failure never applies (`commands.py:81`).
 - [ ] **[V]** Goodberries never go bad. They should vanish after 24 hours (`combat.py:2359`).
 - [ ] **[V]** Hand-edited saves are trusted: STR 30, negative used counts, `exhaustion: -5`, level 25 and
@@ -31,6 +28,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Resting: with a GM connected, `/rest` asks the GM, who decides whether the place is safe (or lets the
+      rest be interrupted). No rest while grappled or restrained, or while a roll the GM asked for is waiting.
+      (Short rests one after another do pass the hours, so they still count toward the 16-hour gap.)
 
 - [x] At 0 HP, or when a condition stops you acting (paralyzed, stunned...), you can't do anything yourself
       outside a fight either: no potions, spells, Channel Divinity, hiding or changing gear.

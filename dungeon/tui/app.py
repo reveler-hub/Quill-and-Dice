@@ -656,6 +656,7 @@ class DungeonApp(App):
             self.load_game()
             return
         self.busy = True
+        commands.gm_online = self.gm.online  # /rest asks the GM when there is one
         self._command_worker(line)
 
     @work(thread=True, exclusive=True, group="command")
