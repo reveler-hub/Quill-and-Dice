@@ -463,7 +463,34 @@ class Character:
         d["inventory"] = [Item(**i) for i in d.get("inventory", [])]
         d["death"] = DeathSaves(**d.get("death", {}))
         known = set(cls.__dataclass_fields__)
-        return cls(**{k: v for k, v in d.items() if k in known})
+        ch = cls(**{k: v for k, v in d.items() if k in known})
+        ch.sanitize()
+        return ch
+
+    def sanitize(self) -> None:
+        """Pull values a hand-edited save could set out of range back into it, so editing the file can't give
+        a score of 30, endless spell slots or a pile of extra HP. The limits are generous: real play never
+        reaches them."""
+        def clamp(v, lo, hi):
+            return max(lo, min(hi, int(v)))
+        self.level = clamp(self.level, 1, 20)
+        self.xp = max(0, int(self.xp))
+        self.abilities = {ab: clamp(self.abilities.get(ab, 10), 1, 20) for ab in rules.ABILITIES}
+        # the most HP a level can give: the hit die's top roll, CON, Tough and Dwarven Toughness, plus Aid
+        most = self.level * (self.hit_die + max(0, self.mod("CON")) + 3) + max(0, int(self.aid))
+        self.hp_max = clamp(self.hp_max, 1, most)
+        self.hp = clamp(self.hp, 0, self.hp_max)
+        self.temp_hp = clamp(self.temp_hp, 0, self.hp_max)
+        self.hit_dice = clamp(self.hit_dice, 0, self.level)
+        self.exhaustion = clamp(self.exhaustion, 0, 6)
+        self.copper = max(0, int(self.copper))
+        slots = self.slots_max
+        self.slots_used = [clamp(u, 0, slots[i]) for i, u in enumerate((list(self.slots_used) + [0] * 9)[:9])]
+        self.used = {k: max(0, int(v)) for k, v in self.used.items()}
+        self.feats = list(dict.fromkeys(self.feats))
+        self.inventory = [i for i in self.inventory if int(i.qty) > 0]
+        self.death.successes = clamp(self.death.successes, 0, 3)
+        self.death.failures = clamp(self.death.failures, 0, 3)
 
 
 def build_character(name: str, species: str, cls: str, abilities: dict[str, int], level: int = 1,

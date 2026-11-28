@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Hand-edited saves are trusted: STR 30, negative used counts, `exhaustion: -5`, level 25 and
-      999 HP are all accepted. A potion stack with a negative quantity never runs out (`character.py:456`,
-      `state.py:205`, `actions.py:520`).
 - [ ] **[V]** Copying a scroll uses up a free level-up spell pick.
 - [ ] **[V]** Fighters miss their extra Ability Score Improvements at levels 6 and 14, and rogues miss
       theirs at level 10.
@@ -26,6 +23,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Loading a save pulls hand-edited values back into range: abilities 1-20, level 1-20, HP no more than
+      the level could give, exhaustion 0-6, spent slots and uses not below 0, no duplicate feats, no items
+      with zero or negative quantities. Using an item checks it was really there to use up.
 
 - [x] Goodberries wither 24 hours after the spell made them (eaten oldest first); berries in older saves
       get a day from when the save is loaded.

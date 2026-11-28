@@ -539,7 +539,8 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
     if not data:
         return [Event("info", f"You use the {item.name}. [dim](The GM will decide what happens.)[/dim]",
                       f"PC uses {item.name}")]
-    ch.remove_item(item.name)
+    if not ch.remove_item(item.name):
+        return [error(f"You don't have '{name}'.")]
     if item.name == "goodberry" and ch.goodberries:  # eat from the oldest batch first
         ch.goodberries[0][1] -= 1
         if ch.goodberries[0][1] <= 0:
