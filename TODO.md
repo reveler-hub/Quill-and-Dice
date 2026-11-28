@@ -9,7 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Aid doesn't reach companions mid-fight.
 
 ## Low
 
@@ -18,6 +17,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Aid cast in a fight raises your companions' HP there too, not just after the fight.
 
 - [x] Grappled or restrained by something in the story (the GM's `set_condition`) can be escaped with
       `/escape`, against the GM's escape DC (12 if it doesn't give one).

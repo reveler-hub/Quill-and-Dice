@@ -2445,9 +2445,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             helped = []
             for c in state.companions:
                 c.aid, c.hp_max, c.hp = amount, c.hp_max + amount, c.hp + amount
-                a = enc.find(c.name) if enc else None
-                if a and a.ally:
-                    a.hp_max, a.hp = c.hp_max, c.hp
+                a = next((x for x in enc.allies() if x.name == c.name), None) if enc else None
+                if a:  # in a fight, their fighting self gets the HP too
+                    a.hp_max, a.hp = a.hp_max + amount, a.hp + amount
+                    c.hp = a.hp
                     if a.status == "down":
                         a.status = "active"
                 helped.append(c.name)
