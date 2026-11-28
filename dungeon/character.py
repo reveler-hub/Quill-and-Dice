@@ -66,6 +66,7 @@ class Character:
     concentration_slot: int = 0  # the slot level the concentration spell was cast with (for its damage)
     aid: int = 0  # extra max HP from the Aid spell
     spell_swaps: int = 0  # prepared spells a cleric or ranger may still swap since their last long rest
+    prayed: bool = False  # healed by Prayer of Healing since the last long rest (it works once per rest)
     marked: str | None = None
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options

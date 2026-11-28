@@ -29,6 +29,7 @@ class Companion:
     hp_max: int
     custom: dict | None = None  # stats for a creature not in the monster list
     aid: int = 0  # extra max HP from the Aid spell
+    prayed: bool = False  # healed by Prayer of Healing since the last long rest
 
     @property
     def down(self) -> bool:

@@ -739,8 +739,10 @@ def long_rest(state: GameState) -> list[Event]:
         if not ch.exhaustion and "exhaustion" in ch.conditions:
             ch.conditions.remove("exhaustion")
     _refresh(ch, short=False)
+    ch.prayed = False
     for comp in state.companions:
         comp.hp = comp.hp_max
+        comp.prayed = False
     if state.companions:
         notes.append("your companions are rested too")
     if ch.species_data.get("heroic_inspiration") and not ch.heroic_inspiration:

@@ -2201,6 +2201,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if isinstance(leap, Event):
             return [leap]
 
+    if sp.get("once_per_rest") and ch.prayed and all(c.prayed for c in state.companions):
+        return [error(f"{titled(key)} has already helped " + ("everyone" if state.companions else "you")
+                      + " since your last long rest. It works on each creature once until then.")]
     if spends_slot and enc and enc.is_player_turn and enc.slot_spell_cast:
         return [error("You've already spent a spell slot this turn. 2024 rules: one slotted spell per turn "
                       "(cantrips are fine).")]
@@ -2313,7 +2316,21 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         r = dice.roll(f"{dice_expr}{signed(bonus)}")
         amount = max(1, r.total)
         events.append(Event("roll", f"   🎲 Healing · {r.detail()}"))
-        if sp.get("group"):  # you and every companion
+        if sp.get("once_per_rest"):  # Prayer of Healing: each of you once until a long rest
+            skipped = [ch.name] if ch.prayed else []
+            if not ch.prayed:
+                ch.prayed = True
+                events += actions.heal_player(state, amount)
+            for comp in state.companions:
+                if comp.prayed:
+                    skipped.append(comp.name)
+                else:
+                    comp.prayed = True
+                    events += heal_ally(state, comp, amount)
+            if skipped:
+                events.append(info(f"   [dim]{', '.join(skipped)} already had this prayer's help since the last "
+                                   "long rest.[/dim]"))
+        elif sp.get("group"):  # you and every companion
             events += actions.heal_player(state, amount)
             for a in (enc.allies() if enc else [c for c in state.companions]):
                 events += heal_ally(state, a, amount)

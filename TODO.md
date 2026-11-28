@@ -47,7 +47,6 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 ## Low
 
-- [ ] **[V]** Prayer of Healing can be recast back to back. 2024: once per long rest for each creature.
 - [ ] **[V]** Typing `[/]` in a command (`/use [/]`, `/rules [/i]`) or a hero name crashes the TUI with
       a MarkupError. Player text needs escaping.
 
@@ -55,6 +54,9 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Prayer of Healing helps each creature once until its next long rest (2024). Anyone already
+      helped is skipped, and if that's everyone the slot isn't spent.
 
 - [x] Time moves outside fights: each ability check takes a minute (so Guidance covers one check), and
       the GM is told to move the clock as story time passes, so timed spells and conditions run out.

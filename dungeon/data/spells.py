@@ -179,9 +179,10 @@ SPELLS: dict[str, dict] = {
                            "desc": "Bonus action. End one condition on yourself: Blinded, Deafened, Paralyzed or "
                                    "Poisoned."},
     "prayer of healing": {"level": 2, "kind": "heal", "heal": "2d8", "upcast": "1d8", "group": True, "time": "long",
+                          "once_per_rest": True,
                           "school": "abjuration",
                           "desc": "A 10-minute prayer (not in a fight): you and your companions each regain 2d8 + "
-                                  "your spellcasting modifier HP."},
+                                  "your spellcasting modifier HP. It helps each of you once until your next long rest."},
     "pass without trace": {"level": 2, "kind": "buff", "time": "action", "concentration": True, "minutes": 60,
                            "school": "abjuration",
                            "desc": "A veil of shadow: +10 to your Stealth checks for an hour. Concentration."},
