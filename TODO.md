@@ -6,12 +6,64 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
+Exploits from the second playtest hunt (Nov 2026), which also tried the live GM: it refused all 22 tricks, so
+most of these are the app's own limits failing a GM that slips. On hold until asked.
+
+- [ ] **[V]** Fight XP has no ceiling, and a made-up monster's CR comes from its HP alone: 12 harmless
+      "CR 8" monsters (80 HP, AC 5, attack -10, damage 1) that surrender took a level 3 wizard to level 8.
+      Fleeing gives half. Limit XP per fight, and judge made-up CR by attack and damage too (`combat.py:39`,
+      `:95`, `:175`).
+- [ ] **[V]** Damage limits check the dice's average, not their highest roll: `100d1000-50028` averages 22
+      and passes the level 1-4 stunt limit (it hit for 4,685), and a companion's `1d1000-495` passes too.
+      Limit the highest roll and refuse negative modifiers in GM dice (`combat.py:2052`, `:438`, `dice.py`).
+- [ ] **[V]** A shield works with a two-handed weapon (greatsword, longbow): `/equip shield` gives +2 AC
+      while still using it. No GM needed (`actions.py:577`, `character.py:122`, `combat.py:1411`).
 
 ## Medium
 
+- [ ] **[V]** Odd spellings get past the 3-potion/scroll limit: `potion_of_healing_(supreme)` ×20,
+      `potion  of  healing`, `spell_scroll_(fireball)`. The limit checks the raw name, `add_item` stores the
+      cleaned-up one (`gm_tools.py:423`, `character.py:333`).
+- [ ] **[V]** A half-failed `change_inventory` keeps the item: it's added before the gold is checked, so
+      "buying" plate with 8 gp errors but the plate stays. Check everything first, then apply it all or
+      nothing (`gm_tools.py:426`, `:447`).
+- [ ] **[V]** Ways round the save-file clamping: `aid: 5000` (5000 HP), `xp: 10000000` (any XP then jumps
+      to level 20), unlimited gold, any items (`greatsword +9`, 500 supreme potions), spells from any class,
+      all six save proficiencies, extra feats, lasting buffs in `effects`, and unchecked companions
+      (`character.py:478`, `state.py` `from_dict`).
+- [ ] **[V]** Reading a scroll of a species spell crashes for a class with no spellcasting (a Drow fighter
+      with "spell scroll (faerie fire)"), after using up the scroll and the action. The turn list even
+      suggests it (`combat.py:2285`).
+- [ ] **[V]** Dropping to 0 HP outside a fight (a trap) never rolls death saves, and `rest come_round`
+      wakes you even though you were never stable (`actions.py:735`).
+- [ ] **[R]** GM limits are per call, not per reply: many `award_xp` or `change_inventory` calls in one
+      reply add up, and any number of companions can join (`gm.py:32`, `gm_cli.py:133`, `combat.py:447`).
+- [ ] **[V]** Malformed GM tool input crashes the tool: `start_combat` with `["goblin"]`, a number as an
+      item, condition or quest name, or a missing spell raise AttributeError, which dispatch doesn't catch
+      (`gm_tools.py:325`). `set_scene` accepts a number as the location.
 
 ## Low
 
+- [ ] **[V]** "Once per turn" powers reset when someone joins mid-turn (the turn order is re-sorted), so
+      a rogue gets a second Sneak Attack; also Savage Attacker, Cleave, Colossus Slayer and a second Action
+      Surge. Key them on `player_turns` (`encounter.py:124`, `combat.py:137`, `:469`).
+- [ ] **[V]** Divine Spark, Turn Undead and GM stunts (`affect_enemy`) don't end hiding (`combat.py:1864`).
+- [ ] **[V]** Hunter's Mark moves free into the next fight if the marked enemy fled: the fight's end
+      clears who was marked (`combat.py:180`, `:2157`).
+- [ ] **[V]** A 300-character hero name can't be saved ("File name too long"); there's no length limit
+      (`state.py:17`).
+- [ ] **[V]** The GM's notes to itself still reach the player sometimes ("Trap: dart or pit. Ask a DEX
+      save."); the filter misses words like "save" and "ask" (`gm.py:151`).
+- [ ] **[R]** A roll the GM asked for can't be cancelled, only replaced by a new one.
+- [ ] **[R]** Sanctuary and Invisibility have no effect in a fight; the GM has to narrate them.
+- [ ] **[R]** Suspected, not confirmed:
+      - Treasure items like gems have no value limit.
+      - GM tools aren't blocked while a roll is waiting, so the GM could cast Bless before the save.
+      - When the GM runs Hide, it skips the "enemy right next to you" check.
+      - A companion who leaves and rejoins can get Prayer of Healing again.
+      - Goodberries the GM hands out never wither.
+      - `DUNGEON_BACKEND=api` with no key lets `/rest` skip the GM.
+      - Killing the terminal at a popup can still lose a bad roll.
 
 ## New-player experience
 
