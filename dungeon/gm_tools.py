@@ -347,13 +347,16 @@ def _request_roll(state, dice, a):
         if stat not in rules.ABILITIES:
             raise ValueError(f"'{a['stat']}' is not an ability")
     adv = {"advantage": 1, "disadvantage": -1}.get(a.get("advantage", "normal"), 0)
+    old = state.pending_roll
+    replaced = (f" (this replaces the {old['stat']} {old['kind']} you asked for earlier, which the player never "
+                "rolled: if it still matters, ask for it again afterwards)") if old else ""
     state.pending_roll = {"kind": kind, "stat": stat, "dc": int(a["dc"]), "reason": a.get("reason", ""),
                           "adv": adv, "on_fail": a.get("on_fail")}
     cmd = "/check" if kind == "check" else "/save"
     label = rules.stat_label(*rules.resolve_stat(stat)) if kind == "check" else stat
     return [Event("system", f"🎲 [b #e0af68]The GM asks for a {label} {kind}[/] (DC {a['dc']}) · {a.get('reason', '')}\n"
                             f"   [dim]Press Ctrl+R or type {cmd} to roll.[/dim]",
-                  "Waiting for the player to roll")]
+                  "Waiting for the player to roll" + replaced)]
 
 
 def _start_combat(state, dice, a):

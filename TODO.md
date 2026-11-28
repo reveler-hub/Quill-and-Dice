@@ -9,7 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** A GM-requested roll can be ignored, and its failure never applies (`commands.py:81`).
 - [ ] **[V]** Goodberries never go bad. They should vanish after 24 hours (`combat.py:2359`).
 - [ ] **[V]** Hand-edited saves are trusted: STR 30, negative used counts, `exhaustion: -5`, level 25 and
       999 HP are all accepted. A potion stack with a negative quantity never runs out (`character.py:456`,
@@ -28,6 +27,10 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] A roll the GM asks for comes first: until it's made, other game commands say so (looking things up
+      and talking to the GM still work). If the GM asks for a new roll instead, it's told the old one was
+      never made.
 
 - [x] Resting: with a GM connected, `/rest` asks the GM, who decides whether the place is safe (or lets the
       rest be interrupted). No rest while grappled or restrained, or while a roll the GM asked for is waiting.

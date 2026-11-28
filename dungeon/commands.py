@@ -107,9 +107,15 @@ def handle(state: GameState, dice: Dice, line: str) -> Outcome:
     cmd, _, arg = line[1:].partition(" ")
     cmd = cmd.lower()
     arg = arg.strip()
-    fn = COMMANDS.get(ALIASES.get(cmd, cmd))
+    name = ALIASES.get(cmd, cmd)
+    fn = COMMANDS.get(name)
     if not fn:
         return Outcome([error(f"Unknown command /{cmd}. Type /help.")])
+    p = state.pending_roll
+    if p and name not in WHILE_ROLLING:  # the roll comes first, so its result (good or bad) can't be skipped
+        how = "/check" if p["kind"] == "check" else "/save"
+        return Outcome([error(f"First make the {titled(p['stat'])} {p['kind']} the GM asked for ({how}, or "
+                              "Ctrl+R). You can still look things up, or tell the GM what you'd rather do.")])
     return fn(state, dice, arg)
 
 
@@ -472,6 +478,8 @@ COMMANDS = {
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "copy": c_copy,
 }
+# Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
+WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "rules", "gm", "inspiration"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
