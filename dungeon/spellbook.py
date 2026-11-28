@@ -38,6 +38,7 @@ def granted(ch) -> set[str]:
             g = O.MAGIC_INITIATE[f.split("(")[1].rstrip(")")]
             out |= set(g["cantrips"]) | {g["spell"]}
     out |= set(ch.species_spells)
+    out |= set(ch.copied_spells)  # a wizard's copied spells are on top of the two a level
     for lvl, spells in DOMAIN.get(ch.subclass or "", {}).items():
         if ch.cls == "cleric" and ch.level >= lvl:
             out |= set(spells)
@@ -200,6 +201,7 @@ def copy_spell(state: GameState, spell: str, source: str, free: bool = False) ->
     ch.copper -= cost * 100
     state.advance(120 * sp["level"])
     ch.spells.append(key)
+    ch.copied_spells.append(key)
     paid = f", {cost} GP of ink" if cost else ""
     return [info(f"📖 You spend {2 * sp['level']} hours{paid} copying [b #bb9af7]{titled(key)}[/] from {source} "
                  f"into your spellbook. [dim]{sp['desc']}[/dim]",

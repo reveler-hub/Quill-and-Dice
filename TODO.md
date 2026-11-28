@@ -9,7 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Copying a scroll uses up a free level-up spell pick.
 - [ ] **[V]** Fighters miss their extra Ability Score Improvements at levels 6 and 14, and rogues miss
       theirs at level 10.
 - [ ] **[V]** A grapple set by the GM with `set_condition` can't be escaped, because `/escape` says
@@ -23,6 +22,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Spells a wizard copies (from a scroll, or a teacher's book) are extras on top of the two a level, so
+      they no longer use up a level-up pick.
 
 - [x] Loading a save pulls hand-edited values back into range: abilities 1-20, level 1-20, HP no more than
       the level could give, exhaustion 0-6, spent slots and uses not below 0, no duplicate feats, no items
