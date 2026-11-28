@@ -2213,6 +2213,16 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     elif free:
         ch.spend_use(free)
     events: list[Event] = []
+    highest = max((lvl for lvl, n in enumerate(ch.slots_max, 1) if n), default=0)
+    if free == "scroll" and sp["level"] > highest:  # above your own spells: a check to read it (2024)
+        dc = 10 + sp["level"]
+        events, ok = actions.ability_check(state, dice, ch.spell_ability, dc,
+                                           why=f"reading {titled(key)} from a scroll",
+                                           stakes="the spell fades from the scroll")
+        if not ok:
+            return events + [info(f"   The words of {titled(key)} fade from the scroll before you can finish "
+                                  "them, and it crumbles to dust.", f"PC fails to cast {key} from a scroll")]
+    lead = len(events)
     if sp.get("concentration") and not moving_mark and not again:
         events += actions.drop_concentration(state)
         ch.concentration = key
@@ -2226,8 +2236,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                  f" (level {slot} slot)" if slot else
                  " (free, from your lineage: once per long rest)" if free and free.endswith(" (free)") else
                  f" (free: {titled(free)})" if free else "")
-    events.insert(0, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",
-                           f"PC casts {key}{slot_note}" + (f" at {', '.join(c.name for c in chosen)}" if chosen else "")))
+    events.insert(lead, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",
+                              f"PC casts {key}{slot_note}" + (f" at {', '.join(c.name for c in chosen)}" if chosen else "")))
     if kind != "teleport":
         events += _reveal(state)
     if chosen:
