@@ -8,9 +8,6 @@ engine, and **[R]** means it was found by reading the code.
 
 Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM testing is done.
 
-- [ ] **[V]** Save-scumming: quitting at a reaction or Inspiration popup, or while the GM is still
-      narrating, undoes the enemy hits, failed saves and GM events, which then reroll on reload
-      (`tui/app.py:658`, `:706`, `:717`, `:583`).
 - [ ] **[R]** GM prompt injection: player text that copies the app's `<state>`/`<mechanics>` blocks looks
       like real app output (`gm.py:386`, `gm_cli.py:75`), and so does a hero name. The GM tools have no
       limits: `change_inventory` (any quantity or gold, `+9` items), `award_xp`, custom monsters with any CR,
@@ -44,6 +41,10 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Quitting can't undo bad luck: quit at a popup and it takes its "no thanks" answer, the roll finishes
+      and the game is saved; what the GM's tools do is saved as it happens. (Killing the terminal window
+      outright, rather than quitting, can still lose the last moment.)
 
 - [x] Dragonborn Breath Weapon hits each enemy once, however often it's named. It's a 15-foot cone at the
       enemies within reach, or a 30-foot line at one enemy further off (2024 lets you pick the shape).

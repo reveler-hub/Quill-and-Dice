@@ -135,3 +135,32 @@ def test_stray_brackets_in_names_and_commands_dont_crash_the_screen(saves):
     app = DungeonApp()
     run(app, [type_command("/use [/]"), type_command("/rules [/i]"), type_command("/cast [/]")])
     assert app.return_code in (None, 0) and app.state.character.name == "Mira [/]"
+
+
+def test_quitting_at_a_popup_keeps_the_roll(saves):
+    """Quitting while the Heroic Inspiration question is up can't undo a failed save: it's declined and kept."""
+    import json
+    import time
+
+    from dungeon import gm_tools
+    from dungeon.dice import Dice
+    from dungeon.tui.app import RerollPrompt
+    from tests.test_engine import Scripted
+    s = GameState(premade("wizard"), location="Pit")
+    s.character.heroic_inspiration = True
+    gm_tools.dispatch(s, Dice(), "request_roll", {"kind": "save", "stat": "dex", "dc": 25, "reason": "Pit trap!",
+                                                    "on_fail": {"damage": "2d6"}})
+    s.save()
+    path, hp = s.save_path(), s.character.hp
+    app = DungeonApp(dice=Dice(Scripted([2, 3, 3])))
+
+    async def quit_now(app, pilot):
+        app.exit()
+    run(app, [type_command("/save"), check(lambda a: isinstance(a.screen, RerollPrompt)), quit_now])
+    for _ in range(40):  # the command finishes on its own thread after the app has closed
+        saved = json.loads(path.read_text())
+        if saved["pending_roll"] is None:
+            break
+        time.sleep(0.1)
+    assert saved["pending_roll"] is None and saved["character"]["hp"] == hp - 6
+    assert saved["character"]["heroic_inspiration"] is True

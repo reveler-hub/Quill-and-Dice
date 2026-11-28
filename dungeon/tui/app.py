@@ -664,8 +664,19 @@ class DungeonApp(App):
         try:
             outcome = commands.handle(self.state, self.dice, line)
         finally:
-            self.call_from_thread(setattr, self, "busy", False)
-        self.call_from_thread(self._command_done, outcome)
+            self._to_screen(setattr, self, "busy", False)
+        self._to_screen(self._command_done, outcome)
+
+    def _to_screen(self, fn, *args) -> None:
+        """Run fn on the UI thread. If the player quit while a worker was busy (say at a popup, which then takes
+        its "no" answer), the work still finishes and is saved, so quitting can't undo a bad roll."""
+        if self.is_running:
+            try:
+                self.call_from_thread(fn, *args)
+                return
+            except RuntimeError:  # the app closed in between
+                pass
+        self.state.save()
 
     def _command_done(self, outcome: commands.Outcome) -> None:
         self.show_events(outcome.events)
@@ -688,15 +699,15 @@ class DungeonApp(App):
     @work(thread=True, exclusive=True)
     def _gm_worker(self, text: str | None, mechanics: list[str], opening: bool) -> None:
         callbacks = dict(
-            on_text_start=lambda: self.call_from_thread(self._gm_start),
-            on_text=lambda t: self.call_from_thread(self._gm_text, t),
-            on_events=lambda ev: self.call_from_thread(self._gm_events, ev),
+            on_text_start=lambda: self._to_screen(self._gm_start),
+            on_text=lambda t: self._to_screen(self._gm_text, t),
+            on_events=lambda ev: self._to_screen(self._gm_events, ev),
         )
         if opening:
             result = self.gm.opening(**callbacks)
         else:
             result = self.gm.turn(text, mechanics, **callbacks)
-        self.call_from_thread(self._gm_done, result, mechanics)
+        self._to_screen(self._gm_done, result, mechanics)
 
     def _gm_start(self) -> None:
         self._gm_finish_block()
@@ -718,6 +729,7 @@ class DungeonApp(App):
     def _gm_events(self, events: list[Event]) -> None:
         self._gm_finish_block()
         self.show_events(events)
+        self.state.save()  # what the GM's tools did is kept even if the app closes before the GM finishes
         self.refresh_panels()
 
     def _gm_done(self, result: TurnResult, mechanics: list[str]) -> None:
