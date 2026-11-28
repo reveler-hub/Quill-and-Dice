@@ -9,8 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Fighters miss their extra Ability Score Improvements at levels 6 and 14, and rogues miss
-      theirs at level 10.
 - [ ] **[V]** A grapple set by the GM with `set_condition` can't be escaped, because `/escape` says
       nothing is holding you.
 - [ ] **[V]** Aid doesn't reach companions mid-fight.
@@ -22,6 +20,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Fighters get their extra Ability Score Improvements at levels 6 and 14, and rogues at level 10 (2024),
+      both on level-up and for heroes made at a higher level.
 
 - [x] Spells a wizard copies (from a scroll, or a teacher's book) are extras on top of the two a level, so
       they no longer use up a level-up pick.

@@ -516,7 +516,7 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         scores[ab] = min(20, scores[ab] + n)
 
     # Ability Score Improvements for levels already reached: +2 to the class's main ability.
-    for lvl in sorted(C.ASI_LEVELS):
+    for lvl in sorted(C.asi_levels(cls)):
         if lvl <= level:
             _improve(scores, data["primary"])
 

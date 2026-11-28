@@ -133,6 +133,12 @@ FULL_CASTER = {
 }
 
 ASI_LEVELS = {4, 8, 12, 16, 19}
+EXTRA_ASI = {"fighter": {6, 14}, "rogue": {10}}  # 2024: fighters and rogues get more
+
+
+def asi_levels(cls: str) -> set[int]:
+    """The levels where this class gets an Ability Score Improvement (or a feat)."""
+    return ASI_LEVELS | EXTRA_ASI.get(cls, set())
 
 
 def spell_slots(cls: str, level: int) -> list[int]:

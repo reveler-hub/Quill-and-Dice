@@ -824,7 +824,7 @@ def level_up(state: GameState) -> list[Event]:
     data = C.CLASSES[ch.cls]
     ch.level += 1
     notes = []
-    if ch.level in C.ASI_LEVELS:  # Ability Score Improvement, or a feat: the player picks (main +2 by default)
+    if ch.level in C.asi_levels(ch.cls):  # Ability Score Improvement, or a feat: the player picks (main +2 by default)
         con_before = ch.mod("CON")
         feat, raised = _asi_or_feat(ch, data["primary"])
         if feat:
