@@ -145,7 +145,11 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
                         label=f"{label} check" + (f": {why}" if why else ""), stakes=stakes,
                         bonus_die=("1d4", "Guidance") if guided else None)
     extra = _tactical_mind(state, dice, f"{label} check", r, dc, notes)
-    return _resolve_d20(f"{label} check", r, dc, notes, extra)
+    events, ok = _resolve_d20(f"{label} check", r, dc, notes, extra)
+    if not state.encounter:  # outside a fight a check takes about a minute, so timed spells run down
+        state.advance(1)
+        events += expire_conditions(state)
+    return events, ok
 
 
 def _tactical_mind(state: GameState, dice: Dice, label: str, r: Roll, dc: int | None, notes: list[str]) -> int:

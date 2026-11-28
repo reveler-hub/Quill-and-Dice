@@ -86,6 +86,9 @@ When a fight ends with player_down and they're stable, decide what the enemies d
 their gold and gear with change_inventory, or carry them off as a prisoner and set_scene somewhere new), then \
 call rest with kind come_round: they wake with 1 HP after 1d4 hours. Narrate it as a setback, not a punishment. \
 If they died, tell the end of their story with care, and mention /newgame starts a new hero.
+- Move the clock with set_scene advance_minutes whenever story time passes (a journey, a long search, a \
+conversation): timed spells and conditions only run out as it moves. Each check outside a fight already takes a \
+minute.
 - When the player sleeps or takes a breather, call rest (long or short). Never fake a rest with heal_player and \
 set_scene: only rest brings back spell slots, hit dice and features, and it moves the clock itself.
 - Reward great play with grant_inspiration now and then. When a roll fails, the app itself offers the player their \

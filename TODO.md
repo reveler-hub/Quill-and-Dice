@@ -47,8 +47,6 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 ## Low
 
-- [ ] **[V]** Spell timers don't run outside combat until the GM moves time on, so Guidance and Bless last
-      for ages.
 - [ ] **[V]** Prayer of Healing can be recast back to back. 2024: once per long rest for each creature.
 - [ ] **[V]** Typing `[/]` in a command (`/use [/]`, `/rules [/i]`) or a hero name crashes the TUI with
       a MarkupError. Player text needs escaping.
@@ -57,6 +55,9 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Time moves outside fights: each ability check takes a minute (so Guidance covers one check), and
+      the GM is told to move the clock as story time passes, so timed spells and conditions run out.
 
 - [x] Thrown weapons stay where they fell if you flee or go down, like spent ammunition; the GM is told,
       so you can go back for them.
