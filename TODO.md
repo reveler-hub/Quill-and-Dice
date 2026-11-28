@@ -47,7 +47,6 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 ## Low
 
-- [ ] **[V]** An off-hand hand crossbow needs no ammunition (`combat.py:1228`).
 - [ ] **[V]** A spell scroll above your slot level is cast with no check (2024: a DC 13 check) (`combat.py:2094`).
 - [ ] **[V]** Thrown weapons come back even after fleeing or going down (`combat.py:175`).
 - [ ] **[V]** Spell timers don't run outside combat until the GM moves time on, so Guidance and Bless last
@@ -60,6 +59,9 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Off-hand ranged weapons (a hand crossbow) use up ammunition like the main attack, count toward what
+      you recover after a fight, and aren't offered when you're out.
 
 - [x] Hunter's Mark only moves (free, a bonus action) once the marked enemy drops; before that it says
       who it's still on.

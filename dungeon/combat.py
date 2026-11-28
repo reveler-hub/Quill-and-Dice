@@ -1073,9 +1073,15 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
     return events + _check_end(state)
 
 
+def _has_ammo(ch, name: str) -> bool:
+    """A weapon that needs no ammunition, or one whose ammunition you still carry."""
+    ammo = _weapon_stats(name).get("ammo")
+    return not ammo or bool(ch.find_item(ammo))
+
+
 def _offhand_weapon(ch, main: str | None) -> str | None:
     """The Light weapon to use for the extra attack: a Nick one first, and not the main one unless you have two."""
-    light = [n for n in ch.weapons() if E.is_light(n)]
+    light = [n for n in ch.weapons() if E.is_light(n) and _has_ammo(ch, n)]
     nick = [n for n in light if ch.has_mastery(n) and _weapon_stats(n)["mastery"] == "nick"]
     return next((n for n in nick + [n for n in light if n not in nick] if n != main or ch.find_item(n).qty >= 2),
                 None)
@@ -1251,12 +1257,18 @@ def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str 
     ranged = "ranged" in w["props"] or thrown
     if t.range == "far" and not ranged:
         return [error(f"{t.name} is too far away for your {wname}.")]
+    ammo = w.get("ammo")
+    if ammo and not ch.find_item(ammo):
+        return [error(f"You're out of {ammo}!")]
     nick = ch.has_mastery(wname) and w["mastery"] == "nick" and enc.attack_action
     if not nick:
         err = _spend(state, "bonus")
         if err:
             return [error(err)]
     enc.extra_attack_used = True
+    if ammo:
+        ch.remove_item(ammo)
+        enc.ammo_used[ammo] = enc.ammo_used.get(ammo, 0) + 1
     if thrown:
         ch.remove_item(wname)
         enc.thrown.append(wname)
