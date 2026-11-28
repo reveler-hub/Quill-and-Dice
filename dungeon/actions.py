@@ -580,6 +580,19 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
 
 # ── Rest & advancement ──────────────────────────────────────────────────────
 
+def end_hiding(state: GameState) -> bool:
+    """Stop being hidden, and drop the Invisible condition that hiding gave. True if you were hidden."""
+    ch = state.character
+    was = "hidden" in ch.effects or ch.hide_invisible
+    if "hidden" in ch.effects:
+        ch.effects.remove("hidden")
+    if ch.hide_invisible and "invisible" in ch.conditions:
+        ch.conditions.remove("invisible")
+        ch.condition_timers.pop("invisible", None)
+    ch.hide_invisible = False
+    return was
+
+
 def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]:
     ch = state.character
     if state.encounter:
@@ -588,6 +601,7 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
         return [error("You need at least 1 HP to start a rest.")]
     spend_dice = max(0, min(spend_dice, ch.hit_dice))
     events = [Event("info", "⛺ [b]Short rest[/b] (1 hour)", f"PC takes a short rest, spends {spend_dice} hit dice")]
+    end_hiding(state)  # an hour of rest: you're not crouched in the shadows any more
     state.advance(60)
     events += expire_conditions(state)
     for _ in range(spend_dice):
@@ -724,6 +738,7 @@ def long_rest(state: GameState) -> list[Event]:
     drop_concentration(state)
     if ch.aid:
         end_aid(state)
+    end_hiding(state)
     ch.effects.clear()
     ch.effect_until.clear()
     from . import spellbook  # (imported here: it imports this module)

@@ -1507,12 +1507,8 @@ def _mastery(state: GameState, dice: Dice, t: Combatant, wname: str, mastery: st
 
 def _reveal(state: GameState) -> list[Event]:
     """Attacking or casting gives away a hidden player."""
-    ch = state.character
-    if "hidden" not in ch.effects:
+    if not actions.end_hiding(state):
         return []
-    ch.effects.remove("hidden")
-    if "invisible" in ch.conditions:
-        ch.conditions.remove("invisible")
     return [info("[dim]You're no longer hidden.[/dim]", "PC is no longer hidden")]
 
 
@@ -1769,6 +1765,7 @@ def _become_hidden(state: GameState) -> list[Event]:
         ch.effects.append("hidden")
     if "invisible" not in ch.conditions:
         ch.conditions.append("invisible")
+        ch.hide_invisible = True
     return [info("🫥 You're hidden: your attacks have advantage and attacks against you have disadvantage, "
                  "until you attack, cast a spell or make noise.", "PC is hidden (Invisible)")]
 

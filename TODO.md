@@ -8,9 +8,6 @@ engine, and **[R]** means it was found by reading the code.
 
 Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM testing is done.
 
-- [ ] **[V]** Permanent invisibility: after `/hide`, `/rest long` clears "hidden" but leaves "invisible",
-      and nothing removes it after that (`actions.py:723`, `combat.py:1492`). Retrying `/hide` out of
-      combat is also free and unlimited (`combat.py:1670`).
 - [ ] **[V]** Dragonborn breath: `/feature breath bugbear, bugbear, ...` hits the same enemy once per name,
       at any range (`combat.py:1771`). It should merge repeated names and reach only close enemies.
 - [ ] **[V]** Save-scumming: quitting at a reaction or Inspiration popup, or while the GM is still
@@ -49,6 +46,10 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] Hiding ends properly: the Invisible condition it gives goes when you attack, cast, rest or move
+      somewhere new, not just the "hidden" marker. Invisibility the GM gives you isn't touched. Retrying
+      `/hide` outside a fight now costs a minute each time.
 
 - [x] `/gm` (calling the GM's tools by hand) only works when the game is started with `DUNGEON_DEV=1`,
       and Infinity or NaN in its JSON is refused instead of crashing.

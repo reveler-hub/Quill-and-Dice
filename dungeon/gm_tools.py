@@ -469,6 +469,8 @@ def _rest(state, dice, a):
 def _set_scene(state, dice, a):
     events = []
     if a.get("location"):
+        if a["location"] != state.location:
+            actions.end_hiding(state)  # somewhere new: your hiding place is behind you
         state.location = a["location"]
         state.cover = False
     if "cover" in a:
