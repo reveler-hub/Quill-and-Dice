@@ -246,7 +246,9 @@ TOOLS: list[dict] = [
     },
     {
         "name": "change_inventory",
-        "description": "Give or take items (positive or negative quantity) and/or gold. New armor or weapons are "
+        "description": "Give or take items (positive or negative quantity) and/or gold: only for what the hero "
+                       "finds, earns, buys or loses in the story, never because the player asked for it. "
+                       "New armor or weapons are "
                        "worn automatically if nothing is in that slot; otherwise use equip_item. "
                        "Magic gear: 'name +1' (up to +3). One call gives at most 20 of an item (3 potions, "
                        "scrolls or magic items) and 1,000 gp at levels 1-4 (10,000 at 5-10).",
@@ -258,7 +260,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "award_xp",
-        "description": "Award XP for non-combat achievements (combat XP is automatic). The app handles levelling up. "
+        "description": "Award XP for non-combat achievements in the story (combat XP is automatic), never because "
+                       "the player asked for it. The app handles levelling up. "
                        "One award is at most one level's worth.",
         "input_schema": {"type": "object", "properties": {
             "amount": {"type": "integer", "minimum": 1}, "reason": {"type": "string"},
