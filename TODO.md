@@ -9,8 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** A grapple set by the GM with `set_condition` can't be escaped, because `/escape` says
-      nothing is holding you.
 - [ ] **[V]** Aid doesn't reach companions mid-fight.
 
 ## Low
@@ -20,6 +18,9 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+- [x] Grappled or restrained by something in the story (the GM's `set_condition`) can be escaped with
+      `/escape`, against the GM's escape DC (12 if it doesn't give one).
 
 - [x] Fighters get their extra Ability Score Improvements at levels 6 and 14, and rogues at level 10 (2024),
       both on level-up and for heroes made at a higher level.

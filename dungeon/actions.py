@@ -389,7 +389,7 @@ def release_grapple(state: GameState) -> list[Event]:
     if not held:
         return []
     ch.grappled_by = None
-    cond = "restrained" if "web" in held else "grappled"
+    cond = held.get("cond") or ("restrained" if "web" in held else "grappled")
     if cond in ch.conditions:
         ch.conditions.remove(cond)
     what = "the web" if "web" in held else held.get("name", "its grip")
@@ -954,10 +954,15 @@ def _choose_asi(ch, main: str) -> dict[str, int]:
     return {first: 1, second: 1}
 
 
+GRAPPLE_DC = 12  # escaping a hold the GM didn't give a DC for: a typical 2024 grapple (8 + STR +2 + PB +2)
+
+
 def set_condition(state: GameState, condition: str, active: bool, rounds: int | None = None,
-                  minutes: int | None = None, save: str | None = None, dc: int | None = None) -> list[Event]:
+                  minutes: int | None = None, save: str | None = None, dc: int | None = None,
+                  escape_dc: int | None = None) -> list[Event]:
     """Add or remove a condition on the player. A new one can say how it ends: after some combat rounds,
-    after some minutes of game time, and/or when the player succeeds on a save at the end of a turn."""
+    after some minutes of game time, and/or when the player succeeds on a save at the end of a turn.
+    Grappled or restrained by something the app isn't tracking can be escaped (/escape) against escape_dc."""
     ch = state.character
     c = condition.lower().strip()
     if c not in rules.CONDITIONS:
@@ -976,9 +981,15 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
             ch.condition_timers[c] = timer
         if c in ch.conditions:
             return [info(f"[dim]You're still {c}{state.condition_note(c)}.[/dim]", f"PC still {c}")] if timer else []
+        held = ""
+        if c in ("grappled", "restrained") and not ch.grappled_by:  # a hold from the story: /escape works on it
+            ch.grappled_by = {"id": None, "dc": int(escape_dc or dc or GRAPPLE_DC), "name": "what's holding you",
+                              "cond": c}
+            held = f" [dim](escape DC {ch.grappled_by['dc']}: /escape)[/dim]"
         ch.conditions.append(c)
         events = [Event("info", f"[#e0af68]⚠ You are {c}{state.condition_note(c)}.[/] "
-                                f"[dim]{rules.CONDITIONS[c]['desc']}[/dim]", f"PC is now {c}{state.condition_note(c)}")]
+                                f"[dim]{rules.CONDITIONS[c]['desc']}[/dim]{held}",
+                        f"PC is now {c}{state.condition_note(c)}")]
         if rules.cannot_act([c]) and ch.concentration:
             events += drop_concentration(state)  # Incapacitated ends Concentration
         return events

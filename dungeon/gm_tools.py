@@ -213,13 +213,15 @@ TOOLS: list[dict] = [
         "description": "Add or remove a condition on the player. When adding one, say how it ends, so the app "
                        "can remove it: rounds (in a fight), minutes (game time, e.g. 60 for an hour), and/or save "
                        "+ dc (the player repeats the save at the end of each turn; success ends it). Prone, "
-                       "grappled and restrained end on their own (standing, escaping). For exhaustion, active "
+                       "grappled and restrained end on their own (standing, or /escape against escape_dc, 12 if "
+                       "you don't say). For exhaustion, active "
                        "true adds one level and false removes one.",
         "input_schema": {"type": "object", "properties": {
             "condition": {"type": "string", "enum": sorted(rules.CONDITIONS)}, "active": {"type": "boolean"},
             "rounds": {"type": "integer", "minimum": 1}, "minutes": {"type": "integer", "minimum": 1},
             "save": {"type": "string", "enum": ["STR", "DEX", "CON", "INT", "WIS", "CHA"]},
             "dc": {"type": "integer", "minimum": 1, "maximum": 30},
+            "escape_dc": {"type": "integer", "minimum": 1, "maximum": 30},
         }, "required": ["condition", "active"]},
     },
     {
@@ -397,7 +399,7 @@ def _heal_player(state, dice, a):
 
 def _set_condition(state, dice, a):
     return actions.set_condition(state, a["condition"], bool(a["active"]), a.get("rounds"), a.get("minutes"),
-                                 a.get("save"), a.get("dc"))
+                                 a.get("save"), a.get("dc"), a.get("escape_dc"))
 
 
 # Limits on what one tool call can hand out, so even a GM talked into it can't flood the game. They're generous
