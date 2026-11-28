@@ -8,9 +8,6 @@ engine, and **[R]** means it was found by reading the code.
 
 Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM testing is done.
 
-- [ ] **[V]** `/gm` is open to the player: `/gm award_xp`, `/gm change_inventory` and the rest give any XP,
-      gold, items or rests (`commands.py:419`, `:438`). It should only work in developer mode.
-      `{"gold": Infinity}` also crashes it.
 - [ ] **[V]** Permanent invisibility: after `/hide`, `/rest long` clears "hidden" but leaves "invisible",
       and nothing removes it after that (`actions.py:723`, `combat.py:1492`). Retrying `/hide` out of
       combat is also free and unlimited (`combat.py:1670`).
@@ -52,6 +49,9 @@ Exploits found by a playtest subagent (Nov 2026). On hold until the live-GM test
 
 
 ## Done
+
+- [x] `/gm` (calling the GM's tools by hand) only works when the game is started with `DUNGEON_DEV=1`,
+      and Infinity or NaN in its JSON is refused instead of crashing.
 
 - [x] Stray brackets like `[/]` in a command, a hero's name, an item, a quest or a place no longer crash
       the screen: error messages, names and the story log show them as typed.

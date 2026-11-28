@@ -315,7 +315,7 @@ def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, 
         return f"error: unknown tool {name}", [error(f"GM used unknown tool '{name}'.")]
     try:
         events = fn(state, dice, args)
-    except (KeyError, ValueError, TypeError, DiceError) as e:
+    except (KeyError, ValueError, TypeError, OverflowError, DiceError) as e:
         return f"error: {e}", [error(f"GM tool {name} failed: {e}")]
     errs = [e for e in events if e.kind == "error"]
     if errs:

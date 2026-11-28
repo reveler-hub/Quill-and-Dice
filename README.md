@@ -79,12 +79,14 @@ current game stays saved, and an existing save is never overwritten), and `/load
 |---|---|---|
 | `DUNGEON_MODEL` | API: `claude-opus-5-5`; CLI: your Claude Code default | `claude-sonnet-5-5` is cheaper / lighter on limits |
 | `DUNGEON_EFFORT` | `low` | `medium` or `high` for more considered storytelling, at a higher price |
+| `DUNGEON_DEV` | off | `1` turns on the developer command `/gm` |
 
 In Claude Code mode the GM is sandboxed: Claude Code's own tools (files, shell, web) are turned
 off, your CLAUDE.md, hooks and MCP servers aren't loaded, and it can only use the game's tools.
 
 If neither is available the game still runs, with the GM offline. You can play the GM's part
-yourself with the developer command `/gm`, for example:
+yourself with the developer command `/gm`, which only works when the game is started with
+`DUNGEON_DEV=1` (it can hand out anything, so it's off in normal play). For example:
 
 ```
 /gm start_combat {"enemies":[{"kind":"goblin","count":2}]}
