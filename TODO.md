@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Reading a scroll of a species spell crashes for a class with no spellcasting (a Drow fighter
-      with "spell scroll (faerie fire)"), after using up the scroll and the action. The turn list even
-      suggests it (`combat.py:2285`).
 - [ ] **[V]** Dropping to 0 HP outside a fight (a trap) never rolls death saves, and `rest come_round`
       wakes you even though you were never stable (`actions.py:735`).
 - [ ] **[R]** GM limits are per call, not per reply: many `award_xp` or `change_inventory` calls in one
@@ -47,6 +44,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+A hero with no class spellcasting (a Drow fighter) can read a scroll of their species spell: the check uses their species spell ability instead of crashing.
 
 An edited save can no longer hand out power: Aid, XP (one level ahead at most), gold, magic bonuses and stack sizes, class spells, save proficiencies, feats, buff timers and companions are all checked on load. Real saves load unchanged.
 

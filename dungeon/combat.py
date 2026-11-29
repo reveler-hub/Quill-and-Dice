@@ -2316,7 +2316,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     highest = max((lvl for lvl, n in enumerate(ch.slots_max, 1) if n), default=0)
     if free == "scroll" and sp["level"] > highest:  # above your own spells: a check to read it (2024)
         dc = 10 + sp["level"]
-        events, ok = actions.ability_check(state, dice, ch.spell_ability, dc,
+        events, ok = actions.ability_check(state, dice, ch.spell_ability or ch.species_spell_ability, dc,
                                            why=f"reading {titled(key)} from a scroll",
                                            stakes="the spell fades from the scroll")
         if not ok:
