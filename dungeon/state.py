@@ -16,7 +16,7 @@ LOG_LIMIT = 300
 
 def save_path_for(name: str) -> Path:
     """Where a hero called this is saved: saves/<name-as-a-slug>.json."""
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "hero"
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower())[:60].strip("-") or "hero"  # (file names have a length limit)
     return SAVE_DIR / f"{slug}.json"
 
 

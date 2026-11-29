@@ -474,6 +474,7 @@ class Character:
         reaches them."""
         def clamp(v, lo, hi):
             return max(lo, min(hi, int(v)))
+        self.name = " ".join(str(self.name).split())[:rules.NAME_MAX].strip() or "Hero"
         self.level = clamp(self.level, 1, 20)
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
         self.xp = max(0, int(self.xp)) if self.level >= 19 else clamp(self.xp, 0, rules.XP_THRESHOLDS[self.level + 1] - 1)
@@ -606,7 +607,8 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
 
     kit = data["kit"]
     ch = Character(
-        name=name, species=O.species_key(species), cls=cls, level=level, abilities=scores,
+        name=" ".join(name.split())[:rules.NAME_MAX].strip() or "Hero", species=O.species_key(species), cls=cls,
+        level=level, abilities=scores,
         hp=hp, hp_max=hp, xp=rules.XP_THRESHOLDS[level - 1], hit_dice=level,
         skill_profs=skill_list, save_profs=list(data["saves"]), weapon_profs=weapons,
         armor=kit["armor"], shield=kit["shield"], weapon=kit["weapon"],

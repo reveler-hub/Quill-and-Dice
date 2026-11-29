@@ -374,7 +374,7 @@ class NamePrompt(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         with Vertical(id="choice"):
             yield Static(f"[b #e0af68]Name your {escape(self.what)}[/]")
-            yield Input(value=self.default, id="name")
+            yield Input(value=self.default[:rules.NAME_MAX], id="name", max_length=rules.NAME_MAX)
             yield Static("[dim]Enter to start the adventure · Esc to go back[/dim]")
 
     def on_mount(self) -> None:
@@ -382,7 +382,7 @@ class NamePrompt(ModalScreen[str | None]):
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         event.stop()
-        self.dismiss(" ".join(event.value.split()) or self.default)
+        self.dismiss(" ".join(event.value.split())[:rules.NAME_MAX].strip() or self.default)
 
     def on_key(self, event) -> None:
         if event.key == "escape":

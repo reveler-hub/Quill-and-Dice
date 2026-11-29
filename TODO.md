@@ -12,8 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[V]** A 300-character hero name can't be saved ("File name too long"); there's no length limit
-      (`state.py:17`).
 - [ ] **[V]** The GM's notes to itself still reach the player sometimes ("Trap: dart or pit. Ask a DEX
       save."); the filter misses words like "save" and "ask" (`gm.py:151`).
 - [ ] **[R]** A roll the GM asked for can't be cancelled, only replaced by a new one.
@@ -31,6 +29,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Hero names are limited to 40 characters (the name box, building a hero and loading a save), and save file names to 60, so a long name can always be saved.
 
 Hunter's Mark on an enemy that fled no longer moves free into the next fight: it only moves free once its target drops to 0 HP, otherwise casting it again takes a new slot.
 

@@ -67,6 +67,8 @@ def proficiency_bonus(level: int) -> int:
     return 2 + (level - 1) // 4
 
 
+NAME_MAX = 40  # characters in a hero's name
+
 # The most gold a hero of a level tier could plausibly own: ten times the most one treasure can give (the GM's
 # change_inventory limit), so a save file edited to hold a fortune is brought back down.
 WEALTH_CAP = {1: 10_000, 5: 100_000, 11: 500_000, 17: 2_000_000}
