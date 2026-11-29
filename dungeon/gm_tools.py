@@ -417,13 +417,28 @@ def _change_inventory(state, dice, a):
     events = []
     item, qty = a.get("item"), int(a.get("qty", 1))
     item = item and E.clean_name(item)  # check the name it'll be stored under
-    before, worn_before = ch.ac, ch.armor
+    gold = float(a.get("gold") or 0)
+    # Check everything first, so a call that fails half-way (buying plate with 8 gp) changes nothing.
     if item and qty > 0:
         if E.split_magic(item)[1] > MAGIC_BONUS_CAP:
             return [error(f"+{MAGIC_BONUS_CAP} is the best magic bonus there is: '{item}' can't be given.")]
         cap = MAGIC_ITEM_CAP if E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1] else ITEM_CAP
         if qty > cap:
             return [error(f"At most {cap} × {item} at a time. Give a sensible amount for the story.")]
+    elif item and qty < 0:
+        found = ch.find_item(item)
+        if not found or found.qty < -qty:
+            return [error(f"Player doesn't have {-qty} × {item}.")]
+    if gold:
+        cap = _tier_cap(GOLD_CAP, ch.level)
+        if gold > cap:
+            return [error(f"At most {cap:,} gp at a time for a level {ch.level} hero. Treasure should fit the "
+                          "adventure.")]
+        if ch.copper + round(gold * 100) < 0:
+            return [error(f"Player only has {ch.gold_str}: nothing was changed.")]
+
+    before, worn_before = ch.ac, ch.armor
+    if item and qty > 0:
         added = ch.add_item(item, qty)
         events.append(info(f"🎒 Gained: {item}" + (f" ×{qty}" if qty > 1 else ""), f"PC gains {item} x{qty}"))
         kind = E.kind_of(added.name)
@@ -432,10 +447,8 @@ def _change_inventory(state, dice, a):
         elif kind == "weapon" and not ch.weapon:
             ch.weapon = added.name
     elif item and qty < 0:
-        found = ch.find_item(item)
-        worn = bool(found and found.name == ch.armor)
-        if not ch.remove_item(item, -qty):
-            return [error(f"Player doesn't have {-qty} × {item}.")]
+        worn = ch.find_item(item).name == ch.armor
+        ch.remove_item(item, -qty)
         events.append(info(f"🎒 Lost: {item}" + (f" ×{-qty}" if qty < -1 else ""), f"PC loses {item} x{-qty}"))
         spare = ch.armors()
         if worn and not ch.armor and len(spare) == 1 and not state.encounter:
@@ -444,18 +457,11 @@ def _change_inventory(state, dice, a):
         wearing = f" (wearing {ch.armor})" if ch.armor else " (no armor)"
         change = f"AC {before} → [b]{ch.ac}[/b]" if ch.ac != before else f"AC stays {ch.ac}"
         events.append(info(f"🛡 {change}{wearing}", f"PC AC now {ch.ac}{wearing}"))
-    gold = a.get("gold")
     if gold:
-        cap = _tier_cap(GOLD_CAP, ch.level)
-        if float(gold) > cap:
-            return events + [error(f"At most {cap:,} gp at a time for a level {ch.level} hero. Treasure should "
-                                   "fit the adventure.")]
-        cp = round(float(gold) * 100)
-        if ch.copper + cp < 0:
-            return events + [error(f"Player only has {ch.gold_str}.")]
+        cp = round(gold * 100)
         ch.copper += cp
         verb = "Gained" if cp > 0 else "Spent"
-        events.append(info(f"🪙 {verb} {abs(float(gold)):g} gp · now {ch.gold_str}", f"PC gold now {ch.gold_str}"))
+        events.append(info(f"🪙 {verb} {abs(gold):g} gp · now {ch.gold_str}", f"PC gold now {ch.gold_str}"))
     return events or [error("Nothing to change.")]
 
 

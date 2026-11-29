@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** A half-failed `change_inventory` keeps the item: it's added before the gold is checked, so
-      "buying" plate with 8 gp errors but the plate stays. Check everything first, then apply it all or
-      nothing (`gm_tools.py:426`, `:447`).
 - [ ] **[V]** Ways round the save-file clamping: `aid: 5000` (5000 HP), `xp: 10000000` (any XP then jumps
       to level 20), unlimited gold, any items (`greatsword +9`, 500 supreme potions), spells from any class,
       all six save proficiencies, extra feats, lasting buffs in `effects`, and unchecked companions
@@ -54,6 +51,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+A `change_inventory` call that fails (buying plate with 8 gp) now changes nothing: everything is checked before anything is applied.
 
 Odd spellings (`potion_of_healing_(supreme)`, double spaces, `+10`) no longer get past the item limits: names are cleaned before they are checked.
 
