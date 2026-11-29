@@ -373,7 +373,12 @@ class GameState:
         st = cls.from_dict(d)
         if isinstance(d, dict) and isinstance(d.get("unfinished"), dict):  # the app was killed at a popup
             from . import journal  # (imported here: it imports this module)
-            for e in journal.replay(st, d["unfinished"]):
+            try:
+                replayed = journal.replay(st, d["unfinished"])
+            except Exception:  # noqa: BLE001 - keep the save from before the command rather than lose it
+                st = cls.from_dict(d)
+                replayed = []
+            for e in replayed:
                 if e.text:
                     st.add_log(e.kind, e.text)
             st.save(path)

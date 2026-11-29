@@ -437,8 +437,13 @@ class DungeonApp(App):
     def __init__(self, state: GameState | None = None, dice: Dice | None = None, gm: GameMaster | None = None):
         super().__init__()
         # First time here (no saves): Thalia is a stand-in until the player picks a hero.
-        self.placeholder = state is None and not saved_games()
-        self.state = state or load_or_new()
+        self.unreadable: list[str] = []
+        if state is None:
+            state, self.unreadable = load_or_new()
+            self.placeholder = state is None
+        else:
+            self.placeholder = False
+        self.state = state or GameState(premade(), location=START_LOCATION)
         self.dice = dice or Dice()
         self.gm = gm or make_game_master(self.state, self.dice)
         self.held_mechanics: list[str] = []  # combat results waiting for the end of the player's turn
@@ -470,6 +475,8 @@ class DungeonApp(App):
         for sig in (signal.SIGHUP, signal.SIGTERM) if hasattr(signal, "SIGHUP") else ():
             with contextlib.suppress(NotImplementedError, RuntimeError):  # (not on every platform)
                 loop.add_signal_handler(sig, self.exit)
+        if self.unreadable:
+            self.notify(unreadable_note(self.unreadable), severity="error", timeout=20)
         if self.placeholder:
             self.new_game(first=True)  # the story starts once a hero is chosen
             return
@@ -564,15 +571,16 @@ class DungeonApp(App):
             self.notify("Wait for the GM to finish first.")
             return
         here = self.state.save_path().resolve()
-        games = []
+        games, unreadable = [], []
         for path in saved_games()[:8]:
-            try:
-                st = GameState.load(path)
-            except (OSError, ValueError, KeyError, TypeError):
+            st = try_load(path, unreadable) if path.resolve() != here else self.state
+            if st is None:
                 continue
             now = " (playing now)" if path.resolve() == here else ""
             games.append((path, (f"{st.character.name}, {st.character.summary_line.split(' · ')[0]}, "
                                  f"{st.time_str.split(' (')[0]}{now}")))
+        if unreadable:
+            self.notify(unreadable_note(unreadable), severity="error", timeout=20)
         if not games:
             self.notify("There are no saved games yet.")
             return
@@ -580,7 +588,11 @@ class DungeonApp(App):
         def picked(i: int | None) -> None:
             if i is None or i >= len(games) or games[i][0].resolve() == here:
                 return
-            self.switch_game(GameState.load(games[i][0]))
+            st = try_load(games[i][0], unreadable := [])
+            if st is None:
+                self.notify(unreadable_note(unreadable), severity="error", timeout=20)
+                return
+            self.switch_game(st)
 
         self.push_screen(ChoicePrompt("📂 Load a saved game", "Your current game is saved before switching.",
                                       [label for _, label in games] + ["Cancel"]), picked)
@@ -821,13 +833,41 @@ def saved_games() -> list[Path]:
     return sorted(SAVE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
 
 
-def load_or_new() -> GameState:
-    for path in saved_games()[:1]:
+def set_aside(path: Path) -> Path:
+    """Move a save the game can't read out of the way (renamed, never deleted), so it isn't overwritten."""
+    bad, n = path.with_name(path.name + ".corrupt"), 1
+    while bad.exists():
+        n += 1
+        bad = path.with_name(f"{path.name}.corrupt{n}")
+    path.replace(bad)
+    return bad
+
+
+def try_load(path: Path, unreadable: list[str]) -> GameState | None:
+    """Load a save, or set it aside and note its new name if it can't be read."""
+    try:
+        return GameState.load(path)
+    except Exception:  # noqa: BLE001 - a broken file can fail in any way; the game must still open
         try:
-            return GameState.load(path)
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-    return GameState(premade(), location=START_LOCATION)
+            unreadable.append(str(set_aside(path)))
+        except OSError:
+            unreadable.append(str(path))
+        return None
+
+
+def load_or_new() -> tuple[GameState | None, list[str]]:
+    """The most recently played save that can be read (None if there's none), and any set aside on the way."""
+    unreadable: list[str] = []
+    for path in saved_games():
+        st = try_load(path, unreadable)
+        if st:
+            return st, unreadable
+    return None, unreadable
+
+
+def unreadable_note(paths: list[str]) -> str:
+    return (f"Couldn't read {'this save' if len(paths) == 1 else 'these saves'}, so "
+            f"{'it was' if len(paths) == 1 else 'they were'} set aside (renamed, not deleted): {', '.join(paths)}")
 
 
 def main() -> None:

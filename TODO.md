@@ -31,9 +31,6 @@ Medium
 - [ ] **[V]** Tests call the real API when a developer has `ANTHROPIC_API_KEY` set: `GameMaster(..., client=None)`
       still builds a client (`gm.py:238`). 4 TUI tests fail with a dummy key; a real one costs money. Add an
       offline flag or clear the key in a `conftest.py`.
-- [ ] **[V]** A corrupt newest save is quietly replaced by a fresh default hero on the first command, and older
-      good saves are skipped (`app.py:824`, `load_or_new`). Try each save, set unreadable ones aside as
-      `.corrupt` and tell the player.
 - [ ] **[R]** With no key and no Claude Code login, the game never says "GM offline": `cli_available()` is true
       whenever the SDK is installed (`gm_cli.py:39`), so every turn ends in an error. README line 87 is wrong in
       practice.
@@ -69,6 +66,8 @@ Low
 
 
 ## Done
+
+An unreadable save is renamed to .corrupt (never deleted) and the player is told; the game opens the newest save it can read, or the hero picker if there's none. A popup replay that fails loads the save from before the command.
 
 The save folder can be set with DUNGEON_SAVES (README settings table); the default is still saves/ (the pre-release item decides whether that changes).
 

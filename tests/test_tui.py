@@ -195,3 +195,27 @@ def test_closing_the_terminal_at_a_popup_keeps_the_roll(saves):
             break
         time.sleep(0.1)
     assert saved["pending_roll"] is None and saved["character"]["hp"] == hp - 6
+
+
+def test_a_corrupt_newest_save_is_set_aside_and_the_next_one_opens(saves):
+    import os
+    import time
+    GameState(premade("wizard"), location="Tower").save()
+    bad = saves / "broken.json"
+    bad.write_text('{"character": {"name": "Half a fil')
+    later = time.time() + 5
+    os.utime(bad, (later, later))  # the newest save
+    app = DungeonApp()
+    run(app, [type_command("/roll 1d4")])
+    assert app.state.character.name == "Mira Thistlewick" and app.state.location == "Tower"
+    assert not bad.exists() and (saves / "broken.json.corrupt").read_text().startswith('{"character"')
+    assert "broken.json.corrupt" in " ".join(app.unreadable)
+
+
+def test_only_corrupt_saves_means_choosing_a_new_hero(saves):
+    saves.mkdir(parents=True)
+    (saves / "broken.json").write_text("not json")
+    app = DungeonApp()
+    seen = []
+    run(app, [check(lambda a: seen.append(type(a.screen).__name__))])
+    assert seen == ["ChoicePrompt"] and app.placeholder and (saves / "broken.json.corrupt").exists()
