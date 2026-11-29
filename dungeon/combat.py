@@ -335,7 +335,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.main_weapon = None
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
     enc.extra_actions = 0
-    enc.moved = enc.dodging = enc.steady_aim = False
+    enc.moved = enc.dodging = enc.steady_aim = enc.still = False
     enc.spells_cast = []
     enc.player_turns += 1
     ch = state.character
@@ -1319,7 +1319,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             bonus.append("/feature jaunt away" if close else f"/feature jaunt {far[0].name.lower()}")
 
     move: list[str] = []
-    if enc.moves_left > 0:
+    if enc.moves_left > 0 and not enc.still:
         if "prone" in ch.conditions:
             move.append("/stand")
         elif rules.cannot_move(ch.conditions) or ch.grappled_by:
@@ -1772,6 +1772,8 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error("It's not your turn.")]
     if ch.hp <= 0 or rules.cannot_act(ch.conditions):
         return [error("You can't move right now.")]
+    if enc.still:
+        return [error("Steady Aim set your speed to 0 for the rest of this turn.")]
     if enc.moves_left <= 0:
         return [error("You've already used your movement this turn. Dash (/dash) to move again.")]
     if to == "stand":
@@ -1897,7 +1899,7 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
         err = _spend(state, "bonus")
         if err:
             return [error(err)]
-        enc.steady_aim = True
+        enc.steady_aim = enc.still = True
         enc.moves_left = 0
         return [info("🎯 Steady Aim: advantage on your next attack this turn (you can't move now).", "PC steadies aim")]
     if kind == "second wind":

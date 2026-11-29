@@ -96,6 +96,7 @@ class Encounter:
     moved: bool = False
     dodging: bool = False
     steady_aim: bool = False
+    still: bool = False  # Steady Aim: speed 0 for the rest of the turn, even after a Dash
     player_turns: int = 0  # counts the player's turns, for "until your next turn" effects
     turns_begun: int = 0  # every turn started this fight (anyone's): joining mid-turn doesn't change it
     once: dict[str, int] = field(default_factory=dict)  # once-per-turn features -> turns_begun when used

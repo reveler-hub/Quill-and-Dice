@@ -12,7 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[V]** Steady Aim then Dash still lets you move (speed should be 0). Harmless: no attack is left.
 - [ ] **[R]** `SAVE_DIR` can't be set from the environment, so test and scratch runs have to patch it in code
       (see the save-folder item in "Before going public").
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
@@ -72,6 +71,8 @@ Low
 
 
 ## Done
+
+Steady Aim keeps your speed at 0 for the rest of the turn, even after a Dash.
 
 A made-up melee-only enemy with speed 0 gets no credit for its damage when its XP is worked out (it can't reach you), so it's worth CR 1/8 at most.
 
