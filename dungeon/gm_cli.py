@@ -14,8 +14,10 @@ MCP servers are not loaded, and the only tools are the game's own.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
+import subprocess
 import threading
 from pathlib import Path
 
@@ -38,12 +40,33 @@ CUT_OFF_NOTE = ("Your last reply was cut off by a connection problem after these
 TURN_TIMEOUT = 600  # seconds
 
 
+def _cli_path() -> str | None:
+    """Your `claude`, or the copy the SDK ships with when it isn't on PATH."""
+    found = shutil.which("claude")
+    if found:
+        return found
+    try:
+        import claude_agent_sdk
+    except ImportError:
+        return None
+    bundled = Path(claude_agent_sdk.__file__).parent / "_bundled" / ("claude.exe" if os.name == "nt" else "claude")
+    return str(bundled) if bundled.is_file() else None
+
+
 def cli_available() -> bool:
+    """Whether the GM can run through a Claude Code login: the SDK is installed and you're logged in."""
     try:
         import claude_agent_sdk  # noqa: F401
     except ImportError:
         return False
-    return True  # the SDK ships its own copy of the CLI if `claude` isn't on PATH
+    path = _cli_path()
+    if not path:
+        return False
+    try:
+        out = subprocess.run([path, "auth", "status", "--json"], capture_output=True, text=True, timeout=20)
+        return bool(json.loads(out.stdout).get("loggedIn"))
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return True  # can't tell (an older Claude Code): try it, and a turn will say what's wrong
 
 
 class CLIGameMaster:
@@ -54,7 +77,7 @@ class CLIGameMaster:
         self.dice = dice
         self.model = model or os.environ.get("DUNGEON_MODEL")  # None: whatever your Claude Code uses
         self.effort = effort or os.environ.get("DUNGEON_EFFORT", DEFAULT_EFFORT)
-        self.cli_path = shutil.which("claude")
+        self.cli_path = _cli_path()
         self._client = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._last_state_sent: tuple[str, str] | None = None

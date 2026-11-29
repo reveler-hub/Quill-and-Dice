@@ -221,6 +221,8 @@ def test_backend_choice(monkeypatch):
     assert make_game_master(state, Dice()).backend == "cli"
     monkeypatch.delenv("DUNGEON_BACKEND")
     monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert not make_game_master(state, Dice()).online  # no key and no Claude Code login: the GM is offline
+    monkeypatch.setattr("dungeon.gm_cli.cli_available", lambda: True)  # logged in to Claude Code
     gm = make_game_master(state, Dice())
     assert gm.backend == "cli" and gm.online and not gm.started
     state.gm_session_id = "abc"
@@ -318,3 +320,17 @@ def test_claude_code_login_drop_after_a_tool_ran_tells_the_gm_next_turn():
         gm.close()
     assert CUT_OFF_NOTE in prompts[1] and "potion of healing" in prompts[1].lower()
     assert CUT_OFF_NOTE not in prompts[0]
+
+
+def test_claude_code_counts_only_when_logged_in(monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    from dungeon import gm_cli
+    check = gm_cli.cli_available.real  # (the real check, with the command it runs faked below)
+    monkeypatch.setattr(gm_cli, "_cli_path", lambda: "/fake/claude")
+    for out, expected in [('{"loggedIn": false}', False), ('{"loggedIn": true}', True), ("not json", True)]:
+        monkeypatch.setattr(subprocess, "run", lambda *a, out=out, **k: SimpleNamespace(stdout=out))
+        assert check() is expected, out
+    monkeypatch.setattr(gm_cli, "_cli_path", lambda: None)
+    assert check() is False

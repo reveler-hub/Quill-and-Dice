@@ -29,6 +29,12 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
         pass
     import anthropic
     monkeypatch.setattr(anthropic, "Anthropic", _NoClaude)
+    import dungeon.gm_cli as gm_cli
+
+    def not_logged_in():  # (not logged in to Claude Code, unless a test says so)
+        return False
+    not_logged_in.real = getattr(gm_cli.cli_available, "real", gm_cli.cli_available)
+    monkeypatch.setattr(gm_cli, "cli_available", not_logged_in)
     folder = tmp_path / "scratch-saves"
     monkeypatch.setattr(state_mod, "SAVE_DIR", folder)
     monkeypatch.setattr(app_mod, "SAVE_DIR", folder)

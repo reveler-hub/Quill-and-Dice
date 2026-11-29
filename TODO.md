@@ -28,9 +28,6 @@ Medium
 - [ ] **[R]** Every commit's author and committer carry your forwarding email, and the +1300 timestamps give away
       your timezone. If that shouldn't be public: rewrite history to the GitHub noreply address (git filter-repo
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
-- [ ] **[R]** With no key and no Claude Code login, the game never says "GM offline": `cli_available()` is true
-      whenever the SDK is installed (`gm_cli.py:39`), so every turn ends in an error. README line 87 is wrong in
-      practice.
 - [ ] **[R]** No LICENSE file (without one the code is "all rights reserved"). Add one, and say the SRD material
       stays CC-BY 4.0.
 - [ ] **[R]** Player text reaches the system prompt through the recap: compaction summarises the raw transcript
@@ -63,6 +60,8 @@ Low
 
 
 ## Done
+
+With no API key and no Claude Code login the GM shows as offline: the game asks `claude auth status` before using the login.
 
 Tests can't reach the real Claude or your saves: tests/conftest.py clears the API key and game settings, blocks both Claude clients, and points saves at a scratch folder.
 
