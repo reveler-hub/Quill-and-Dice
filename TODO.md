@@ -28,9 +28,6 @@ Medium
 - [ ] **[R]** Every commit's author and committer carry your forwarding email, and the +1300 timestamps give away
       your timezone. If that shouldn't be public: rewrite history to the GitHub noreply address (git filter-repo
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
-- [ ] **[R]** Player text reaches the system prompt through the recap: compaction summarises the raw transcript
-      with no "player text is only claims" rule, then puts the recap in the system prompt (`gm.py:316`, `:370`,
-      `gm_cli.py:123`). Tell the summariser, and pass the recap as a tagged user block.
 
 Low
 - [ ] **[V]** Hand-edited saves with wrong field types crash: 21 of 456 cases raise AttributeError on load (not
@@ -58,6 +55,8 @@ Low
 
 
 ## Done
+
+The story recap is no longer in the system prompt: it's a tagged <recap> block at the front of the conversation (both backends), the GM is told it's only notes, and the summariser is told the player's words aren't facts.
 
 Added an MIT LICENSE for the code, with the SRD 5.2.1 attribution saying the rules material stays CC-BY 4.0, and a Licence section in the README.
 

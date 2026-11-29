@@ -30,6 +30,7 @@ from .gm import (
     Narration,
     TurnResult,
     opening_prompt,
+    recap_block,
     user_blocks,
 )
 from .state import SAVE_DIR, GameState
@@ -103,6 +104,8 @@ class CLIGameMaster:
             self._cut_off = []
         blocks, self._last_state_sent = user_blocks(self.state, self._last_state_sent, player_text, mechanics)
         prompt = "\n\n".join(b["text"] for b in blocks)
+        if not self.state.gm_session_id:
+            prompt = self._with_recap(prompt)  # a new conversation: it starts from the recap
         self._callbacks = {"on_text": on_text, "on_events": on_events, "on_text_start": on_text_start}
         self._events = []
         self._ensure_loop()
@@ -138,6 +141,10 @@ class CLIGameMaster:
             self._loop = asyncio.new_event_loop()
             threading.Thread(target=self._loop.run_forever, daemon=True, name="gm-cli").start()
 
+    def _with_recap(self, prompt: str) -> str:
+        recap = recap_block(self.state)
+        return f"{recap['text']}\n\n{prompt}" if recap and not prompt.startswith("<recap>") else prompt
+
     def _reset(self) -> None:
         """Drop a broken connection; the next turn reconnects and resumes the session."""
         client, self._client = self._client, None
@@ -150,8 +157,7 @@ class CLIGameMaster:
         cwd = (Path.cwd() / SAVE_DIR).resolve()
         cwd.mkdir(parents=True, exist_ok=True)
         return ClaudeAgentOptions(
-            system_prompt=SYSTEM_PROMPT + (f"\n\nStory so far:\n{self.state.story_summary}"
-                                           if self.state.story_summary else ""),
+            system_prompt=SYSTEM_PROMPT,
             model=self.model,
             effort=self.effort,
             tools=[],  # no files, shell or web: only the game tools below
@@ -200,6 +206,7 @@ class CLIGameMaster:
                 # The saved session may be gone (e.g. Claude Code cleaned it up): start a fresh one.
                 self.state.gm_session_id = None
                 self._last_state_sent = None
+                prompt = self._with_recap(prompt)
                 client = ClaudeSDKClient(self._options())
                 await client.connect()
             self._client = client
