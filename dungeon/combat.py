@@ -47,7 +47,8 @@ def _custom_cr(cr: str, hp: int, attack_bonus: int = 3, damage: str = "1d6+1", a
     least 10 HP per CR), and no more than one step above what its damage backs up, so a 1 HP "dummy" or a
     harmless sleeping giant can't be worth a CR 8 monster's XP."""
     ladder = sorted(rules.CR_XP, key=_cr_value)
-    cr = str(cr) if str(cr) in rules.CR_XP else "1/4"
+    cr = {"0.125": "1/8", "0.25": "1/4", "0.5": "1/2"}.get(str(cr).strip(), str(cr).strip())  # (decimal CRs)
+    cr = cr if cr in rules.CR_XP else "1/4"
     by_hp = max((c for c in ladder if _cr_value(c) <= hp / 10), key=_cr_value, default="0")
     try:
         per_round = max(0.0, average_dice(damage)) * max(1, attacks)

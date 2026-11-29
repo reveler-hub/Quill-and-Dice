@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Malformed GM tool input crashes the tool: `start_combat` with `["goblin"]`, a number as an
-      item, condition or quest name, or a missing spell raise AttributeError, which dispatch doesn't catch
-      (`gm_tools.py:325`). `set_scene` accepts a number as the location.
 
 ## Low
 
@@ -40,6 +37,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Malformed GM tool input is an error, not a crash: types are checked against each tool's schema (numbers where text belongs become text, JSON-text lists are decoded), and decimal CRs like 0.5 work.
 
 GM limits now hold for a whole reply (gold, XP, items, at most 6 magic items), and the party is capped at 3 companions.
 

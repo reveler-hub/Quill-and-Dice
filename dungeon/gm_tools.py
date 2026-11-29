@@ -8,6 +8,8 @@ back in one short line.
 
 from __future__ import annotations
 
+import json
+
 from . import actions, combat, rules
 from .rules import titled
 from .data import equipment as E
@@ -321,15 +323,66 @@ def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, 
     fn = _HANDLERS.get(name)
     if not fn:
         return f"error: unknown tool {name}", [error(f"GM used unknown tool '{name}'.")]
+    problem = _bad_input(_SCHEMAS[name], args, "input")
+    if problem:
+        return f"error: {problem}", [error(f"GM tool {name} failed: {problem}")]
     try:
         events = fn(state, dice, args)
-    except (KeyError, ValueError, TypeError, OverflowError, DiceError) as e:
+    except KeyError as e:
+        return f"error: missing {e}", [error(f"GM tool {name} failed: missing {e}")]
+    except (ValueError, TypeError, AttributeError, IndexError, OverflowError, DiceError) as e:
         return f"error: {e}", [error(f"GM tool {name} failed: {e}")]
     errs = [e for e in events if e.kind == "error"]
     if errs:
         return "error: " + "; ".join(_plain(e.text) for e in errs), events
     lines = [e.gm for e in events if e.gm]
     return ("; ".join(lines) or "ok"), events
+
+
+_TYPES = {"string": str, "boolean": bool, "array": list, "object": dict}
+
+
+def _bad_input(schema: dict, value, where: str) -> str | None:
+    """What's wrong with the types in a tool's input against its schema, or None. Numbers may come as text
+    ("3"), and a number where text belongs is turned into text in place (a CR of 2 becomes "2")."""
+    kind = schema.get("type")
+    if kind in ("integer", "number"):
+        try:
+            ok = not isinstance(value, bool) and (int(value) if kind == "integer" else float(value)) is not None
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            return f"{where} should be a {kind}, not {value!r}"
+    elif kind in _TYPES and not isinstance(value, _TYPES[kind]):
+        return f"{where} should be {'an' if kind[0] in 'ao' else 'a'} {kind}, not {value!r}"
+    if kind == "object":  # (a missing field is the handler's to report: some have defaults)
+        for key, sub in schema.get("properties", {}).items():
+            if value.get(key) is not None:
+                value[key] = _coerce(sub, value[key])
+                problem = _bad_input(sub, value[key], key)
+                if problem:
+                    return problem
+    elif kind == "array" and "items" in schema:
+        for i, item in enumerate(value):
+            value[i] = _coerce(schema["items"], item)
+            problem = _bad_input(schema["items"], value[i], f"{where}[{i}]")
+            if problem:
+                return problem
+    return None
+
+
+def _coerce(schema: dict, value):
+    """A number where the schema wants text, as text; a list or object sent as JSON text, decoded; anything
+    else unchanged."""
+    kind = schema.get("type")
+    if kind == "string" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:g}" if isinstance(value, float) else str(value)
+    if kind in ("array", "object") and isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
 
 
 def _plain(text: str) -> str:
@@ -623,6 +676,7 @@ def _end_player_turn(state, dice, a):
     return combat.end_turn(state, dice)
 
 
+_SCHEMAS = {t["name"]: t["input_schema"] for t in TOOLS}
 _HANDLERS = {
     "request_roll": _request_roll, "start_combat": _start_combat, "enemy_status": _enemy_status,
     "end_combat": _end_combat, "player_attack": _player_attack, "player_cast": _player_cast,
