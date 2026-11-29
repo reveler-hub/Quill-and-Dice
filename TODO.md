@@ -12,7 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[R]** A made-up enemy with speed 0 and only melee attacks can never reach you but still gives its XP.
 - [ ] **[V]** Steady Aim then Dash still lets you move (speed should be 0). Harmless: no attack is left.
 - [ ] **[R]** `SAVE_DIR` can't be set from the environment, so test and scratch runs have to patch it in code
       (see the save-folder item in "Before going public").
@@ -73,6 +72,8 @@ Low
 
 
 ## Done
+
+A made-up melee-only enemy with speed 0 gets no credit for its damage when its XP is worked out (it can't reach you), so it's worth CR 1/8 at most.
 
 A companion who left and rejoins under a longer or shorter form of their name ("Bob" as "Bob the Brave") comes back as hurt as they left, Prayer of Healing included.
 

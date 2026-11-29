@@ -332,8 +332,8 @@ class GameState:
                                       and combat._dice_or(x[0], "") == str(x[0])]
                 atk = m.melee_attack or m.ranged_attack
                 try:
-                    cr = combat._custom_cr("8", m.hp_max, int(atk["bonus"]), str(atk["damage"]), m.multiattack) \
-                        if atk else "0"
+                    cr = combat._custom_cr("8", m.hp_max, int(atk["bonus"]), str(atk["damage"]), m.multiattack,
+                                           bool(m.ranged_attack) or int(m.speed) > 0) if atk else "0"
                 except (KeyError, ValueError, TypeError):  # (unreadable dice count as no attack)
                     cr = "0"
                 m.xp = min(int(m.xp), rules.CR_XP[cr])

@@ -42,7 +42,8 @@ CR_DAMAGE = {"0": 0, "1/8": 2, "1/4": 4, "1/2": 6, "1": 9, "2": 15, "3": 21, "4"
              "8": 51}
 
 
-def _custom_cr(cr: str, hp: int, attack_bonus: int = 3, damage: str = "1d6+1", attacks: int = 1) -> str:
+def _custom_cr(cr: str, hp: int, attack_bonus: int = 3, damage: str = "1d6+1", attacks: int = 1,
+               reaches: bool = True) -> str:
     """A made-up monster's CR, for its XP: no more than its HP backs up (every monster in the list has at
     least 10 HP per CR), and no more than one step above what its damage backs up, so a 1 HP "dummy" or a
     harmless sleeping giant can't be worth a CR 8 monster's XP."""
@@ -50,8 +51,8 @@ def _custom_cr(cr: str, hp: int, attack_bonus: int = 3, damage: str = "1d6+1", a
     cr = {"0.125": "1/8", "0.25": "1/4", "0.5": "1/2"}.get(str(cr).strip(), str(cr).strip())  # (decimal CRs)
     cr = cr if cr in rules.CR_XP else "1/4"
     by_hp = max((c for c in ladder if _cr_value(c) <= hp / 10), key=_cr_value, default="0")
-    try:
-        per_round = max(0.0, average_dice(damage)) * max(1, attacks)
+    try:  # (a melee-only creature that can't move can't hurt anyone who stays out of reach)
+        per_round = max(0.0, average_dice(damage)) * max(1, attacks) if reaches else 0.0
     except DiceError:
         per_round = 0.0
     hits = min(0.95, max(0.05, (attack_bonus + 6) / 20)) / 0.5  # how often it hits AC 15, against a +4 attacker
@@ -72,8 +73,9 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
     if custom:
         custom = {**custom, "damage": _dice_or(custom.get("damage", "1d6+1"), "1d6+1")}  # (an old save's bad dice)
         hp = max(1, int(custom.get("hp", 10)))
+        reaches = bool(custom.get("ranged")) or int(custom.get("speed", 30)) > 0
         cr = _custom_cr(custom.get("cr", "1/4"), hp, int(custom.get("attack_bonus", 3)),
-                        str(custom.get("damage", "1d6+1")), int(custom.get("multiattack", 1)))
+                        str(custom.get("damage", "1d6+1")), int(custom.get("multiattack", 1)), reaches)
         base = {
             "name": name, "ac": int(custom.get("ac", 12)), "hp": hp,
             "cr": cr, "type": custom.get("type", ""),
@@ -83,7 +85,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
                          "ranged": bool(custom.get("ranged", False))}],
             "multiattack": int(custom.get("multiattack", 1)),
             "traits": [t for t in custom.get("traits", []) if t in ("pack tactics",)],
-            "size": str(custom.get("size", "medium")).lower(), "speed": int(custom.get("speed", 30)),
+            "size": str(custom.get("size", "medium")).lower(), "speed": max(0, int(custom.get("speed", 30))),
         }
     else:
         base = M.MONSTERS[kind]
