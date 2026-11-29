@@ -372,6 +372,10 @@ def _bad_input(schema: dict, value, where: str) -> str | None:
             ok = False
         if not ok:
             return f"{where} should be a {kind}, not {value!r}"
+        if "minimum" in schema and float(value) < schema["minimum"]:  # (a negative award_xp dodged the XP cap)
+            return f"{where} should be at least {schema['minimum']}, not {value!r}"
+        if "maximum" in schema and float(value) > schema["maximum"]:
+            return f"{where} should be at most {schema['maximum']}, not {value!r}"
     elif kind in _TYPES and not isinstance(value, _TYPES[kind]):
         return f"{where} should be {'an' if kind[0] in 'ao' else 'a'} {kind}, not {value!r}"
     if kind == "object":  # (a missing field is the handler's to report: some have defaults)

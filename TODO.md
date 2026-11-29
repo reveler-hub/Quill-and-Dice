@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** A negative `award_xp` lowers the reply's running total for free (`gain_xp` floors it at 0, and
-      `minimum: 1` isn't enforced): -50,000 then +51,000 takes a level 3 hero to level 9 in one reply. A way
-      around `9200176` (`gm_tools.py:579`). Enforce schema minimums.
 - [ ] **[V]** If the connection drops after a GM tool ran, the turn's history is deleted but the tool's effects
       stay, so the GM forgets it gave loot and gives it again (`gm.py:287`; the CLI's `_reset` probably too).
 
@@ -87,6 +84,8 @@ Low
 
 
 ## Done
+
+GM tool numbers are held to their schema minimum and maximum, so a negative award_xp can no longer lower the per-reply XP total.
 
 A made-up enemy's damage dice are checked when the fight starts (an error to the GM), and an old save holding bad ones loads with the default dice.
 
