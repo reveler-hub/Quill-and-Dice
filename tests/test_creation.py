@@ -1,6 +1,6 @@
 """Building your own hero, driven by scripted answers."""
 
-from dungeon.creation import BACK, build_your_own
+from quill.creation import BACK, build_your_own
 
 
 def script(*answers, name="Kestrel"):

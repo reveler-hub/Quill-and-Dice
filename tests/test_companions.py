@@ -1,9 +1,9 @@
 """Companions: NPCs who travel with the player and fight beside them."""
 
-from dungeon import actions, combat, commands, gm_tools
-from dungeon.character import premade
-from dungeon.dice import Dice
-from dungeon.state import GameState
+from quill import actions, combat, commands, gm_tools
+from quill.character import premade
+from quill.dice import Dice
+from quill.state import GameState
 from tests.test_engine import Scripted, game
 
 

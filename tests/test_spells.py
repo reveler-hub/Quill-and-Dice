@@ -1,9 +1,9 @@
 """Shield, Mage Armor, Guidance, Ray of Frost and Shocking Grasp."""
 
-from dungeon import actions, combat, commands
-from dungeon.character import premade
-from dungeon.dice import Dice
-from dungeon.state import GameState
+from quill import actions, combat, commands
+from quill.character import premade
+from quill.dice import Dice
+from quill.state import GameState
 from tests.test_engine import Scripted
 from tests.test_rules2024 import _answer
 from tests.test_tactics import texts
@@ -91,7 +91,7 @@ def test_ray_of_frost_slows_and_shocking_grasp_needs_reach():
 
 def caster(cls, level=5, *faces):
     """A premade hero of this level who knows every spell on their class list."""
-    from dungeon.data import spells as S
+    from quill.data import spells as S
     ch = premade(cls)
     while ch.level < level:
         actions.level_up(GameState(ch, location="Test"))
@@ -151,7 +151,7 @@ def test_fireball_hits_far_enemies_but_not_next_to_you():
 
 
 def test_aid_raises_max_hp_for_you_and_companions_then_wears_off():
-    from dungeon import gm_tools
+    from quill import gm_tools
     s, d = caster("cleric", 3)
     gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Bram", "kind": "tough"})
     hp, comp = s.character.hp_max, s.companions[0]

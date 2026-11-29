@@ -1,9 +1,9 @@
 """Learning spells: the 2024 limits, level-up, catching up, and swapping after a long rest."""
 
-from dungeon import actions, commands, spellbook
-from dungeon.character import premade
-from dungeon.dice import Dice
-from dungeon.state import GameState
+from quill import actions, commands, spellbook
+from quill.character import premade
+from quill.dice import Dice
+from quill.state import GameState
 from tests.test_engine import Scripted
 from tests.test_rules2024 import _answer
 from tests.test_tactics import texts
@@ -95,7 +95,7 @@ def test_a_wizard_copies_a_scroll_for_time_and_gold():
 
 
 def test_the_gm_can_have_a_teacher_share_a_spell():
-    from dungeon import gm_tools
+    from quill import gm_tools
     s, d = hero("wizard")
     s.character.copper = 0
     result, _ = gm_tools.dispatch(s, d, "teach_spell", {"spell": "fog cloud", "source": "Hesk's spellbook"})

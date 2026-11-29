@@ -2,10 +2,10 @@ import random
 
 import pytest
 
-from dungeon import actions, combat, commands, gm_tools, rules
-from dungeon.character import premade
-from dungeon.dice import Dice, DiceError, parse
-from dungeon.state import GameState
+from quill import actions, combat, commands, gm_tools, rules
+from quill.character import premade
+from quill.dice import Dice, DiceError, parse
+from quill.state import GameState
 
 
 class Scripted(random.Random):

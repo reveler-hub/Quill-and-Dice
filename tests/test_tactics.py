@@ -1,10 +1,10 @@
 """Range, movement, bonus actions, stunts and gear: the fixes from Issues.log."""
 
-from dungeon import combat, commands, gm_tools
-from dungeon.character import build_character
-from dungeon.dice import Dice
-from dungeon.encounter import Encounter
-from dungeon.state import GameState
+from quill import combat, commands, gm_tools
+from quill.character import build_character
+from quill.dice import Dice
+from quill.encounter import Encounter
+from quill.state import GameState
 from tests.test_engine import Scripted, game
 
 
@@ -397,7 +397,7 @@ def test_every_listed_option_actually_works():
 
 
 def test_far_enemy_gets_a_thrown_weapon_when_you_have_no_bow():
-    from dungeon.character import premade
+    from quill.character import premade
     s = GameState(premade("fighter"), location="T")
     d = Dice(Scripted([20, 1, 1, 15, 4, 4]))  # a Champion rolls initiative with advantage
     combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
@@ -436,7 +436,7 @@ def test_you_get_up_when_the_fight_ends():
 
 
 def test_waking_outside_a_fight_or_loading_an_old_save_stands_you_up():
-    from dungeon import actions
+    from quill import actions
     s, d = game()
     s.character.hp = 0
     s.character.conditions += ["unconscious", "prone"]
@@ -451,7 +451,7 @@ def test_waking_outside_a_fight_or_loading_an_old_save_stands_you_up():
 
 
 def test_still_down_after_waking_mid_fight():
-    from dungeon import actions
+    from quill import actions
     s, d = game(20, 1)
     combat.start_combat(s, d, [{"kind": "goblin"}])
     s.character.hp = 0

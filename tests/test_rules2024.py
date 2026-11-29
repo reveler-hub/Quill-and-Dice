@@ -1,10 +1,10 @@
 """The 2024 rules (SRD 5.2.1): monsters, masteries, class and species features, items, rests."""
 
-from dungeon import actions, combat, commands, gm_tools
-from dungeon.character import Character, build_character, premade
-from dungeon.data import monsters as M
-from dungeon.dice import Dice
-from dungeon.state import GameState
+from quill import actions, combat, commands, gm_tools
+from quill.character import Character, build_character, premade
+from quill.data import monsters as M
+from quill.dice import Dice
+from quill.state import GameState
 from tests.test_engine import Scripted, game
 from tests.test_tactics import Recording, enemy, texts
 
@@ -429,7 +429,7 @@ def test_gm_item_and_spell_names_with_underscores_work():
     s, d = game()
     gm_tools.dispatch(s, d, "change_inventory", {"item": "potion_of_healing", "qty": 1})
     assert s.character.find_item("potion of healing").qty == 2
-    from dungeon.data import spells as S
+    from quill.data import spells as S
     assert S.find("hunters_mark") == "hunter's mark"
     assert S.find("cure_wounds") == "cure wounds"
 
@@ -450,7 +450,7 @@ def test_rolls_show_where_their_bonus_comes_from():
 
 
 def test_low_hp_tip_offers_real_ways_to_heal_and_asking_the_gm_to_rest():
-    from dungeon.tui.app import low_hp_tip
+    from quill.tui.app import low_hp_tip
     c = premade()
     c.hp = 9
     tip = low_hp_tip(c)
@@ -571,7 +571,7 @@ def test_bloodied_goblin_uses_nimble_escape_to_back_off_and_shoot():
 # ── Spell scrolls ───────────────────────────────────────────────────────────
 
 def test_scroll_names_are_recognised():
-    from dungeon.data import equipment as E
+    from quill.data import equipment as E
     assert E.scroll_spell("spell scroll (cure wounds)") == "cure wounds"
     assert E.scroll_spell("Scroll of Magic Missile") == "magic missile"
     assert E.kind_of("spell scroll (bless)") == "scroll" and E.scroll_spell("scroll case") is None
@@ -810,7 +810,7 @@ def test_asi_split_gives_plus_one_to_two_abilities(monkeypatch):
 
 
 def test_a_feat_instead_of_an_asi(monkeypatch):
-    from dungeon.data import origins as O
+    from quill.data import origins as O
     answers = iter(["Take a feat instead", "Tough", "Raise ability scores (recommended)"])
 
     def pick(title, body, options):

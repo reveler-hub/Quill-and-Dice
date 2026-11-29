@@ -6,8 +6,8 @@ the real Claude, which costs money and makes results random, and a test that sav
 
 import pytest
 
-import dungeon.state as state_mod
-import dungeon.tui.app as app_mod
+import quill.state as state_mod
+import quill.tui.app as app_mod
 
 ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "DUNGEON_BACKEND", "DUNGEON_MODEL",
        "DUNGEON_EFFORT", "DUNGEON_DEV", "DUNGEON_SAVES")
@@ -29,7 +29,7 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
         pass
     import anthropic
     monkeypatch.setattr(anthropic, "Anthropic", _NoClaude)
-    from dungeon import gm_cli
+    from quill import gm_cli
 
     def not_logged_in():  # (not logged in to Claude Code, unless a test says so)
         return False

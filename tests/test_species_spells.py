@@ -1,9 +1,9 @@
 """Spells from a species' lineage or legacy (2024): cantrips, and spells free once per long rest."""
 
-from dungeon import actions, combat, commands, spellbook
-from dungeon.character import build_character, premade
-from dungeon.dice import Dice
-from dungeon.state import GameState
+from quill import actions, combat, commands, spellbook
+from quill.character import build_character, premade
+from quill.dice import Dice
+from quill.state import GameState
 from tests.test_engine import Scripted
 from tests.test_rules2024 import _answer
 from tests.test_tactics import texts

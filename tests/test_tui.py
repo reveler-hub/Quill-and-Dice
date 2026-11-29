@@ -4,12 +4,12 @@ import asyncio
 
 import pytest
 
-import dungeon.state as st
-import dungeon.tui.app as appmod
-from dungeon.character import PREMADES, premade
-from dungeon.gm import GameMaster
-from dungeon.state import GameState
-from dungeon.tui.app import ChoicePrompt, DungeonApp, NamePrompt
+import quill.state as st
+import quill.tui.app as appmod
+from quill.character import PREMADES, premade
+from quill.gm import GameMaster
+from quill.state import GameState
+from quill.tui.app import ChoicePrompt, DungeonApp, NamePrompt
 
 
 @pytest.fixture
@@ -142,9 +142,9 @@ def test_quitting_at_a_popup_keeps_the_roll(saves):
     import json
     import time
 
-    from dungeon import gm_tools
-    from dungeon.dice import Dice
-    from dungeon.tui.app import RerollPrompt
+    from quill import gm_tools
+    from quill.dice import Dice
+    from quill.tui.app import RerollPrompt
     from tests.test_engine import Scripted
     s = GameState(premade("wizard"), location="Pit")
     s.character.heroic_inspiration = True
@@ -173,9 +173,9 @@ def test_closing_the_terminal_at_a_popup_keeps_the_roll(saves):
     import signal
     import time
 
-    from dungeon import gm_tools
-    from dungeon.dice import Dice
-    from dungeon.tui.app import RerollPrompt
+    from quill import gm_tools
+    from quill.dice import Dice
+    from quill.tui.app import RerollPrompt
     from tests.test_engine import Scripted
     s = GameState(premade("wizard"), location="Pit")
     s.character.heroic_inspiration = True
@@ -222,7 +222,7 @@ def test_only_corrupt_saves_means_choosing_a_new_hero(saves):
 
 
 def test_an_unexpected_error_in_a_command_doesnt_close_the_game(saves, monkeypatch):
-    from dungeon import commands
+    from quill import commands
     GameState(premade("wizard"), location="Tower").save()
     real = commands.handle
 

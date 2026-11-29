@@ -1,9 +1,9 @@
 """Spells run out: Bless after 10 rounds, Shield of Faith after 10 minutes, Hunter's Mark after an hour."""
 
-from dungeon import actions, combat, commands, gm_tools
-from dungeon.character import premade
-from dungeon.dice import Dice
-from dungeon.state import GameState
+from quill import actions, combat, commands, gm_tools
+from quill.character import premade
+from quill.dice import Dice
+from quill.state import GameState
 from tests.test_engine import Scripted
 
 

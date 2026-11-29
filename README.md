@@ -25,7 +25,7 @@ imagination: describing the world, voicing characters, and deciding what happens
 | Beginner rules help (`/rules`, tips panel) | |
 
 Claude never rolls a die or does maths. It calls a small set of tools
-(`dungeon/gm_tools.py`), for example *ask for a DC 13 Perception check* or
+(`quill/gm_tools.py`), for example *ask for a DC 13 Perception check* or
 *start a fight with 2 goblins*. The app does the mechanics and sends back a
 single short line. Claude also sees your character sheet (`Character.gm_sheet`: abilities,
 skills, senses, traits, features, training and gear) and a compact summary of what changes
@@ -33,7 +33,7 @@ from turn to turn (`GameState.summary_for_gm`: HP, conditions, combat, quests, s
 uses the sheet to pick the right skill and to know what your character can see and sense.
 It's told to set every DC by how hard the task is, never by your bonus.
 
-Ways the game keeps Claude's bill down (`dungeon/gm.py`):
+Ways the game keeps Claude's bill down (`quill/gm.py`):
 
 - **Prompt caching.** The instructions, tools and earlier story are re-read from cache
   each turn at about 5% of the normal price.
@@ -57,10 +57,10 @@ packages for this game), install what it needs, and start it:
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m dungeon
+python -m quill
 ```
 
-Next time, just activate the environment again and run `python -m dungeon`.
+Next time, just activate the environment again and run `python -m quill`.
 
 There are two ways to connect Claude:
 
@@ -76,7 +76,7 @@ If both are available the API key wins. Set `DUNGEON_BACKEND=cli` or `DUNGEON_BA
 The first time you play, you pick a hero: one ready-made level 3 character per class (a goliath fighter,
 a wood elf ranger, a halfling rogue, a gnome wizard and a dwarf cleric), and give them a name. Or build your
 own: class, species, background, level, ability scores, skills and gear, one question at a time
-(`dungeon/creation.py`), with Back on every step. Claude
+(`quill/creation.py`), with Back on every step. Claude
 then opens the adventure. Type what you do in plain English ("I sneak up and shoot the goblin"), or use
 `/help` to see the commands. Your game is saved automatically to the `saves` folder in this project
 (wherever you start it from), and that includes the conversation with Claude, so you can pick up where you left off. `/newgame` starts another hero (the
@@ -146,7 +146,7 @@ narration.
 ## Layout
 
 ```
-dungeon/
+quill/
   dice.py        dice expressions, advantage, crits
   rules.py       abilities, skills, XP, conditions, glossary
   character.py   character sheet and derived stats

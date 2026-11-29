@@ -6,11 +6,11 @@ from types import SimpleNamespace as NS
 
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 
-from dungeon import gm as gm_mod
-from dungeon.character import premade
-from dungeon.dice import Dice
-from dungeon.gm import GameMaster
-from dungeon.state import GameState
+from quill import gm as gm_mod
+from quill.character import premade
+from quill.dice import Dice
+from quill.gm import GameMaster
+from quill.state import GameState
 
 
 def reply(*blocks, stop="end_turn"):
@@ -141,7 +141,7 @@ def test_sheet_sent_once_then_only_when_it_changes():
 
 
 def test_gm_sheet_has_what_a_gm_needs():
-    from dungeon.character import premade
+    from quill.character import premade
     sheet = premade().gm_sheet()
     for part in ("DEX 17 (+3)", "Stealth +7**", "Perception +4*", "passive Perception 14", "darkvision 60 ft",
                  "Speed 35 ft", "Elven Lineage (Wood Elf)", "Fey Ancestry", "advantage on saves against being charmed",
@@ -151,7 +151,7 @@ def test_gm_sheet_has_what_a_gm_needs():
 
 
 def test_system_prompt_forbids_tailoring_dcs_to_the_bonus():
-    from dungeon.gm import SYSTEM_PROMPT
+    from quill.gm import SYSTEM_PROMPT
     assert "Never raise or lower a DC because of the character's bonus" in SYSTEM_PROMPT
 
 
@@ -212,7 +212,7 @@ def test_cost_estimate():
 
 
 def test_backend_choice(monkeypatch):
-    from dungeon.gm import make_game_master
+    from quill.gm import make_game_master
     state = GameState(premade())
     monkeypatch.setattr("anthropic.Anthropic", lambda: object())  # (a stand-in: no real client in tests)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
@@ -223,7 +223,7 @@ def test_backend_choice(monkeypatch):
     monkeypatch.delenv("DUNGEON_BACKEND")
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     assert not make_game_master(state, Dice()).online  # no key and no Claude Code login: the GM is offline
-    monkeypatch.setattr("dungeon.gm_cli.cli_available", lambda: True)  # logged in to Claude Code
+    monkeypatch.setattr("quill.gm_cli.cli_available", lambda: True)  # logged in to Claude Code
     gm = make_game_master(state, Dice())
     assert gm.backend == "cli" and gm.online and not gm.started
     state.gm_session_id = "abc"
@@ -231,8 +231,8 @@ def test_backend_choice(monkeypatch):
 
 
 def test_recap_reaches_both_backends_and_resumes_instead_of_restarting(monkeypatch):
-    from dungeon.gm import OPENING, RESUME, opening_prompt
-    from dungeon.gm_cli import CLIGameMaster
+    from quill.gm import OPENING, RESUME, opening_prompt
+    from quill.gm_cli import CLIGameMaster
     state = GameState(premade())
     assert opening_prompt(state) == OPENING
     state.story_summary = "Thalia rescued a carter from goblins."
@@ -291,7 +291,7 @@ def test_short_narration_before_a_tool_call_is_kept():
 
 
 def test_narration_streams_live_once_it_speaks_to_the_player():
-    from dungeon.gm import Narration
+    from quill.gm import Narration
     shown, starts = [], []
     n = Narration(shown.append, lambda: starts.append(1), "Thalia Brightwind")
     n.text_start()
@@ -309,7 +309,7 @@ def test_narration_streams_live_once_it_speaks_to_the_player():
 
 
 def test_fights_are_rated_against_the_2024_xp_budget():
-    from dungeon import gm_tools, rules
+    from quill import gm_tools, rules
     from tests.test_engine import game
     assert rules.xp_budget(3) == (150, 225, 400)
     assert [rules.fight_difficulty(xp, (150, 225, 400)) for xp in (50, 150, 200, 400, 401)] == \
@@ -325,8 +325,8 @@ def test_fights_are_rated_against_the_2024_xp_budget():
 
 
 def test_claude_code_login_drop_after_a_tool_ran_tells_the_gm_next_turn():
-    from dungeon import gm_tools
-    from dungeon.gm_cli import CUT_OFF_NOTE, CLIGameMaster
+    from quill import gm_tools
+    from quill.gm_cli import CUT_OFF_NOTE, CLIGameMaster
     state = GameState(premade(), location="Road")
     gm = CLIGameMaster(state, Dice(random.Random(1)))
     prompts = []
@@ -356,7 +356,7 @@ def test_claude_code_counts_only_when_logged_in(monkeypatch):
     import subprocess
     from types import SimpleNamespace
 
-    from dungeon import gm_cli
+    from quill import gm_cli
     check = gm_cli.cli_available.real  # (the real check, with the command it runs faked below)
     monkeypatch.setattr(gm_cli, "_cli_path", lambda: "/fake/claude")
     for out, expected in [('{"loggedIn": false}', False), ('{"loggedIn": true}', True), ("not json", True)]:
