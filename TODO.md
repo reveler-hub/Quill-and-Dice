@@ -30,9 +30,6 @@ Medium
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
 
 Low
-- [ ] **[R]** Install: `requirements.txt` has only `>=` floors, `pytest` isn't listed, `claude-agent-sdk` (381 MB)
-      is required even for API-key users, no `pyproject.toml`, and the README gives no Python version (3.10+)
-      or venv step.
 - [ ] **[R]** The README screenshot shows a "Half-Elf Ranger"; Thalia is a Wood Elf now. Retake it.
 - [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
       `.env` and `*.log` explicitly.
@@ -49,6 +46,8 @@ Low
 
 
 ## Done
+
+requirements.txt pins the tested versions (~=) with a note on what each is for and that Python 3.10+ is needed; the README gives the venv steps and says tests need pytest installed separately. (No pyproject.toml: the game runs from a clone.)
 
 Saves go to the saves folder in the project (next to the code), wherever the game is started from; DUNGEON_SAVES still picks another folder.
 

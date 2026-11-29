@@ -50,10 +50,17 @@ The top bar shows a running estimate of what you've spent.
 
 ## Run it
 
+You need Python 3.10 or newer. From the project folder, make a virtual environment (a private set of
+packages for this game), install what it needs, and start it:
+
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m dungeon
 ```
+
+Next time, just activate the environment again and run `python -m dungeon`.
 
 There are two ways to connect Claude:
 
@@ -155,7 +162,8 @@ dungeon/
   tui/           Textual interface (dark theme)
 ```
 
-Run the tests with `python -m pytest`.
+To run the tests, install pytest (`pip install pytest`) and run `python -m pytest`. They never reach Claude
+or touch your saves.
 
 ## Licence
 
