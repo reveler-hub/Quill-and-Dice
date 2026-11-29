@@ -13,7 +13,6 @@ engine, and **[R]** means it was found by reading the code.
 ## Low
 
 - [ ] **[R]** Suspected, not confirmed:
-      - GM tools aren't blocked while a roll is waiting, so the GM could cast Bless before the save.
       - When the GM runs Hide, it skips the "enemy right next to you" check.
       - A companion who leaves and rejoins can get Prayer of Healing again.
       - Goodberries the GM hands out never wither.
@@ -24,6 +23,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+While a roll the GM asked for is waiting, the GM can't act for the player (cast, attack, use an item, rest...) either, so no Bless before the save; it can cancel the roll first.
 
 Treasure named with a value ("diamond (50,000 gp)") is refused when it is worth more than one treasure can be for the hero's level.
 

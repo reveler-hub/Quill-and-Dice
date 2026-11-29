@@ -332,6 +332,11 @@ def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, 
     fn = _HANDLERS.get(name)
     if not fn:
         return f"error: unknown tool {name}", [error(f"GM used unknown tool '{name}'.")]
+    p = state.pending_roll
+    if p and name in _PLAYER_MOVES:  # like the player's own commands: the roll comes first
+        msg = (f"The player hasn't made the {p['stat']} {p['kind']} you asked for yet, so they can't do anything "
+               f"else first. Wait for the roll, or call cancel_roll if they've changed their mind.")
+        return f"error: {msg}", [error(f"GM tool {name} failed: {msg}")]
     problem = _bad_input(_SCHEMAS[name], args, "input")
     if problem:
         return f"error: {problem}", [error(f"GM tool {name} failed: {problem}")]
@@ -709,6 +714,9 @@ def _end_player_turn(state, dice, a):
 
 
 _SCHEMAS = {t["name"]: t["input_schema"] for t in TOOLS}
+# Tools that act for the player: not while a roll the GM asked for is waiting (so no Bless before the save)
+_PLAYER_MOVES = {"player_attack", "player_cast", "end_player_turn", "move_player", "affect_enemy", "use_item",
+                 "equip_item", "player_action", "rest"}
 _HANDLERS = {
     "request_roll": _request_roll, "cancel_roll": _cancel_roll, "start_combat": _start_combat, "enemy_status": _enemy_status,
     "end_combat": _end_combat, "player_attack": _player_attack, "player_cast": _player_cast,
