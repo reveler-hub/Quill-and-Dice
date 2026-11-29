@@ -9,8 +9,8 @@ import pytest
 import quill.state as state_mod
 import quill.tui.app as app_mod
 
-ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "DUNGEON_BACKEND", "DUNGEON_MODEL",
-       "DUNGEON_EFFORT", "DUNGEON_DEV", "DUNGEON_SAVES")
+ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "QUILL_BACKEND", "QUILL_MODEL",
+       "QUILL_EFFORT", "QUILL_DEV", "QUILL_SAVES")
 
 
 class _NoClaude:

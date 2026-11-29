@@ -455,12 +455,12 @@ def c_rules(state, dice, arg):
 def c_gm(state, dice, arg):
     """Developer tool: call a GM tool by hand, e.g. /gm start_combat {"enemies":[{"kind":"goblin","count":2}]}.
 
-    It can hand out anything, so it only works when the game was started with DUNGEON_DEV=1.
+    It can hand out anything, so it only works when the game was started with QUILL_DEV=1.
     """
     from . import gm_tools
-    if os.environ.get("DUNGEON_DEV") != "1":
+    if os.environ.get("QUILL_DEV") != "1":
         return Outcome([error("/gm is a developer command, for testing the GM's tools by hand. Start the game "
-                              "with DUNGEON_DEV=1 to use it.")])
+                              "with QUILL_DEV=1 to use it.")])
     name, _, payload = arg.partition(" ")
 
     def no_infinity(word):

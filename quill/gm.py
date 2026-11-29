@@ -239,8 +239,8 @@ class GameMaster:
                  model: str | None = None, effort: str | None = None):
         self.state = state
         self.dice = dice
-        self.model = model or os.environ.get("DUNGEON_MODEL", DEFAULT_MODEL)
-        self.effort = effort or os.environ.get("DUNGEON_EFFORT", DEFAULT_EFFORT)
+        self.model = model or os.environ.get("QUILL_MODEL", DEFAULT_MODEL)
+        self.effort = effort or os.environ.get("QUILL_EFFORT", DEFAULT_EFFORT)
         if client is None and api_key_available():
             import anthropic
             client = anthropic.Anthropic()
@@ -443,9 +443,9 @@ def user_blocks(state: GameState, last_sent: tuple[str, str] | None, player_text
 def make_game_master(state: GameState, dice: Dice):
     """Pick how to reach Claude: an API key if there is one, otherwise your Claude Code login.
 
-    DUNGEON_BACKEND=api or DUNGEON_BACKEND=cli forces one or the other.
+    QUILL_BACKEND=api or QUILL_BACKEND=cli forces one or the other.
     """
-    backend = os.environ.get("DUNGEON_BACKEND", "").lower()
+    backend = os.environ.get("QUILL_BACKEND", "").lower()
     if backend != "cli" and (backend == "api" or api_key_available()):
         return GameMaster(state, dice)
     from .gm_cli import CLIGameMaster, cli_available

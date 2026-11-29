@@ -12,8 +12,8 @@ from .character import Character
 from .encounter import Encounter
 
 # Where games are saved: the saves folder in the project (next to the game's code), wherever you start the
-# game from. DUNGEON_SAVES picks another folder.
-SAVE_DIR = Path(os.environ.get("DUNGEON_SAVES") or Path(__file__).resolve().parent.parent / "saves").expanduser()
+# game from. QUILL_SAVES picks another folder.
+SAVE_DIR = Path(os.environ.get("QUILL_SAVES") or Path(__file__).resolve().parent.parent / "saves").expanduser()
 LOG_LIMIT = 300
 
 

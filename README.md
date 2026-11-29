@@ -71,7 +71,7 @@ There are two ways to connect Claude:
 - **An API key.** Set `ANTHROPIC_API_KEY` (get one at https://platform.claude.com) and the game
   uses the API directly, paying per token. The top bar shows the running cost.
 
-If both are available the API key wins. Set `DUNGEON_BACKEND=cli` or `DUNGEON_BACKEND=api` to choose.
+If both are available the API key wins. Set `QUILL_BACKEND=cli` or `QUILL_BACKEND=api` to choose.
 
 The first time you play, you pick a hero: one ready-made level 3 character per class (a goliath fighter,
 a wood elf ranger, a halfling rogue, a gnome wizard and a dwarf cleric), and give them a name. Or build your
@@ -84,17 +84,17 @@ current game stays saved, and an existing save is never overwritten), and `/load
 
 | Setting | Default | |
 |---|---|---|
-| `DUNGEON_MODEL` | API: `claude-opus-5-5`; CLI: your Claude Code default | `claude-sonnet-5-5` is cheaper / lighter on limits |
-| `DUNGEON_EFFORT` | `low` | `medium` or `high` for more considered storytelling, at a higher price |
-| `DUNGEON_SAVES` | the `saves` folder in this project | any folder, e.g. to keep test games apart |
-| `DUNGEON_DEV` | off | `1` turns on the developer command `/gm` |
+| `QUILL_MODEL` | API: `claude-opus-5-5`; CLI: your Claude Code default | `claude-sonnet-5-5` is cheaper / lighter on limits |
+| `QUILL_EFFORT` | `low` | `medium` or `high` for more considered storytelling, at a higher price |
+| `QUILL_SAVES` | the `saves` folder in this project | any folder, e.g. to keep test games apart |
+| `QUILL_DEV` | off | `1` turns on the developer command `/gm` |
 
 In Claude Code mode the GM is sandboxed: Claude Code's own tools (files, shell, web) are turned
 off, your CLAUDE.md, hooks and MCP servers aren't loaded, and it can only use the game's tools.
 
 If neither is available the game still runs, with the GM offline. You can play the GM's part
 yourself with the developer command `/gm`, which only works when the game is started with
-`DUNGEON_DEV=1` (it can hand out anything, so it's off in normal play). For example:
+`QUILL_DEV=1` (it can hand out anything, so it's off in normal play). For example:
 
 ```
 /gm start_combat {"enemies":[{"kind":"goblin","count":2}]}

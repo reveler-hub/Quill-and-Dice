@@ -216,11 +216,11 @@ def test_backend_choice(monkeypatch):
     state = GameState(premade())
     monkeypatch.setattr("anthropic.Anthropic", lambda: object())  # (a stand-in: no real client in tests)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.delenv("DUNGEON_BACKEND", raising=False)
+    monkeypatch.delenv("QUILL_BACKEND", raising=False)
     assert make_game_master(state, Dice()).backend == "api"
-    monkeypatch.setenv("DUNGEON_BACKEND", "cli")
+    monkeypatch.setenv("QUILL_BACKEND", "cli")
     assert make_game_master(state, Dice()).backend == "cli"
-    monkeypatch.delenv("DUNGEON_BACKEND")
+    monkeypatch.delenv("QUILL_BACKEND")
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     assert not make_game_master(state, Dice()).online  # no key and no Claude Code login: the GM is offline
     monkeypatch.setattr("quill.gm_cli.cli_available", lambda: True)  # logged in to Claude Code
