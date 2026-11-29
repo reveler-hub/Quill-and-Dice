@@ -4,7 +4,8 @@ A single-player fantasy RPG in your terminal, with Claude as the Game Master. It
 2024 fifth edition rules (compatible with fifth edition / "5E compatible"), using the free
 System Reference Document 5.2.1.
 
-![screenshot](screenshot.png)
+<img width="1905" height="926" alt="quill_and_dice" src="https://github.com/user-attachments/assets/99b883e4-359e-41ed-a2a6-56c19a5d143b" />
+
 
 ## How the work is split
 
