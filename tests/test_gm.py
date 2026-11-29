@@ -213,6 +213,7 @@ def test_cost_estimate():
 def test_backend_choice(monkeypatch):
     from dungeon.gm import make_game_master
     state = GameState(premade())
+    monkeypatch.setattr("anthropic.Anthropic", lambda: object())  # (a stand-in: no real client in tests)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.delenv("DUNGEON_BACKEND", raising=False)
     assert make_game_master(state, Dice()).backend == "api"

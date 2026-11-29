@@ -28,9 +28,6 @@ Medium
 - [ ] **[R]** Every commit's author and committer carry your forwarding email, and the +1300 timestamps give away
       your timezone. If that shouldn't be public: rewrite history to the GitHub noreply address (git filter-repo
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
-- [ ] **[V]** Tests call the real API when a developer has `ANTHROPIC_API_KEY` set: `GameMaster(..., client=None)`
-      still builds a client (`gm.py:238`). 4 TUI tests fail with a dummy key; a real one costs money. Add an
-      offline flag or clear the key in a `conftest.py`.
 - [ ] **[R]** With no key and no Claude Code login, the game never says "GM offline": `cli_available()` is true
       whenever the SDK is installed (`gm_cli.py:39`), so every turn ends in an error. README line 87 is wrong in
       practice.
@@ -66,6 +63,8 @@ Low
 
 
 ## Done
+
+Tests can't reach the real Claude or your saves: tests/conftest.py clears the API key and game settings, blocks both Claude clients, and points saves at a scratch folder.
 
 An unreadable save is renamed to .corrupt (never deleted) and the player is told; the game opens the newest save it can read, or the hero picker if there's none. A popup replay that fails loads the save from before the command.
 
