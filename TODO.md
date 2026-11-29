@@ -12,8 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[V]** Shield and Hellish Rebuke cast on your own turn (an opportunity attack as you back away) ignore the
-      one-slot-a-turn rule: Scorching Ray plus Shield spends 2 slots (`combat.py:775`).
 - [ ] **[R]** `/gm` works while a roll is waiting (`gm` is in `WHILE_ROLLING`), so with `DUNGEON_DEV=1`,
       `/gm cancel_roll {}` dodges a trap save. Dev only, but anyone can set the variable.
 - [ ] **[R]** Cleric and ranger spell swaps from a long rest are kept until used, so they can be banked for when
@@ -82,6 +80,8 @@ Low
 
 
 ## Done
+
+Shield and Hellish Rebuke cast on your own turn count toward the one-spell-slot-a-turn rule.
 
 A connection drop after a GM tool ran keeps the GM's history up to its last tool results (API key), or tells the GM next turn what had already happened (Claude Code login), so it doesn't hand out the same loot twice.
 

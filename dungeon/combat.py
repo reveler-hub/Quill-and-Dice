@@ -786,6 +786,12 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     return events
 
 
+def _slot_spent_this_turn(enc) -> bool:
+    """A reaction on your own turn (an opportunity attack as you back away) counts toward the 2024 rule of one
+    spell slot a turn, like any other spell."""
+    return enc.is_player_turn and enc.slot_spell_cast
+
+
 def _shield_spell(state: GameState, m: Combatant, atk: dict, r) -> list[Event]:
     """The Shield spell: when an attack would hit, a reaction for +5 AC (until your next turn) that turns it
     into a miss. Only offered when it would work: not on a natural 20."""
@@ -795,7 +801,7 @@ def _shield_spell(state: GameState, m: Combatant, atk: dict, r) -> list[Event]:
             or (ch.armor and not ch.trained_for(ch.armor))):
         return []
     slot = next((lvl for lvl in range(1, 10) if ch.slots_left(lvl) > 0), None)
-    if not slot:
+    if not slot or _slot_spent_this_turn(enc):
         return []
     left = ch.slots_left(slot)
     if actions.choose("🛡 Shield", f"{m.name}'s {atk['name']} rolled {r.total}: that hits your AC {ch.ac}.\n"
@@ -805,6 +811,7 @@ def _shield_spell(state: GameState, m: Combatant, atk: dict, r) -> list[Event]:
         return []
     enc.reaction_used = True
     ch.slots_used[slot - 1] += 1
+    enc.slot_spell_cast = enc.slot_spell_cast or enc.is_player_turn
     ch.effects.append("shield spell")
     return [Event("info", f"   🛡 [#bb9af7]Shield![/] A barrier of force flares up: AC {ch.ac} until your next turn "
                           f"[dim](level {slot} slot)[/dim].", f"PC casts Shield (reaction, level {slot} slot): AC {ch.ac}")]
@@ -819,7 +826,7 @@ def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> l
         return []
     free = key in ch.species_spells and ch.uses_left(f"{key} (free)")
     slot = 0 if free else next((lvl for lvl in range(1, 10) if ch.slots_left(lvl) > 0), None)
-    if slot is None:
+    if slot is None or (slot and _slot_spent_this_turn(enc)):
         return []
     cost = "free once per long rest" if free else f"uses a level {slot} slot ({ch.slots_left(slot)} left)"
     if actions.choose("🔥 Hellish Rebuke", f"{m.name} hurt you for {taken}. Use your reaction to wreathe it in "
@@ -831,6 +838,7 @@ def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> l
         ch.spend_use(f"{key} (free)")
     else:
         ch.slots_used[slot - 1] += 1
+        enc.slot_spell_cast = enc.slot_spell_cast or enc.is_player_turn
     sp = S.SPELLS[key]
     dc = ch.species_spell_stats()[0] if key in ch.species_spells else ch.spell_dc
     dmg = dice.roll(_scaled(sp, ch.level, max(0, slot - 1)))
