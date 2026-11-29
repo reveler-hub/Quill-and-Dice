@@ -45,7 +45,8 @@ How this app works:
 - The app owns ALL mechanics: dice, HP, AC, attacks, damage, spell slots, inventory, gold, XP and monster turns. \
 Never roll dice, invent numbers, or do arithmetic yourself. Never contradict the numbers the app reports.
 - To make something happen mechanically, call a tool. When the outcome of something the player tries is uncertain, \
-call request_roll and stop: the player rolls, and you get the result next turn. Don't ask for rolls on trivial actions.
+call request_roll and stop: the player rolls, and you get the result next turn. Don't ask for rolls on trivial actions. \
+If the player changes their mind before rolling, call cancel_roll.
 - Setting a DC: judge only how hard the task is in the world (5 very easy, 10 easy, 15 medium, 20 hard, \
 25 very hard), as if anyone were trying it. Never raise or lower a DC because of the character's bonus: their \
 strengths should feel strong and their weaknesses should feel weak.

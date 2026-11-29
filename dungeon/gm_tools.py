@@ -54,6 +54,14 @@ TOOLS: list[dict] = [
         }, "required": ["kind", "stat", "dc", "reason"]},
     },
     {
+        "name": "cancel_roll",
+        "description": "Take back the roll you asked for with request_roll, before the player rolls it, when it no "
+                       "longer makes sense (the player changed their mind, or the story moved on).",
+        "input_schema": {"type": "object", "properties": {
+            "reason": {"type": "string", "description": "Short reason shown to the player."},
+        }},
+    },
+    {
         "name": "start_combat",
         "description": "Start a fight (or add reinforcements to one). The app rolls initiative and runs all monster turns. "
                        "The player's companions join automatically. "
@@ -415,6 +423,16 @@ def _request_roll(state, dice, a):
                   "Waiting for the player to roll" + replaced)]
 
 
+def _cancel_roll(state, dice, a):
+    p = state.pending_roll
+    if not p:
+        return [error("There's no roll waiting to cancel.")]
+    state.pending_roll = None
+    why = f" · {a['reason']}" if a.get("reason") else ""
+    return [info(f"[dim]🎲 The GM no longer needs the {p['stat']} {p['kind']}{why}.[/dim]",
+                 f"The {p['stat']} {p['kind']} is cancelled")]
+
+
 def _start_combat(state, dice, a):
     if "cover" in a:
         state.cover = bool(a["cover"])
@@ -678,7 +696,7 @@ def _end_player_turn(state, dice, a):
 
 _SCHEMAS = {t["name"]: t["input_schema"] for t in TOOLS}
 _HANDLERS = {
-    "request_roll": _request_roll, "start_combat": _start_combat, "enemy_status": _enemy_status,
+    "request_roll": _request_roll, "cancel_roll": _cancel_roll, "start_combat": _start_combat, "enemy_status": _enemy_status,
     "end_combat": _end_combat, "player_attack": _player_attack, "player_cast": _player_cast,
     "end_player_turn": _end_player_turn, "move_player": _move_player, "affect_enemy": _affect_enemy,
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,

@@ -12,7 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[R]** A roll the GM asked for can't be cancelled, only replaced by a new one.
 - [ ] **[R]** Sanctuary and Invisibility have no effect in a fight; the GM has to narrate them.
 - [ ] **[R]** Suspected, not confirmed:
       - Treasure items like gems have no value limit.
@@ -27,6 +26,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+The GM can take back a roll it asked for (`cancel_roll`), for when the player changes their mind before rolling.
 
 More of the GM's notes to itself are held back ("Trap: dart or pit. Ask a DEX save."): the filter now knows save, ask, call, advantage, initiative, stat block and the ability, HP, AC and XP abbreviations.
 
