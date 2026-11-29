@@ -12,7 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[V]** Divine Spark, Turn Undead and GM stunts (`affect_enemy`) don't end hiding (`combat.py:1864`).
 - [ ] **[V]** Hunter's Mark moves free into the next fight if the marked enemy fled: the fight's end
       clears who was marked (`combat.py:180`, `:2157`).
 - [ ] **[V]** A 300-character hero name can't be saved ("File name too long"); there's no length limit
@@ -34,6 +33,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Channel Divinity (Divine Spark, Turn Undead, Preserve Life) and GM stunts (`affect_enemy`) now end hiding when they work.
 
 "Once per turn" powers (Sneak Attack, Savage Attacker, Cleave, Colossus Slayer, Action Surge) no longer reset when someone joins mid-turn: they are keyed on a count of turns begun.
 

@@ -1900,8 +1900,19 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     return events + _reveal(state) + _check_end(state)
 
 
+def _revealing(events: list[Event], state: GameState) -> list[Event]:
+    """A power that worked gives away a hidden player, like an attack or a spell (noted after its headline)."""
+    if not events or any(e.kind == "error" for e in events):
+        return events
+    return events[:1] + _reveal(state) + events[1:]
+
+
 def channel_divinity(state: GameState, dice: Dice, power: str, target: str | None = None) -> list[Event]:
     """Cleric Channel Divinity: divine spark (heal or harm), turn undead, preserve life."""
+    return _revealing(_channel_divinity(state, dice, power, target), state)
+
+
+def _channel_divinity(state: GameState, dice: Dice, power: str, target: str | None = None) -> list[Event]:
     ch, enc = state.character, state.encounter
     if ch.cls != "cleric" or ch.level < 2:
         return [error("Channel Divinity is a cleric feature (level 2).")]
@@ -2044,12 +2055,18 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
     return actions.use_item(state, dice, name)
 
 
-def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, resolve: str = "auto",
-                 damage: str | None = None, damage_type: str = "bludgeoning", half: bool = False,
-                 condition: str | None = None, active: bool = True, rounds: int | None = None,
-                 move_to: str | None = None, save: str = "DEX", dc: int | None = None,
-                 ability: str | None = None, skill: str = "athletics", cost: str = "action",
-                 consume_item: str | None = None, reason: str = "") -> list[Event]:
+def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, *args, **kw) -> list[Event]:
+    """Anything that hurts, moves or hinders enemies outside a normal attack or spell (a GM stunt). Doing it
+    gives away a hidden player. See _affect_enemy for the options."""
+    return _revealing(_affect_enemy(state, dice, targets, *args, **kw), state)
+
+
+def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, resolve: str = "auto",
+                  damage: str | None = None, damage_type: str = "bludgeoning", half: bool = False,
+                  condition: str | None = None, active: bool = True, rounds: int | None = None,
+                  move_to: str | None = None, save: str = "DEX", dc: int | None = None,
+                  ability: str | None = None, skill: str = "athletics", cost: str = "action",
+                  consume_item: str | None = None, reason: str = "") -> list[Event]:
     """Anything that hurts, moves or hinders enemies outside a normal attack or spell.
 
     resolve: auto (just happens), attack (improvised attack roll vs AC), save (each target saves vs DC),
