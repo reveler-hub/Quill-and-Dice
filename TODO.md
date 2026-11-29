@@ -12,8 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[V]** Hunter's Mark moves free into the next fight if the marked enemy fled: the fight's end
-      clears who was marked (`combat.py:180`, `:2157`).
 - [ ] **[V]** A 300-character hero name can't be saved ("File name too long"); there's no length limit
       (`state.py:17`).
 - [ ] **[V]** The GM's notes to itself still reach the player sometimes ("Trap: dart or pit. Ask a DEX
@@ -33,6 +31,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Hunter's Mark on an enemy that fled no longer moves free into the next fight: it only moves free once its target drops to 0 HP, otherwise casting it again takes a new slot.
 
 Channel Divinity (Divine Spark, Turn Undead, Preserve Life) and GM stunts (`affect_enemy`) now end hiding when they work.
 

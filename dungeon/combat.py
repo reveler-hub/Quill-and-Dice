@@ -172,6 +172,18 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
     return events
 
 
+MARK_AWAY = "away"  # ch.marked when Hunter's Mark is on a creature that left the fight alive
+
+
+def mark_can_move(state: GameState) -> bool:
+    """Hunter's Mark moves to a new target for free only once the marked creature drops to 0 HP (2024)."""
+    ch, enc = state.character, state.encounter
+    if ch.concentration != "hunter's mark" or ch.marked == MARK_AWAY:
+        return False
+    marked = enc.get(ch.marked) if enc and ch.marked else None
+    return not ch.marked or marked is not None and marked.hp <= 0
+
+
 def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True,
                dice: Dice | None = None) -> list[Event]:
     enc = state.encounter
@@ -194,7 +206,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         # Driving enemies off is worth half their XP.
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
     state.encounter = None
-    ch.marked = None
+    gone = enc.get(ch.marked) if ch.marked else None  # a marked enemy that got away still carries the mark
+    ch.marked = MARK_AWAY if gone and gone.hp > 0 else None
     if "shield spell" in ch.effects:
         ch.effects.remove("shield spell")
     actions.release_grapple(state)
@@ -1230,10 +1243,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
 
     bonus: list[str] = []
     if not enc.bonus_used:
-        if ch.concentration == "hunter's mark" and ch.marked and target:
-            marked = enc.get(ch.marked)
-            if not marked or not marked.active:
-                bonus.append(f"/cast hunter's mark at {name} (move your mark, free)")
+        if ch.marked and target and mark_can_move(state):
+            bonus.append(f"/cast hunter's mark at {name} (move your mark, free)")
         bonus += [_cast_hint(s, name, hurt) for s in _castable(state, "bonus")]
         bonus += [_scroll_hint(item, key, name, hurt) for item, key in _readable_scrolls(ch, "bonus")]
         if offhand and not offhand[1]:
@@ -2213,12 +2224,13 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if what != "skill":
             return [error(f"Pick a skill for {titled(key)}, e.g. /cast {key} stealth.")]
         targets = None
-    moving_mark = key == "hunter's mark" and ch.concentration == "hunter's mark"
-    if moving_mark:  # the mark only moves once its target has dropped (2024)
+    moving_mark = key == "hunter's mark" and mark_can_move(state)  # free, once its target has dropped (2024)
+    if key == "hunter's mark" and ch.concentration == key and not moving_mark:
         marked = enc.get(ch.marked) if enc and ch.marked else None
         if marked and marked.active:
             return [error(f"Your Hunter's Mark is still on {marked.name}. It can move to a new target once "
                           f"{marked.name} drops.")]
+        # its target got away alive: casting it again is a new casting, with a new slot
     again = key == "spiritual weapon" and ch.concentration == key  # the weapon attacks again: no slot
     if sp["time"] == "long" and enc:
         return [error(f"{titled(key)} takes 10 minutes to cast, so it can't be done in a fight.")]
