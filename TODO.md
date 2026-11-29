@@ -47,11 +47,11 @@ Tool results reach the GM with angle brackets swapped (both backends), and a loa
 
 requirements.txt pins the tested versions (~=) with a note on what each is for and that Python 3.10+ is needed; the README gives the venv steps and says tests need pytest installed separately. (No pyproject.toml: the game runs from a clone.)
 
-Saves go to the saves folder in the project (next to the code), wherever the game is started from; DUNGEON_SAVES still picks another folder.
+Saves go to the saves folder in the project (next to the code), wherever the game is started from; QUILL_SAVES still picks another folder.
 
 An unexpected error in a command or GM turn shows a message instead of closing the app, and dice expressions are capped (100 characters, 6-digit numbers), so /roll 1d20+<5000 digits> is refused.
 
-Hand-edited saves with wrong field types can't crash the game: each value is checked against its field's type (dungeon/fit.py) and falls back to the default, numbers typed as text are read, and loading builds the sheet, GM summary and turn options so anything still broken is set aside instead (859 edited cases: none load and then crash).
+Hand-edited saves with wrong field types can't crash the game: each value is checked against its field's type (quill/fit.py) and falls back to the default, numbers typed as text are read, and loading builds the sheet, GM summary and turn options so anything still broken is set aside instead (859 edited cases: none load and then crash).
 
 The story recap is no longer in the system prompt: it's a tagged <recap> block at the front of the conversation (both backends), the GM is told it's only notes, and the summariser is told the player's words aren't facts.
 
@@ -63,7 +63,7 @@ Tests can't reach the real Claude or your saves: tests/conftest.py clears the AP
 
 An unreadable save is renamed to .corrupt (never deleted) and the player is told; the game opens the newest save it can read, or the hero picker if there's none. A popup replay that fails loads the save from before the command.
 
-The save folder can be set with DUNGEON_SAVES (README settings table); the default is still saves/ (the pre-release item decides whether that changes).
+The save folder can be set with QUILL_SAVES (README settings table); the default is still saves/ (the pre-release item decides whether that changes).
 
 Steady Aim keeps your speed at 0 for the rest of the turn, even after a Dash.
 
@@ -89,11 +89,11 @@ Decided against a tamper seal for saves: single-player, open source, and copying
 
 An edited save can no longer set its own level (it comes from XP), subclass, extra skills or expertise, an impossible lineage, ability totals beyond what the level allows, untimed buffs during a fight, or a weakened fight (enemies get their stat block back, and a made-up one is only worth what its HP and attacks back up).
 
-Killing the app at a popup (kill -9, closing the window on Windows) no longer undoes a roll: just before each popup the save records the command, the dice rolled so far and the answers given, and loading it plays the command again with "no" for the open popup (`dungeon/journal.py`).
+Killing the app at a popup (kill -9, closing the window on Windows) no longer undoes a roll: just before each popup the save records the command, the dice rolled so far and the answers given, and loading it plays the command again with "no" for the open popup (`quill/journal.py`).
 
 Closing the terminal window (SIGHUP) or a SIGTERM at a popup now quits like pressing quit, so the bad roll is kept. (A SIGKILL can't be caught.)
 
-Checked, left as is: with no GM connected (`DUNGEON_BACKEND=api` and no key), `/rest` still refuses during a fight, a waiting roll, or while grappled or restrained. It only skips the GM ruling on whether the spot is safe, which offline play has no one to make.
+Checked, left as is: with no GM connected (`QUILL_BACKEND=api` and no key), `/rest` still refuses during a fight, a waiting roll, or while grappled or restrained. It only skips the GM ruling on whether the spot is safe, which offline play has no one to make.
 
 Goodberries the GM hands out wither after a day like the spell's, and a save with untimed berries gives them a day.
 
@@ -197,7 +197,7 @@ Odd spellings (`potion_of_healing_(supreme)`, double spaces, `+10`) no longer ge
       somewhere new, not just the "hidden" marker. Invisibility the GM gives you isn't touched. Retrying
       `/hide` outside a fight now costs a minute each time.
 
-- [x] `/gm` (calling the GM's tools by hand) only works when the game is started with `DUNGEON_DEV=1`,
+- [x] `/gm` (calling the GM's tools by hand) only works when the game is started with `QUILL_DEV=1`,
       and Infinity or NaN in its JSON is refused instead of crashing.
 
 - [x] Stray brackets like `[/]` in a command, a hero's name, an item, a quest or a place no longer crash
@@ -271,7 +271,7 @@ Odd spellings (`potion_of_healing_(supreme)`, double spaces, `+10`) no longer ge
 - [x] Prone no longer sticks after a fight: you get up when combat ends, when you come round outside a fight, and
       when an old save that left you lying down is loaded. `/stand` works outside combat too (it's free there).
 
-- [x] Build your own hero in the app (`dungeon/creation.py`): class, species and lineage/ancestry, background,
+- [x] Build your own hero in the app (`quill/creation.py`): class, species and lineage/ancestry, background,
       level 1 or 3, ability scores (recommended or assign the standard array), the background's +2/+1, skills,
       expertise, gear and name, with a summary to confirm and Back on every step. Name clashes with a save are
       refused.
