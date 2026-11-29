@@ -9,8 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** If the connection drops after a GM tool ran, the turn's history is deleted but the tool's effects
-      stay, so the GM forgets it gave loot and gives it again (`gm.py:287`; the CLI's `_reset` probably too).
 
 ## Low
 
@@ -84,6 +82,8 @@ Low
 
 
 ## Done
+
+A connection drop after a GM tool ran keeps the GM's history up to its last tool results (API key), or tells the GM next turn what had already happened (Claude Code login), so it doesn't hand out the same loot twice.
 
 GM tool numbers are held to their schema minimum and maximum, so a negative award_xp can no longer lower the per-reply XP total.
 

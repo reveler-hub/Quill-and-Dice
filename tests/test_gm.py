@@ -60,7 +60,10 @@ class FakeClient:
         self.calls.append({**kwargs, "messages": [dict(m) for m in kwargs["messages"]]})
         if self.fail:
             raise self.fail
-        return FakeStream(self.replies.pop(0))
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return FakeStream(r)
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
@@ -162,6 +165,20 @@ def test_api_failure_rolls_back_history():
     state, client, gm = make([], fail=ConnectionError("down"))
     result = gm.turn("hello")
     assert result.error and state.gm_history == []
+
+
+def test_a_drop_after_a_tool_ran_keeps_what_the_gm_did():
+    state, client, gm = make([
+        reply("A chest!", ("change_inventory", {"item": "potion of healing", "qty": 1}), stop="tool_use"),
+        ConnectionError("down"),
+    ])
+    result = gm.turn("I open the chest.")
+    assert result.error and state.character.find_item("potion of healing")
+    roles = [m["role"] for m in state.gm_history]
+    assert roles == ["user", "assistant", "user", "assistant"]  # the loot stays in the GM's memory
+    assert state.gm_history[-1]["content"][0]["text"] == gm_mod.CUT_OFF
+    client.replies.append(reply("Where were we?"))
+    assert not gm.turn("hello?").error  # and the next turn carries on from a valid history
 
 
 def test_offline_without_client(monkeypatch):
@@ -272,3 +289,31 @@ def test_fights_are_rated_against_the_2024_xp_budget():
     assert "Fight difficulty: Moderate (300 XP of enemies" in result
     assert "Fight XP budget" not in s.summary_for_gm()  # only between fights
     assert "goblin warrior (CR 1/4, 50 XP)" in gm_tools.MONSTER_LIST
+
+
+def test_claude_code_login_drop_after_a_tool_ran_tells_the_gm_next_turn():
+    from dungeon import gm_tools
+    from dungeon.gm_cli import CUT_OFF_NOTE, CLIGameMaster
+    state = GameState(premade(), location="Road")
+    gm = CLIGameMaster(state, Dice(random.Random(1)))
+    prompts = []
+
+    async def dropped(prompt):
+        prompts.append(prompt)
+        _, events = gm_tools.dispatch(state, gm.dice, "change_inventory", {"item": "potion of healing", "qty": 1})
+        gm._events += events
+        raise ConnectionError("down")
+
+    async def fine(prompt):
+        prompts.append(prompt)
+        return "Where were we?", None
+
+    gm._turn = dropped
+    try:
+        assert gm.turn("I open the chest.").error
+        gm._turn = fine
+        assert not gm.turn("hello?").error
+    finally:
+        gm.close()
+    assert CUT_OFF_NOTE in prompts[1] and "potion of healing" in prompts[1].lower()
+    assert CUT_OFF_NOTE not in prompts[0]

@@ -228,6 +228,9 @@ def api_key_available() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
+CUT_OFF = "(The connection dropped here, after the game actions above had already happened.)"
+
+
 class GameMaster:
     def __init__(self, state: GameState, dice: Dice, client=None,
                  model: str | None = None, effort: str | None = None):
@@ -263,6 +266,7 @@ class GameMaster:
         history.append({"role": "user", "content": self._user_blocks(player_text, mechanics)})
         result = TurnResult()
         narration = Narration(on_text, on_text_start, self.state.character.name)
+        safe = None  # the history's length after the last tool results: past here, tools have changed the game
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 message = self._call(narration)
@@ -281,11 +285,16 @@ class GameMaster:
                     tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": summary,
                                          **({"is_error": True} if summary.startswith("error") else {})})
                 history.append({"role": "user", "content": tool_results})
+                safe = len(history)
             else:
                 result.error = "The GM got stuck in a loop of tool calls and was stopped."
         except Exception as e:  # network, auth, rate limits: undo the half-finished turn
-            del history[checkpoint:]
-            self._last_state_sent = None
+            if safe is None:
+                del history[checkpoint:]
+                self._last_state_sent = None
+            else:  # tools already ran (loot given, damage dealt): keep them, so the GM remembers doing it
+                del history[safe:]
+                history.append({"role": "assistant", "content": [{"type": "text", "text": CUT_OFF}]})
             result.error = _friendly_error(e)
             return result
         if history and history[-1]["role"] == "user":

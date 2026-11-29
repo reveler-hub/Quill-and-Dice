@@ -33,6 +33,8 @@ from .gm import (
 from .state import SAVE_DIR, GameState
 
 SERVER = "dnd"
+CUT_OFF_NOTE = ("Your last reply was cut off by a connection problem after these game actions had already "
+                "happened (don't do them again):")
 TURN_TIMEOUT = 600  # seconds
 
 
@@ -58,6 +60,7 @@ class CLIGameMaster:
         self._last_state_sent: tuple[str, str] | None = None
         self._callbacks: dict = {}
         self._events: list[Event] = []
+        self._cut_off: list[str] = []  # what a turn cut off by a connection problem had already done
 
     online = property(lambda self: True)
     started = property(lambda self: bool(self.state.gm_session_id))
@@ -72,6 +75,9 @@ class CLIGameMaster:
     # ── Public API (same shape as GameMaster) ───────────────────────────────
     def turn(self, player_text, mechanics=None, on_text=None, on_events=None, on_text_start=None) -> TurnResult:
         gm_tools.new_reply(self.state)
+        if self._cut_off:  # the session may not have kept them: say what the cut-off turn did
+            mechanics = [CUT_OFF_NOTE] + self._cut_off + list(mechanics or [])
+            self._cut_off = []
         blocks, self._last_state_sent = user_blocks(self.state, self._last_state_sent, player_text, mechanics)
         prompt = "\n\n".join(b["text"] for b in blocks)
         self._callbacks = {"on_text": on_text, "on_events": on_events, "on_text_start": on_text_start}
@@ -83,6 +89,7 @@ class CLIGameMaster:
         except Exception as e:
             future.cancel()
             self._reset()
+            self._cut_off = [ev.gm for ev in self._events if ev.gm]
             return TurnResult(error=_friendly(e), events=self._events)
         if err:
             self._last_state_sent = None
