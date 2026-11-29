@@ -63,6 +63,9 @@ class GameState:
     # What the GM has handed out in its current reply (gold, XP, items), so its limits hold for the whole reply,
     # not just each tool call. Not saved: it starts empty with each reply.
     gm_reply: dict = field(default_factory=dict, repr=False)
+    # Companions who left since the last long rest: {name: {"hp": n, "prayed": bool}}, so one who leaves and
+    # comes back doesn't return fully healed or get Prayer of Healing again.
+    former_companions: dict = field(default_factory=dict)
 
     # ── Time ────────────────────────────────────────────────────────────────
     @property
@@ -203,6 +206,7 @@ class GameState:
             "pending_roll": self.pending_roll, "log": self.log,
             "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
             "gm_session_id": self.gm_session_id, "last_long_rest": self.last_long_rest, "cover": self.cover,
+            "former_companions": self.former_companions,
         }
 
     @classmethod
@@ -217,6 +221,7 @@ class GameState:
             log=d.get("log", []), gm_history=d.get("gm_history", []),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
             gm_session_id=d.get("gm_session_id"), last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
+            former_companions=d.get("former_companions") or {},
         )
         c = st.character
         if not st.encounter and c.hp > 0 and "prone" in c.conditions:  # older saves left you lying down after a fight

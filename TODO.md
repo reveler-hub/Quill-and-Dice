@@ -13,7 +13,6 @@ engine, and **[R]** means it was found by reading the code.
 ## Low
 
 - [ ] **[R]** Suspected, not confirmed:
-      - A companion who leaves and rejoins can get Prayer of Healing again.
       - Goodberries the GM hands out never wither.
       - `DUNGEON_BACKEND=api` with no key lets `/rest` skip the GM.
       - Killing the terminal at a popup can still lose a bad roll.
@@ -22,6 +21,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+A companion who leaves and rejoins before a long rest comes back as hurt as they left, and can't get Prayer of Healing again.
 
 When the GM runs Hide it still can't hide the hero from an enemy right beside them; it only gets to judge the cover.
 

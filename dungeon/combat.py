@@ -509,10 +509,14 @@ def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: d
         custom, lowered = _companion_limits(state, custom)
     m = make_monster(key, name, "new", custom)
     comp = Companion(name=name, kind=key, hp=m.hp, hp_max=m.hp_max, custom=custom)
+    back = state.former_companions.pop(name.lower(), None)
+    if back:  # back again before a long rest: as hurt as when they left
+        comp.hp = max(1, min(comp.hp_max, int(back.get("hp", comp.hp))))
+        comp.prayed = bool(back.get("prayed"))
     state.companions.append(comp)
     note = f" (lowered to fit a companion: {', '.join(lowered)})" if lowered else ""
-    events = [info(f"🛡 [b]{name}[/b] joins you ({m.hp} HP, AC {m.ac}). They'll fight at your side.",
-                   f"{name} joins the PC as a companion ({key}, {m.hp} HP, AC {m.ac}){note}")]
+    events = [info(f"🛡 [b]{name}[/b] joins you ({comp.hp} HP, AC {m.ac}). They'll fight at your side.",
+                   f"{name} joins the PC as a companion ({key}, {comp.hp}/{comp.hp_max} HP, AC {m.ac}){note}")]
     enc = state.encounter
     if enc:
         ally = _ally_combatant(comp, len(enc.allies()) + 1)
@@ -530,10 +534,13 @@ def companion_leave(state: GameState, name: str) -> list[Event]:
     if not comp:
         return [error(f"No companion called '{name}'.")]
     state.companions.remove(comp)
+    hp = comp.hp
     if state.encounter:
         for a in state.encounter.allies():
             if a.name == comp.name:
                 a.status = "fled"
+                hp = a.hp
+    state.former_companions[comp.name.lower()] = {"hp": hp, "prayed": comp.prayed}
     return [info(f"{comp.name} goes their own way.", f"{comp.name} leaves the party")]
 
 

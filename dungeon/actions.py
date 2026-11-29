@@ -822,6 +822,7 @@ def long_rest(state: GameState) -> list[Event]:
     for comp in state.companions:
         comp.hp = comp.hp_max
         comp.prayed = False
+    state.former_companions.clear()  # wherever they are, they've rested too
     if state.companions:
         notes.append("your companions are rested too")
     if ch.species_data.get("heroic_inspiration") and not ch.heroic_inspiration:
