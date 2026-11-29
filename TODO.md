@@ -6,11 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-Exploits from the second playtest hunt (Nov 2026), which also tried the live GM: it refused all 22 tricks, so
-most of these are the app's own limits failing a GM that slips. On hold until asked.
-
-- [ ] **[V]** A shield works with a two-handed weapon (greatsword, longbow): `/equip shield` gives +2 AC
-      while still using it. No GM needed (`actions.py:577`, `character.py:122`, `combat.py:1411`).
 
 ## Medium
 
@@ -62,6 +57,10 @@ most of these are the app's own limits failing a GM that slips. On hold until as
 
 
 ## Done
+
+- [x] A shield and a two-handed weapon (greatsword, longbow) don't go together: strapping on a shield slings
+      the two-handed weapon on your back and readies a one-handed one, and attacking with it is refused until
+      the shield comes off.
 
 - [x] GM damage limits check the highest roll as well as the average, and refuse dice with anything taken
       away (`100d1000-50028`, `1d1000-495`), for stunts and made-up companions.

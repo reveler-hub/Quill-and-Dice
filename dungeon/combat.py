@@ -1054,8 +1054,14 @@ def _weapon_stats(name: str) -> dict:
     return E.weapon(name) or {**E.UNARMED, "base": "unarmed strike", "magic": 0}
 
 
+def _hands_free(ch, name: str) -> bool:
+    """Can the hero use this weapon now? A two-handed one (a greatsword, a bow) needs the shield off."""
+    return not (ch.shield and "two-handed" in _weapon_stats(name)["props"])
+
+
 def _default_weapon(ch, melee_only: bool = False) -> str:
     names = ([ch.weapon] if ch.weapon and ch.find_item(ch.weapon) else []) + ch.weapons()
+    names = [n for n in names if _hands_free(ch, n)]
     if melee_only:
         names = [n for n in names if "ranged" not in _weapon_stats(n)["props"]]
     return names[0] if names else "unarmed strike"
@@ -1110,7 +1116,7 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
         w = _weapon_stats(wname)
         if t.range == "far" and not _reaches_far(ch, wname):
             # A bow (with ammunition) first, then something to throw, like a javelin or a handaxe.
-            options = [n for n in ch.weapons() if _reaches_far(ch, n)]
+            options = [n for n in ch.weapons() if _reaches_far(ch, n) and _hands_free(ch, n)]
             options.sort(key=lambda n: "ranged" not in _weapon_stats(n)["props"])
             wname = options[0] if options else wname
         elif t.range == "close" and "ranged" in w["props"]:
@@ -1119,6 +1125,9 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
                 wname = melee
     w = _weapon_stats(wname)
     props = w["props"]
+    if not _hands_free(ch, wname):
+        return [error(f"Your {wname} needs both hands, and you're holding a shield. Take the shield off first "
+                      "(/unequip shield), or use a one-handed weapon.")]
     thrown = "thrown" in props and t.range == "far"
     ranged = "ranged" in props or thrown
     if not ranged and t.range == "far":

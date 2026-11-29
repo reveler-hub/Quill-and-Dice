@@ -589,8 +589,18 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
             ended.append(info("[dim]Your Mage Armor fades as you put real armor on.[/dim]", "PC's mage armor ends"))
     elif kind == "shield":
         ch.shield = not unequip
+        if ch.shield and ch.weapon and "two-handed" in (E.weapon(ch.weapon) or {}).get("props", []):
+            stowed = ch.weapon  # a shield takes a hand: a two-handed weapon goes on your back
+            one_hand = [w for w in ch.weapons() if "two-handed" not in E.weapon(w)["props"]]
+            ch.weapon = one_hand[0] if one_hand else None
+            ended.append(info(f"[dim]Your {stowed} needs both hands, so you sling it on your back"
+                              + (f" and ready your {ch.weapon}" if ch.weapon else "") + ".[/dim]",
+                              f"PC stows the two-handed {stowed}" + (f", readies {ch.weapon}" if ch.weapon else "")))
     else:
         ch.weapon = target
+        if target and ch.shield and "two-handed" in (E.weapon(target) or {}).get("props", []):
+            ended.append(info(f"[#e0af68]⚠ Your {target} needs both hands: you can't attack with it while you hold "
+                              "a shield (/unequip shield).[/]", f"PC readies two-handed {target} but has a shield"))
     what = item.name if item else kind
     verb = "Took off" if unequip and kind != "weapon" else ("Put away" if unequip else
                                                              ("Readied" if kind == "weapon" else "Equipped"))
