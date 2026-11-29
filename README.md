@@ -157,6 +157,11 @@ dungeon/
 
 Run the tests with `python -m pytest`.
 
+## Licence
+
+The code is under the MIT License (see `LICENSE`). The game rules it uses come from the SRD 5.2.1
+and stay under Creative Commons Attribution 4.0:
+
 This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of
 the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the
 Creative Commons Attribution 4.0 International License, available at
