@@ -60,8 +60,17 @@ def _custom_cr(cr: str, hp: int, attack_bonus: int = 3, damage: str = "1d6+1", a
     return min(cr, by_hp, by_damage, key=_cr_value)
 
 
+def _dice_or(expr, default: str) -> str:
+    try:
+        parse_dice(str(expr))
+        return str(expr)
+    except DiceError:
+        return default
+
+
 def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> Combatant:
     if custom:
+        custom = {**custom, "damage": _dice_or(custom.get("damage", "1d6+1"), "1d6+1")}  # (an old save's bad dice)
         hp = max(1, int(custom.get("hp", 10)))
         cr = _custom_cr(custom.get("cr", "1/4"), hp, int(custom.get("attack_bonus", 3)),
                         str(custom.get("damage", "1d6+1")), int(custom.get("multiattack", 1)))
@@ -109,6 +118,11 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
         if not kind:
             known = ", ".join(sorted(M.MONSTERS))
             return [error(f"Unknown monster '{spec.get('kind')}'. Known: {known}. Or pass custom stats.")]
+        if custom and custom.get("damage") is not None:
+            try:
+                parse_dice(str(custom["damage"]))
+            except DiceError as e:
+                return [error(f"Bad damage dice for {spec.get('kind', 'the creature')}: {e}")]
         count = max(1, min(int(spec.get("count", 1)), 12))
         rng = spec.get("range", "close")
         if rng not in ("close", "far"):

@@ -325,6 +325,11 @@ class GameState:
                 if comp:
                     m.hp_max += comp.aid
             elif not m.ally:  # made up: worth what its HP and attacks are worth
+                for a in m.attacks:  # (and dice the game can't roll would crash its first hit)
+                    a["damage"] = combat._dice_or(a.get("damage"), "1d6+1")
+                    if "extra" in a:
+                        a["extra"] = [x for x in a["extra"] if isinstance(x, list) and len(x) == 2
+                                      and combat._dice_or(x[0], "") == str(x[0])]
                 atk = m.melee_attack or m.ranged_attack
                 try:
                     cr = combat._custom_cr("8", m.hp_max, int(atk["bonus"]), str(atk["damage"]), m.multiattack) \

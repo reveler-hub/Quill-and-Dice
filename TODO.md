@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** A made-up enemy's `damage` isn't checked (companions' is): its first hit raises DiceError. From
-      `/end` the app crashes (reload: that enemy never hurts you); from the GM's `end_player_turn` the fight is
-      stuck on its turn for good (`combat.py:63`).
 - [ ] **[V]** A negative `award_xp` lowers the reply's running total for free (`gain_xp` floors it at 0, and
       `minimum: 1` isn't enforced): -50,000 then +51,000 takes a level 3 hero to level 9 in one reply. A way
       around `9200176` (`gm_tools.py:579`). Enforce schema minimums.
@@ -90,6 +87,8 @@ Low
 
 
 ## Done
+
+A made-up enemy's damage dice are checked when the fight starts (an error to the GM), and an old save holding bad ones loads with the default dice.
 
 Bad damage dice on a GM-requested roll are an error when the roll is asked for, and an old save holding them finishes the roll without the damage instead of crashing.
 
