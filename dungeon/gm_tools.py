@@ -629,6 +629,7 @@ def _teach_spell(state, dice, a):
 
 def _rest(state, dice, a):
     if a.get("kind") == "long":
+        state.gm_reply["rested"] = True  # (so moving on in the same reply keeps the spell swaps for the player)
         return actions.long_rest(state)
     if a.get("kind") == "come_round":
         return actions.come_round(state, dice)
@@ -637,6 +638,9 @@ def _rest(state, dice, a):
 
 def _set_scene(state, dice, a):
     events = []
+    moving_on = (a.get("location") and a["location"] != state.location) or int(a.get("advance_minutes") or 0) > 0
+    if moving_on and not state.gm_reply.get("rested"):
+        state.character.spell_swaps = 0  # prepared spells are changed as you rest, not kept for later
     if a.get("location"):
         if a["location"] != state.location:
             actions.end_hiding(state)  # somewhere new: your hiding place is behind you

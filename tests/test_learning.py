@@ -60,7 +60,7 @@ def test_only_spells_you_have_slots_for():
 
 def test_cleric_and_ranger_swap_after_a_long_rest():
     s, d = hero("ranger")
-    assert "after a long rest" in texts(commands.handle(s, d, "/swap cure wounds for fog cloud").events)
+    assert "finish a long rest" in texts(commands.handle(s, d, "/swap cure wounds for fog cloud").events)
     s.last_long_rest = None
     actions.long_rest(s)
     out = commands.handle(s, d, "/swap cure wounds for fog cloud").events

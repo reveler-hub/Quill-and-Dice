@@ -830,6 +830,8 @@ def long_rest(state: GameState) -> list[Event]:
     state.former_companions.clear()  # wherever they are, they've rested too
     if state.companions:
         notes.append("your companions are rested too")
+    if ch.spell_swaps:
+        notes.append("you can change your prepared spells now (/swap old for new), before you move on")
     if ch.species_data.get("heroic_inspiration") and not ch.heroic_inspiration:
         ch.heroic_inspiration = True
         notes.append("Heroic Inspiration (Resourceful)")

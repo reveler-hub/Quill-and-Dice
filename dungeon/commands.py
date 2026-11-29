@@ -419,7 +419,7 @@ def c_learn(state, dice, arg):
     if ch.cls in S.CLASS_SPELLS and not any(spellbook.owed(ch)) and not spellbook.add_domain_spells(ch):
         return Outcome([info("You know all the spells you can for now. You learn more as you level up"
                              + (", or by copying a spell scroll into your spellbook (/copy)." if ch.cls == "wizard"
-                                else "; after a long rest you can swap one (/swap old for new)."))])
+                                else "; right after a long rest you can swap one (/swap old for new)."))])
     return Outcome(spellbook.learn(state))
 
 

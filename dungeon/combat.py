@@ -138,6 +138,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
 
     events: list[Event] = []
     if not joining:
+        state.character.spell_swaps = 0  # prepared spells are changed as you rest, not kept for a fight
         events.append(Event("combat", "[b #f7768e]⚔ Combat begins! Roll initiative.[/]", "Combat started"))
         ch = state.character
         sources = [-1 if surprise == "player_surprised" else 0,

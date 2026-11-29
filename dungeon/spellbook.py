@@ -239,7 +239,8 @@ def swap(state: GameState, old: str, new: str) -> list[Event]:
     if state.encounter:
         return [error("Not during a fight.")]
     if ch.spell_swaps <= 0:
-        return [error("You can change your prepared spells after a long rest.")]
+        return [error("You change your prepared spells as you finish a long rest, before you move on or "
+                      "get into a fight.")]
     a, b = S.find(old), S.find(new)
     if not a or a not in ch.spells or a in granted(ch):
         return [error(f"'{old}' isn't one of your prepared spells you can swap out.")]
