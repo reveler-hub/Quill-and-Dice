@@ -13,7 +13,7 @@ from .data import spells as S
 from .rules import titled
 from .events import Event, error, info
 from .state import GameState
-from .dice import Dice
+from .dice import Dice, DiceError
 
 
 @dataclass
@@ -86,8 +86,11 @@ def _pending_followup(state: GameState, dice: Dice, kind: str, success: bool | N
     events: list[Event] = []
     fail = p.get("on_fail") or {}
     if success is False or (fail.get("half_on_success") and success):
-        if fail.get("damage"):
-            r = dice.roll(fail["damage"])
+        try:
+            r = dice.roll(str(fail["damage"])) if fail.get("damage") else None
+        except DiceError:
+            r = None  # (an old save's bad dice: no damage rather than a crash)
+        if r:
             amount = r.total // 2 if success else r.total
             events.append(Event("roll", f"   💥 {r.detail()}" + (" (halved)" if success else "") +
                                 f" {fail.get('damage_type', '')} damage",

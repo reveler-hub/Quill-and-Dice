@@ -16,6 +16,7 @@ from .rules import titled
 from .data import equipment as E
 from .data import monsters as M
 from .dice import Dice, DiceError
+from .dice import parse as parse_dice
 from .events import Event, error, info
 from .state import GameState, Quest
 
@@ -421,6 +422,9 @@ def _request_roll(state, dice, a):
         if stat not in rules.ABILITIES:
             raise ValueError(f"'{a['stat']}' is not an ability")
     adv = {"advantage": 1, "disadvantage": -1}.get(a.get("advantage", "normal"), 0)
+    fail = a.get("on_fail")
+    if fail and fail.get("damage"):
+        parse_dice(str(fail["damage"]))  # bad dice are an error now, not a crash when the roll fails
     old = state.pending_roll
     replaced = (f" (this replaces the {old['stat']} {old['kind']} you asked for earlier, which the player never "
                 "rolled: if it still matters, ask for it again afterwards)") if old else ""

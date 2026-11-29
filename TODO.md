@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Bad `on_fail` damage dice in `request_roll` ("2d6 fire", "1d1000000") crash the app on a failed
-      roll before it saves, so the player reloads and rerolls until they pass; with `half_on_success` even a
-      success crashes (`commands.py:82`). Check the dice when the roll is asked for.
 - [ ] **[V]** A made-up enemy's `damage` isn't checked (companions' is): its first hit raises DiceError. From
       `/end` the app crashes (reload: that enemy never hurts you); from the GM's `end_player_turn` the fight is
       stuck on its turn for good (`combat.py:63`).
@@ -93,6 +90,8 @@ Low
 
 
 ## Done
+
+Bad damage dice on a GM-requested roll are an error when the roll is asked for, and an old save holding them finishes the roll without the damage instead of crashing.
 
 Decided against a tamper seal for saves: single-player, open source, and copying a save back would beat it anyway.
 
