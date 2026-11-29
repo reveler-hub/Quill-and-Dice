@@ -164,7 +164,7 @@ class Encounter:
 
     @classmethod
     def from_dict(cls, d: dict) -> Encounter:
-        d = dict(d)
-        known = Combatant.__dataclass_fields__
-        d["combatants"] = [Combatant(**{k: v for k, v in c.items() if k in known}) for c in d["combatants"]]
+        from .fit import fit, fit_each  # (checks a hand-edited save's types)
+        d = fit(cls, d)
+        d["combatants"] = fit_each(Combatant, d.get("combatants", []))
         return cls(**d)

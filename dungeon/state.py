@@ -212,11 +212,13 @@ class GameState:
 
     @classmethod
     def from_dict(cls, d: dict) -> GameState:
+        from .fit import fit, fit_each  # (checks a hand-edited save's types)
+        d = fit(cls, d)
         st = cls(
             character=Character.from_dict(d["character"]),
             encounter=Encounter.from_dict(d["encounter"]) if d.get("encounter") else None,
-            quests=[Quest(**q) for q in d.get("quests", [])],
-            companions=[Companion(**c) for c in d.get("companions", [])],
+            quests=fit_each(Quest, d.get("quests", [])),
+            companions=fit_each(Companion, d.get("companions", [])),
             location=d.get("location", "Unknown"), day=d.get("day", 1),
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
             log=d.get("log", []), gm_history=d.get("gm_history", []),
@@ -344,6 +346,18 @@ class GameState:
         enc.round = max(1, int(enc.round))
         enc.turn = max(0, min(int(enc.turn), len(enc.combatants) - 1))
 
+    def check(self) -> None:
+        """Build what the screen and the GM are shown, so a save that would crash the game partway through
+        fails here, on loading, where it's set aside instead."""
+        from . import combat
+        c = self.character
+        self.summary_for_gm(), c.gm_sheet(), c.summary_line, c.ac, c.initiative, c.xp_next, c.resources()
+        [c.slots_left(lvl) for lvl in range(1, 10)], [c.skill_bonus(s) for s in c.skill_profs], self.time_str
+        [c.mod(ab) for ab in ("STR", "DEX", "CON", "INT", "WIS", "CHA")], c.gold_str
+        if self.encounter:
+            combat.turn_options(self)
+            [(m.name.split(), m.hp, m.hp_max) for m in self.encounter.combatants]
+
     def companion(self, query: str | None) -> Companion | None:
         """Find a companion by name, or part of it ("sildar" finds "Sildar Hallwinter")."""
         q = " ".join((query or "").lower().split())
@@ -371,6 +385,7 @@ class GameState:
     def load(cls, path: Path) -> GameState:
         d = json.loads(Path(path).read_text())
         st = cls.from_dict(d)
+        st.check()
         if isinstance(d, dict) and isinstance(d.get("unfinished"), dict):  # the app was killed at a popup
             from . import journal  # (imported here: it imports this module)
             try:

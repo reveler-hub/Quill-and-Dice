@@ -458,13 +458,14 @@ class Character:
 
     @classmethod
     def from_dict(cls, d: dict) -> Character:
-        d = dict(d)
-        if "race" in d:  # saves from before the 2024 rules
+        from .fit import fit, fit_each  # (checks a hand-edited save's types)
+        d = dict(d) if isinstance(d, dict) else fit(cls, d)
+        if isinstance(d.get("race"), str):  # saves from before the 2024 rules
             d.setdefault("species", d.pop("race").lower())
-        d["inventory"] = [Item(**i) for i in d.get("inventory", [])]
-        d["death"] = DeathSaves(**d.get("death", {}))
-        known = set(cls.__dataclass_fields__)
-        ch = cls(**{k: v for k, v in d.items() if k in known})
+        d = fit(cls, d)
+        d["inventory"] = fit_each(Item, d.get("inventory", []))
+        d["death"] = DeathSaves(**fit(DeathSaves, d.get("death", {})))
+        ch = cls(**d)
         ch.sanitize()
         return ch
 

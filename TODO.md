@@ -30,8 +30,6 @@ Medium
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
 
 Low
-- [ ] **[V]** Hand-edited saves with wrong field types crash: 21 of 456 cases raise AttributeError on load (not
-      caught), 22 more crash later when the sheet or GM summary is built (`state.py:213`, `app.py:571`, `:828`).
 - [ ] **[V]** One unexpected error in a command closes the whole app: `/roll 1d20+<5000 digits>` hits Python's
       int limit (a ValueError, not a DiceError). Catch-all in the command worker, and cap dice input.
 - [ ] **[R]** `SAVE_DIR = Path("saves")` depends on the folder you start the game from (`state.py:13`). Use a
@@ -55,6 +53,8 @@ Low
 
 
 ## Done
+
+Hand-edited saves with wrong field types can't crash the game: each value is checked against its field's type (dungeon/fit.py) and falls back to the default, numbers typed as text are read, and loading builds the sheet, GM summary and turn options so anything still broken is set aside instead (859 edited cases: none load and then crash).
 
 The story recap is no longer in the system prompt: it's a tagged <recap> block at the front of the conversation (both backends), the GM is told it's only notes, and the summariser is told the player's words aren't facts.
 
