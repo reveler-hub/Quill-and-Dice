@@ -11,6 +11,9 @@ from dungeon.state import GameState
 class Scripted(random.Random):
     """RNG that returns queued die faces (clamped to the die size)."""
 
+    def __new__(cls, faces):  # (Python 3.10 would pass the faces on to random.Random as its seed)
+        return super().__new__(cls, 0)
+
     def __init__(self, faces):
         super().__init__(0)
         self.faces = list(faces)
