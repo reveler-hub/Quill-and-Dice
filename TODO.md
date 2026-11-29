@@ -12,9 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[V]** "Once per turn" powers reset when someone joins mid-turn (the turn order is re-sorted), so
-      a rogue gets a second Sneak Attack; also Savage Attacker, Cleave, Colossus Slayer and a second Action
-      Surge. Key them on `player_turns` (`encounter.py:124`, `combat.py:137`, `:469`).
 - [ ] **[V]** Divine Spark, Turn Undead and GM stunts (`affect_enemy`) don't end hiding (`combat.py:1864`).
 - [ ] **[V]** Hunter's Mark moves free into the next fight if the marked enemy fled: the fight's end
       clears who was marked (`combat.py:180`, `:2157`).
@@ -37,6 +34,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+"Once per turn" powers (Sneak Attack, Savage Attacker, Cleave, Colossus Slayer, Action Surge) no longer reset when someone joins mid-turn: they are keyed on a count of turns begun.
 
 Malformed GM tool input is an error, not a crash: types are checked against each tool's schema (numbers where text belongs become text, JSON-text lists are decoded), and decimal CRs like 0.5 work.
 

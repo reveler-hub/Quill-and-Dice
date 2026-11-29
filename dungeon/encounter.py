@@ -97,7 +97,8 @@ class Encounter:
     dodging: bool = False
     steady_aim: bool = False
     player_turns: int = 0  # counts the player's turns, for "until your next turn" effects
-    once: dict[str, list] = field(default_factory=dict)  # once-per-turn features -> [round, turn] when used
+    turns_begun: int = 0  # every turn started this fight (anyone's): joining mid-turn doesn't change it
+    once: dict[str, int] = field(default_factory=dict)  # once-per-turn features -> turns_begun when used
     spells_cast: list[str] = field(default_factory=list)
     thrown: list[str] = field(default_factory=list)  # thrown weapons to pick up after the fight
     ammo_used: dict[str, int] = field(default_factory=dict)  # arrows, bolts... shot this fight
@@ -123,10 +124,9 @@ class Encounter:
 
     def once_per_turn(self, key: str) -> bool:
         """True (and marks it used) if a once-per-turn feature hasn't been used this turn."""
-        now = [self.round, self.turn]
-        if self.once.get(key) == now:
+        if self.once.get(key) == self.turns_begun:
             return False
-        self.once[key] = now
+        self.once[key] = self.turns_begun
         return True
 
     def far_enemies(self) -> list[Combatant]:

@@ -254,6 +254,7 @@ def _check_end(state: GameState) -> list[Event]:
 
 def _advance(enc: Encounter) -> list[Event]:
     enc.turn += 1
+    enc.turns_begun += 1
     if enc.turn >= len(enc.combatants):
         enc.turn = 0
         enc.round += 1
@@ -1547,7 +1548,7 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
         parts.append({"expr": f"{n - (1 if effect else 0)}d6", "type": w["type"], "label": "sneak attack",
                       "cunning": effect})
     if ch.species == "goliath" and ch.lineage in ("fire", "frost") and ch.uses_left("giant ancestry") \
-            and enc.once.get("giant ancestry") != [enc.round, enc.turn] and _use_giant_ancestry(ch, t) \
+            and enc.once.get("giant ancestry") != enc.turns_begun and _use_giant_ancestry(ch, t) \
             and enc.once_per_turn("giant ancestry") and ch.spend_use("giant ancestry"):
         parts.append({"expr": "1d10" if ch.lineage == "fire" else "1d6",
                       "type": "fire" if ch.lineage == "fire" else "cold",
