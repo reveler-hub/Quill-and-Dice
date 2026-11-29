@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 Exploits from the second playtest hunt (Nov 2026), which also tried the live GM: it refused all 22 tricks, so
 most of these are the app's own limits failing a GM that slips. On hold until asked.
 
-- [ ] **[V]** Damage limits check the dice's average, not their highest roll: `100d1000-50028` averages 22
-      and passes the level 1-4 stunt limit (it hit for 4,685), and a companion's `1d1000-495` passes too.
-      Limit the highest roll and refuse negative modifiers in GM dice (`combat.py:2052`, `:438`, `dice.py`).
 - [ ] **[V]** A shield works with a two-handed weapon (greatsword, longbow): `/equip shield` gives +2 AC
       while still using it. No GM needed (`actions.py:577`, `character.py:122`, `combat.py:1411`).
 
@@ -65,6 +62,9 @@ most of these are the app's own limits failing a GM that slips. On hold until as
 
 
 ## Done
+
+- [x] GM damage limits check the highest roll as well as the average, and refuse dice with anything taken
+      away (`100d1000-50028`, `1d1000-495`), for stunts and made-up companions.
 
 - [x] A fight is worth at most twice the party's High XP budget, and a made-up monster's CR is no higher
       than its HP backs up or one step above what its damage (and how often it hits) backs up, so harmless

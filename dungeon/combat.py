@@ -16,6 +16,8 @@ from .data import monsters as M
 from .data import spells as S
 from .dice import Dice, DiceError, signed
 from .dice import average as average_dice
+from .dice import has_minus
+from .dice import highest as highest_roll
 from .dice import parse as parse_dice
 from .encounter import Combatant, Encounter
 from .events import Event, error, info
@@ -443,7 +445,8 @@ STUNT_DAMAGE = {1: "4d10", 5: "10d10", 11: "18d10", 17: "24d10"}
 
 def _companion_limits(state: GameState, custom: dict) -> tuple[dict, list[str]]:
     """Keep a made-up companion a sidekick, not a hero: HP up to twice the hero's, AC up to 18, an attack
-    bonus up to the hero's proficiency +4, damage averaging up to twice the hero's level +6, and one attack
+    bonus up to the hero's proficiency +4, damage averaging up to twice the hero's level +6 (never rolling more
+    than double that, or with anything taken away), and one attack
     (two from level 5). Returns the stats and what was lowered."""
     ch, out, lowered = state.character, dict(custom), []
     limits = {"hp": max(20, 2 * ch.hp_max), "ac": 18, "attack_bonus": ch.prof + 4,
@@ -455,7 +458,7 @@ def _companion_limits(state: GameState, custom: dict) -> tuple[dict, list[str]]:
     dmg, most = out.get("damage"), 2 * ch.level + 6
     if dmg:
         try:
-            too_much = average_dice(dmg) > most
+            too_much = has_minus(dmg) or average_dice(dmg) > most or highest_roll(dmg) > 2 * most
         except DiceError:
             too_much = True
         if too_much:
@@ -2069,9 +2072,12 @@ def affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None, 
         except DiceError as e:
             return [error(f"Bad damage dice '{damage}': {e}")]
         tier = max(t for t in STUNT_DAMAGE if t <= ch.level)
-        if average_dice(damage) > average_dice(STUNT_DAMAGE[tier]):
+        most = STUNT_DAMAGE[tier]
+        if has_minus(damage):
+            return [error(f"Stunt damage can't take anything away ('{damage}'): use plain dice, like 2d10.")]
+        if average_dice(damage) > average_dice(most) or highest_roll(damage) > highest_roll(most):
             return [error(f"{damage} is too much for a stunt at level {ch.level}: the most is "
-                          f"{STUNT_DAMAGE[tier]} (deadly, like being struck by lightning at this level).")]
+                          f"{most} (deadly, like being struck by lightning at this level).")]
     if cost != "free":
         err = _spend(state, cost)
         if err:

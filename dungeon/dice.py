@@ -43,6 +43,18 @@ def parse(expr: str) -> tuple[list[tuple[int, int, int]], int]:
     return groups, mod
 
 
+def highest(expr: str) -> int:
+    """The highest an expression can roll: '2d6+3' -> 15."""
+    groups, mod = parse(expr)
+    return sum(sg * n * sides if sg > 0 else -n for sg, n, sides in groups) + mod
+
+
+def has_minus(expr: str) -> bool:
+    """Whether anything is taken away: '2d6-1' or '1d1000-495'."""
+    groups, mod = parse(expr)
+    return mod < 0 or any(sg < 0 for sg, _, _ in groups)
+
+
 def average(expr: str) -> float:
     """The average roll of an expression: '2d6+3' -> 10.0."""
     groups, mod = parse(expr)
