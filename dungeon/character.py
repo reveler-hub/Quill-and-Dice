@@ -475,8 +475,12 @@ class Character:
         def clamp(v, lo, hi):
             return max(lo, min(hi, int(v)))
         self.level = clamp(self.level, 1, 20)
-        self.xp = max(0, int(self.xp))
+        # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
+        self.xp = max(0, int(self.xp)) if self.level >= 19 else clamp(self.xp, 0, rules.XP_THRESHOLDS[self.level + 1] - 1)
         self.abilities = {ab: clamp(self.abilities.get(ab, 10), 1, 20) for ab in rules.ABILITIES}
+        self.aid = clamp(self.aid, 0, 40)  # Aid from a level 9 slot: +40
+        if self.aid and "aid" not in self.effects:
+            self.hp_max, self.aid = self.hp_max - self.aid, 0
         # the most HP a level can give: the hit die's top roll, CON, Tough and Dwarven Toughness, plus Aid
         most = self.level * (self.hit_die + max(0, self.mod("CON")) + 3) + max(0, int(self.aid))
         self.hp_max = clamp(self.hp_max, 1, most)
@@ -484,14 +488,63 @@ class Character:
         self.temp_hp = clamp(self.temp_hp, 0, self.hp_max)
         self.hit_dice = clamp(self.hit_dice, 0, self.level)
         self.exhaustion = clamp(self.exhaustion, 0, 6)
-        self.copper = max(0, int(self.copper))
+        self.copper = clamp(self.copper, 0, 100 * rules.WEALTH_CAP[max(t for t in rules.WEALTH_CAP if t <= self.level)])
         slots = self.slots_max
         self.slots_used = [clamp(u, 0, slots[i]) for i, u in enumerate((list(self.slots_used) + [0] * 9)[:9])]
         self.used = {k: max(0, int(v)) for k, v in self.used.items()}
-        self.feats = list(dict.fromkeys(self.feats))
-        self.inventory = [i for i in self.inventory if int(i.qty) > 0]
+        self.feats = self._allowed_feats()
+        self.save_profs = self._allowed_saves()
+        self.inventory = [self._fair_item(i) for i in self.inventory if int(i.qty) > 0]
+        for slot in ("armor", "weapon"):  # what's worn or held keeps up with any renamed item
+            held = getattr(self, slot)
+            if held and not self.find_item(held):
+                setattr(self, slot, next((i.name for i in self.inventory if E.split_magic(i.name)[0] ==
+                                          E.split_magic(held)[0]), None))
         self.death.successes = clamp(self.death.successes, 0, 3)
         self.death.failures = clamp(self.death.failures, 0, 3)
+
+    def _allowed_feats(self) -> list[str]:
+        """The feats this hero could have: the background's and species' origin feats, the class's fighting style,
+        and one for each Ability Score Improvement level reached."""
+        bg = O.BACKGROUNDS.get(self.background or "", {}).get("feat")
+        origin = {bg, self.species_data.get("origin_feat")} - {None}
+        data = C.CLASSES[self.cls]
+        styles = 1 if data.get("fighting_style") and self.level >= data.get("fighting_style_level", 1) else 0
+        asis = sum(lvl <= self.level for lvl in C.asi_levels(self.cls))
+        out = []
+        for f in dict.fromkeys(self.feats):
+            kind = O.FEATS.get(f, {}).get("category")
+            if f in origin:
+                origin.discard(f)
+            elif kind == "fighting style" and styles:
+                styles -= 1
+            elif kind and asis:
+                asis -= 1
+            else:
+                continue
+            out.append(f)
+        return out
+
+    def _allowed_saves(self) -> list[str]:
+        """The class's saving throws, WIS and CHA for a level 15 rogue (Slippery Mind), and one from Resilient."""
+        allowed = set(C.CLASSES[self.cls]["saves"]) | ({"WIS", "CHA"} if self.cls == "rogue" and self.level >= 15
+                                                       else set())
+        extra = 1 if "resilient" in self.feats else 0
+        out = []
+        for ab in dict.fromkeys(self.save_profs):
+            if ab in allowed or (extra and ab in rules.ABILITIES):
+                extra -= ab not in allowed
+                out.append(ab)
+        return out
+
+    @staticmethod
+    def _fair_item(item: Item) -> Item:
+        """No magic bonus above +3, and no more than 20 of a potion, scroll or magic item in one stack (999 of
+        anything else, goodberries included)."""
+        base, bonus = E.split_magic(item.name)
+        name = item.name if bonus <= 3 else f"{base} +3"
+        rare = bonus or E.kind_of(name) in ("consumable", "scroll") and base != "goodberry"  # (they wither)
+        return Item(name, max(1, min(int(item.qty), 20 if rare else 999)))
 
 
 def build_character(name: str, species: str, cls: str, abilities: dict[str, int], level: int = 1,

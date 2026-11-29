@@ -228,7 +228,65 @@ class GameState:
             if c.concentration in c.effects:
                 c.effects.remove(c.concentration)
             c.concentration = c.marked = None
+        st._sanitize()
         return st
+
+    def _sanitize(self) -> None:
+        """Checks on a loaded save that need the spell lists, the clock or the monster stats (the character's
+        own numbers are checked in Character.sanitize): no spells from another class, no buff lasting longer
+        than its spell does, and companions no stronger than one could join as."""
+        from . import combat, spellbook  # (imported here: they import this module)
+        from .data import monsters as M
+        from .data import spells as S
+        c = self.character
+        mine = S.CLASS_SPELLS.get(c.cls, [])
+        top = spellbook.max_level(c)
+        c.copied_spells = [s for s in dict.fromkeys(c.copied_spells) if c.cls == "wizard" and s in mine
+                           and 1 <= S.SPELLS[s]["level"] <= top]
+        extra = spellbook.granted(c)
+        spells, (cantrips, levelled) = [], spellbook.allowance(c)
+        for s in dict.fromkeys(c.spells):
+            lvl = S.SPELLS[s]["level"] if s in S.SPELLS else 99
+            if s in extra:
+                spells.append(s)
+            elif s in mine and lvl <= top and (cantrips if lvl == 0 else levelled) > 0:  # class picks, up to its allowance
+                spells.append(s)
+                cantrips, levelled = (cantrips - 1, levelled) if lvl == 0 else (cantrips, levelled - 1)
+        c.spells = spells
+        if c.concentration and c.concentration not in c.spells:
+            c.concentration = c.concentration_until = None
+        if not self.encounter:  # in a fight the round-by-round buffs are fine; outside one, each needs its timer
+            keep = []
+            for e in dict.fromkeys(c.effects):
+                sp = S.SPELLS.get(e)
+                if e == "hidden" or sp and (e == c.concentration if sp.get("concentration") else
+                                            not sp.get("minutes") or e in c.effect_until):
+                    keep.append(e)
+            c.effects = keep
+            for e, until in list(c.effect_until.items()):
+                most = S.SPELLS.get(e, {}).get("minutes")
+                if e not in c.effects or not most:
+                    del c.effect_until[e]
+                else:
+                    c.effect_until[e] = min(int(until), self.clock + most)
+            if c.concentration and c.concentration_until is not None:
+                most = S.SPELLS.get(c.concentration, {}).get("minutes") or 1
+                c.concentration_until = min(int(c.concentration_until), self.clock + most)
+        if c.aid and "aid" not in c.effects:  # Aid has run out (or was never cast)
+            c.hp_max, c.aid = max(1, c.hp_max - c.aid), 0
+            c.hp = min(c.hp, c.hp_max)
+        comps = []
+        for comp in self.companions:
+            if not comp.custom and not M.find(comp.kind):
+                continue  # not a creature the game knows
+            if comp.custom:
+                comp.custom, _ = combat._companion_limits(self, comp.custom)
+            comp.aid = max(0, min(int(comp.aid), c.aid))
+            comp.hp_max = max(1, min(int(comp.hp_max), combat.make_monster(
+                comp.kind if comp.custom else M.find(comp.kind), comp.name, "c", comp.custom).hp_max + comp.aid))
+            comp.hp = max(0, min(int(comp.hp), comp.hp_max))
+            comps.append(comp)
+        self.companions = comps
 
     def companion(self, query: str | None) -> Companion | None:
         """Find a companion by name, or part of it ("sildar" finds "Sildar Hallwinter")."""

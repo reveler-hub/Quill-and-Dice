@@ -9,10 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Ways round the save-file clamping: `aid: 5000` (5000 HP), `xp: 10000000` (any XP then jumps
-      to level 20), unlimited gold, any items (`greatsword +9`, 500 supreme potions), spells from any class,
-      all six save proficiencies, extra feats, lasting buffs in `effects`, and unchecked companions
-      (`character.py:478`, `state.py` `from_dict`).
 - [ ] **[V]** Reading a scroll of a species spell crashes for a class with no spellcasting (a Drow fighter
       with "spell scroll (faerie fire)"), after using up the scroll and the action. The turn list even
       suggests it (`combat.py:2285`).
@@ -51,6 +47,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+An edited save can no longer hand out power: Aid, XP (one level ahead at most), gold, magic bonuses and stack sizes, class spells, save proficiencies, feats, buff timers and companions are all checked on load. Real saves load unchanged.
 
 A `change_inventory` call that fails (buying plate with 8 gp) now changes nothing: everything is checked before anything is applied.
 
