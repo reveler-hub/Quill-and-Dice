@@ -12,9 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[R]** A companion who rejoins under another name ("Bob" -> "Bob the Brave") comes back at full HP with a
-      fresh Prayer of Healing: departed companions are keyed by exact name (`combat.py:512`). A way around
-      `7aafa7a`.
 - [ ] **[R]** A made-up enemy with speed 0 and only melee attacks can never reach you but still gives its XP.
 - [ ] **[V]** Steady Aim then Dash still lets you move (speed should be 0). Harmless: no attack is left.
 - [ ] **[R]** `SAVE_DIR` can't be set from the environment, so test and scratch runs have to patch it in code
@@ -76,6 +73,8 @@ Low
 
 
 ## Done
+
+A companion who left and rejoins under a longer or shorter form of their name ("Bob" as "Bob the Brave") comes back as hurt as they left, Prayer of Healing included.
 
 Cleric and ranger spell swaps from a long rest end when you move on (a new place or time passing) or a fight starts, so they can't be saved for when you know what you face.
 

@@ -524,7 +524,7 @@ def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: d
         custom, lowered = _companion_limits(state, custom)
     m = make_monster(key, name, "new", custom)
     comp = Companion(name=name, kind=key, hp=m.hp, hp_max=m.hp_max, custom=custom)
-    back = state.former_companions.pop(name.lower(), None)
+    back = state.former_companions.pop(_former_key(state, name), None)
     if back:  # back again before a long rest: as hurt as when they left
         comp.hp = max(1, min(comp.hp_max, int(back.get("hp", comp.hp))))
         comp.prayed = bool(back.get("prayed"))
@@ -542,6 +542,17 @@ def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: d
         enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current)
         events.append(Event("combat", f"[#9ece6a]{name} joins the fight![/]", f"{name} joins the fight"))
     return events
+
+
+def _former_key(state: GameState, name: str) -> str | None:
+    """Which companion who left this is, if any: by name, or a longer or shorter form of it ("Bob" coming back
+    as "Bob the Brave", or "Sildar Hallwinter" as "Sildar"), so a new title doesn't make them fresh again."""
+    words = set(re.findall(r"\w+", name.lower())) - {"the", "of", "a", "an", "sir", "lady", "lord"}
+    for key in state.former_companions:
+        theirs = set(re.findall(r"\w+", key)) - {"the", "of", "a", "an", "sir", "lady", "lord"}
+        if key == name.lower() or (words and theirs and (words <= theirs or theirs <= words)):
+            return key
+    return None
 
 
 def companion_leave(state: GameState, name: str) -> list[Event]:
