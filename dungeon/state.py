@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 from .character import Character
 from .encounter import Encounter
 
-SAVE_DIR = Path("saves")
+SAVE_DIR = Path(os.environ.get("DUNGEON_SAVES") or "saves")  # where games are saved (DUNGEON_SAVES to change it)
 LOG_LIMIT = 300
 
 

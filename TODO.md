@@ -12,8 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[R]** `SAVE_DIR` can't be set from the environment, so test and scratch runs have to patch it in code
-      (see the save-folder item in "Before going public").
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
   simplification (`spellbook.py` docstring).
 
@@ -71,6 +69,8 @@ Low
 
 
 ## Done
+
+The save folder can be set with DUNGEON_SAVES (README settings table); the default is still saves/ (the pre-release item decides whether that changes).
 
 Steady Aim keeps your speed at 0 for the rest of the turn, even after a Dash.
 

@@ -79,6 +79,7 @@ current game stays saved, and an existing save is never overwritten), and `/load
 |---|---|---|
 | `DUNGEON_MODEL` | API: `claude-opus-5-5`; CLI: your Claude Code default | `claude-sonnet-5-5` is cheaper / lighter on limits |
 | `DUNGEON_EFFORT` | `low` | `medium` or `high` for more considered storytelling, at a higher price |
+| `DUNGEON_SAVES` | `saves` (in the folder you start the game from) | any folder, e.g. to keep test games apart |
 | `DUNGEON_DEV` | off | `1` turns on the developer command `/gm` |
 
 In Claude Code mode the GM is sandboxed: Claude Code's own tools (files, shell, web) are turned
