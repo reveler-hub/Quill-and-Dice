@@ -13,7 +13,6 @@ engine, and **[R]** means it was found by reading the code.
 ## Low
 
 - [ ] **[R]** Suspected, not confirmed:
-      - When the GM runs Hide, it skips the "enemy right next to you" check.
       - A companion who leaves and rejoins can get Prayer of Healing again.
       - Goodberries the GM hands out never wither.
       - `DUNGEON_BACKEND=api` with no key lets `/rest` skip the GM.
@@ -23,6 +22,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+When the GM runs Hide it still can't hide the hero from an enemy right beside them; it only gets to judge the cover.
 
 While a roll the GM asked for is waiting, the GM can't act for the player (cast, attack, use an item, rest...) either, so no Bless before the save; it can cancel the roll first.
 

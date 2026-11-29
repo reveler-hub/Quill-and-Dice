@@ -1789,14 +1789,18 @@ def _leave_reach(state: GameState, dice: Dice) -> list[Event]:
     return events
 
 
-def hide_problem(state: GameState) -> str | None:
-    """Why the player can't Hide right now (2024: you need heavy obscurement or solid cover, out of sight)."""
+def hide_problem(state: GameState, gm: bool = False) -> str | None:
+    """Why the player can't Hide right now (2024: you need heavy obscurement or solid cover, out of sight).
+    gm: the GM has judged the cover, so only the enemy-watching-beside-you check is left."""
     enc = state.encounter
-    if not state.cover:
+    if not state.cover and not gm:
         return ("Hiding needs somewhere to hide: darkness, thick brush, or something solid to duck behind. "
                 "Tell the GM how you hide (e.g. \"I slip behind the barrels\") and they'll decide if there's "
                 "enough cover.")
     if enc and any(not rules.cannot_act(e.conditions) and "blinded" not in e.conditions for e in enc.close_enemies()):
+        if gm:
+            return ("The player can't hide with an enemy right next to them watching. Move them away first "
+                    "(move_player away), or blind the enemy (affect_enemy) if the story does that.")
         return ("You can't hide with an enemy right next to you watching. Get away first (/disengage, then "
                 "/move away), or tell the GM how you break its line of sight.")
     return None
@@ -1805,10 +1809,11 @@ def hide_problem(state: GameState) -> str | None:
 def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> list[Event]:
     """Dash, Disengage, Dodge, Hide, and class/species actions like Second Wind or Steady Aim.
 
-    gm: the GM asked for it, having judged the scene (so Hide skips the cover check)."""
+    gm: the GM asked for it, having judged the scene (so Hide skips the cover check, but not the enemy beside
+    you)."""
     enc, ch = state.encounter, state.character
-    if kind == "hide" and not gm and hide_problem(state):
-        return [error(hide_problem(state))]
+    if kind == "hide" and hide_problem(state, gm):
+        return [error(hide_problem(state, gm))]
     if not enc and actions.cant_act(state):
         return [error(actions.cant_act(state))]
     if kind == "hide" and not enc:
