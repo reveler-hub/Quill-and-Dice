@@ -22,6 +22,7 @@ import threading
 from pathlib import Path
 
 from . import gm_tools
+from . import state as state_mod
 from .dice import Dice
 from .events import Event
 from .gm import (
@@ -33,7 +34,6 @@ from .gm import (
     recap_block,
     user_blocks,
 )
-from . import state as state_mod
 from .state import GameState
 
 SERVER = "dnd"
@@ -196,7 +196,12 @@ class CLIGameMaster:
         return handler
 
     async def _turn(self, prompt: str) -> tuple[str, str | None]:
-        from claude_agent_sdk import AssistantMessage, ClaudeSDKClient, ResultMessage, StreamEvent
+        from claude_agent_sdk import (
+            AssistantMessage,
+            ClaudeSDKClient,
+            ResultMessage,
+            StreamEvent,
+        )
         if self._client is None:
             try:
                 client = ClaudeSDKClient(self._options())
