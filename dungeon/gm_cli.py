@@ -63,7 +63,7 @@ def cli_available() -> bool:
     if not path:
         return False
     try:
-        out = subprocess.run([path, "auth", "status", "--json"], capture_output=True, text=True, timeout=20)
+        out = subprocess.run([path, "auth", "status", "--json"], capture_output=True, text=True, timeout=20, check=False)
         return bool(json.loads(out.stdout).get("loggedIn"))
     except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
         return True  # can't tell (an older Claude Code): try it, and a turn will say what's wrong

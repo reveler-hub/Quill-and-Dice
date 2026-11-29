@@ -29,7 +29,7 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
         pass
     import anthropic
     monkeypatch.setattr(anthropic, "Anthropic", _NoClaude)
-    import dungeon.gm_cli as gm_cli
+    from dungeon import gm_cli
 
     def not_logged_in():  # (not logged in to Claude Code, unless a test says so)
         return False
