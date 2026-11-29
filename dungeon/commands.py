@@ -487,7 +487,7 @@ COMMANDS = {
     "learn": c_learn, "swap": c_swap, "copy": c_copy,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "rules", "gm", "inspiration"}
+WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "rules", "inspiration"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",

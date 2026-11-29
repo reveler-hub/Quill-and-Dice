@@ -12,8 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[R]** `/gm` works while a roll is waiting (`gm` is in `WHILE_ROLLING`), so with `DUNGEON_DEV=1`,
-      `/gm cancel_roll {}` dodges a trap save. Dev only, but anyone can set the variable.
 - [ ] **[R]** Cleric and ranger spell swaps from a long rest are kept until used, so they can be banked for when
       you know what you face (`actions.py:809`).
 - [ ] **[R]** A companion who rejoins under another name ("Bob" -> "Bob the Brave") comes back at full HP with a
@@ -80,6 +78,8 @@ Low
 
 
 ## Done
+
+The developer /gm command waits for a roll the GM asked for, like other actions, so it can't cancel a save before it's rolled.
 
 Shield and Hellish Rebuke cast on your own turn count toward the one-spell-slot-a-turn rule.
 
