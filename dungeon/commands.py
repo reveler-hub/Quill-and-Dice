@@ -7,7 +7,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from . import actions, combat, rules, spellbook
+from . import actions, combat, journal, rules, spellbook
 from .data import equipment as E
 from .data import spells as S
 from .rules import titled
@@ -116,7 +116,12 @@ def handle(state: GameState, dice: Dice, line: str) -> Outcome:
         how = "/check" if p["kind"] == "check" else "/save"
         return Outcome([error(f"First make the {titled(p['stat'])} {p['kind']} the GM asked for ({how}, or "
                               "Ctrl+R). You can still look things up, or tell the GM what you'd rather do.")])
-    return fn(state, dice, arg)
+    noted = journal.start(state, dice, "command", line)
+    try:
+        return fn(state, dice, arg)
+    finally:
+        if noted:
+            journal.finish()
 
 
 # ── Command implementations ─────────────────────────────────────────────────

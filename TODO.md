@@ -6,12 +6,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **[V]** Killing the app at a popup (`kill -9`, or closing the window on Windows, which has no SIGHUP) still
-      undoes the roll: the popup shows the bad result, but the save on disk is from before the command. Covers
-      Heroic Inspiration rerolls (checks, death and concentration saves), Tactical Mind, and the enemy turn's
-      Shield, Hellish Rebuke, Stone's Endurance and Storm's Thunder popups, so even a whole enemy round can be
-      replayed. A way around `78e2257`. Save before showing a popup, with the roll already made
-      (`tui/app.py:619`, `:672`).
 - [ ] **[V]** An edited save can set `level` (only clamped to 1-20, `character.py:478`), so a level 3 hero loads as
       level 20 with everything the limits allow. Also kept as written: expertise in all skills, another class's
       subclass, species and lineage, `heroic_inspiration`, `death.dead` (a dead hero comes back),
@@ -105,6 +99,8 @@ Low
 
 
 ## Done
+
+Killing the app at a popup (kill -9, closing the window on Windows) no longer undoes a roll: just before each popup the save records the command, the dice rolled so far and the answers given, and loading it plays the command again with "no" for the open popup (`dungeon/journal.py`).
 
 Closing the terminal window (SIGHUP) or a SIGTERM at a popup now quits like pressing quit, so the bad roll is kept. (A SIGKILL can't be caught.)
 

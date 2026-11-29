@@ -120,9 +120,13 @@ class Dice:
 
     def __init__(self, rng: random.Random | None = None):
         self.rng = rng or random.Random()
+        self.tape: list | None = None  # while set, every face rolled is noted here as [sides, face]
 
     def die(self, sides: int) -> int:
-        return self.rng.randint(1, sides)
+        face = self.rng.randint(1, sides)
+        if self.tape is not None:
+            self.tape.append([sides, face])
+        return face
 
     def roll(self, expr: str, advantage: int = 0, crit: bool = False, floor: int = 0) -> Roll:
         """Roll an expression. `advantage` applies to a lone d20; `crit` doubles the dice.

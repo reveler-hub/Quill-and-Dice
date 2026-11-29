@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import actions, combat, rules
+from . import actions, combat, journal, rules
 from .rules import titled
 from .data import equipment as E
 from .data import monsters as M
@@ -340,12 +340,16 @@ def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, 
     problem = _bad_input(_SCHEMAS[name], args, "input")
     if problem:
         return f"error: {problem}", [error(f"GM tool {name} failed: {problem}")]
+    noted = journal.start(state, dice, "tool", [name, args])
     try:
         events = fn(state, dice, args)
     except KeyError as e:
         return f"error: missing {e}", [error(f"GM tool {name} failed: missing {e}")]
     except (ValueError, TypeError, AttributeError, IndexError, OverflowError, DiceError) as e:
         return f"error: {e}", [error(f"GM tool {name} failed: {e}")]
+    finally:
+        if noted:
+            journal.finish()
     errs = [e for e in events if e.kind == "error"]
     if errs:
         return "error: " + "; ".join(_plain(e.text) for e in errs), events

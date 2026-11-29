@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from . import rules
+from . import journal, rules
 from .data import classes as C
 from .data import origins as O
 from .data import equipment as E
@@ -31,10 +31,12 @@ def choose(title: str, body: str, options: list[str], default: int = 0) -> int:
     """Let the player decide a one-off choice (spend a feature, push an enemy...). Returns an option index."""
     if ask_choice is None:
         return default
+    journal.before_popup()  # killing the app at the popup can't undo the dice already rolled
     try:
         pick = ask_choice(title, body, options)
     except Exception:  # noqa: BLE001 - a prompt that can't be shown must never break the game
         return default
+    journal.answered(pick)
     return pick if isinstance(pick, int) and 0 <= pick < len(options) else default
 
 
@@ -105,10 +107,13 @@ def gm_notes(gm: str, notes: list[str]) -> str:
 def _offer_reroll(what: str) -> bool:
     if ask_reroll is None:
         return False
+    journal.before_popup()  # killing the app at the popup can't undo the roll it's asking about
     try:
-        return bool(ask_reroll(what))
+        yes = bool(ask_reroll(what))
     except Exception:  # noqa: BLE001 - a prompt that can't be shown must never break the roll
         return False
+    journal.answered(yes)
+    return yes
 
 
 def _passes(r: Roll, target: int, attack: bool) -> bool:

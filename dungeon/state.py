@@ -322,4 +322,12 @@ class GameState:
 
     @classmethod
     def load(cls, path: Path) -> GameState:
-        return cls.from_dict(json.loads(Path(path).read_text()))
+        d = json.loads(Path(path).read_text())
+        st = cls.from_dict(d)
+        if isinstance(d, dict) and isinstance(d.get("unfinished"), dict):  # the app was killed at a popup
+            from . import journal  # (imported here: it imports this module)
+            for e in journal.replay(st, d["unfinished"]):
+                if e.text:
+                    st.add_log(e.kind, e.text)
+            st.save(path)
+        return st
