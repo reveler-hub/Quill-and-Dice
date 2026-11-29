@@ -9,8 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[R]** GM limits are per call, not per reply: many `award_xp` or `change_inventory` calls in one
-      reply add up, and any number of companions can join (`gm.py:32`, `gm_cli.py:133`, `combat.py:447`).
 - [ ] **[V]** Malformed GM tool input crashes the tool: `start_combat` with `["goblin"]`, a number as an
       item, condition or quest name, or a missing spell raise AttributeError, which dispatch doesn't catch
       (`gm_tools.py:325`). `set_scene` accepts a number as the location.
@@ -42,6 +40,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+GM limits now hold for a whole reply (gold, XP, items, at most 6 magic items), and the party is capped at 3 companions.
 
 Dropping to 0 HP outside a fight (a trap) now means death saves: `rest come_round` rolls them first unless you were stable, so you can die.
 

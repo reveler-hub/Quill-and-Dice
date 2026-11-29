@@ -403,14 +403,20 @@ def _set_condition(state, dice, a):
                                  a.get("save"), a.get("dc"), a.get("escape_dc"))
 
 
-# Limits on what one tool call can hand out, so even a GM talked into it can't flood the game. They're generous
-# for real play: the 2024 treasure hoards top out near these, and +3 is the best magic weapon or armor there is.
-GOLD_CAP = {1: 1_000, 5: 10_000, 11: 50_000, 17: 200_000}  # most gold gained in one call, by level tier
+# Limits on what one GM reply can hand out (all its tool calls together), so even a GM talked into it can't
+# flood the game. They're generous for real play: the 2024 treasure hoards top out near these, and +3 is the
+# best magic weapon or armor there is.
+GOLD_CAP = {1: 1_000, 5: 10_000, 11: 50_000, 17: 200_000}  # most gold gained in one reply, by level tier
 ITEM_CAP, MAGIC_ITEM_CAP, MAGIC_BONUS_CAP = 20, 3, 3
 
 
 def _tier_cap(caps: dict[int, int], level: int) -> int:
     return caps[max(lvl for lvl in caps if lvl <= level)]
+
+
+def new_reply(state: GameState) -> None:
+    """The GM starts a new reply: the limits on what it can hand out start again."""
+    state.gm_reply = {}
 
 
 def _change_inventory(state, dice, a):
@@ -423,17 +429,23 @@ def _change_inventory(state, dice, a):
     if item and qty > 0:
         if E.split_magic(item)[1] > MAGIC_BONUS_CAP:
             return [error(f"+{MAGIC_BONUS_CAP} is the best magic bonus there is: '{item}' can't be given.")]
-        cap = MAGIC_ITEM_CAP if E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1] else ITEM_CAP
-        if qty > cap:
-            return [error(f"At most {cap} × {item} at a time. Give a sensible amount for the story.")]
+        magic = E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1]
+        cap = MAGIC_ITEM_CAP if magic else ITEM_CAP
+        had = state.gm_reply.get("items", {}).get(item, 0)  # already given in this reply
+        if had + qty > cap:
+            return [error(f"At most {cap} × {item} in one reply" + (f" ({had} given already)" if had else "")
+                          + ". Give a sensible amount for the story.")]
+        if magic and state.gm_reply.get("magic", 0) + qty > 2 * MAGIC_ITEM_CAP:
+            return [error(f"At most {2 * MAGIC_ITEM_CAP} potions, scrolls and magic items in one reply. Save the "
+                          "rest for later treasure.")]
     elif item and qty < 0:
         found = ch.find_item(item)
         if not found or found.qty < -qty:
             return [error(f"Player doesn't have {-qty} × {item}.")]
     if gold:
         cap = _tier_cap(GOLD_CAP, ch.level)
-        if gold > cap:
-            return [error(f"At most {cap:,} gp at a time for a level {ch.level} hero. Treasure should fit the "
+        if gold > 0 and state.gm_reply.get("gold", 0) + gold > cap:
+            return [error(f"At most {cap:,} gp in one reply for a level {ch.level} hero. Treasure should fit the "
                           "adventure.")]
         if ch.copper + round(gold * 100) < 0:
             return [error(f"Player only has {ch.gold_str}: nothing was changed.")]
@@ -441,6 +453,10 @@ def _change_inventory(state, dice, a):
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
         added = ch.add_item(item, qty)
+        given = state.gm_reply.setdefault("items", {})
+        given[item] = given.get(item, 0) + qty
+        if magic:
+            state.gm_reply["magic"] = state.gm_reply.get("magic", 0) + qty
         events.append(info(f"🎒 Gained: {item}" + (f" ×{qty}" if qty > 1 else ""), f"PC gains {item} x{qty}"))
         kind = E.kind_of(added.name)
         if kind == "armor" and not ch.armor and not state.encounter and ch.trained_for(added.name):
@@ -461,6 +477,8 @@ def _change_inventory(state, dice, a):
     if gold:
         cp = round(gold * 100)
         ch.copper += cp
+        if gold > 0:
+            state.gm_reply["gold"] = state.gm_reply.get("gold", 0) + gold
         verb = "Gained" if cp > 0 else "Spent"
         events.append(info(f"🪙 {verb} {abs(gold):g} gp · now {ch.gold_str}", f"PC gold now {ch.gold_str}"))
     return events or [error("Nothing to change.")]
@@ -469,10 +487,14 @@ def _change_inventory(state, dice, a):
 def _award_xp(state, dice, a):
     ch, amount = state.character, int(a["amount"])
     nxt = rules.xp_for_next(ch.level)
-    cap = nxt - rules.XP_THRESHOLDS[ch.level - 1] if nxt else 0
-    if amount > cap:
-        return [error(f"At most {cap:,} XP at a time (one level's worth for a level {ch.level} hero)." if cap else
+    # one level's worth per reply, judged at the level the reply started at
+    cap = state.gm_reply.setdefault("xp_cap", nxt - rules.XP_THRESHOLDS[ch.level - 1] if nxt else 0)
+    had = state.gm_reply.get("xp", 0)
+    if had + amount > cap:
+        return [error(f"At most {cap:,} XP in one reply (one level's worth for this hero)"
+                      + (f", and {had:,} was given already." if had else ".") if cap else
                       "The hero is level 20: there's no more XP to earn.")]
+    state.gm_reply["xp"] = had + amount
     events = actions.gain_xp(state, amount, a.get("reason", ""))
     events[0].gm = f"PC now has {state.character.xp} XP, level {state.character.level}"
     return events

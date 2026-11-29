@@ -71,6 +71,7 @@ class CLIGameMaster:
 
     # ── Public API (same shape as GameMaster) ───────────────────────────────
     def turn(self, player_text, mechanics=None, on_text=None, on_events=None, on_text_start=None) -> TurnResult:
+        gm_tools.new_reply(self.state)
         blocks, self._last_state_sent = user_blocks(self.state, self._last_state_sent, player_text, mechanics)
         prompt = "\n\n".join(b["text"] for b in blocks)
         self._callbacks = {"on_text": on_text, "on_events": on_events, "on_text_start": on_text_start}

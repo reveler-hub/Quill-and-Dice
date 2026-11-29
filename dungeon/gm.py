@@ -255,6 +255,7 @@ class GameMaster:
         """
         if not self.online:
             return TurnResult(error="The GM is offline. Set ANTHROPIC_API_KEY to connect Claude.")
+        gm_tools.new_reply(self.state)
         history = self.state.gm_history
         checkpoint = len(history)
         history.append({"role": "user", "content": self._user_blocks(player_text, mechanics)})

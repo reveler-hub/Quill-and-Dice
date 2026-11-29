@@ -442,6 +442,9 @@ def _ally_combatant(comp: Companion, n: int) -> Combatant:
 STUNT_DAMAGE = {1: "4d10", 5: "10d10", 11: "18d10", 17: "24d10"}
 
 
+MAX_COMPANIONS = 3  # with the hero, a party of four: the size D&D adventures are made for
+
+
 def _companion_limits(state: GameState, custom: dict) -> tuple[dict, list[str]]:
     """Keep a made-up companion a sidekick, not a hero: HP up to twice the hero's, AC up to 18, an attack
     bonus up to the hero's proficiency +4, damage averaging up to twice the hero's level +6 (never rolling more
@@ -467,9 +470,12 @@ def _companion_limits(state: GameState, custom: dict) -> tuple[dict, list[str]]:
 
 
 def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: dict | None = None) -> list[Event]:
-    """An NPC joins the player. Mid-fight, they join it straight away."""
+    """An NPC joins the player. Mid-fight, they join it straight away. At most MAX_COMPANIONS at once."""
     if state.companion(name) and state.companion(name).name.lower() == name.lower():
         return [error(f"{name} is already with you.")]
+    if len(state.companions) >= MAX_COMPANIONS:
+        return [error(f"The hero already travels with {MAX_COMPANIONS} companions, a full party. One has to "
+                      "leave (companion with action leave) before someone else can join.")]
     key = re.sub(r"\W+", "-", kind.lower()) if custom else M.find(kind)
     if not key:
         return [error(f"Unknown stat block '{kind}'. Known: {', '.join(sorted(M.MONSTERS))}. Or pass custom stats.")]

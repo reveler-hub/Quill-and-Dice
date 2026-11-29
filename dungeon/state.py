@@ -60,6 +60,9 @@ class GameState:
     gm_session_id: str | None = None  # Claude Code session, when playing through the CLI login
     last_long_rest: int | None = None  # when the last long rest ended (minutes since day 1 began)
     cover: bool = False  # the GM says there are places to hide here (darkness, thick brush, crates...)
+    # What the GM has handed out in its current reply (gold, XP, items), so its limits hold for the whole reply,
+    # not just each tool call. Not saved: it starts empty with each reply.
+    gm_reply: dict = field(default_factory=dict, repr=False)
 
     # ── Time ────────────────────────────────────────────────────────────────
     @property
