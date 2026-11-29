@@ -33,7 +33,8 @@ from .gm import (
     recap_block,
     user_blocks,
 )
-from .state import SAVE_DIR, GameState
+from . import state as state_mod
+from .state import GameState
 
 SERVER = "dnd"
 CUT_OFF_NOTE = ("Your last reply was cut off by a connection problem after these game actions had already "
@@ -154,7 +155,7 @@ class CLIGameMaster:
 
     def _options(self):
         from claude_agent_sdk import ClaudeAgentOptions
-        cwd = (Path.cwd() / SAVE_DIR).resolve()
+        cwd = state_mod.SAVE_DIR.resolve()
         cwd.mkdir(parents=True, exist_ok=True)
         return ClaudeAgentOptions(
             system_prompt=SYSTEM_PROMPT,

@@ -30,8 +30,6 @@ Medium
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
 
 Low
-- [ ] **[R]** `SAVE_DIR = Path("saves")` depends on the folder you start the game from (`state.py:13`). Use a
-      path next to the package or a per-user data folder.
 - [ ] **[R]** Install: `requirements.txt` has only `>=` floors, `pytest` isn't listed, `claude-agent-sdk` (381 MB)
       is required even for API-key users, no `pyproject.toml`, and the README gives no Python version (3.10+)
       or venv step.
@@ -51,6 +49,8 @@ Low
 
 
 ## Done
+
+Saves go to the saves folder in the project (next to the code), wherever the game is started from; DUNGEON_SAVES still picks another folder.
 
 An unexpected error in a command or GM turn shows a message instead of closing the app, and dice expressions are capped (100 characters, 6-digit numbers), so /roll 1d20+<5000 digits> is refused.
 
