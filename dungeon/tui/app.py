@@ -686,7 +686,7 @@ class DungeonApp(App):
         try:
             outcome = commands.handle(self.state, self.dice, line)
         except Exception as e:  # noqa: BLE001 - one bad command must never close the whole game
-            outcome = commands.Outcome([error(escape(unexpected(e)))])
+            outcome = commands.Outcome([error(unexpected(e))])
         finally:
             self._to_screen(setattr, self, "busy", False)
         self._to_screen(self._command_done, outcome)
