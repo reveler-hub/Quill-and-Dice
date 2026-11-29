@@ -9,10 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[R]** Decide: some save fields can't be checked against anything (`heroic_inspiration`, `death.dead`,
-      `last_long_rest`, `pending_roll`), and copying a save before a risky roll and putting it back undoes
-      anything. Only a tamper seal (a checksum keyed to a secret kept outside the save) would show a save was
-      edited, and an open-source game can't make even that unbeatable.
 - [ ] **[V]** Bad `on_fail` damage dice in `request_roll` ("2d6 fire", "1d1000000") crash the app on a failed
       roll before it saves, so the player reloads and rerolls until they pass; with `half_on_success` even a
       success crashes (`commands.py:82`). Check the dice when the roll is asked for.
@@ -97,6 +93,8 @@ Low
 
 
 ## Done
+
+Decided against a tamper seal for saves: single-player, open source, and copying a save back would beat it anyway.
 
 An edited save can no longer set its own level (it comes from XP), subclass, extra skills or expertise, an impossible lineage, ability totals beyond what the level allows, untimed buffs during a fight, or a weakened fight (enemies get their stat block back, and a made-up one is only worth what its HP and attacks back up).
 
