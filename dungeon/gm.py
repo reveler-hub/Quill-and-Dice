@@ -148,8 +148,9 @@ class TurnResult:
 
 
 _SECOND_PERSON = re.compile(r"\byou(?:r|rs|rself|'re|'ll|'d|'ve)?\b", re.IGNORECASE)
-_RULES_TALK = re.compile(r"\b(?:rolls?|rolling|checks?|saving throws?|DC|uncertain|darkvision|request|tools?|"
-                         r"the player|PC)\b", re.IGNORECASE)
+_RULES_TALK = re.compile(r"\b(?:rolls?|rolling|checks?|saves?|saving throws?|DC|uncertain|darkvision|requests?|"
+                         r"tools?|asks?|call|advantage|disadvantage|initiative|stat block|the player|PC|"
+                         r"(?-i:STR|DEX|CON|INT|WIS|CHA|HP|AC|XP))\b", re.IGNORECASE)
 NOTE_MAX = 300
 
 

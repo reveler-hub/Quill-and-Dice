@@ -12,8 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[V]** The GM's notes to itself still reach the player sometimes ("Trap: dart or pit. Ask a DEX
-      save."); the filter misses words like "save" and "ask" (`gm.py:151`).
 - [ ] **[R]** A roll the GM asked for can't be cancelled, only replaced by a new one.
 - [ ] **[R]** Sanctuary and Invisibility have no effect in a fight; the GM has to narrate them.
 - [ ] **[R]** Suspected, not confirmed:
@@ -29,6 +27,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+More of the GM's notes to itself are held back ("Trap: dart or pit. Ask a DEX save."): the filter now knows save, ask, call, advantage, initiative, stat block and the ability, HP, AC and XP abbreviations.
 
 Hero names are limited to 40 characters (the name box, building a hero and loading a save), and save file names to 60, so a long name can always be saved.
 
