@@ -13,7 +13,6 @@ engine, and **[R]** means it was found by reading the code.
 ## Low
 
 - [ ] **[R]** Suspected, not confirmed:
-      - Treasure items like gems have no value limit.
       - GM tools aren't blocked while a roll is waiting, so the GM could cast Bless before the save.
       - When the GM runs Hide, it skips the "enemy right next to you" check.
       - A companion who leaves and rejoins can get Prayer of Healing again.
@@ -25,6 +24,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Treasure named with a value ("diamond (50,000 gp)") is refused when it is worth more than one treasure can be for the hero's level.
 
 Sanctuary and Invisibility work in a fight when cast on yourself: Sanctuary makes each attacker (opportunity attacks too) pass a WIS save or turn elsewhere, Invisibility gives the Invisible condition; both end when you attack, cast a spell or deal damage.
 

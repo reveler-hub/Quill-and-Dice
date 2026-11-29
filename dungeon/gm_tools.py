@@ -9,6 +9,7 @@ back in one short line.
 from __future__ import annotations
 
 import json
+import re
 
 from . import actions, combat, rules
 from .rules import titled
@@ -485,6 +486,15 @@ def _tier_cap(caps: dict[int, int], level: int) -> int:
     return caps[max(lvl for lvl in caps if lvl <= level)]
 
 
+def _stated_value(item: str) -> float:
+    """The worth written into a treasure's name, in gp: 'ruby (5,000 gp)' -> 5000, 'gem worth 2k gold' -> 2000."""
+    worth = 0.0
+    for num, k, unit in re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*(k|m)?\s*(gp|gold|pp|platinum)\b", item):
+        value = float(num.replace(",", "")) * {"": 1, "k": 1_000, "m": 1_000_000}[k]
+        worth = max(worth, value * (10 if unit in ("pp", "platinum") else 1))
+    return worth
+
+
 def new_reply(state: GameState) -> None:
     """The GM starts a new reply: the limits on what it can hand out start again."""
     state.gm_reply = {}
@@ -506,6 +516,10 @@ def _change_inventory(state, dice, a):
         if had + qty > cap:
             return [error(f"At most {cap} × {item} in one reply" + (f" ({had} given already)" if had else "")
                           + ". Give a sensible amount for the story.")]
+        worth = _stated_value(item) * qty
+        if worth > _tier_cap(GOLD_CAP, ch.level):
+            return [error(f"'{item}' ×{qty} is worth {worth:,g} gp, more than one treasure can be for a level "
+                          f"{ch.level} hero (at most {_tier_cap(GOLD_CAP, ch.level):,} gp).")]
         if magic and state.gm_reply.get("magic", 0) + qty > 2 * MAGIC_ITEM_CAP:
             return [error(f"At most {2 * MAGIC_ITEM_CAP} potions, scrolls and magic items in one reply. Save the "
                           "rest for later treasure.")]
