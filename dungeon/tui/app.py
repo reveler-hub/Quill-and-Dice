@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import re
+import signal
 import threading
 from pathlib import Path
 
@@ -461,6 +464,12 @@ class DungeonApp(App):
     def on_mount(self) -> None:
         actions.ask_reroll = self.ask_reroll
         actions.ask_choice = self.ask_choice
+        # Closing the terminal window (SIGHUP) or being told to stop (SIGTERM) quits like pressing quit: a popup
+        # takes its "no" answer and the command finishes and saves, so it can't undo a bad roll.
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGHUP, signal.SIGTERM) if hasattr(signal, "SIGHUP") else ():
+            with contextlib.suppress(NotImplementedError, RuntimeError):  # (not on every platform)
+                loop.add_signal_handler(sig, self.exit)
         if self.placeholder:
             self.new_game(first=True)  # the story starts once a hero is chosen
             return

@@ -12,13 +12,13 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[R]** Suspected, not confirmed:
-      - Killing the terminal at a popup can still lose a bad roll.
 
 ## New-player experience
 
 
 ## Done
+
+Closing the terminal window (SIGHUP) or a SIGTERM at a popup now quits like pressing quit, so the bad roll is kept. (A SIGKILL can't be caught.)
 
 Checked, left as is: with no GM connected (`DUNGEON_BACKEND=api` and no key), `/rest` still refuses during a fight, a waiting roll, or while grappled or restrained. It only skips the GM ruling on whether the spot is safe, which offline play has no one to make.
 

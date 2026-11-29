@@ -164,3 +164,34 @@ def test_quitting_at_a_popup_keeps_the_roll(saves):
         time.sleep(0.1)
     assert saved["pending_roll"] is None and saved["character"]["hp"] == hp - 6
     assert saved["character"]["heroic_inspiration"] is True
+
+
+def test_closing_the_terminal_at_a_popup_keeps_the_roll(saves):
+    """Closing the terminal window (SIGHUP) at the Heroic Inspiration question quits like pressing quit."""
+    import json
+    import os
+    import signal
+    import time
+
+    from dungeon import gm_tools
+    from dungeon.dice import Dice
+    from dungeon.tui.app import RerollPrompt
+    from tests.test_engine import Scripted
+    s = GameState(premade("wizard"), location="Pit")
+    s.character.heroic_inspiration = True
+    gm_tools.dispatch(s, Dice(), "request_roll", {"kind": "save", "stat": "dex", "dc": 25, "reason": "Pit trap!",
+                                                    "on_fail": {"damage": "2d6"}})
+    s.save()
+    path, hp = s.save_path(), s.character.hp
+    app = DungeonApp(dice=Dice(Scripted([2, 3, 3])))
+
+    async def hang_up(app, pilot):
+        os.kill(os.getpid(), signal.SIGHUP)
+        await pilot.pause(0.2)
+    run(app, [type_command("/save"), check(lambda a: isinstance(a.screen, RerollPrompt)), hang_up])
+    for _ in range(40):  # the command finishes on its own thread after the app has closed
+        saved = json.loads(path.read_text())
+        if saved["pending_roll"] is None:
+            break
+        time.sleep(0.1)
+    assert saved["pending_roll"] is None and saved["character"]["hp"] == hp - 6
