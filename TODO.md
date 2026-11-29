@@ -6,15 +6,13 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
-- [ ] **[V]** An edited save can set `level` (only clamped to 1-20, `character.py:478`), so a level 3 hero loads as
-      level 20 with everything the limits allow. Also kept as written: expertise in all skills, another class's
-      subclass, species and lineage, `heroic_inspiration`, `death.dead` (a dead hero comes back),
-      `last_long_rest`, `pending_roll`, effects during a fight, and the whole `encounter` (enemies at 1 HP, AC 1,
-      no attacks, `encounter.py:165`). See also the save's `story_summary` reaching the system prompt in
-      "Before going public".
 
 ## Medium
 
+- [ ] **[R]** Decide: some save fields can't be checked against anything (`heroic_inspiration`, `death.dead`,
+      `last_long_rest`, `pending_roll`), and copying a save before a risky roll and putting it back undoes
+      anything. Only a tamper seal (a checksum keyed to a secret kept outside the save) would show a save was
+      edited, and an open-source game can't make even that unbeatable.
 - [ ] **[V]** Bad `on_fail` damage dice in `request_roll` ("2d6 fire", "1d1000000") crash the app on a failed
       roll before it saves, so the player reloads and rerolls until they pass; with `half_on_success` even a
       success crashes (`commands.py:82`). Check the dice when the roll is asked for.
@@ -99,6 +97,8 @@ Low
 
 
 ## Done
+
+An edited save can no longer set its own level (it comes from XP), subclass, extra skills or expertise, an impossible lineage, ability totals beyond what the level allows, untimed buffs during a fight, or a weakened fight (enemies get their stat block back, and a made-up one is only worth what its HP and attacks back up).
 
 Killing the app at a popup (kill -9, closing the window on Windows) no longer undoes a roll: just before each popup the save records the command, the dice rolled so far and the answers given, and loading it plays the command again with "no" for the open popup (`dungeon/journal.py`).
 

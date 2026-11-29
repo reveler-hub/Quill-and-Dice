@@ -264,14 +264,14 @@ class GameState:
         c.spells = spells
         if c.concentration and c.concentration not in c.spells:
             c.concentration = c.concentration_until = None
-        if not self.encounter:  # in a fight the round-by-round buffs are fine; outside one, each needs its timer
-            keep = []
-            for e in dict.fromkeys(c.effects):
-                sp = S.SPELLS.get(e)
-                if e == "hidden" or sp and (e == c.concentration if sp.get("concentration") else
-                                            not sp.get("minutes") or e in c.effect_until):
-                    keep.append(e)
-            c.effects = keep
+        keep = []  # each buff needs its spell's timer (in a fight, Shield's one round needs none)
+        for e in dict.fromkeys(c.effects):
+            sp = S.SPELLS.get(e)
+            if e == "hidden" or (e == "shield spell" and self.encounter) or sp and (
+                    e == c.concentration if sp.get("concentration") else not sp.get("minutes") or e in c.effect_until):
+                keep.append(e)
+        c.effects = keep
+        if not self.encounter:
             for e, until in list(c.effect_until.items()):
                 most = S.SPELLS.get(e, {}).get("minutes")
                 if e not in c.effects or not most:
@@ -281,6 +281,8 @@ class GameState:
             if c.concentration and c.concentration_until is not None:
                 most = S.SPELLS.get(c.concentration, {}).get("minutes") or 1
                 c.concentration_until = min(int(c.concentration_until), self.clock + most)
+        if self.encounter:
+            self._sanitize_encounter()
         if c.aid and "aid" not in c.effects:  # Aid has run out (or was never cast)
             c.hp_max, c.aid = max(1, c.hp_max - c.aid), 0
             c.hp = min(c.hp, c.hp_max)
@@ -296,6 +298,45 @@ class GameState:
             comp.hp = max(0, min(int(comp.hp), comp.hp_max))
             comps.append(comp)
         self.companions = comps
+
+    def _sanitize_encounter(self) -> None:
+        """A fight in a save: enemies and companions keep their stat block (an edited AC 1 or no attacks goes
+        back), and a made-up enemy is only worth what its HP and attacks back up."""
+        from . import combat, rules
+        from .data import monsters as M
+        enc = self.encounter
+        players = [c for c in enc.combatants if c.is_player]
+        if len(players) != 1 or not enc.combatants:
+            self.encounter = None  # not a fight the game can carry on
+            return
+        companions = {c.name: c for c in self.companions}
+        for m in enc.combatants:
+            if m.is_player:
+                continue
+            comp = companions.get(m.name) if m.ally else None
+            custom = comp.custom if comp else None
+            if custom or m.kind in M.MONSTERS:
+                fresh = combat.make_monster(m.kind, m.name, m.id, custom)
+                for key in ("hp_max", "ac", "mods", "attacks", "multiattack", "resist", "immune", "vulnerable",
+                            "saves", "traits", "condition_immune", "speed", "size", "ctype", "prefers"):
+                    setattr(m, key, getattr(fresh, key))
+                if not m.ally:
+                    m.xp = fresh.xp
+                if comp:
+                    m.hp_max += comp.aid
+            elif not m.ally:  # made up: worth what its HP and attacks are worth
+                atk = m.melee_attack or m.ranged_attack
+                try:
+                    cr = combat._custom_cr("8", m.hp_max, int(atk["bonus"]), str(atk["damage"]), m.multiattack) \
+                        if atk else "0"
+                except (KeyError, ValueError, TypeError):  # (unreadable dice count as no attack)
+                    cr = "0"
+                m.xp = min(int(m.xp), rules.CR_XP[cr])
+            if m.ally:
+                m.xp = 0
+            m.hp = max(0, min(int(m.hp), m.hp_max))
+        enc.round = max(1, int(enc.round))
+        enc.turn = max(0, min(int(enc.turn), len(enc.combatants) - 1))
 
     def companion(self, query: str | None) -> Companion | None:
         """Find a companion by name, or part of it ("sildar" finds "Sildar Hallwinter")."""

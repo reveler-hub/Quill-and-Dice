@@ -478,7 +478,18 @@ class Character:
         self.level = clamp(self.level, 1, 20)
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
         self.xp = max(0, int(self.xp)) if self.level >= 19 else clamp(self.xp, 0, rules.XP_THRESHOLDS[self.level + 1] - 1)
+        self.level = min(self.level, rules.level_for_xp(self.xp))  # levels only come from XP
+        data = C.CLASSES[self.cls]
+        self.subclass = data.get("subclass") if self.level >= 3 else None  # each class has one subclass here
+        options = self._lineages()
+        if self.lineage not in options:
+            self.lineage = options[0] if options else None
         self.abilities = {ab: clamp(self.abilities.get(ab, 10), 1, 20) for ab in rules.ABILITIES}
+        # the standard array (72 in all), +3 from the background and +2 for each Ability Score Improvement
+        most = 72 + 3 + 2 * sum(lvl <= self.level for lvl in C.asi_levels(self.cls))
+        while sum(self.abilities.values()) > most:
+            top = max(self.abilities, key=self.abilities.get)
+            self.abilities[top] -= 1
         self.aid = clamp(self.aid, 0, 40)  # Aid from a level 9 slot: +40
         if self.aid and "aid" not in self.effects:
             self.hp_max, self.aid = self.hp_max - self.aid, 0
@@ -494,6 +505,10 @@ class Character:
         self.slots_used = [clamp(u, 0, slots[i]) for i, u in enumerate((list(self.slots_used) + [0] * 9)[:9])]
         self.used = {k: max(0, int(v)) for k, v in self.used.items()}
         self.feats = self._allowed_feats()
+        # skills: the class's picks, two from the background and one from the species (three more for Skilled)
+        most = len(data["skills"]) + 2 + 1 + (3 if "skilled" in self.feats else 0)
+        self.skill_profs = [sk for sk in dict.fromkeys(self.skill_profs) if sk in rules.SKILLS][:most]
+        self.expertise = [sk for sk in dict.fromkeys(self.expertise) if sk in self.skill_profs][:self._expertise_count()]
         self.save_profs = self._allowed_saves()
         self.inventory = [self._fair_item(i) for i in self.inventory if int(i.qty) > 0]
         for slot in ("armor", "weapon"):  # what's worn or held keeps up with any renamed item
@@ -525,6 +540,19 @@ class Character:
                 continue
             out.append(f)
         return out
+
+    def _lineages(self) -> list[str]:
+        """The lineages, ancestries or legacies this hero's species offers (empty if it has none)."""
+        sp = self.species_data
+        return list(sp.get("lineages") or sp.get("ancestries") or sp.get("legacies") or {})
+
+    def _expertise_count(self) -> int:
+        """Rogue: 2, and 2 more at level 6. Ranger: 1 at level 2 (Deft Explorer), 2 more at level 9."""
+        if self.cls == "rogue":
+            return 2 + (2 if self.level >= 6 else 0)
+        if self.cls == "ranger":
+            return (1 if self.level >= 2 else 0) + (2 if self.level >= 9 else 0)
+        return 0
 
     def _allowed_saves(self) -> list[str]:
         """The class's saving throws, WIS and CHA for a level 15 rogue (Slippery Mind), and one from Resilient."""
