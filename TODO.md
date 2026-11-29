@@ -30,7 +30,6 @@ Medium
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
 
 Low
-- [ ] **[R]** The README screenshot shows a "Half-Elf Ranger"; Thalia is a Wood Elf now. Retake it.
 - [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
       `.env` and `*.log` explicitly.
 - [ ] **[R]** Not verified: compaction drops the front of the history, which may upset the API's checks on
@@ -38,6 +37,8 @@ Low
 
 
 ## Done
+
+New README screenshot of Quill & Dice (uploaded on GitHub), replacing the old one that showed a Half-Elf Ranger.
 
 Renamed the branch to main and made it GitHub's default (the old branch is deleted). Still to decide: whether TODO.md should be public.
 
