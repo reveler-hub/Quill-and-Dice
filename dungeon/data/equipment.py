@@ -116,10 +116,16 @@ THROWABLES: dict[str, dict] = {
 THROWABLE_ALIASES = {"acid": "vial of acid", "oil": "flask of oil", "flasks of oil": "flask of oil"}
 
 
+def clean_name(name: str) -> str:
+    """'Potion_of  Healing' -> 'potion of healing': the one spelling an item is stored and checked under."""
+    return " ".join(str(name).lower().replace("_", " ").split())
+
+
 def split_magic(name: str) -> tuple[str, int]:
     """'studded leather +1' -> ('studded leather', 1). Plain names get 0. 'Leather Armor' -> 'leather'."""
-    m = re.fullmatch(r"(.+?)\s*\+(\d)", name.lower().strip())
-    base, bonus = (m.group(1), int(m.group(2))) if m else (name.lower().strip(), 0)
+    name = clean_name(name)
+    m = re.fullmatch(r"(.+?)\s*\+(\d+)", name)
+    base, bonus = (m.group(1), int(m.group(2))) if m else (name, 0)
     if base.endswith(" armor") and base[:-6] in ARMOR:
         base = base[:-6]
     return base, bonus

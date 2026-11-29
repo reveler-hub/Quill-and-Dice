@@ -13,7 +13,7 @@ from .dice import signed
 
 
 def _item_name(name: str) -> str:
-    return " ".join(name.lower().replace("_", " ").split())
+    return E.clean_name(name)
 
 
 @dataclass

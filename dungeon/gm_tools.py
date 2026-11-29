@@ -416,6 +416,7 @@ def _change_inventory(state, dice, a):
     ch = state.character
     events = []
     item, qty = a.get("item"), int(a.get("qty", 1))
+    item = item and E.clean_name(item)  # check the name it'll be stored under
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
         if E.split_magic(item)[1] > MAGIC_BONUS_CAP:

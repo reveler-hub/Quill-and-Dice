@@ -9,9 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Odd spellings get past the 3-potion/scroll limit: `potion_of_healing_(supreme)` ×20,
-      `potion  of  healing`, `spell_scroll_(fireball)`. The limit checks the raw name, `add_item` stores the
-      cleaned-up one (`gm_tools.py:423`, `character.py:333`).
 - [ ] **[V]** A half-failed `change_inventory` keeps the item: it's added before the gold is checked, so
       "buying" plate with 8 gp errors but the plate stays. Check everything first, then apply it all or
       nothing (`gm_tools.py:426`, `:447`).
@@ -57,6 +54,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Odd spellings (`potion_of_healing_(supreme)`, double spaces, `+10`) no longer get past the item limits: names are cleaned before they are checked.
 
 - [x] A shield and a two-handed weapon (greatsword, longbow) don't go together: strapping on a shield slings
       the two-handed weapon on your back and readies a one-handed one, and attacking with it is refused until
