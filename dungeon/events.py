@@ -18,6 +18,12 @@ class Event:
     gm: str | None = None
 
 
+def untagged(text: str) -> str:
+    """Text with its angle brackets swapped for look-alikes, so nothing in it can open or close one of the
+    app's blocks: a hero's name or the player's words can't pretend to be <mechanics> or <state>."""
+    return text.replace("<", "‹").replace(">", "›")
+
+
 def error(text: str) -> Event:
     """A refusal. Its text is plain (it often repeats what the player typed), so brackets show as typed."""
     return Event("error", f"[b #f7768e]✗[/] {escape(text)}")

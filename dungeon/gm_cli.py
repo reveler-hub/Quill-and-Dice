@@ -24,7 +24,7 @@ from pathlib import Path
 from . import gm_tools
 from . import state as state_mod
 from .dice import Dice
-from .events import Event
+from .events import Event, untagged
 from .gm import (
     DEFAULT_EFFORT,
     SYSTEM_PROMPT,
@@ -188,7 +188,7 @@ class CLIGameMaster:
             self._events += events
             if self._callbacks.get("on_events"):
                 self._callbacks["on_events"](events)
-            result = {"content": [{"type": "text", "text": summary}]}
+            result = {"content": [{"type": "text", "text": untagged(summary)}]}
             if summary.startswith("error"):
                 result["is_error"] = True
             return result

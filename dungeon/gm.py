@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 from . import gm_tools
 from .dice import Dice
-from .events import Event
+from .events import Event, untagged
 from .state import GameState
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -285,7 +285,8 @@ class GameMaster:
                     result.events += events
                     if on_events:
                         on_events(events)
-                    tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": summary,
+                    tool_results.append({"type": "tool_result", "tool_use_id": block.id,
+                                         "content": untagged(summary),
                                          **({"is_error": True} if summary.startswith("error") else {})})
                 history.append({"role": "user", "content": tool_results})
                 safe = len(history)
@@ -415,10 +416,7 @@ def recap_block(state: GameState) -> dict | None:
     return {"type": "text", "text": f"<recap>\n{_untagged(state.story_summary)}\n</recap>"}
 
 
-def _untagged(text: str) -> str:
-    """Text with its angle brackets swapped for look-alikes, so nothing in it can open or close one of the
-    app's blocks: a hero's name or the player's words can't pretend to be <mechanics> or <state>."""
-    return text.replace("<", "‹").replace(">", "›")
+_untagged = untagged
 
 
 def user_blocks(state: GameState, last_sent: tuple[str, str] | None, player_text: str | None,

@@ -33,8 +33,6 @@ Low
 - [ ] **[R]** The README screenshot shows a "Half-Elf Ranger"; Thalia is a Wood Elf now. Retake it.
 - [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
       `.env` and `*.log` explicitly.
-- [ ] **[R]** Other text reaching the GM untouched: tool results keep angle brackets (`gm.py:281`,
-      `gm_cli.py:154`), and a shared save's `story_summary` and `gm_history` are trusted as they are.
 - [ ] **[R]** Wizards of the Coast names beyond the SRD: "Sildar Hallwinter" (`README:115`, `state.py:301`,
       tests) and "The road to Phandal" (`app.py:816`) come from *Lost Mine of Phandelver*. "Dungeons & Dragons"
       appears in the system prompt and docs. The SRD licence gives no trademark rights: use original names and
@@ -46,6 +44,8 @@ Low
 
 
 ## Done
+
+Tool results reach the GM with angle brackets swapped (both backends), and a loaded save's GM history is checked: well formed, cut back to the last complete exchange, and any app-style block that isn't where the game writes one is defused; the recap was already a tagged block. (A forged save can still say anything in the GM's own words: whoever loads a shared save trusts its author.)
 
 requirements.txt pins the tested versions (~=) with a note on what each is for and that Python 3.10+ is needed; the README gives the venv steps and says tests need pytest installed separately. (No pyproject.toml: the game runs from a clone.)
 

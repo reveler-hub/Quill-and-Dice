@@ -11,6 +11,8 @@ from __future__ import annotations
 import dataclasses
 import re
 
+from .events import untagged
+
 _BAD = object()
 _SIMPLE = {"int": (int,), "float": (int, float), "str": (str,), "bool": (bool, int), "None": (type(None),),
            "Any": (object,), "object": (object,)}
@@ -85,3 +87,65 @@ def fit_each(cls, items) -> list:
         except (ValueError, TypeError):
             continue
     return out
+
+
+# The app's own blocks in the player's turns, as the game writes them: the inside never has angle brackets.
+_APP_BLOCK = re.compile(r"<(sheet|state|mechanics|player|recap)>\n[^<>]*\n</\1>", re.DOTALL)
+
+
+def clean_history(history) -> list[dict]:
+    """A saved conversation with the GM, as the game itself would have written it. In the player's turns, text
+    that isn't one of the app's own blocks, and every tool result, has its angle brackets swapped, so a save
+    passed around can't hold fake app output (a made-up <mechanics> granting gold). It's cut back to the last
+    complete exchange before anything malformed (or a turn the app was closed during), so the API never
+    refuses it: what's cut, the GM picks up again from the state and recap."""
+    out, waiting, good = [], set(), 0
+    for i, m in enumerate(history if isinstance(history, list) else []):
+        content = m.get("content") if isinstance(m, dict) else None
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
+        if (m.get("role") if isinstance(m, dict) else None) != ("user" if i % 2 == 0 else "assistant") \
+                or not isinstance(blocks, list) or not blocks or not all(isinstance(b, dict) for b in blocks):
+            break
+        kept = [_clean_block(m["role"], b, waiting) for b in blocks]
+        if m["role"] == "user" and None not in kept:
+            kept = _in_order(kept)
+        if None in kept or (m["role"] == "user" and waiting):
+            break  # something the game never writes, or a tool call left without its result
+        if m["role"] == "assistant":
+            waiting = {b["id"] for b in kept if b.get("type") == "tool_use"}
+        out.append({**m, "content": kept if not isinstance(content, str) else kept[0]["text"]})
+        if m["role"] == "assistant" and not waiting:
+            good = len(out)
+    return out[:good]
+
+
+_ORDER = {"recap": 0, "sheet": 1, "state": 2, "mechanics": 3, "player": 4}
+
+
+def _in_order(blocks: list[dict]) -> list[dict]:
+    """The game writes a player's turn as recap, sheet, state, mechanics, then their words, each at most once:
+    an app block out of that order (a <mechanics> after the player's words) wasn't written by the game."""
+    out, last = [], -1
+    for b in blocks:
+        tag = _APP_BLOCK.fullmatch(b["text"]) if b.get("type") == "text" else None
+        rank = _ORDER[tag.group(1)] if tag else 4
+        if tag and rank <= last:
+            b = {**b, "text": untagged(b["text"])}
+        last = max(last, rank)
+        out.append(b)
+    return out
+
+
+def _clean_block(role: str, b: dict, waiting: set) -> dict | None:
+    kind = b.get("type")
+    if role == "user" and kind == "text" and isinstance(b.get("text"), str):
+        text = b["text"]
+        return {**b, "text": text if _APP_BLOCK.fullmatch(text) or not re.search("[<>]", text) else untagged(text)}
+    if role == "user" and kind == "tool_result" and b.get("tool_use_id") in waiting \
+            and isinstance(b.get("content"), str):
+        waiting.discard(b["tool_use_id"])
+        return {**b, "content": untagged(b["content"])}
+    if role == "assistant" and (kind in ("text", "thinking", "redacted_thinking")
+                                or (kind == "tool_use" and isinstance(b.get("id"), str))):
+        return b
+    return None

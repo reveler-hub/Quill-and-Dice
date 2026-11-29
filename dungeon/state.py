@@ -214,7 +214,7 @@ class GameState:
 
     @classmethod
     def from_dict(cls, d: dict) -> GameState:
-        from .fit import fit, fit_each  # (checks a hand-edited save's types)
+        from .fit import clean_history, fit, fit_each  # (checks a hand-edited save)
         d = fit(cls, d)
         st = cls(
             character=Character.from_dict(d["character"]),
@@ -223,7 +223,7 @@ class GameState:
             companions=fit_each(Companion, d.get("companions", [])),
             location=d.get("location", "Unknown"), day=d.get("day", 1),
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
-            log=d.get("log", []), gm_history=d.get("gm_history", []),
+            log=d.get("log", []), gm_history=clean_history(d.get("gm_history", [])),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
             gm_session_id=d.get("gm_session_id"), last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
             former_companions=d.get("former_companions") or {},
