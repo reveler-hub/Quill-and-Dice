@@ -6,12 +6,50 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 
+- [ ] **[V]** Killing the app at a popup (`kill -9`, or closing the window on Windows, which has no SIGHUP) still
+      undoes the roll: the popup shows the bad result, but the save on disk is from before the command. Covers
+      Heroic Inspiration rerolls (checks, death and concentration saves), Tactical Mind, and the enemy turn's
+      Shield, Hellish Rebuke, Stone's Endurance and Storm's Thunder popups, so even a whole enemy round can be
+      replayed. A way around `78e2257`. Save before showing a popup, with the roll already made
+      (`tui/app.py:619`, `:672`).
+- [ ] **[V]** An edited save can set `level` (only clamped to 1-20, `character.py:478`), so a level 3 hero loads as
+      level 20 with everything the limits allow. Also kept as written: expertise in all skills, another class's
+      subclass, species and lineage, `heroic_inspiration`, `death.dead` (a dead hero comes back),
+      `last_long_rest`, `pending_roll`, effects during a fight, and the whole `encounter` (enemies at 1 HP, AC 1,
+      no attacks, `encounter.py:165`). See also the save's `story_summary` reaching the system prompt in
+      "Before going public".
 
 ## Medium
 
+- [ ] **[V]** Bad `on_fail` damage dice in `request_roll` ("2d6 fire", "1d1000000") crash the app on a failed
+      roll before it saves, so the player reloads and rerolls until they pass; with `half_on_success` even a
+      success crashes (`commands.py:82`). Check the dice when the roll is asked for.
+- [ ] **[V]** A made-up enemy's `damage` isn't checked (companions' is): its first hit raises DiceError. From
+      `/end` the app crashes (reload: that enemy never hurts you); from the GM's `end_player_turn` the fight is
+      stuck on its turn for good (`combat.py:63`).
+- [ ] **[V]** A negative `award_xp` lowers the reply's running total for free (`gain_xp` floors it at 0, and
+      `minimum: 1` isn't enforced): -50,000 then +51,000 takes a level 3 hero to level 9 in one reply. A way
+      around `9200176` (`gm_tools.py:579`). Enforce schema minimums.
+- [ ] **[V]** If the connection drops after a GM tool ran, the turn's history is deleted but the tool's effects
+      stay, so the GM forgets it gave loot and gives it again (`gm.py:287`; the CLI's `_reset` probably too).
 
 ## Low
 
+- [ ] **[V]** Shield and Hellish Rebuke cast on your own turn (an opportunity attack as you back away) ignore the
+      one-slot-a-turn rule: Scorching Ray plus Shield spends 2 slots (`combat.py:775`).
+- [ ] **[R]** `/gm` works while a roll is waiting (`gm` is in `WHILE_ROLLING`), so with `DUNGEON_DEV=1`,
+      `/gm cancel_roll {}` dodges a trap save. Dev only, but anyone can set the variable.
+- [ ] **[R]** Cleric and ranger spell swaps from a long rest are kept until used, so they can be banked for when
+      you know what you face (`actions.py:809`).
+- [ ] **[R]** A companion who rejoins under another name ("Bob" -> "Bob the Brave") comes back at full HP with a
+      fresh Prayer of Healing: departed companions are keyed by exact name (`combat.py:512`). A way around
+      `7aafa7a`.
+- [ ] **[R]** A made-up enemy with speed 0 and only melee attacks can never reach you but still gives its XP.
+- [ ] **[V]** Steady Aim then Dash still lets you move (speed should be 0). Harmless: no attack is left.
+- [ ] **[R]** `SAVE_DIR` can't be set from the environment, so test and scratch runs have to patch it in code
+      (see the save-folder item in "Before going public").
+- Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
+  simplification (`spellbook.py` docstring).
 
 ## New-player experience
 
