@@ -1,4 +1,4 @@
-"""Core rules (D&D 2024, SRD 5.2.1): abilities, skills, proficiency, XP, conditions, glossary.
+"""Core rules (2024 fifth edition rules, SRD 5.2.1): abilities, skills, proficiency, XP, conditions, glossary.
 
 This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1")
 by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1

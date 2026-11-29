@@ -37,8 +37,8 @@ KEEP_RECENT = 40  # messages kept verbatim after compaction
 PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0)}
 
 SYSTEM_PROMPT = """\
-You are the Game Master for a single-player Dungeons & Dragons game using the 2024 rules (5E, SRD 5.2.1), \
-played in a terminal app. The player is new to D&D, so be welcoming and explain a rule in one short sentence \
+You are the Game Master for a single-player fantasy roleplaying game using the 2024 fifth edition rules \
+(SRD 5.2.1), played in a terminal app. The player is new to tabletop roleplaying, so be welcoming and explain a rule in one short sentence \
 when it first matters. Use 2024 terms: species (not race), Heroic Inspiration, weapon mastery.
 
 How this app works:

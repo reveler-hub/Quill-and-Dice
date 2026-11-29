@@ -1,4 +1,4 @@
-"""The player character: stored stats plus everything derived from them (D&D 2024 rules)."""
+"""The player character: stored stats plus everything derived from them (2024 fifth edition rules)."""
 
 from __future__ import annotations
 

@@ -120,7 +120,7 @@ The rules are the 2024 versions from SRD 5.2.1. The main differences from the ol
 **Companions.** When an NPC agrees to travel with you, the GM can add them as a companion (using a stat block
 from the monster list, such as a *tough* for a guard). They fight beside you in every fight, and the app runs
 their turns. Monsters can attack them too, and at 0 HP they're down, not dead. Their HP carries between
-fights. You can heal them (`/cast cure wounds on sildar`, or a cleric's Divine Spark), and rests heal them.
+fights. You can heal them (`/cast cure wounds on bram`, or a cleric's Divine Spark), and rests heal them.
 
 **Spell scrolls.** A scroll of a spell on your class's list can be read (`/read spell scroll at goblin`) to cast
 it without a spell slot, using the scroll's own save DC and attack bonus. Then it crumbles to dust.

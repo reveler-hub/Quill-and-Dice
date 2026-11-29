@@ -153,7 +153,7 @@ def test_fireball_hits_far_enemies_but_not_next_to_you():
 def test_aid_raises_max_hp_for_you_and_companions_then_wears_off():
     from dungeon import gm_tools
     s, d = caster("cleric", 3)
-    gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Sildar", "kind": "tough"})
+    gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Bram", "kind": "tough"})
     hp, comp = s.character.hp_max, s.companions[0]
     comp_max = comp.hp_max
     commands.handle(s, d, "/cast aid")

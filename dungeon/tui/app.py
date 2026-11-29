@@ -830,7 +830,7 @@ class DungeonApp(App):
         self.notify(f"Saved to {path}")
 
 
-START_LOCATION = "The road to Phandal"
+START_LOCATION = "The road to Millbrook"
 
 
 def unexpected(e: Exception) -> str:

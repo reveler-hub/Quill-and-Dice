@@ -1,4 +1,4 @@
-"""Combat: initiative, turns, attacks, spells and monster turns, all run locally (D&D 2024 rules).
+"""Combat: initiative, turns, attacks, spells and monster turns, all run locally (2024 fifth edition rules).
 
 Distance is kept simple. Each enemy is either "close" (within the player's reach) or "far"
 (about 30 feet off: you need a bow, a thrown weapon or a spell). A melee monster at far moves
@@ -484,7 +484,7 @@ def _ally_combatant(comp: Companion, n: int) -> Combatant:
 STUNT_DAMAGE = {1: "4d10", 5: "10d10", 11: "18d10", 17: "24d10"}
 
 
-MAX_COMPANIONS = 3  # with the hero, a party of four: the size D&D adventures are made for
+MAX_COMPANIONS = 3  # with the hero, a party of four: the size fifth edition adventures are made for
 
 
 def _companion_limits(state: GameState, custom: dict) -> tuple[dict, list[str]]:
@@ -548,7 +548,7 @@ def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: d
 
 def _former_key(state: GameState, name: str) -> str | None:
     """Which companion who left this is, if any: by name, or a longer or shorter form of it ("Bob" coming back
-    as "Bob the Brave", or "Sildar Hallwinter" as "Sildar"), so a new title doesn't make them fresh again."""
+    as "Bob the Brave", or "Bram Holloway" as "Bram"), so a new title doesn't make them fresh again."""
     words = set(re.findall(r"\w+", name.lower())) - {"the", "of", "a", "an", "sir", "lady", "lord"}
     for key in state.former_companions:
         theirs = set(re.findall(r"\w+", key)) - {"the", "of", "a", "an", "sir", "lady", "lord"}

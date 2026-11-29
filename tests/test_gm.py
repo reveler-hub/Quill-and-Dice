@@ -316,7 +316,7 @@ def test_fights_are_rated_against_the_2024_xp_budget():
         ["Trivial", "Low", "Moderate", "High", "Deadly (over the High budget)"]
     s, d = game()
     assert "Fight XP budget (level 3 hero): Low 150, Moderate 225, High 400" in s.summary_for_gm()
-    gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Sildar", "kind": "tough"})
+    gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Bram", "kind": "tough"})
     assert "(level 3 hero + 1 companion): Low 225, Moderate 337, High 600" in s.summary_for_gm()
     result, _ = gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "gnoll warrior", "count": 3}]})
     assert "Fight difficulty: Moderate (300 XP of enemies" in result

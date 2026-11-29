@@ -361,7 +361,7 @@ class GameState:
             [(m.name.split(), m.hp, m.hp_max) for m in self.encounter.combatants]
 
     def companion(self, query: str | None) -> Companion | None:
-        """Find a companion by name, or part of it ("sildar" finds "Sildar Hallwinter")."""
+        """Find a companion by name, or part of it ("bram" finds "Bram Holloway")."""
         q = " ".join((query or "").lower().split())
         if not q:
             return None

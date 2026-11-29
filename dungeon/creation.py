@@ -1,4 +1,4 @@
-"""Build your own hero, one question at a time (D&D 2024 rules).
+"""Build your own hero, one question at a time (2024 fifth edition rules).
 
 The questions go through two callbacks, so the same steps run in the TUI (as popups) and in tests (as a
 script): ask(title, body, options) returns the chosen index (or None to give up), and ask_name(default)

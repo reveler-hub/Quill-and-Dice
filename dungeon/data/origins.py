@@ -1,4 +1,4 @@
-"""Character origins: species, backgrounds and feats (D&D 2024 rules).
+"""Character origins: species, backgrounds and feats (2024 fifth edition rules).
 
 This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1")
 by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1
