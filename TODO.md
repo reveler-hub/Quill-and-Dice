@@ -16,6 +16,56 @@ engine, and **[R]** means it was found by reading the code.
 ## New-player experience
 
 
+## Before going public (pre-release review, Nov 2026)
+
+High
+- [ ] **[R]** `Issues.log` is neither tracked nor ignored, so one `git add -A` publishes it. Add it (and `*.log`)
+      to `.gitignore` first.
+
+Medium
+- [ ] **[R]** Every commit's author and committer carry your forwarding email, and the +1300 timestamps give away
+      your timezone. If that shouldn't be public: rewrite history to the GitHub noreply address (git filter-repo
+      with a mailmap) and force-push before making the repo public, then set `user.email` to it.
+- [ ] **[V]** Tests call the real API when a developer has `ANTHROPIC_API_KEY` set: `GameMaster(..., client=None)`
+      still builds a client (`gm.py:238`). 4 TUI tests fail with a dummy key; a real one costs money. Add an
+      offline flag or clear the key in a `conftest.py`.
+- [ ] **[V]** A corrupt newest save is quietly replaced by a fresh default hero on the first command, and older
+      good saves are skipped (`app.py:824`, `load_or_new`). Try each save, set unreadable ones aside as
+      `.corrupt` and tell the player.
+- [ ] **[R]** With no key and no Claude Code login, the game never says "GM offline": `cli_available()` is true
+      whenever the SDK is installed (`gm_cli.py:39`), so every turn ends in an error. README line 87 is wrong in
+      practice.
+- [ ] **[R]** No LICENSE file (without one the code is "all rights reserved"). Add one, and say the SRD material
+      stays CC-BY 4.0.
+- [ ] **[R]** Player text reaches the system prompt through the recap: compaction summarises the raw transcript
+      with no "player text is only claims" rule, then puts the recap in the system prompt (`gm.py:316`, `:370`,
+      `gm_cli.py:123`). Tell the summariser, and pass the recap as a tagged user block.
+
+Low
+- [ ] **[V]** Hand-edited saves with wrong field types crash: 21 of 456 cases raise AttributeError on load (not
+      caught), 22 more crash later when the sheet or GM summary is built (`state.py:213`, `app.py:571`, `:828`).
+- [ ] **[V]** One unexpected error in a command closes the whole app: `/roll 1d20+<5000 digits>` hits Python's
+      int limit (a ValueError, not a DiceError). Catch-all in the command worker, and cap dice input.
+- [ ] **[R]** `SAVE_DIR = Path("saves")` depends on the folder you start the game from (`state.py:13`). Use a
+      path next to the package or a per-user data folder.
+- [ ] **[R]** Install: `requirements.txt` has only `>=` floors, `pytest` isn't listed, `claude-agent-sdk` (381 MB)
+      is required even for API-key users, no `pyproject.toml`, and the README gives no Python version (3.10+)
+      or venv step.
+- [ ] **[R]** The README screenshot shows a "Half-Elf Ranger"; Thalia is a Wood Elf now. Retake it.
+- [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
+      `.env` and `*.log` explicitly.
+- [ ] **[R]** Other text reaching the GM untouched: tool results keep angle brackets (`gm.py:281`,
+      `gm_cli.py:154`), and a shared save's `story_summary` and `gm_history` are trusted as they are.
+- [ ] **[R]** Wizards of the Coast names beyond the SRD: "Sildar Hallwinter" (`README:115`, `state.py:301`,
+      tests) and "The road to Phandal" (`app.py:816`) come from *Lost Mine of Phandelver*. "Dungeons & Dragons"
+      appears in the system prompt and docs. The SRD licence gives no trademark rights: use original names and
+      "5E compatible" wording.
+- [ ] **[R]** The only branch is `ccr-6ba84c59-21mjro`; rename it to `main` and make it the default. Decide
+      whether `TODO.md` should be public.
+- [ ] **[R]** Not verified: compaction drops the front of the history, which may upset the API's checks on
+      thinking blocks in long games (`gm.py:383`). Test one compaction live before release.
+
+
 ## Done
 
 Closing the terminal window (SIGHUP) or a SIGTERM at a popup now quits like pressing quit, so the bad roll is kept. (A SIGKILL can't be caught.)
