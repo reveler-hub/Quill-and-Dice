@@ -12,7 +12,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Low
 
-- [ ] **[R]** Sanctuary and Invisibility have no effect in a fight; the GM has to narrate them.
 - [ ] **[R]** Suspected, not confirmed:
       - Treasure items like gems have no value limit.
       - GM tools aren't blocked while a roll is waiting, so the GM could cast Bless before the save.
@@ -26,6 +25,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Sanctuary and Invisibility work in a fight when cast on yourself: Sanctuary makes each attacker (opportunity attacks too) pass a WIS save or turn elsewhere, Invisibility gives the Invisible condition; both end when you attack, cast a spell or deal damage.
 
 The GM can take back a roll it asked for (`cancel_roll`), for when the player changes their mind before rolling.
 

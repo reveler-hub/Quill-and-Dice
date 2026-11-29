@@ -332,6 +332,9 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
         ch.effects.remove(spell)
     if spell == "hunter's mark":
         ch.marked = None
+    if spell == "invisibility" and "invisible" in ch.conditions and not ch.hide_invisible:
+        ch.conditions.remove("invisible")
+        ch.condition_timers.pop("invisible", None)
     freed = [info(f"[dim]{', '.join(released)} {'is' if len(released) == 1 else 'are'} free of it.[/dim]",
                   f"{', '.join(released)} freed")] if released else []
     if expired:

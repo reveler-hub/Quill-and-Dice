@@ -411,6 +411,16 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events.append(Event("combat", f"{m.name} disengages and scrambles out of your reach (Nimble Escape).",
                             f"{m.name} disengages and backs off (Nimble Escape)"))
 
+    warded = False  # Sanctuary: it failed its save, so it can't attack the player this turn
+    if victim is None:
+        warded, ev = _sanctuary_holds(state, dice, m)
+        events += ev
+        if warded:
+            others = state.encounter.active_allies()
+            if not others:
+                return events + _tick(m, state, dice)
+            victim = others[dice.roll(f"1d{len(others)}").total - 1] if len(others) > 1 else others[0]
+            events.append(Event("combat", f"   It turns on {victim.name} instead.", f"{m.name} attacks {victim.name}"))
     was_bloodied = ch.bloodied
     for _ in range(max(1, m.multiattack)):
         atk, adv = _choose_attack(state, m, near)
@@ -425,7 +435,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 break
             if not victim.active:  # it falls: the rest of the attacks go to someone else
                 victim = _pick_victim(state, dice, m)
-                if victim is None and (ch.hp <= 0 or ch.death.dead):
+                if victim is None and (ch.hp <= 0 or ch.death.dead or warded):
                     break
             continue
         hp_before = ch.hp
@@ -973,8 +983,11 @@ def _opportunity_attack(state: GameState, dice: Dice, m: Combatant) -> list[Even
     if not m.active or m.reaction_used or rules.cannot_act(m.conditions) or not m.melee_attack:
         return []
     m.reaction_used = True
+    warded, ev = _sanctuary_holds(state, dice, m)
+    if warded:
+        return ev
     atk, _ = _choose_attack(state, m, True)
-    return ([Event("combat", f"[#e0af68]⚡ {m.name} strikes as you pull away (opportunity attack)![/]",
+    return ev + ([Event("combat", f"[#e0af68]⚡ {m.name} strikes as you pull away (opportunity attack)![/]",
                    f"{m.name} makes an opportunity attack")]
             + _monster_attack(state, dice, m, atk or m.melee_attack))
 
@@ -1603,10 +1616,30 @@ def _mastery(state: GameState, dice: Dice, t: Combatant, wname: str, mastery: st
 
 
 def _reveal(state: GameState) -> list[Event]:
-    """Attacking or casting gives away a hidden player."""
-    if not actions.end_hiding(state):
-        return []
-    return [info("[dim]You're no longer hidden.[/dim]", "PC is no longer hidden")]
+    """Attacking, casting or dealing damage gives away a hidden player, and ends Invisibility and Sanctuary."""
+    ch, events = state.character, []
+    if actions.end_hiding(state):
+        events.append(info("[dim]You're no longer hidden.[/dim]", "PC is no longer hidden"))
+    if "invisibility" in ch.effects:
+        actions.drop_concentration(state)
+        events.append(info("[#bb9af7]You flicker back into sight: Invisibility ends.[/]", "PC's Invisibility ends"))
+    if "sanctuary" in ch.effects:
+        ch.effects.remove("sanctuary")
+        ch.effect_until.pop("sanctuary", None)
+        events.append(info("[#bb9af7]Your Sanctuary ward fades.[/]", "PC's Sanctuary ends"))
+    return events
+
+
+def _sanctuary_holds(state: GameState, dice: Dice, m: Combatant) -> tuple[bool, list[Event]]:
+    """Sanctuary: a monster about to attack the warded player makes a WIS save. True if it fails (it can't)."""
+    ch = state.character
+    if "sanctuary" not in ch.effects:
+        return False, []
+    ev, ok = _monster_save(dice, m, "WIS", ch.spell_dc)
+    if ok:
+        return False, [ev, Event("combat", f"   {m.name} shrugs off your Sanctuary ward.", f"{m.name} resists Sanctuary")]
+    return True, [ev, Event("combat", f"   [#9ece6a]{m.name} can't bring itself to strike you (Sanctuary).[/]",
+                            f"{m.name} can't attack the PC (Sanctuary)")]
 
 
 # ── Unarmed strikes, escaping ───────────────────────────────────────────────
@@ -2545,7 +2578,20 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if key not in ch.effects:
                 ch.effects.append(key)
             ch.effect_until[key] = state.clock + sp["minutes"]
-        events.append(info(f"   {sp['desc']}", f"{key}: {sp['desc']} The GM decides what it reveals or does."))
+        if key == "invisibility":  # on yourself: the app runs it (attacks on you have disadvantage, yours advantage)
+            ch.effects.append(key)
+            if "invisible" not in ch.conditions:
+                ch.conditions.append("invisible")
+            ch.hide_invisible = False
+            events.append(info("   🫥 You turn invisible: attacks against you have disadvantage and yours have "
+                               "advantage. It ends if you attack, cast a spell or deal damage.",
+                               "PC is invisible (Invisibility): ends if they attack, cast or deal damage"))
+        elif key == "sanctuary":
+            events.append(info("   🛡 You're warded: anyone who tries to attack you must pass a WIS save "
+                               f"(DC {ch.spell_dc}) or pick another target. It ends if you attack, cast a spell "
+                               "or deal damage.", "PC is warded by Sanctuary: attackers make a WIS save"))
+        else:
+            events.append(info(f"   {sp['desc']}", f"{key}: {sp['desc']} The GM decides what it reveals or does."))
     events += _check_end(state)
     return events
 
