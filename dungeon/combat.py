@@ -14,9 +14,8 @@ from .actions import d20_test, gm_notes, with_notes
 from .data import equipment as E
 from .data import monsters as M
 from .data import spells as S
-from .dice import Dice, DiceError, signed
+from .dice import Dice, DiceError, has_minus, signed
 from .dice import average as average_dice
-from .dice import has_minus
 from .dice import highest as highest_roll
 from .dice import parse as parse_dice
 from .encounter import Combatant, Encounter
