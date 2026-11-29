@@ -1,4 +1,4 @@
-# Dungeon Master
+# Quill & Dice
 
 A single-player fantasy RPG in your terminal, with Claude as the Game Master. It plays by the
 2024 fifth edition rules (compatible with fifth edition / "5E compatible"), using the free

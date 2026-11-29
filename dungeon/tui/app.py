@@ -424,7 +424,7 @@ class RerollPrompt(ModalScreen[bool]):
 
 
 class DungeonApp(App):
-    TITLE = "Dungeon Master"
+    TITLE = "Quill & Dice"
     CSS_PATH = Path(__file__).with_name("theme.tcss")
     BINDINGS = [
         ("ctrl+r", "roll", "Roll"),
@@ -453,7 +453,7 @@ class DungeonApp(App):
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="topbar"):
-            yield Label("⚔  DUNGEON MASTER", classes="title")
+            yield Label("⚔  QUILL & DICE", classes="title")
             yield Label("", id="meta")
         with Horizontal(id="main"):
             yield CharacterSheet(self.state)

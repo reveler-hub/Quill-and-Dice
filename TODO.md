@@ -41,7 +41,7 @@ Low
 
 Renamed the branch to main and made it GitHub's default (the old branch is deleted). Still to decide: whether TODO.md should be public.
 
-Replaced names from Lost Mine of Phandelver with original ones (Sildar Hallwinter -> Bram Holloway, The road to Phandal -> The road to Millbrook), and "Dungeons & Dragons"/"D&D" with "fifth edition" wording in the GM prompt and code. The app's own name, "Dungeon Master", is still to decide.
+Replaced names from Lost Mine of Phandelver with original ones (Sildar Hallwinter -> Bram Holloway, The road to Phandal -> The road to Millbrook), and "Dungeons & Dragons"/"D&D" with "fifth edition" wording in the GM prompt and code. The app was renamed from "Dungeon Master" (a Wizards of the Coast trademark) to Quill & Dice.
 
 Tool results reach the GM with angle brackets swapped (both backends), and a loaded save's GM history is checked: well formed, cut back to the last complete exchange, and any app-style block that isn't where the game writes one is defused; the recap was already a tagged block. (A forged save can still say anything in the GM's own words: whoever loads a shared save trusts its author.)
 
