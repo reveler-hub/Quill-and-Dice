@@ -281,8 +281,9 @@ TOOLS: list[dict] = [
         "name": "rest",
         "description": "The player rests. long: a night's sleep (8 hours, e.g. a room at an inn or a camp) restores "
                        "all HP, spell slots, hit dice and features like Favored Enemy. short: an hour's breather that "
-                       "spends hit dice to heal and restores short-rest features. come_round: a player who is "
-                       "stable at 0 HP wakes with 1 HP after 1d4 hours. The app moves the clock itself.",
+                       "spends hit dice to heal and restores short-rest features. come_round: a player at 0 HP "
+                       "wakes with 1 HP after 1d4 hours (if they weren't stable, the app rolls their death saves "
+                       "first, and they may die). The app moves the clock itself.",
         "input_schema": {"type": "object", "properties": {
             "kind": {"type": "string", "enum": ["short", "long", "come_round"]},
             "hit_dice": {"type": "integer", "minimum": 0, "description": "Short rest only: hit dice to spend (default 1)."},

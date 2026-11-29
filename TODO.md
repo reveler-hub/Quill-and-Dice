@@ -9,8 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 
-- [ ] **[V]** Dropping to 0 HP outside a fight (a trap) never rolls death saves, and `rest come_round`
-      wakes you even though you were never stable (`actions.py:735`).
 - [ ] **[R]** GM limits are per call, not per reply: many `award_xp` or `change_inventory` calls in one
       reply add up, and any number of companions can join (`gm.py:32`, `gm_cli.py:133`, `combat.py:447`).
 - [ ] **[V]** Malformed GM tool input crashes the tool: `start_combat` with `["goblin"]`, a number as an
@@ -44,6 +42,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Dropping to 0 HP outside a fight (a trap) now means death saves: `rest come_round` rolls them first unless you were stable, so you can die.
 
 A hero with no class spellcasting (a Drow fighter) can read a scroll of their species spell: the check uses their species spell ability instead of crashing.
 

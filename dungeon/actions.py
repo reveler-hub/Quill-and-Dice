@@ -275,7 +275,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                     if c not in ch.conditions:
                         ch.conditions.append(c)
                 events.append(Event("combat", "[b #f7768e]💀 You drop to 0 HP and fall unconscious![/]",
-                                    "PC drops to 0 HP, unconscious, making death saves"))
+                                    "PC drops to 0 HP, unconscious, making death saves" if state.encounter else
+                                    "PC drops to 0 HP outside a fight, unconscious and dying: a companion can "
+                                    "heal them now, otherwise call rest come_round, which rolls their death saves"))
             if ch.hp <= 0 and ch.concentration:
                 events += drop_concentration(state)
         if ch.hp > 0 and ch.concentration:
@@ -743,7 +745,9 @@ def _refresh(ch, short: bool) -> list[str]:
 
 
 def come_round(state: GameState, dice: Dice) -> list[Event]:
-    """2024: a stable creature at 0 HP regains 1 HP after 1d4 hours. The app rolls how long it takes."""
+    """2024: a stable creature at 0 HP regains 1 HP after 1d4 hours. The app rolls how long it takes. Someone
+    still dying (they dropped outside a fight, a trap say) makes their death saves first, until they're stable,
+    back up from a natural 20, or dead."""
     ch = state.character
     if state.encounter:
         return [error("Not during a fight.")]
@@ -751,15 +755,23 @@ def come_round(state: GameState, dice: Dice) -> list[Event]:
         return [error("The player is dead.")]
     if ch.hp > 0:
         return [error("The player isn't unconscious at 0 HP.")]
+    events = []
+    if not ch.death.stable:
+        events.append(info("[#f7768e]No one tends to you, so you make your death saves.[/]",
+                           "PC wasn't stable: rolling their death saves"))
+        while not (ch.death.stable or ch.death.dead or ch.hp > 0):
+            events += death_save(state, dice)  # (6 seconds each: too short to move the clock)
+        if ch.death.dead or ch.hp > 0:
+            return events
     r = dice.roll("1d4")
     state.advance(r.total * 60)
     ch.hp = 1
     ch.death.reset()
     if "unconscious" in ch.conditions:
         ch.conditions.remove("unconscious")
-    events = [Event("roll", f"🎲 Out cold · {r.detail()} hours", f"PC unconscious for {r.total} hours"),
-              info(f"[#9ece6a]You come round with 1 HP[/] after {r.total} hour{'s' if r.total > 1 else ''}. "
-                   f"[dim]{state.time_str}.[/dim]", f"PC wakes with 1 HP, {state.time_str}")]
+    events += [Event("roll", f"🎲 Out cold · {r.detail()} hours", f"PC unconscious for {r.total} hours"),
+               info(f"[#9ece6a]You come round with 1 HP[/] after {r.total} hour{'s' if r.total > 1 else ''}. "
+                    f"[dim]{state.time_str}.[/dim]", f"PC wakes with 1 HP, {state.time_str}")]
     return events + expire_conditions(state) + stand_up(state)
 
 
