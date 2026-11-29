@@ -219,3 +219,22 @@ def test_only_corrupt_saves_means_choosing_a_new_hero(saves):
     seen = []
     run(app, [check(lambda a: seen.append(type(a.screen).__name__))])
     assert seen == ["ChoicePrompt"] and app.placeholder and (saves / "broken.json.corrupt").exists()
+
+
+def test_an_unexpected_error_in_a_command_doesnt_close_the_game(saves, monkeypatch):
+    from dungeon import commands
+    GameState(premade("wizard"), location="Tower").save()
+    real = commands.handle
+
+    def broken(state, dice, line):
+        if line == "/boom":
+            raise RuntimeError("a bug")
+        return real(state, dice, line)
+    monkeypatch.setattr(commands, "handle", broken)
+    app = DungeonApp()
+    shown = []
+    run(app, [type_command("/boom"), check(lambda a: shown.append(a.is_running)),
+              type_command("/roll 1d20+" + "9" * 5000), check(lambda a: shown.append(a.is_running))])
+    assert shown == [True, True] and not app.busy
+    texts = " ".join(e["text"] for e in app.state.log)
+    assert "Something went wrong" in texts and "too big to roll" in texts

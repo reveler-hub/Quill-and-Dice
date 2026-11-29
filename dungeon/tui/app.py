@@ -24,7 +24,7 @@ from ..character import PREMADES, premade
 from ..data import equipment as E
 from ..data import spells as S
 from ..dice import Dice
-from ..events import Event
+from ..events import Event, error
 from ..gm import GameMaster, TurnResult, make_game_master
 from ..rules import titled
 from ..state import SAVE_DIR, GameState, save_path_for
@@ -685,6 +685,8 @@ class DungeonApp(App):
         # Off the UI thread, so a roll can stop and ask about Heroic Inspiration.
         try:
             outcome = commands.handle(self.state, self.dice, line)
+        except Exception as e:  # noqa: BLE001 - one bad command must never close the whole game
+            outcome = commands.Outcome([error(escape(unexpected(e)))])
         finally:
             self._to_screen(setattr, self, "busy", False)
         self._to_screen(self._command_done, outcome)
@@ -725,10 +727,13 @@ class DungeonApp(App):
             on_text=lambda t: self._to_screen(self._gm_text, t),
             on_events=lambda ev: self._to_screen(self._gm_events, ev),
         )
-        if opening:
-            result = self.gm.opening(**callbacks)
-        else:
-            result = self.gm.turn(text, mechanics, **callbacks)
+        try:
+            if opening:
+                result = self.gm.opening(**callbacks)
+            else:
+                result = self.gm.turn(text, mechanics, **callbacks)
+        except Exception as e:  # noqa: BLE001 - nor one bad GM turn
+            result = TurnResult(error=unexpected(e))
         self._to_screen(self._gm_done, result, mechanics)
 
     def _gm_start(self) -> None:
@@ -826,6 +831,12 @@ class DungeonApp(App):
 
 
 START_LOCATION = "The road to Phandal"
+
+
+def unexpected(e: Exception) -> str:
+    """What to tell the player when something in the game itself went wrong."""
+    return (f"Something went wrong in the game ({type(e).__name__}: {str(e)[:200]}), so that may not have finished. "
+            "You can carry on playing. If it keeps happening, please report it.")
 
 
 def saved_games() -> list[Path]:

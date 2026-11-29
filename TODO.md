@@ -30,8 +30,6 @@ Medium
       with a mailmap) and force-push before making the repo public, then set `user.email` to it.
 
 Low
-- [ ] **[V]** One unexpected error in a command closes the whole app: `/roll 1d20+<5000 digits>` hits Python's
-      int limit (a ValueError, not a DiceError). Catch-all in the command worker, and cap dice input.
 - [ ] **[R]** `SAVE_DIR = Path("saves")` depends on the folder you start the game from (`state.py:13`). Use a
       path next to the package or a per-user data folder.
 - [ ] **[R]** Install: `requirements.txt` has only `>=` floors, `pytest` isn't listed, `claude-agent-sdk` (381 MB)
@@ -53,6 +51,8 @@ Low
 
 
 ## Done
+
+An unexpected error in a command or GM turn shows a message instead of closing the app, and dice expressions are capped (100 characters, 6-digit numbers), so /roll 1d20+<5000 digits> is refused.
 
 Hand-edited saves with wrong field types can't crash the game: each value is checked against its field's type (dungeon/fit.py) and falls back to the default, numbers typed as text are read, and loading builds the sheet, GM summary and turn options so anything still broken is set aside instead (859 edited cases: none load and then crash).
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 MAX_DICE = 100
 MAX_SIDES = 1000
+MAX_LENGTH = 100  # characters in one dice expression
 
 _EXPR = re.compile(r"[+-]?(?:\d*d\d+|\d+)(?:[+-](?:\d*d\d+|\d+))*")
 _TERM = re.compile(r"([+-]?)(\d*d\d+|\d+)")
@@ -25,6 +26,8 @@ def signed(n: int) -> str:
 def parse(expr: str) -> tuple[list[tuple[int, int, int]], int]:
     """Parse '2d6+1d4-1' into ([(sign, count, sides), ...], flat_modifier)."""
     s = expr.replace(" ", "").lower()
+    if len(s) > MAX_LENGTH or any(len(n) > 6 for n in re.findall(r"\d+", s)):
+        raise DiceError(f"'{expr[:40]}' is too big to roll. Try something like 1d20+5 or 8d6.")
     if not s or not _EXPR.fullmatch(s):
         raise DiceError(f"Can't read the dice '{expr}'. Try something like 1d20+5 or 2d6.")
     groups: list[tuple[int, int, int]] = []
