@@ -13,7 +13,6 @@ engine, and **[R]** means it was found by reading the code.
 ## Low
 
 - [ ] **[R]** Suspected, not confirmed:
-      - Goodberries the GM hands out never wither.
       - `DUNGEON_BACKEND=api` with no key lets `/rest` skip the GM.
       - Killing the terminal at a popup can still lose a bad roll.
 
@@ -21,6 +20,8 @@ engine, and **[R]** means it was found by reading the code.
 
 
 ## Done
+
+Goodberries the GM hands out wither after a day like the spell's, and a save with untimed berries gives them a day.
 
 A companion who leaves and rejoins before a long rest comes back as hurt as they left, and can't get Prayer of Healing again.
 

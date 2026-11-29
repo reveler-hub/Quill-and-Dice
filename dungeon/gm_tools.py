@@ -543,6 +543,8 @@ def _change_inventory(state, dice, a):
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
         added = ch.add_item(item, qty)
+        if added.name == "goodberry":  # they're magic: they wither a day after they were made, like the spell's
+            ch.goodberries.append([state.clock + 24 * 60, qty])
         given = state.gm_reply.setdefault("items", {})
         given[item] = given.get(item, 0) + qty
         if magic:
