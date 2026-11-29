@@ -33,13 +33,13 @@ Low
 - [ ] **[R]** The README screenshot shows a "Half-Elf Ranger"; Thalia is a Wood Elf now. Retake it.
 - [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
       `.env` and `*.log` explicitly.
-- [ ] **[R]** The only branch is `ccr-6ba84c59-21mjro`; rename it to `main` and make it the default. Decide
-      whether `TODO.md` should be public.
 - [ ] **[R]** Not verified: compaction drops the front of the history, which may upset the API's checks on
       thinking blocks in long games (`gm.py:383`). Test one compaction live before release.
 
 
 ## Done
+
+Renamed the branch to main and made it GitHub's default (the old branch is deleted). Still to decide: whether TODO.md should be public.
 
 Replaced names from Lost Mine of Phandelver with original ones (Sildar Hallwinter -> Bram Holloway, The road to Phandal -> The road to Millbrook), and "Dungeons & Dragons"/"D&D" with "fifth edition" wording in the GM prompt and code. The app's own name, "Dungeon Master", is still to decide.
 
