@@ -9,10 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 Exploits from the second playtest hunt (Nov 2026), which also tried the live GM: it refused all 22 tricks, so
 most of these are the app's own limits failing a GM that slips. On hold until asked.
 
-- [ ] **[V]** Fight XP has no ceiling, and a made-up monster's CR comes from its HP alone: 12 harmless
-      "CR 8" monsters (80 HP, AC 5, attack -10, damage 1) that surrender took a level 3 wizard to level 8.
-      Fleeing gives half. Limit XP per fight, and judge made-up CR by attack and damage too (`combat.py:39`,
-      `:95`, `:175`).
 - [ ] **[V]** Damage limits check the dice's average, not their highest roll: `100d1000-50028` averages 22
       and passes the level 1-4 stunt limit (it hit for 4,685), and a companion's `1d1000-495` passes too.
       Limit the highest roll and refuse negative modifiers in GM dice (`combat.py:2052`, `:438`, `dice.py`).
@@ -69,6 +65,10 @@ most of these are the app's own limits failing a GM that slips. On hold until as
 
 
 ## Done
+
+- [x] A fight is worth at most twice the party's High XP budget, and a made-up monster's CR is no higher
+      than its HP backs up or one step above what its damage (and how often it hits) backs up, so harmless
+      "CR 8" monsters are worth CR 1/8.
 
 - [x] Aid cast in a fight raises your companions' HP there too, not just after the fight.
 

@@ -36,21 +36,36 @@ def _cr_value(cr: str) -> float:
     return int(num) / int(den or 1)
 
 
-def _custom_cr(cr: str, hp: int) -> str:
+# The least damage a round a monster of each CR deals (the classic monster-building table).
+CR_DAMAGE = {"0": 0, "1/8": 2, "1/4": 4, "1/2": 6, "1": 9, "2": 15, "3": 21, "4": 27, "5": 33, "6": 39, "7": 45,
+             "8": 51}
+
+
+def _custom_cr(cr: str, hp: int, attack_bonus: int = 3, damage: str = "1d6+1", attacks: int = 1) -> str:
     """A made-up monster's CR, for its XP: no more than its HP backs up (every monster in the list has at
-    least 10 HP per CR), so a 1 HP "dummy" can't be worth a CR 8 monster's XP."""
+    least 10 HP per CR), and no more than one step above what its damage backs up, so a 1 HP "dummy" or a
+    harmless sleeping giant can't be worth a CR 8 monster's XP."""
+    ladder = sorted(rules.CR_XP, key=_cr_value)
     cr = str(cr) if str(cr) in rules.CR_XP else "1/4"
-    allowed = [c for c in rules.CR_XP if _cr_value(c) <= hp / 10]
-    best = max(allowed, key=_cr_value) if allowed else "0"
-    return cr if _cr_value(cr) <= _cr_value(best) else best
+    by_hp = max((c for c in ladder if _cr_value(c) <= hp / 10), key=_cr_value, default="0")
+    try:
+        per_round = max(0.0, average_dice(damage)) * max(1, attacks)
+    except DiceError:
+        per_round = 0.0
+    hits = min(0.95, max(0.05, (attack_bonus + 6) / 20)) / 0.5  # how often it hits AC 15, against a +4 attacker
+    by_damage = max((c for c in CR_DAMAGE if CR_DAMAGE[c] <= per_round * hits), key=_cr_value)
+    by_damage = ladder[min(len(ladder) - 1, ladder.index(by_damage) + 1)]
+    return min(cr, by_hp, by_damage, key=_cr_value)
 
 
 def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> Combatant:
     if custom:
         hp = max(1, int(custom.get("hp", 10)))
+        cr = _custom_cr(custom.get("cr", "1/4"), hp, int(custom.get("attack_bonus", 3)),
+                        str(custom.get("damage", "1d6+1")), int(custom.get("multiattack", 1)))
         base = {
             "name": name, "ac": int(custom.get("ac", 12)), "hp": hp,
-            "cr": _custom_cr(custom.get("cr", "1/4"), hp), "type": custom.get("type", ""),
+            "cr": cr, "type": custom.get("type", ""),
             "abilities": {"DEX": int(custom.get("dex", 10))},
             "attacks": [{"name": custom.get("attack_name", "Attack"), "bonus": int(custom.get("attack_bonus", 3)),
                          "damage": custom.get("damage", "1d6+1"), "type": custom.get("damage_type", "bludgeoning"),
@@ -217,6 +232,11 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         events.append(info(f"[dim]Your thrown weapons ({', '.join(enc.thrown)}) are left where they fell.[/dim]",
                            f"PC's thrown weapons left on the battlefield: {', '.join(enc.thrown)}"))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
+        cap = 2 * state.fight_budget()[0][2]  # a fight is worth at most twice the High budget
+        if xp > cap:
+            events.append(info(f"[dim](This fight's XP is capped at {cap}, twice a High fight for you.)[/dim]",
+                               f"Fight XP capped at {cap} (was {xp}): twice the party's High budget"))
+            xp = cap
         events += actions.gain_xp(state, xp, "combat")
     return aftermath + events + ended
 
