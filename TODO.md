@@ -9,6 +9,20 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
+- [ ] When the GM can't answer, show a popup in plain words with **Ok** and **Retry** instead of a raw red error
+      line. Today most cases print the raw error (checked against a pretend Claude server, Dec 2026):
+      - API: credit run out (402 `billing_error`), a spending limit the player set (400, the message says when
+        access returns), the monthly spending cap (429 with `enforced_spend_limit_reached`: it keeps failing until
+        the date in the message, so it must not say "wait a moment"), Claude overloaded (529). Only the ordinary
+        429 rate limit reads well.
+      - Claude Code: plan limit reached (`rate_limit`: say when it resets if the reply gives a time), billing
+        problem (`billing_error`), not logged in (`authentication_failed`).
+      - **Retry** sends the same turn again: the player's words (the GM never heard them; today they're dropped
+        and have to be typed again) and any held fight results. **Ok** closes it and keeps the words in the
+        input box so nothing has to be retyped.
+      - No browser and no links in these popups, and nothing pointing to claude.ai: that could count as
+        "offering a login". Plain words only (for example "add credit to your API account").
+      - Like the update popup, none of it goes in the story log, the save or anything sent to the GM.
 
 
 ## Low
