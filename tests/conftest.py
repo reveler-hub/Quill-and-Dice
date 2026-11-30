@@ -40,3 +40,6 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
     folder = tmp_path / "scratch-saves"
     monkeypatch.setattr(state_mod, "SAVE_DIR", folder)
     monkeypatch.setattr(app_mod, "SAVE_DIR", folder)
+    old = tmp_path / "old-saves"  # (where saves used to be kept: never the real one in a test)
+    monkeypatch.setattr(state_mod, "OLD_SAVE_DIR", old)
+    monkeypatch.setattr(app_mod, "OLD_SAVE_DIR", old)

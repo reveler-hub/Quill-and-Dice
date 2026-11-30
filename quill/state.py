@@ -2,19 +2,67 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .character import Character
 from .encounter import Encounter
 
-# Where games are saved: the saves folder in the project (next to the game's code), wherever you start the
-# game from. QUILL_SAVES picks another folder.
-SAVE_DIR = Path(os.environ.get("QUILL_SAVES") or Path(__file__).resolve().parent.parent / "saves").expanduser()
+
+def _data_dir() -> Path:
+    """The player's own folder for the game's files: ~/.local/share/quill-and-dice on Linux, Application Support
+    on a Mac, AppData on Windows. Not next to the code: an installed game's folder can be replaced by an update."""
+    try:
+        from platformdirs import user_data_dir
+    except ImportError:  # (textual brings it, so this is only a fallback)
+        return Path.home() / ".local" / "share" / "quill-and-dice"
+    return Path(user_data_dir("quill-and-dice", appauthor=False))
+
+
+# Where games are saved: the saves folder in the player's data folder, wherever the game is started from or
+# installed. QUILL_SAVES picks another folder.
+SAVE_DIR = Path(os.environ.get("QUILL_SAVES") or _data_dir() / "saves").expanduser()
+# Where saves used to be kept (the saves folder next to the code): the game moves any it finds there, once.
+OLD_SAVE_DIR = Path(__file__).resolve().parent.parent / "saves"
 LOG_LIMIT = 300
+
+
+def move_old_saves() -> tuple[list[str], list[str]]:
+    """Move everything in the old saves folder into SAVE_DIR: (the names moved, the names left where they were).
+
+    Nothing is ever overwritten: a file whose name is already taken in SAVE_DIR stays in the old folder, which
+    is removed once it's empty. Only for the normal saves folder; a folder picked with QUILL_SAVES is left alone.
+    """
+    old, new = OLD_SAVE_DIR, SAVE_DIR
+    moved: list[str] = []
+    left: list[str] = []
+    if os.environ.get("QUILL_SAVES") or not old.is_dir():
+        return moved, left
+    try:
+        if old.resolve() == new.resolve():
+            return moved, left
+        new.mkdir(parents=True, exist_ok=True)
+        files = sorted(f for f in old.iterdir() if f.is_file())
+    except OSError:
+        return moved, left
+    for f in files:
+        target = new / f.name
+        try:
+            if target.exists():
+                left.append(f.name)
+                continue
+            shutil.move(str(f), str(target))  # (a copy and then a delete, if the folders are on different disks)
+            moved.append(f.name)
+        except OSError:
+            left.append(f.name)
+    with contextlib.suppress(OSError):
+        old.rmdir()  # (only if it's empty now)
+    return moved, left
 
 
 def save_path_for(name: str) -> Path:

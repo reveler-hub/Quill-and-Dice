@@ -5,9 +5,6 @@ D&D player (Nov 2026). Tick items off as they're done. **[V]** means the problem
 engine, and **[R]** means it was found by reading the code.
 
 ## High
-- [ ] Saves move to the player's own data folder (Linux `~/.local/share/quill-and-dice/saves`, macOS Application
-      Support, Windows AppData), because an installed game's folder can be wiped on reinstall. Saves in the old
-      `saves` folder are moved over once, never overwriting anything. `QUILL_SAVES` still picks another folder.
 - [ ] Update popup: View changelog / Update now / Not now. View changelog opens the release notes and brings the
       popup back. Update now closes the game (it's saved), runs `uv tool upgrade quill-and-dice` (or `git pull`
       and the package install for a copy made with git), and starts the new version.
@@ -38,6 +35,7 @@ Low
 
 ## Done
 
+- [x] Saves live in the player's own data folder (platformdirs: `~/.local/share/quill-and-dice/saves` on Linux, Application Support on macOS, AppData on Windows), not next to the code, which an update can replace. At start the game moves everything from the old `saves` folder there once (never overwriting: a name already taken stays put, and the player is told), removes the emptied old folder, and says where saves now live. A `QUILL_SAVES` folder is left alone. Claude Code finds an ongoing GM conversation from the new folder too (checked live).
 - [x] Installable with uv: `pyproject.toml` (version from `quill/__init__.py`) and a `quill` command, so `uv tool install git+https://github.com/reveler-hub/Quill-and-Dice` sets the game up. `requirements.txt` is now `-e .`, so `pip install -r requirements.txt` in a git copy installs it from `pyproject.toml`, the one list of packages. `platformdirs` is listed (textual already brings it).
 - [x] The `tools/` folder is gone: the pretend GitHub that the update tests use now lives in `tests/test_updates.py`.
 - [x] The GM tells the story in the player's language: the computer's setting (LANGUAGE, LC_ALL, LC_MESSAGES, LANG, or the system locale on Windows), or `QUILL_LANGUAGE`, goes in its instructions, and it switches if the player writes in another. The app's own text and `/commands` stay English. The README no longer says "plain English".

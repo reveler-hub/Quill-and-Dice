@@ -36,7 +36,7 @@ from ..dice import Dice
 from ..events import Event, error
 from ..gm import GameMaster, TurnResult, make_game_master, offline_reason
 from ..rules import titled
-from ..state import SAVE_DIR, GameState, save_path_for
+from ..state import OLD_SAVE_DIR, SAVE_DIR, GameState, move_old_saves, save_path_for
 
 ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🫙", "scroll": "📜",
          "gear": "•"}
@@ -443,8 +443,10 @@ class DungeonApp(App):
         ("ctrl+q", "quit", "Quit"),
     ]
 
-    def __init__(self, state: GameState | None = None, dice: Dice | None = None, gm: GameMaster | None = None):
+    def __init__(self, state: GameState | None = None, dice: Dice | None = None, gm: GameMaster | None = None,
+                 saves_moved: tuple[list[str], list[str]] = ([], [])):
         super().__init__()
+        self.saves_moved = saves_moved  # (moved, left behind) when saves moved to the new folder at start
         # First time here (no saves): Thalia is a stand-in until the player picks a hero.
         self.unreadable: list[str] = []
         if state is None:
@@ -490,6 +492,8 @@ class DungeonApp(App):
                 loop.add_signal_handler(sig, self.exit)
         if self.unreadable:
             self.notify(unreadable_note(self.unreadable), severity="error", timeout=20)
+        if note := moved_note(*self.saves_moved):
+            self.notify(escape(note), severity="warning" if self.saves_moved[1] else "information", timeout=20)
         if updates.enabled():
             self._check_for_update()
             self.set_interval(updates.every(), self._check_for_update)
@@ -941,4 +945,16 @@ def unreadable_note(paths: list[str]) -> str:
 
 
 def main() -> None:
-    DungeonApp().run()
+    moved = move_old_saves()  # (saves used to be kept next to the code)
+    DungeonApp(saves_moved=moved).run()
+
+
+def moved_note(moved: list[str], left: list[str]) -> str | None:
+    """What to tell the player after their saves were moved to the new folder, if anything was."""
+    if not moved and not left:
+        return None
+    note = f"Your saved games now live in {SAVE_DIR}" if moved else ""
+    if left:
+        note += (". " if note else "") + (f"These stayed in {OLD_SAVE_DIR}, because a file with the same name is "
+                                          f"already in {SAVE_DIR}: {', '.join(left)}")
+    return note + "."
