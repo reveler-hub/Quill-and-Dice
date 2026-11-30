@@ -127,6 +127,54 @@ often with "What do you do?"
 - Keep it a fun heroic fantasy adventure. If the player dies, narrate it with dignity.
 """
 
+LANGUAGE = """\
+
+Language:
+- {where} Write the story in that language from the very first scene. If the player writes in another language, \
+switch to theirs and stay with it. The app's own messages, the tool names and the player's /commands stay in \
+English; that's expected, so don't translate or mention them."""
+
+
+def player_language() -> tuple[str, str] | None:
+    """The language to narrate in, and where it came from: QUILL_LANGUAGE, else the computer's own setting.
+
+    None when there's nothing to go on (or only the "C" / POSIX placeholder), and the GM simply follows the player.
+    """
+    chosen = os.environ.get("QUILL_LANGUAGE", "").strip()
+    if chosen:
+        return (_clean_language(chosen), "chosen") if _clean_language(chosen) else None
+    for name in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):  # (the order Linux and macOS programs look in)
+        value = os.environ.get(name, "").split(":")[0]
+        if value:
+            break
+    else:
+        import locale
+        try:
+            value = locale.getlocale()[0] or ""  # (Windows has no LANG: ask the system instead)
+        except (ValueError, TypeError):
+            value = ""
+    value = value.split(".")[0].split("@")[0]  # es_ES.UTF-8 -> es_ES
+    if value.upper() in ("", "C", "POSIX"):
+        return None
+    return (_clean_language(value), "system") if _clean_language(value) else None
+
+
+def _clean_language(text: str) -> str:
+    """A language name or code only (letters, spaces, - _ and brackets, 40 at most), or "" for anything else."""
+    return text if re.fullmatch(r"[^\W\d][\w \-()]{0,39}", text) else ""
+
+
+def system_prompt() -> str:
+    """The GM's instructions, with the player's language when it's known."""
+    found = player_language()
+    if not found:
+        return SYSTEM_PROMPT
+    language, source = found
+    where = (f"The player chose {language} as their language." if source == "chosen" else
+             f"The player's computer is set to the language {language} (a system locale code).")
+    return SYSTEM_PROMPT + LANGUAGE.format(where=where) + "\n"
+
+
 OPENING = ("Begin a new adventure. Set the opening scene in two short paragraphs, near the character's "
            "starting location, and give them a hook. Use set_scene for the location and update_quest for "
            "the first quest.")
@@ -330,7 +378,7 @@ class GameMaster:
         return blocks
 
     def _system(self) -> list[dict]:
-        return [{"type": "text", "text": SYSTEM_PROMPT}]
+        return [{"type": "text", "text": system_prompt()}]
 
     def _messages(self) -> list[dict]:
         """The history, with the recap (if any) at the front of its first message: a tagged block the GM is told

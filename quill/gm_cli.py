@@ -27,11 +27,11 @@ from .dice import Dice
 from .events import Event, untagged
 from .gm import (
     DEFAULT_EFFORT,
-    SYSTEM_PROMPT,
     Narration,
     TurnResult,
     opening_prompt,
     recap_block,
+    system_prompt,
     user_blocks,
 )
 from .state import GameState
@@ -158,7 +158,7 @@ class CLIGameMaster:
         cwd = state_mod.SAVE_DIR.resolve()
         cwd.mkdir(parents=True, exist_ok=True)
         return ClaudeAgentOptions(
-            system_prompt=SYSTEM_PROMPT,
+            system_prompt=system_prompt(),
             model=self.model,
             effort=self.effort,
             tools=[],  # no files, shell or web: only the game tools below

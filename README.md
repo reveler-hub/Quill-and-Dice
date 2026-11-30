@@ -80,7 +80,7 @@ The first time you play, you pick a hero: one ready-made level 3 character per c
 a wood elf ranger, a halfling rogue, a gnome wizard and a dwarf cleric), and give them a name. Or build your
 own: class, species, background, level, ability scores, skills and gear, one question at a time
 (`quill/creation.py`), with Back on every step. Claude
-then opens the adventure. Type what you do in plain English ("I sneak up and shoot the goblin"), or use
+then opens the adventure. Type what you do in your own words ("I sneak up and shoot the goblin"), or use
 `/help` to see the commands. Your game is saved automatically to the `saves` folder in this project
 (wherever you start it from), and that includes the conversation with Claude, so you can pick up where you left off. `/newgame` starts another hero (the
 current game stays saved, and an existing save is never overwritten), and `/load` switches between them.
@@ -91,7 +91,12 @@ current game stays saved, and an existing save is never overwritten), and `/load
 | `QUILL_EFFORT` | `low` | `medium` or `high` for more considered storytelling, at a higher price |
 | `QUILL_SAVES` | the `saves` folder in this project | any folder, e.g. to keep test games apart |
 | `QUILL_DEV` | off | `1` turns on the developer command `/gm` |
+| `QUILL_LANGUAGE` | your computer's language | the language the GM tells the story in, e.g. `Spanish` |
 | `QUILL_UPDATE_CHECK` | on | `0` stops the check for new versions (see Updates) |
+
+**Languages.** The GM tells the story in your computer's language from the first scene (or the one in
+`QUILL_LANGUAGE`), and if you write in another language it switches to yours. The game's own screens, roll
+results and `/commands` stay in English.
 
 In Claude Code mode the GM is sandboxed: Claude Code's own tools (files, shell, web) are turned
 off, your CLAUDE.md, hooks and MCP servers aren't loaded, and it can only use the game's tools.
