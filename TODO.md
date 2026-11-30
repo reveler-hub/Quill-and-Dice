@@ -9,6 +9,16 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
+- [ ] Switching between Claude Code and an API key in the middle of a story makes the GM start over. A story
+      played through Claude Code keeps the GM's conversation in Claude Code (`gm_session_id`); one played with
+      an API key keeps it in the save (`gm_history`). The other connection has neither, and unless the save
+      has a recap (`story_summary`) it's told "Begin a new adventure" (API) or starts with no memory (Claude
+      Code). Thalia's save is like that: a Claude Code conversation, no recap. It happens when a key is added
+      partway through (now easy with `/apikey`) or `ANTHROPIC_API_KEY` is set later.
+      How the fix could work: (1) a story keeps the connection it was played on while that one still works
+      (`make_game_master` looks at the save first, and the key only wins for new stories); (2) as a safety
+      net, when a story does move to the other connection, the game builds a recap from the story log (the
+      GM's narration and the player's lines) so the GM picks up where it left off instead of starting over.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
