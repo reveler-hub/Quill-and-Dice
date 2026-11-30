@@ -35,6 +35,7 @@ from .gm import (
     opening_prompt,
     plain_words,
     recap_block,
+    recap_from_log,
     system_prompt,
     user_blocks,
 )
@@ -231,9 +232,11 @@ class CLIGameMaster:
             except Exception:
                 if not self.state.gm_session_id:
                     raise
-                # The saved session may be gone (e.g. Claude Code cleaned it up): start a fresh one.
+                # The saved session may be gone (e.g. Claude Code cleaned it up): start a fresh one, from a recap.
                 self.state.gm_session_id = None
                 self._last_state_sent = None
+                if not self.state.story_summary:
+                    self.state.story_summary = recap_from_log(self.state)
                 prompt = self._with_recap(prompt)
                 client = ClaudeSDKClient(self._options())
                 await client.connect()
@@ -263,6 +266,7 @@ class CLIGameMaster:
                 err = cli_problem(str(msg.error), said)
             elif isinstance(msg, ResultMessage):
                 self.state.gm_session_id = msg.session_id
+                self.state.gm_connection = "cli"
                 usage = self.state.gm_usage
                 usage["calls"] = usage.get("calls", 0) + 1
                 if msg.is_error and not err:

@@ -9,16 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
-- [ ] Switching between Claude Code and an API key in the middle of a story makes the GM start over. A story
-      played through Claude Code keeps the GM's conversation in Claude Code (`gm_session_id`); one played with
-      an API key keeps it in the save (`gm_history`). The other connection has neither, and unless the save
-      has a recap (`story_summary`) it's told "Begin a new adventure" (API) or starts with no memory (Claude
-      Code). Thalia's save is like that: a Claude Code conversation, no recap. It happens when a key is added
-      partway through (now easy with `/apikey`) or `ANTHROPIC_API_KEY` is set later.
-      How the fix could work: (1) a story keeps the connection it was played on while that one still works
-      (`make_game_master` looks at the save first, and the key only wins for new stories); (2) as a safety
-      net, when a story does move to the other connection, the game builds a recap from the story log (the
-      GM's narration and the player's lines) so the GM picks up where it left off instead of starting over.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
@@ -55,6 +45,7 @@ Low
 
 ## Done
 
+- [x] A story keeps the connection its GM remembers it on: the save notes where that memory lives (`gm_connection`, worked out for older saves from `gm_session_id` / `gm_history`), and `make_game_master` uses that connection while it still works; a new story uses the API key first, then Claude Code, and the backend setting still forces one. If a story must move (logged out, key removed, or the setting), `carry_over` gives the other GM a recap: the old recap plus the latest part of the story log (about 16,000 characters: the GM's narration, the player's words and what the game reported, without notices about the computer), lets the old connection's memory go, and the GM is asked to pick the story up (RESUME), not start a new one. The player is told it moved. A lost Claude Code conversation also restarts from such a recap. Checked on a copy of Thalia's save: 57 lines, ending with Garaele's last words.
 - [x] The hero-name popup sits in the middle of the screen over a dimmed game, like the other popups (it was in the top-left corner over a blank screen: `NamePrompt` was missing from the centring rule in `theme.tcss`).
 - [x] The game asks for the API key: on the first start, with no key and no Claude Code login, a popup (`KeyPrompt`) takes it, hidden as it's typed and checked to look like a key (`sk-ant-`, no spaces). It's kept in `api-key` next to `settings.toml`, readable only by the player's account (0600), and the GM connects straight away and opens the story. `/apikey` adds or replaces it, `/apikey forget` removes it, `/settings` shows only its last four characters. `ANTHROPIC_API_KEY` still works and wins. Offline notices and the "API key not accepted" popup point to `/apikey`, and a chosen `backend = "api"` with no key now says so (it used to blame the internet). Checked end to end against a pretend Claude: the saved key was sent, the 401 became the popup, and the key was in neither the save nor `settings.toml`. Tests pass on 3.10 and 3.14.
 - [x] Settings live in `settings.toml` in the player's config folder (`quill/settings.py`; `~/.config/quill-and-dice` on Linux), written on the first start with every setting explained and switched off: model, effort, language, backend, saves, update_check, dev. A broken file or a bad value never stops the game: the rest still count, and a notice names what was wrong and why. `/settings` shows where the file is, each value and where it comes from (the file, the default, or a `QUILL_` variable for this run, which still wins). The API key stays the `ANTHROPIC_API_KEY` environment variable. Python 3.10 reads TOML with `tomli` (3.11+ has `tomllib`); tests pass on 3.10, 3.12 and 3.14, and never touch the player's own settings file.

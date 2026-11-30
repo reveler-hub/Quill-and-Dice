@@ -371,6 +371,8 @@ class GameMaster:
                 history.append({"role": "assistant", "content": [{"type": "text", "text": CUT_OFF}]})
             result.error_title, result.error = api_problem(e)
             return result
+        if history:
+            self.state.gm_connection = "api"
         if history and history[-1]["role"] == "user":
             # Ended on tool results (the loop limit): close the turn so the history stays valid.
             history.append({"role": "assistant", "content": [{"type": "text", "text": "(The GM pauses.)"}]})
@@ -548,17 +550,97 @@ def offline_reason() -> str:
 
 
 def make_game_master(state: GameState, dice: Dice):
-    """Pick how to reach Claude: an API key if there is one, otherwise your Claude Code login.
+    """Pick how to reach Claude for this story.
 
-    The backend setting ("api" or "cli") forces one or the other.
+    A story keeps the connection it was played on (its GM's memory lives there) while that one still works. A new
+    story uses an API key if there is one, otherwise the Claude Code login. The backend setting ("api" or "cli")
+    forces one or the other. If the story has to move to the other connection, the GM there gets a recap of it
+    all (carry_over), so it picks up where the story left off instead of starting over.
     """
-    backend = settings.get("backend") or ""
-    if backend != "cli" and (backend == "api" or api_key_available()):
-        return GameMaster(state, dice)
     from .gm_cli import CLIGameMaster, cli_available
-    if backend == "cli" or cli_available():
-        return CLIGameMaster(state, dice)
-    return GameMaster(state, dice)  # offline
+    backend = settings.get("backend") or ""
+    logged_in: list[bool] = []
+
+    def claude_code() -> bool:  # (asked at most once: it runs `claude auth status`)
+        if not logged_in:
+            logged_in.append(cli_available())
+        return logged_in[0]
+
+    home = story_connection(state)
+    if backend == "api" or (backend != "cli" and home == "api" and api_key_available()):
+        gm = GameMaster(state, dice)
+    elif backend == "cli" or (home == "cli" and claude_code()):
+        gm = CLIGameMaster(state, dice)
+    elif api_key_available():
+        gm = GameMaster(state, dice)
+    elif claude_code():
+        gm = CLIGameMaster(state, dice)
+    else:
+        return GameMaster(state, dice)  # offline
+    gm.moved_from = carry_over(state, gm)
+    return gm
+
+
+def story_connection(state: GameState) -> str | None:
+    """Which connection holds the GM's memory of this story: "api", "cli", or None (a new story)."""
+    if state.gm_connection in ("api", "cli"):
+        return state.gm_connection
+    if state.gm_history and not state.gm_session_id:  # (saves from before gm_connection was kept)
+        return "api"
+    if state.gm_session_id and not state.gm_history:
+        return "cli"
+    return None
+
+
+def carry_over(state: GameState, gm) -> str | None:
+    """When a story moves to the other connection, bring that GM up to date: everything so far becomes the recap
+    (opening_prompt then picks the story up instead of starting a new one), and the old connection's memory is let
+    go, so there's only ever one. Returns where the story came from, or None if it didn't move."""
+    home = story_connection(state)
+    if not gm.online or home is None or home == gm.backend:
+        return None
+    state.story_summary = recap_from_log(state)
+    if gm.backend == "api":
+        state.gm_session_id = None
+    else:
+        state.gm_history = []
+    state.gm_connection = gm.backend
+    return home
+
+
+RECAP_FROM_LOG = 16_000  # characters of the story log a carried-over recap keeps (the latest part)
+_STORY_KINDS = {"gm": "GM", "player": "Player", "roll": "Game", "combat": "Game", "levelup": "Game"}
+
+
+def recap_from_log(state: GameState, most: int = RECAP_FROM_LOG) -> str:
+    """The story so far for a GM that missed it: the recap there already was, then the latest part of the story
+    log as it was shown (the GM's narration, the player's words, and what the game reported). Notices about the
+    computer (offline, errors, help) are left out."""
+    from rich.text import Text
+    lines = []
+    for entry in state.log:
+        if not isinstance(entry, dict):
+            continue
+        who = _STORY_KINDS.get(entry.get("kind"))
+        if not who or not isinstance(entry.get("text"), str):
+            continue
+        try:
+            text = Text.from_markup(entry["text"]).plain
+        except Exception:  # noqa: BLE001 - (odd markup in an old save: drop the tags by hand)
+            text = re.sub(r"\[/?[^\]]*\]", "", entry["text"])
+        text = " ".join(text.split())
+        if text:
+            lines.append(f"{who}: {text}")
+    kept, size = [], 0
+    for line in reversed(lines):
+        if size + len(line) > most:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    parts = [state.story_summary.strip()] if state.story_summary.strip() else []
+    if kept:
+        parts.append("The latest part of the story, from the game's story log:\n" + "\n".join(reversed(kept)))
+    return "\n\n".join(parts)
 
 
 def _dump(block) -> dict:

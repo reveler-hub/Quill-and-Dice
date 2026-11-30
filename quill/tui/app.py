@@ -559,6 +559,7 @@ class DungeonApp(App):
             self.notify(escape(problem), severity="warning", timeout=20)
         if self.settings_made:
             self.notify(escape(f"Your settings are in {settings.FILE}. Type /settings to see them."), timeout=15)
+        self._note_story_moved()
         if note := moved_note(*self.saves_moved):
             self.notify(escape(note), severity="warning" if self.saves_moved[1] else "information", timeout=20)
         if updates.enabled():
@@ -694,6 +695,7 @@ class DungeonApp(App):
         self.gm.close()
         self.state = state
         self.gm = make_game_master(state, self.dice)
+        self._note_story_moved()
         self.held_mechanics = []
         self.query_one(CharacterSheet).state = state
         self.query_one(SidePanel).state = state
@@ -810,6 +812,15 @@ class DungeonApp(App):
             if not outcome.batch:
                 self.ask_gm(None)
 
+    def _note_story_moved(self) -> None:
+        """Say so when this story had to move to the other connection (its GM there got a recap)."""
+        came = getattr(self.gm, "moved_from", None)
+        if came:
+            names = {"cli": "your Claude Code login", "api": "an API key"}
+            self.notify(f"This story was played through {names[came]}, and carries on with "
+                        f"{names[self.gm.backend].replace('an API', 'your API')} now. The GM has been given a recap of "
+                        "the story so far, to pick up where you left off.", timeout=15)
+
     # ── The API key ─────────────────────────────────────────────────────────
     # The key is never shown in full, logged in the story, saved in the game or sent to the GM.
     def api_key(self, forget: bool = False) -> None:
@@ -833,12 +844,13 @@ class DungeonApp(App):
             except OSError as e:
                 self.notify(escape(f"Couldn't save the key ({e})."), severity="error", timeout=15)
                 return
-            if self.gm.online:  # (already playing through Claude Code: the key takes over next time)
-                self.notify(f"API key saved (…{key[-4:]}). You're connected through Claude Code right now; the "
-                            "key is used from the next start.", timeout=15)
+            if self.gm.online:  # (playing through Claude Code: this story stays there, so the GM remembers it)
+                self.notify(f"API key saved (…{key[-4:]}). This story carries on through Claude Code, where the GM "
+                            "remembers it; new stories use the key.", timeout=15)
                 return
             self.gm.close()
             self.gm = make_game_master(self.state, self.dice)
+            self._note_story_moved()
             self._why_offline = None
             self.refresh_panels()
             if not self.gm.online:

@@ -109,6 +109,7 @@ class GameState:
     story_summary: str = ""  # recap of older story, once the history is compacted
     gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
     gm_session_id: str | None = None  # Claude Code session, when playing through the CLI login
+    gm_connection: str = ""  # where the GM's memory of this story lives: "api", "cli", or "" (not yet / unknown)
     last_long_rest: int | None = None  # when the last long rest ended (minutes since day 1 began)
     cover: bool = False  # the GM says there are places to hide here (darkness, thick brush, crates...)
     # What the GM has handed out in its current reply (gold, XP, items), so its limits hold for the whole reply,
@@ -256,7 +257,8 @@ class GameState:
             "location": self.location, "day": self.day, "minutes": self.minutes,
             "pending_roll": self.pending_roll, "log": self.log,
             "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
-            "gm_session_id": self.gm_session_id, "last_long_rest": self.last_long_rest, "cover": self.cover,
+            "gm_session_id": self.gm_session_id, "gm_connection": self.gm_connection,
+            "last_long_rest": self.last_long_rest, "cover": self.cover,
             "former_companions": self.former_companions,
         }
 
@@ -273,7 +275,8 @@ class GameState:
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
             log=d.get("log", []), gm_history=clean_history(d.get("gm_history", [])),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
-            gm_session_id=d.get("gm_session_id"), last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
+            gm_session_id=d.get("gm_session_id"), gm_connection=d.get("gm_connection", ""),
+            last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
             former_companions=d.get("former_companions") or {},
         )
         c = st.character
