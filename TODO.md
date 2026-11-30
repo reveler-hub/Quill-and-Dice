@@ -9,13 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
-- [ ] Settings in a file instead of environment variables: `settings.toml` in the player's config folder
-      (`~/.config/quill-and-dice` on Linux, Application Support on macOS, AppData on Windows), written on the
-      first start with every setting explained and switched off (`#`), so players edit a file instead of typing
-      `QUILL_...=` before the command. model, effort, language, backend, saves, update_check, dev. Bad values or a
-      broken file never stop the game: it uses the defaults and says which line was wrong. `/settings` shows where
-      the file is and what each setting is now. `QUILL_...` variables still win for one run (and the tests use
-      them). The API key stays an environment variable (`ANTHROPIC_API_KEY`), out of the file.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
@@ -52,6 +45,7 @@ Low
 
 ## Done
 
+- [x] Settings live in `settings.toml` in the player's config folder (`quill/settings.py`; `~/.config/quill-and-dice` on Linux), written on the first start with every setting explained and switched off: model, effort, language, backend, saves, update_check, dev. A broken file or a bad value never stops the game: the rest still count, and a notice names what was wrong and why. `/settings` shows where the file is, each value and where it comes from (the file, the default, or a `QUILL_` variable for this run, which still wins). The API key stays the `ANTHROPIC_API_KEY` environment variable. Python 3.10 reads TOML with `tomli` (3.11+ has `tomllib`); tests pass on 3.10, 3.12 and 3.14, and never touch the player's own settings file.
 - [x] Players without the `claude` command are told how to log in: with only the game's built-in copy of Claude Code (no `claude` on the PATH, `gm_cli.claude_installed()`), the offline notice and the "not logged in" popup say to install Claude Code (the command-line version) and log in with `claude`; with `claude` installed they still say to run it in a terminal. One login covers both copies (they share it). The "isn't installed" notice lost its link. Checked for real with `claude` off the PATH and a logged-out config folder.
 - [x] When the GM can't answer, a popup says why in plain words, with Retry and Ok, instead of a raw red error line. API problems go by HTTP status and Claude's error type and code (`gm.api_problem`): out of credit (402), a spending limit (400, with Claude's own date), the monthly spending cap (429 + `enforced_spend_limit_reached`: "Retrying won't help before then"), too many requests, overloaded, a problem on Claude's side, bad key, no internet. Claude Code problems (`gm_cli.cli_problem`): usage limit (with when it comes back, if Claude Code says), billing, not logged in, stuck, and the rest. Claude's own wording is shown only as plain words: any sentence with a link is dropped, and nothing points to claude.ai or opens a browser. Retry sends the same turn again (the player's words and held fight results) if the GM never got it, or asks it to carry on if it had started; Ok puts the words back in the input box and takes the unheard line back out of the story. Nothing about it goes in the story log, the save or the GM's history.
 - [x] Update popup: View changelog / Update now / Not now. View changelog opens the release notes and brings the popup back. Update now saves, closes the game, and then (in the terminal) runs `uv tool upgrade quill-and-dice`, or `git pull --ff-only` and the package install for a copy made with git, and starts the new version (`os.execv`). A failed step stops there, says why and what to run by hand; the popup comes back next time. Where the game can't update itself (uv not found, an unknown install, or Windows with uv, which can't replace the running `quill`) the popup has View changelog / Not now and says what to run. Checked for real in the scratchpad: uv 0.1.0 → 0.2.0 → 0.3.0 with the restart, and a git copy 0.2.0 → 0.3.0. Tests can never really run uv, git or the restart (conftest).

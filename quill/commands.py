@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass, field
 
-from . import actions, combat, journal, rules, spellbook
+from rich.markup import escape
+
+from . import actions, combat, journal, rules, settings, spellbook
 from .data import equipment as E
 from .data import spells as S
 from .rules import titled
@@ -45,6 +46,7 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
+  [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
 Anything without a / is what your character says or does, and it goes to the GM."""
 
 
@@ -452,15 +454,45 @@ def c_rules(state, dice, arg):
     return Outcome([error(f"No rules entry for '{arg}'. Ask the GM: they know everything else.")])
 
 
+def c_settings(state, dice, arg):
+    """Where the settings file is, and what each setting is now (and where that comes from)."""
+    from .state import SAVE_DIR
+    made = "" if settings.FILE.exists() else ", not made yet"
+    lines = [f"[b]⚙ Settings[/b]  [dim]{escape(str(settings.FILE))}{made}[/dim]"]
+    for s in settings.SETTINGS.values():
+        value, where = settings.get(s.name), settings.source(s.name)
+        if s.name == "saves":
+            shown = str(SAVE_DIR)
+        elif s.kind is bool:
+            shown = "on" if (value if value is not None else s.name == "update_check") else "off"
+        elif value:
+            shown = value
+        elif s.name == "language":
+            from .gm import player_language
+            found = player_language()
+            shown = f"your computer's ({found[0]})" if found else "the player's (the GM follows yours)"
+        else:
+            shown = {"model": "Opus 5.5 with an API key, or Claude Code's own", "effort": "low",
+                     "backend": "the API key if there is one, otherwise Claude Code"}[s.name]
+        note = {"env": f"QUILL_{s.name.upper()}, this run only", "file": "set in the file",
+                "default": "the default"}[where]
+        lines.append(f"  [b]{s.name:<13}[/b] {escape(str(shown))}  [dim]({note})[/dim]")
+    lines.append("[dim]To change one, edit the file (every setting is explained in it), then restart the "
+                 "game.[/dim]")
+    events = [Event("system", "\n".join(lines))]
+    events += [error(escape(problem)) for problem in settings.problems()]
+    return Outcome(events)
+
+
 def c_gm(state, dice, arg):
     """Developer tool: call a GM tool by hand, e.g. /gm start_combat {"enemies":[{"kind":"goblin","count":2}]}.
 
-    It can hand out anything, so it only works when the game was started with QUILL_DEV=1.
+    It can hand out anything, so it only works with dev = true in the settings.
     """
     from . import gm_tools
-    if os.environ.get("QUILL_DEV") != "1":
-        return Outcome([error("/gm is a developer command, for testing the GM's tools by hand. Start the game "
-                              "with QUILL_DEV=1 to use it.")])
+    if not settings.get("dev"):
+        return Outcome([error("/gm is a developer command, for testing the GM's tools by hand. Turn it on with "
+                              "dev = true in the settings file (/settings shows where it is).")])
     name, _, payload = arg.partition(" ")
 
     def no_infinity(word):
@@ -484,10 +516,10 @@ COMMANDS = {
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
-    "learn": c_learn, "swap": c_swap, "copy": c_copy,
+    "learn": c_learn, "swap": c_swap, "copy": c_copy, "settings": c_settings,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "rules", "inspiration"}
+WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "rules", "inspiration", "settings"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",

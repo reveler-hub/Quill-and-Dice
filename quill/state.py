@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import settings
 from .character import Character
 from .encounter import Encounter
 
@@ -25,8 +25,8 @@ def _data_dir() -> Path:
 
 
 # Where games are saved: the saves folder in the player's data folder, wherever the game is started from or
-# installed. QUILL_SAVES picks another folder.
-SAVE_DIR = Path(os.environ.get("QUILL_SAVES") or _data_dir() / "saves").expanduser()
+# installed. The saves setting picks another folder.
+SAVE_DIR = Path(settings.get("saves") or _data_dir() / "saves").expanduser()
 # Where saves used to be kept (the saves folder next to the code): the game moves any it finds there, once.
 OLD_SAVE_DIR = Path(__file__).resolve().parent.parent / "saves"
 LOG_LIMIT = 300
@@ -36,12 +36,12 @@ def move_old_saves() -> tuple[list[str], list[str]]:
     """Move everything in the old saves folder into SAVE_DIR: (the names moved, the names left where they were).
 
     Nothing is ever overwritten: a file whose name is already taken in SAVE_DIR stays in the old folder, which
-    is removed once it's empty. Only for the normal saves folder; a folder picked with QUILL_SAVES is left alone.
+    is removed once it's empty. Only for the normal saves folder; a folder picked in the settings is left alone.
     """
     old, new = OLD_SAVE_DIR, SAVE_DIR
     moved: list[str] = []
     left: list[str] = []
-    if os.environ.get("QUILL_SAVES") or not old.is_dir():
+    if settings.get("saves") or not old.is_dir():
         return moved, left
     try:
         if old.resolve() == new.resolve():

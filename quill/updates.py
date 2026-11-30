@@ -15,7 +15,7 @@ with git. Then it starts the game again. Updating after the game has closed mean
 game is using it.
 
 Settings:
-    QUILL_UPDATE_CHECK=0    no checks at all
+    update_check = false    (in the settings file) no checks at all
     QUILL_UPDATE_URL        (for testing) where to ask instead of GitHub (the tests use a pretend one)
     QUILL_UPDATE_EVERY      (for testing) seconds between checks instead of an hour
 """
@@ -33,7 +33,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import __version__
+from . import __version__, settings
 
 REPO = "reveler-hub/Quill-and-Dice"
 PACKAGE = "quill-and-dice"  # the name uv installs it under
@@ -53,7 +53,7 @@ class Release:
 
 
 def enabled() -> bool:
-    return os.environ.get("QUILL_UPDATE_CHECK", "1").strip() != "0"
+    return settings.get("update_check") is not False
 
 
 def every() -> float:
@@ -96,7 +96,7 @@ def fetch_latest(url: str | None = None) -> Release | None:
 
 
 def _notes_path() -> Path:
-    from . import state  # (the save folder can be changed with QUILL_SAVES)
+    from . import state  # (the save folder can be changed in the settings)
     return state.SAVE_DIR / ".update-check"
 
 

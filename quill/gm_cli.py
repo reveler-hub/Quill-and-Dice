@@ -24,7 +24,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import gm_tools
+from . import gm_tools, settings
 from . import state as state_mod
 from .dice import Dice
 from .events import Event, untagged
@@ -95,8 +95,8 @@ class CLIGameMaster:
     def __init__(self, state: GameState, dice: Dice, model: str | None = None, effort: str | None = None):
         self.state = state
         self.dice = dice
-        self.model = model or os.environ.get("QUILL_MODEL")  # None: whatever your Claude Code uses
-        self.effort = effort or os.environ.get("QUILL_EFFORT", DEFAULT_EFFORT)
+        self.model = model or settings.get("model")  # None: whatever your Claude Code uses
+        self.effort = effort or settings.get("effort") or DEFAULT_EFFORT
         self.cli_path = _cli_path()
         self._client = None
         self._loop: asyncio.AbstractEventLoop | None = None

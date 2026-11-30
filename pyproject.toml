@@ -15,7 +15,8 @@ dependencies = [
     "rich~=15.0",              # text styling (textual uses it too)
     "anthropic~=2.13",         # the GM through an API key
     "claude-agent-sdk~=0.2.188",  # the GM through your Claude Code login (large: it includes a copy of Claude Code)
-    "platformdirs>=3.6,<5",    # where saves go on each system (textual uses it too)
+    "platformdirs>=3.6,<5",    # where saves and settings go on each system (textual uses it too)
+    "tomli>=1.1; python_version < '3.11'",  # reads the settings file on Python 3.10 (3.11 has it built in)
 ]
 
 [project.urls]

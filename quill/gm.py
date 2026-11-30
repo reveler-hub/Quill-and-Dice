@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import gm_tools
+from . import gm_tools, settings
 from .dice import Dice
 from .events import Event, untagged
 from .state import GameState
@@ -140,7 +140,7 @@ def player_language() -> tuple[str, str] | None:
 
     None when there's nothing to go on (or only the "C" / POSIX placeholder), and the GM simply follows the player.
     """
-    chosen = os.environ.get("QUILL_LANGUAGE", "").strip()
+    chosen = (settings.get("language") or "").strip()
     if chosen:
         return (_clean_language(chosen), "chosen") if _clean_language(chosen) else None
     for name in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):  # (the order Linux and macOS programs look in)
@@ -291,8 +291,8 @@ class GameMaster:
                  model: str | None = None, effort: str | None = None):
         self.state = state
         self.dice = dice
-        self.model = model or os.environ.get("QUILL_MODEL", DEFAULT_MODEL)
-        self.effort = effort or os.environ.get("QUILL_EFFORT", DEFAULT_EFFORT)
+        self.model = model or settings.get("model") or DEFAULT_MODEL
+        self.effort = effort or settings.get("effort") or DEFAULT_EFFORT
         if client is None and api_key_available():
             try:
                 import anthropic
@@ -536,9 +536,9 @@ def offline_reason() -> str:
 def make_game_master(state: GameState, dice: Dice):
     """Pick how to reach Claude: an API key if there is one, otherwise your Claude Code login.
 
-    QUILL_BACKEND=api or QUILL_BACKEND=cli forces one or the other.
+    The backend setting ("api" or "cli") forces one or the other.
     """
-    backend = os.environ.get("QUILL_BACKEND", "").lower()
+    backend = settings.get("backend") or ""
     if backend != "cli" and (backend == "api" or api_key_available()):
         return GameMaster(state, dice)
     from .gm_cli import CLIGameMaster, cli_available
@@ -617,7 +617,7 @@ def api_problem(e: Exception) -> tuple[str, str]:
         return "Too many requests", ("Your API account has sent Claude a lot of requests in a short time. Wait "
                 "a minute, then choose Retry.")
     if status == 403 or kind == "permission_error":
-        return "Not allowed", ("Your API key isn't allowed to use this model. Try another with QUILL_MODEL, or "
+        return "Not allowed", ("Your API key isn't allowed to use this model. Pick another in the settings file (/settings), or "
                 "check your API account." + says)
     if status == 529 or kind == "overloaded_error":
         return "Claude is overloaded", ("Claude's servers are very busy right now. Wait a minute, then choose "

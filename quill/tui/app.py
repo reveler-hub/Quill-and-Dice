@@ -26,6 +26,7 @@ from .. import (
     commands,
     creation,
     rules,
+    settings,
     spellbook,
     updates,
 )
@@ -453,9 +454,10 @@ class DungeonApp(App):
     ]
 
     def __init__(self, state: GameState | None = None, dice: Dice | None = None, gm: GameMaster | None = None,
-                 saves_moved: tuple[list[str], list[str]] = ([], [])):
+                 saves_moved: tuple[list[str], list[str]] = ([], []), settings_made: bool = False):
         super().__init__()
         self.saves_moved = saves_moved  # (moved, left behind) when saves moved to the new folder at start
+        self.settings_made = settings_made  # the settings file was written just now (the first start)
         # First time here (no saves): Thalia is a stand-in until the player picks a hero.
         self.unreadable: list[str] = []
         if state is None:
@@ -502,6 +504,10 @@ class DungeonApp(App):
                 loop.add_signal_handler(sig, self.exit)
         if self.unreadable:
             self.notify(unreadable_note(self.unreadable), severity="error", timeout=20)
+        for problem in settings.problems():
+            self.notify(escape(problem), severity="warning", timeout=20)
+        if self.settings_made:
+            self.notify(escape(f"Your settings are in {settings.FILE}. Type /settings to see them."), timeout=15)
         if note := moved_note(*self.saves_moved):
             self.notify(escape(note), severity="warning" if self.saves_moved[1] else "information", timeout=20)
         if updates.enabled():
@@ -1002,8 +1008,9 @@ def unreadable_note(paths: list[str]) -> str:
 
 
 def main() -> None:
+    made = settings.write_default()  # (the first start: every setting explained, all switched off)
     moved = move_old_saves()  # (saves used to be kept next to the code)
-    app = DungeonApp(saves_moved=moved)
+    app = DungeonApp(saves_moved=moved, settings_made=made)
     app.run()
     if app.update_on_exit:  # the player chose "Update now": install it now that nothing is using the game's files
         updates.update_and_restart(app.update_on_exit)
