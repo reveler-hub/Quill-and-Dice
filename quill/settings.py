@@ -5,12 +5,16 @@ changing one is deleting the # and editing the value. A mistake in the file neve
 can't use is left at its default, and the player is told which one and why.
 
 A QUILL_<NAME> environment variable still wins, for one run (`QUILL_LANGUAGE=Spanish quill`); the tests use
-them. The API key isn't a setting here: it stays the ANTHROPIC_API_KEY environment variable, so the game never
-writes it to a file.
+them.
+
+The API key isn't in settings.toml, so that file can be shared or shown safely. The game asks for it (or /apikey)
+and keeps it in its own file next to it, `api-key`, readable only by the player's account. Only this game reads
+that file, so Claude Code never picks the key up. ANTHROPIC_API_KEY still works, and wins.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import textwrap
@@ -183,3 +187,47 @@ def reload() -> None:
     global _loaded
     _loaded = None
     _problems.clear()
+
+
+# ── The API key ─────────────────────────────────────────────────────────────
+def key_file() -> Path:
+    """Where a saved API key is kept: api-key, next to settings.toml."""
+    return FILE.parent / "api-key"
+
+
+def looks_like_key(text: str) -> bool:
+    """Whether some text looks like a Claude API key (sk-ant-…, one word): catches pasting the wrong thing."""
+    text = text.strip()
+    return text.startswith("sk-ant-") and 20 <= len(text) <= 300 and not any(c.isspace() for c in text)
+
+
+def saved_key() -> str | None:
+    """The API key saved with /apikey, or None."""
+    try:
+        text = key_file().read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return text if looks_like_key(text) else None
+
+
+def save_key(key: str) -> Path:
+    """Keep the API key in its own file that only the player's account can read. Raises OSError if it can't."""
+    path = key_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        os.chmod(path, 0o600)  # (closed before the key goes in, if an older file was more open)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(key.strip() + "\n")
+    with contextlib.suppress(OSError):
+        os.chmod(path, 0o600)
+    return path
+
+
+def forget_key() -> bool:
+    """Delete the saved API key. True if there was one."""
+    try:
+        key_file().unlink()
+    except FileNotFoundError:
+        return False
+    return True

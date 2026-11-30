@@ -328,7 +328,7 @@ def cli_exception_problem(e: Exception) -> tuple[str, str]:
     name = type(e).__name__
     if name == "CLINotFoundError":
         return "Claude Code not found", ("The game couldn't find Claude Code, so the GM can't answer. Install "
-                "Claude Code, or set ANTHROPIC_API_KEY, then start the game again.")
+                "Claude Code and start the game again, or add an API key with /apikey.")
     if name == "TimeoutError" or isinstance(e, TimeoutError):
         return "The GM took too long", ("Claude didn't answer in time. Choose Retry to try again.")
     return "Couldn't reach Claude Code", ("The game couldn't reach Claude Code. Check your internet connection, "

@@ -47,6 +47,7 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
   [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
+  [b #7aa2f7]/apikey[/]                connect the GM with a Claude API key   [dim](/apikey forget removes it)[/dim]
 Anything without a / is what your character says or does, and it goes to the GM."""
 
 
@@ -477,7 +478,13 @@ def c_settings(state, dice, arg):
         note = {"env": f"QUILL_{s.name.upper()}, this run only", "file": "set in the file",
                 "default": "the default"}[where]
         lines.append(f"  [b]{s.name:<13}[/b] {escape(str(shown))}  [dim]({note})[/dim]")
-    lines.append("[dim]To change one, edit the file (every setting is explained in it), then restart the "
+    from .gm import api_key_source
+    key = {"env": "from ANTHROPIC_API_KEY", None: "none (/apikey adds one)"}.get(api_key_source())
+    if key is None:
+        saved = settings.saved_key() or ""
+        key = f"saved, ending …{saved[-4:]}  [dim](/apikey replaces it, /apikey forget removes it)[/dim]"
+    lines.append(f"  [b]{'api key':<13}[/b] {key}")
+    lines.append("[dim]To change a setting, edit the file (every setting is explained in it), then restart the "
                  "game.[/dim]")
     events = [Event("system", "\n".join(lines))]
     events += [error(escape(problem)) for problem in settings.problems()]

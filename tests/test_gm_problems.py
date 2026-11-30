@@ -63,7 +63,7 @@ def claude_says():
     (529, {"type": "overloaded_error", "message": "Overloaded"}, "Claude is overloaded", "very busy"),
     (500, {"type": "api_error", "message": "Internal error"}, "Problem on Claude's side", "Wait a moment"),
     (401, {"type": "authentication_error", "message": "invalid x-api-key"}, "API key not accepted",
-     "ANTHROPIC_API_KEY"),
+     "/apikey to replace it"),
 ])
 def test_api_problems_are_told_in_plain_words_without_links(claude_says, status, error, title, says):
     state, gm = claude_says(status, error)

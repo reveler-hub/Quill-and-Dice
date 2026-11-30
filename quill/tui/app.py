@@ -35,7 +35,13 @@ from ..data import equipment as E
 from ..data import spells as S
 from ..dice import Dice
 from ..events import Event, error
-from ..gm import GameMaster, TurnResult, make_game_master, offline_reason
+from ..gm import (
+    GameMaster,
+    TurnResult,
+    api_key_source,
+    make_game_master,
+    offline_reason,
+)
 from ..rules import titled
 from ..state import OLD_SAVE_DIR, SAVE_DIR, GameState, move_old_saves, save_path_for
 
@@ -412,6 +418,51 @@ class NamePrompt(ModalScreen[str | None]):
             self.dismiss(None)
 
 
+class KeyPrompt(ModalScreen[str | None]):
+    """Asks for the player's Claude API key. What they type is hidden; Enter saves it, Esc is "not now"."""
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="choice"):
+            yield Static("[b #e0af68]🔑 Connect the GM[/]")
+            yield Static("The GM needs Claude to tell the story. Paste your Claude API key below (it starts with "
+                         "sk-ant-). It's kept in a private file that only your account can read, and only this "
+                         "game uses it.\n\nYou can make a key in your Claude API account (the Claude Console). "
+                         "Each GM turn is paid from it.\n\nHave a Claude plan instead? Choose Not now, log in to "
+                         "Claude Code with `claude`, and start the game again.", id="choice-body")
+            yield Input(placeholder="sk-ant-…", password=True, id="key")
+            yield Static("", id="key-problem")
+            with Vertical(id="choice-buttons"):
+                yield Button("Save key  (Enter)", id="save", variant="warning")
+                yield Button("Not now  (Esc)", id="later")
+
+    def on_mount(self) -> None:
+        self.query_one("#key", Input).focus()
+
+    def _try(self) -> None:
+        key = self.query_one("#key", Input).value.strip()
+        if settings.looks_like_key(key):
+            self.dismiss(key)
+        else:
+            self.query_one("#key-problem", Static).update(
+                "[#f7768e]That doesn't look like a Claude API key: they start with sk-ant- and have no spaces.[/]")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self._try()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        if event.button.id == "save":
+            self._try()
+        else:
+            self.dismiss(None)
+
+    def on_key(self, event) -> None:
+        if event.key == "escape":
+            event.stop()
+            self.dismiss(None)
+
+
 class RerollPrompt(ModalScreen[bool]):
     """Offers Heroic Inspiration after a failed roll."""
 
@@ -530,6 +581,9 @@ class DungeonApp(App):
             log.add(entry["kind"], entry["text"])
         if not self.gm.online:  # (shown, not kept in the story: it's about this computer, not the game)
             self.query_one(StoryLog).add("info", self.offline_note())
+            if self.settings_made and needs_a_key():  # (the first start: offer it once; /apikey any time)
+                self.settings_made = False
+                self.api_key()
         self.refresh_panels()
         self.query_one(Input).focus()
 
@@ -718,6 +772,9 @@ class DungeonApp(App):
         if word == "/load":
             self.load_game()
             return
+        if word == "/apikey":
+            self.api_key(forget=line.split()[1:2] == ["forget"])
+            return
         self.busy = True
         commands.gm_online = self.gm.online  # /rest asks the GM when there is one
         self._command_worker(line)
@@ -752,6 +809,46 @@ class DungeonApp(App):
             self.held_mechanics += [e.gm for e in outcome.events if e.gm]
             if not outcome.batch:
                 self.ask_gm(None)
+
+    # ── The API key ─────────────────────────────────────────────────────────
+    # The key is never shown in full, logged in the story, saved in the game or sent to the GM.
+    def api_key(self, forget: bool = False) -> None:
+        if forget:
+            if settings.forget_key():
+                self.notify("Your saved API key is gone." + (" The GM goes offline from the next start."
+                                                             if self.gm.online else ""))
+            else:
+                self.notify("There's no saved API key to forget.")
+            return
+        if api_key_source() == "env":
+            self.notify("Your API key comes from ANTHROPIC_API_KEY, which wins over a saved one. Change it there.",
+                        timeout=12)
+            return
+
+        def answered(key: str | None) -> None:
+            if not key:
+                return
+            try:
+                settings.save_key(key)
+            except OSError as e:
+                self.notify(escape(f"Couldn't save the key ({e})."), severity="error", timeout=15)
+                return
+            if self.gm.online:  # (already playing through Claude Code: the key takes over next time)
+                self.notify(f"API key saved (…{key[-4:]}). You're connected through Claude Code right now; the "
+                            "key is used from the next start.", timeout=15)
+                return
+            self.gm.close()
+            self.gm = make_game_master(self.state, self.dice)
+            self._why_offline = None
+            self.refresh_panels()
+            if not self.gm.online:
+                self.notify("Key saved, but the GM still can't connect.", severity="warning")
+                return
+            self.notify(f"API key saved (…{key[-4:]}). The GM is connected.", timeout=10)
+            if not self.placeholder and not self.gm.started and not self.busy:
+                self.ask_gm(None, opening=True)
+
+        self.push_screen(KeyPrompt(), answered)
 
     # ── Telling the player about a newer version ───────────────────────────
     # Only popups and toasts: none of it goes in the story log, the save or anything sent to the GM.
@@ -1014,6 +1111,16 @@ def main() -> None:
     app.run()
     if app.update_on_exit:  # the player chose "Update now": install it now that nothing is using the game's files
         updates.update_and_restart(app.update_on_exit)
+
+
+def needs_a_key() -> bool:
+    """Whether an API key is the missing piece: the game's packages are there, but there's no key, and Claude
+    Code can't be used (or the player chose the API)."""
+    from .. import gm as gm_mod
+    if api_key_source() or not gm_mod._installed("anthropic") or settings.get("backend") == "cli":
+        return False
+    from ..gm_cli import cli_available
+    return settings.get("backend") == "api" or not cli_available()
 
 
 def moved_note(moved: list[str], left: list[str]) -> str | None:

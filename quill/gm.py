@@ -279,8 +279,15 @@ class Narration:
                 self.on_text(text)
 
 
+def api_key_source() -> str | None:
+    """Where the API key comes from: "env" (ANTHROPIC_API_KEY), "file" (saved in the game), or None."""
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+        return "env"
+    return "file" if settings.saved_key() else None
+
+
 def api_key_available() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    return api_key_source() is not None
 
 
 CUT_OFF = "(The connection dropped here, after the game actions above had already happened.)"
@@ -298,7 +305,12 @@ class GameMaster:
                 import anthropic
             except ImportError:  # a key, but this Python lacks the package: offline, and offline_reason says why
                 anthropic = None
-            client = anthropic.Anthropic() if anthropic else None
+            if anthropic is None:
+                client = None
+            elif api_key_source() == "env":
+                client = anthropic.Anthropic()  # (it reads ANTHROPIC_API_KEY itself)
+            else:
+                client = anthropic.Anthropic(api_key=settings.saved_key())
         self.client = client
         self._last_state_sent: tuple[str, str] | None = None
 
@@ -317,7 +329,7 @@ class GameMaster:
         text; on_events gets the results of tool calls as they happen.
         """
         if not self.online:
-            return TurnResult(error="The GM is offline. Set ANTHROPIC_API_KEY to connect Claude.")
+            return TurnResult(error="The GM is offline. Add an API key with /apikey, or log in to Claude Code.")
         gm_tools.new_reply(self.state)
         history = self.state.gm_history
         checkpoint = len(history)
@@ -524,12 +536,14 @@ def offline_reason() -> str:
         return ("this Python doesn't have the Claude packages. Quit (Ctrl+Q), run "
                 "`pip install -r requirements.txt` (inside the game's virtual environment, see the README), "
                 "then start the game again.")
+    if settings.get("backend") == "api" and not api_key_available():
+        return 'the game is set to use an API key (backend = "api"), but there isn\'t one yet. Add it with /apikey.'
     if not gm_cli._cli_path():
-        return ("Claude Code isn't installed. Install Claude Code (the command-line version) and log in with "
-                "`claude`, or set ANTHROPIC_API_KEY, then start the game again.")
+        return ("there's no API key, and Claude Code isn't installed. Add an API key with /apikey, or install "
+                "Claude Code (the command-line version), log in with `claude` and start the game again.")
     if not gm_cli.cli_available():
-        return (f"you're not logged in to Claude Code. Quit (Ctrl+Q), {gm_cli.log_in_steps()}, then start the "
-                "game again. Or set ANTHROPIC_API_KEY.")
+        return (f"there's no API key, and you're not logged in to Claude Code. Add an API key with /apikey, or "
+                f"quit (Ctrl+Q), {gm_cli.log_in_steps()}, then start the game again.")
     return "Claude couldn't be reached. Check your internet connection, then start the game again."
 
 
@@ -602,8 +616,11 @@ def api_problem(e: Exception) -> tuple[str, str]:
     says = f' Claude says: "{said}."' if said else ""
     names = {k.__name__ for k in type(e).__mro__}
     if status == 401 or kind == "authentication_error":
-        return "API key not accepted", ("Claude didn't accept your API key, so the GM can't answer. Check "
-                "ANTHROPIC_API_KEY (it may have a typo, or have been turned off), then start the game again.")
+        if api_key_source() == "env":
+            return "API key not accepted", ("Claude didn't accept your API key, so the GM can't answer. Check "
+                    "ANTHROPIC_API_KEY (it may have a typo, or have been turned off), then start the game again.")
+        return "API key not accepted", ("Claude didn't accept your API key, so the GM can't answer. It may have a "
+                "typo, or have been turned off: choose Ok and type /apikey to replace it.")
     if status == 402 or kind == "billing_error":
         return "Out of API credit", ("Your API account has run out of credit, or has a billing problem, so the GM "
                 "can't answer. Add credit to your API account, then choose Retry." + says)
