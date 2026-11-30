@@ -20,7 +20,10 @@ engine, and **[R]** means it was found by reading the code.
       app checks (dice, limits, rewards) works the same whichever model is the GM.
       Things to sort out: small local models are much weaker at following the GM's rules and at calling the
       game's actions correctly (needs a list of models that cope, and the game must stay safe when they don't);
-      no prompt caching, so long stories cost more where there's a bill; the cost readout per provider; the
+      prompt caching: the game asks Anthropic for it with Anthropic's own markers, which mean nothing elsewhere.
+      Gemini caches repeated request openings by itself on recent models and also has a separate way to set a
+      cache up (check what works through its OpenAI-compatible address, and what it saves); local models reuse
+      a repeated opening too, which only makes them faster (no bill); the cost readout per provider; the
       offline notice, error popups and `/settings` for each; the connection-switch recap (it carries a story to
       any connection). The README and the "Claude as the GM" wording change. Testing needs a local model
       (Ollama) and a Gemini key.
