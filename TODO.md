@@ -5,7 +5,17 @@ D&D player (Nov 2026). Tick items off as they're done. **[V]** means the problem
 engine, and **[R]** means it was found by reading the code.
 
 ## High
-- [ ] git actions file
+- [ ] Install with uv: a `pyproject.toml` and a `quill` command, so setup is installing uv and then
+      `uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`. `requirements.txt` only points at
+      `pyproject.toml`, so the list of packages lives in one place.
+- [ ] Saves move to the player's own data folder (Linux `~/.local/share/quill-and-dice/saves`, macOS Application
+      Support, Windows AppData), because an installed game's folder can be wiped on reinstall. Saves in the old
+      `saves` folder are moved over once, never overwriting anything. `QUILL_SAVES` still picks another folder.
+- [ ] Update popup: View changelog / Update now / Not now. View changelog opens the release notes and brings the
+      popup back. Update now closes the game (it's saved), runs `uv tool upgrade quill-and-dice` (or `git pull`
+      and the package install for a copy made with git), and starts the new version.
+- [ ] README: install with uv first, the git way second for people changing the code; where saves live; Update now.
+- [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
 
