@@ -73,7 +73,7 @@ RerollPrompt { align: center middle; background: #0f111a 60%; }
 .turn-title { color: #9ece6a; }
 .turn-cmds { padding: 0 0 0 2; color: #a9b1d6; }
 
-ChoicePrompt, KeyPrompt { align: center middle; background: #0f111a 60%; }
+ChoicePrompt, KeyPrompt, NamePrompt { align: center middle; background: #0f111a 60%; }
 #choice {
     width: 72; height: auto; max-height: 100%; overflow-y: auto; padding: 1 2; background: #13141f;
     border: round #e0af68;
