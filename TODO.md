@@ -9,6 +9,14 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
+- [ ] The game asks for the API key instead of players setting `ANTHROPIC_API_KEY` in their shell. On the first
+      start, if there's no key and no Claude Code login, a popup lets the player paste their key (hidden as they
+      type, checked that it looks like a Claude API key). It's kept in its own private file next to
+      `settings.toml` (`api-key`, readable only by the player's account), so the settings file can be shared
+      safely, and Claude Code never picks it up. `/apikey` adds or replaces it later, `/apikey forget` removes
+      it, and `/settings` says whether one is saved (only its last four characters). `ANTHROPIC_API_KEY` still
+      works and wins. Messages that said "set ANTHROPIC_API_KEY" point to `/apikey` instead. The key never goes
+      in the story log, the save or anything sent to the GM.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
