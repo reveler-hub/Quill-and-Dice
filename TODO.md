@@ -5,7 +5,11 @@ D&D player (Nov 2026). Tick items off as they're done. **[V]** means the problem
 engine, and **[R]** means it was found by reading the code.
 
 ## High
-
+- [ ] Update notice for anyone with a copy: the app checks GitHub for a newer release when it starts and every
+      hour, and shows a popup (View changelog opens the release page in the browser). The check, the popup and
+      the player's answer never reach the story log, the save or the GM. "Not now" is remembered per version,
+      QUILL_UPDATE_CHECK=0 turns it off, and a pretend GitHub (a local server) lets it be tested offline.
+- [ ] git actions file
 
 ## Medium
 
@@ -21,19 +25,12 @@ engine, and **[R]** means it was found by reading the code.
 ## Before going public (pre-release review, Nov 2026)
 
 High
-- [ ] **[R]** `Issues.log` is neither tracked nor ignored, so one `git add -A` publishes it. Add it (and `*.log`)
-      to `.gitignore` first.
-
 Medium
-- [ ] **[R]** Every commit's author and committer carry your forwarding email, and the +1300 timestamps give away
-      your timezone. If that shouldn't be public: rewrite history to the GitHub noreply address (git filter-repo
-      with a mailmap) and force-push before making the repo public, then set `user.email` to it.
-
 Low
 - [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
       `.env` and `*.log` explicitly.
 - [ ] **[R]** Not verified: compaction drops the front of the history, which may upset the API's checks on
-      thinking blocks in long games (`gm.py:383`). Test one compaction live before release.
+      thinking blocks in long games (`gm.py:383`). Test one compaction live before release. (Needs an API key, that I don't have)
 
 
 ## Done
