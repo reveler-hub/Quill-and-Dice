@@ -5,9 +5,6 @@ D&D player (Nov 2026). Tick items off as they're done. **[V]** means the problem
 engine, and **[R]** means it was found by reading the code.
 
 ## High
-- [ ] Install with uv: a `pyproject.toml` and a `quill` command, so setup is installing uv and then
-      `uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`. `requirements.txt` only points at
-      `pyproject.toml`, so the list of packages lives in one place.
 - [ ] Saves move to the player's own data folder (Linux `~/.local/share/quill-and-dice/saves`, macOS Application
       Support, Windows AppData), because an installed game's folder can be wiped on reinstall. Saves in the old
       `saves` folder are moved over once, never overwriting anything. `QUILL_SAVES` still picks another folder.
@@ -41,6 +38,7 @@ Low
 
 ## Done
 
+- [x] Installable with uv: `pyproject.toml` (version from `quill/__init__.py`) and a `quill` command, so `uv tool install git+https://github.com/reveler-hub/Quill-and-Dice` sets the game up. `requirements.txt` is now `-e .`, so `pip install -r requirements.txt` in a git copy installs it from `pyproject.toml`, the one list of packages. `platformdirs` is listed (textual already brings it).
 - [x] The `tools/` folder is gone: the pretend GitHub that the update tests use now lives in `tests/test_updates.py`.
 - [x] The GM tells the story in the player's language: the computer's setting (LANGUAGE, LC_ALL, LC_MESSAGES, LANG, or the system locale on Windows), or `QUILL_LANGUAGE`, goes in its instructions, and it switches if the player writes in another. The app's own text and `/commands` stay English. The README no longer says "plain English".
 - [x] The "GM offline" notice says why and what to do: started without the game's virtual environment (it names the command to use instead), packages missing, Claude Code not installed, or not logged in (run `claude` in a terminal, not in the game). It's shown, not saved into the story log, so it no longer piles up in saves. A key without the `anthropic` package is offline instead of a crash.

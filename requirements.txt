@@ -1,5 +1,3 @@
-# Python 3.10 or newer. Tested with these versions; "~=" allows bug-fix and minor updates, not big ones.
-textual~=8.2          # the terminal interface
-rich~=15.0            # text styling (textual uses it too)
-anthropic~=2.13       # the GM through an API key
-claude-agent-sdk~=0.2.188  # the GM through your Claude Code login (large: it includes a copy of Claude Code)
+# For a copy of the game made with git: `pip install -r requirements.txt` in the game's folder installs it, with
+# the `quill` command and the packages it needs. The list of packages is in pyproject.toml.
+-e .

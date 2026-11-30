@@ -1,0 +1,39 @@
+# How to install the game: `uv tool install git+https://github.com/reveler-hub/Quill-and-Dice` (see the README).
+
+[project]
+name = "quill-and-dice"
+dynamic = ["version"]  # from quill/__init__.py: raise it there for each release
+description = "A single-player fantasy roleplaying game in your terminal, with Claude as the Game Master."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "reveler-hub" }]
+# Tested with these versions; "~=" allows bug-fix and minor updates, not big ones.
+dependencies = [
+    "textual~=8.2",            # the terminal interface
+    "rich~=15.0",              # text styling (textual uses it too)
+    "anthropic~=2.13",         # the GM through an API key
+    "claude-agent-sdk~=0.2.188",  # the GM through your Claude Code login (large: it includes a copy of Claude Code)
+    "platformdirs>=3.6,<5",    # where saves go on each system (textual uses it too)
+]
+
+[project.urls]
+Homepage = "https://github.com/reveler-hub/Quill-and-Dice"
+Changelog = "https://github.com/reveler-hub/Quill-and-Dice/releases"
+
+[project.scripts]
+quill = "quill.tui.app:main"  # the `quill` command
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "quill/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["quill"]
+
+[tool.hatch.build.targets.sdist]
+include = ["quill", "tests", "README.md", "LICENSE", "requirements.txt"]

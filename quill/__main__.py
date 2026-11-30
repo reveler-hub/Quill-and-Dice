@@ -1,3 +1,6 @@
+"""`python -m quill` starts the game (so does the `quill` command, once it's installed)."""
+
 from .tui.app import main
 
-main()
+if __name__ == "__main__":
+    main()
