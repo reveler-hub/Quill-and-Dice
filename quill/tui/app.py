@@ -34,7 +34,7 @@ from ..data import equipment as E
 from ..data import spells as S
 from ..dice import Dice
 from ..events import Event, error
-from ..gm import GameMaster, TurnResult, make_game_master
+from ..gm import GameMaster, TurnResult, make_game_master, offline_reason
 from ..rules import titled
 from ..state import SAVE_DIR, GameState, save_path_for
 
@@ -460,6 +460,7 @@ class DungeonApp(App):
         self.update_waiting: updates.Release | None = None  # a newer version to tell the player about
         self.update_offered: str | None = None  # the version whose popup is showing or was shown
         self._update_retry = None
+        self._why_offline: str | None = None
         self._gm_widget: Static | None = None
         self._gm_buf = ""
 
@@ -507,9 +508,8 @@ class DungeonApp(App):
                                          "to see what you can do. Dice and rules are handled here on your computer.")
         for entry in self.state.log:
             log.add(entry["kind"], entry["text"])
-        if not self.gm.online:
-            self.show("info", "[dim]The GM is offline: log in to Claude Code (run `claude`) or set "
-                              "ANTHROPIC_API_KEY. Commands like /roll and /check work without it.[/dim]")
+        if not self.gm.online:  # (shown, not kept in the story: it's about this computer, not the game)
+            self.query_one(StoryLog).add("info", self.offline_note())
         self.refresh_panels()
         self.query_one(Input).focus()
 
@@ -678,7 +678,14 @@ class DungeonApp(App):
         if self.gm.online:
             self.ask_gm(line)
         else:
-            self.show("info", "[dim]The GM is offline, so nobody hears that.[/dim]")
+            self.query_one(StoryLog).add("info", self.offline_note(heard=False))
+
+    def offline_note(self, heard: bool = True) -> str:
+        first = "The GM is offline, so nobody hears that" if not heard else "The GM is offline"
+        if self._why_offline is None:  # (worked out once: it can ask Claude Code, which takes a moment)
+            self._why_offline = offline_reason()
+        return (f"[dim]{first}: {escape(self._why_offline)} Commands like /roll and /check work without "
+                f"the GM.[/dim]")
 
     def run_command(self, line: str) -> None:
         if self.busy:

@@ -238,3 +238,17 @@ def test_an_unexpected_error_in_a_command_doesnt_close_the_game(saves, monkeypat
     assert shown == [True, True] and not app.busy
     texts = " ".join(e["text"] for e in app.state.log)
     assert "Something went wrong" in texts and "too big to roll" in texts
+
+
+def test_the_offline_notice_says_why_but_stays_out_of_the_story(saves, monkeypatch):
+    GameState(premade("wizard"), location="Tower").save()
+    monkeypatch.setattr(appmod, "offline_reason", lambda: "you're not logged in to Claude Code.")
+    shown = []
+    real_add = appmod.StoryLog.add
+    monkeypatch.setattr(appmod.StoryLog, "add", lambda self, kind, text: shown.append(text) or real_add(self, kind, text))
+    app = DungeonApp()
+    run(app, [type_command("hello there")])
+    notes = [t for t in shown if "GM is offline" in t]
+    assert len(notes) == 2 and all("not logged in" in t for t in notes) and "nobody hears that" in notes[1]
+    log = app.state.log  # (what gets saved)
+    assert not any("offline" in e["text"] for e in log) and log[-1]["text"] == "hello there"

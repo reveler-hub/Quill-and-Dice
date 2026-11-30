@@ -18,8 +18,10 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import gm_tools
 from .dice import Dice
@@ -242,8 +244,11 @@ class GameMaster:
         self.model = model or os.environ.get("QUILL_MODEL", DEFAULT_MODEL)
         self.effort = effort or os.environ.get("QUILL_EFFORT", DEFAULT_EFFORT)
         if client is None and api_key_available():
-            import anthropic
-            client = anthropic.Anthropic()
+            try:
+                import anthropic
+            except ImportError:  # a key, but this Python lacks the package: offline, and offline_reason says why
+                anthropic = None
+            client = anthropic.Anthropic() if anthropic else None
         self.client = client
         self._last_state_sent: tuple[str, str] | None = None
 
@@ -438,6 +443,41 @@ def user_blocks(state: GameState, last_sent: tuple[str, str] | None, player_text
     elif mechanics:
         blocks.append({"type": "text", "text": "(Narrate what just happened.)"})
     return blocks or [{"type": "text", "text": "(Continue.)"}], last_sent
+
+
+def _installed(package: str) -> bool:
+    import importlib.util
+    return importlib.util.find_spec(package) is not None
+
+
+def _project_venv() -> str | None:
+    """The name of a virtual environment in the game's folder (one with a pyvenv.cfg), if there is one."""
+    folder = Path(__file__).resolve().parent.parent
+    try:
+        return next((d.name for d in sorted(folder.iterdir()) if (d / "pyvenv.cfg").is_file()), None)
+    except OSError:
+        return None
+
+
+def offline_reason() -> str:
+    """Why the GM can't be reached, and what to do about it, in plain words (for the offline notice)."""
+    from . import gm_cli
+    if not (_installed("claude_agent_sdk") and (_installed("anthropic") or not api_key_available())):
+        venv = _project_venv()
+        if sys.prefix == sys.base_prefix and venv:  # started with the computer's own Python, not the game's
+            python = f"{venv}\\Scripts\\python" if os.name == "nt" else f"{venv}/bin/python"  # (works in any shell)
+            return (f"the game was started without its virtual environment, so it can't find the Claude packages. "
+                    f"Quit (Ctrl+Q) and start it with `{python} -m quill` (or activate {venv} first).")
+        return ("this Python doesn't have the Claude packages. Quit (Ctrl+Q), run "
+                "`pip install -r requirements.txt` (inside the game's virtual environment, see the README), "
+                "then start the game again.")
+    if not gm_cli._cli_path():
+        return ("Claude Code isn't installed. Install it (https://claude.com/claude-code) and log in, "
+                "or set ANTHROPIC_API_KEY, then start the game again.")
+    if not gm_cli.cli_available():
+        return ("you're not logged in to Claude Code. Quit (Ctrl+Q), run `claude` in a terminal (not in the "
+                "game) and log in, then start the game again. Or set ANTHROPIC_API_KEY.")
+    return "Claude couldn't be reached. Check your internet connection, then start the game again."
 
 
 def make_game_master(state: GameState, dice: Dice):

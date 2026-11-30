@@ -61,7 +61,9 @@ pip install -r requirements.txt
 python -m quill
 ```
 
-Next time, just activate the environment again and run `python -m quill`.
+In the fish shell, activate it with `source .venv/bin/activate.fish` instead. Next time, just activate the
+environment again and run `python -m quill`, or skip activating and run `.venv/bin/python -m quill`. If the
+game says the GM is offline, the notice says why and what to do.
 
 There are two ways to connect Claude:
 

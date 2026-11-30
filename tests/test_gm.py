@@ -385,3 +385,37 @@ def test_a_shared_saves_gm_history_cant_carry_fake_app_output():
     assert GameState.from_dict(cut).gm_history == []  # back to the last complete exchange (none yet)
     junk = {**json.loads(json.dumps(real)), "gm_history": [{"role": "assistant", "content": "hi"}]}
     assert GameState.from_dict(junk).gm_history == []
+
+
+def test_the_offline_notice_says_why_and_what_to_do(monkeypatch):
+    from quill import gm_cli
+    has = {"claude_agent_sdk": False, "anthropic": True}
+    monkeypatch.setattr(gm_mod, "_installed", lambda name: has[name])
+    monkeypatch.setattr(gm_mod, "_project_venv", lambda: "DnD_Game")
+    monkeypatch.setattr(gm_mod.sys, "prefix", gm_mod.sys.base_prefix)  # the computer's own Python, not the game's
+    why = gm_mod.offline_reason()
+    assert "virtual environment" in why and "DnD_Game" in why and "-m quill" in why
+    monkeypatch.setattr(gm_mod, "_project_venv", lambda: None)  # no environment set up yet
+    assert "pip install -r requirements.txt" in gm_mod.offline_reason()
+    has["claude_agent_sdk"] = True
+    monkeypatch.setattr(gm_cli, "_cli_path", lambda: None)
+    assert "Claude Code isn't installed" in gm_mod.offline_reason()
+    monkeypatch.setattr(gm_cli, "_cli_path", lambda: "/usr/bin/claude")
+    why = gm_mod.offline_reason()  # (conftest: not logged in)
+    assert "not logged in" in why and "in a terminal (not in the game)" in why
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    has["anthropic"] = False  # a key, but no package to use it with
+    assert "pip install" in gm_mod.offline_reason()
+
+
+def test_a_key_without_the_anthropic_package_is_offline_not_a_crash(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def no_anthropic(name, *a, **k):
+        if name == "anthropic":
+            raise ImportError(name)
+        return real_import(name, *a, **k)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(builtins, "__import__", no_anthropic)
+    assert not GameMaster(GameState(premade()), Dice()).online
