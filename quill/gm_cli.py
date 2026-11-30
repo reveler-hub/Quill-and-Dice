@@ -14,11 +14,14 @@ MCP servers are not loaded, and the only tools are the game's own.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import gm_tools
@@ -30,6 +33,7 @@ from .gm import (
     Narration,
     TurnResult,
     opening_prompt,
+    plain_words,
     recap_block,
     system_prompt,
     user_blocks,
@@ -117,10 +121,14 @@ class CLIGameMaster:
             future.cancel()
             self._reset()
             self._cut_off = [ev.gm for ev in self._events if ev.gm]
-            return TurnResult(error=_friendly(e), events=self._events)
+            title, why = cli_exception_problem(e)
+            return TurnResult(error=why, error_title=title, events=self._events, unheard=not self._events)
         if err:
             self._last_state_sent = None
-        return TurnResult(text=text, events=self._events, error=err)
+            title, why = err
+            return TurnResult(text=text, events=self._events, error=why, error_title=title,
+                              unheard=not self._events and not text.strip())
+        return TurnResult(text=text, events=self._events)
 
     def opening(self, **callbacks) -> TurnResult:
         return self.turn(opening_prompt(self.state), **callbacks)
@@ -195,7 +203,7 @@ class CLIGameMaster:
 
         return handler
 
-    async def _turn(self, prompt: str) -> tuple[str, str | None]:
+    async def _turn(self, prompt: str) -> tuple[str, tuple[str, str] | None]:
         from claude_agent_sdk import (
             AssistantMessage,
             ClaudeSDKClient,
@@ -237,14 +245,15 @@ class CLIGameMaster:
                 elif kind == "message_stop":
                     narration.finish()
             elif isinstance(msg, AssistantMessage) and msg.error:
-                err = _friendly_code(str(msg.error))
+                said = " ".join(getattr(b, "text", "") for b in msg.content or [])
+                err = cli_problem(str(msg.error), said)
             elif isinstance(msg, ResultMessage):
                 self.state.gm_session_id = msg.session_id
                 usage = self.state.gm_usage
                 usage["calls"] = usage.get("calls", 0) + 1
                 if msg.is_error and not err:
                     detail = "; ".join(msg.errors or []) or msg.result or msg.subtype
-                    err = f"The GM ran into a problem: {detail}"
+                    err = cli_problem(str(msg.subtype or "unknown"), str(detail or ""))
         narration.finish()
         return narration.text, err
 
@@ -256,18 +265,57 @@ async def _quietly(coro) -> None:
         pass
 
 
-def _friendly_code(code: str) -> str:
+_RESETS = re.compile(r"\bresets?\s+(?:at\s+|on\s+|in\s+)?([^·|\n]{1,60})", re.IGNORECASE)
+_RESET_TIME = re.compile(r"\|\s*(\d{9,11})\b")  # (older Claude Code: "…usage limit reached|1767225600")
+
+
+def _resets(said: str) -> str | None:
+    """When the plan's usage comes back, if Claude Code said: "5pm (Europe/London)", or None."""
+    if m := _RESET_TIME.search(said):
+        with contextlib.suppress(ValueError, OverflowError, OSError):
+            when = datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc).astimezone()
+            return f"at {when:%H:%M} on {when.day} {when:%B}"
+    if m := _RESETS.search(said):
+        return plain_words(m.group(1), 60) or None
+    return None
+
+
+def cli_problem(code: str, said: str = "") -> tuple[str, str]:
+    """A turn Claude Code couldn't finish, as (a title, plain words for the player). No links, ever: Claude Code's
+    own message can point at a website, so only the reset time is taken from it."""
+    code = code.lower()
     if "auth" in code or "login" in code:
-        return "Claude Code isn't logged in. Run `claude` in a terminal and log in, then try again."
+        return "Claude Code isn't logged in", ("Claude Code's login has run out or was removed, so the GM can't "
+                "answer. Quit the game, run `claude` in a terminal and log in, then start the game again.")
+    if "billing" in code:
+        return "Billing problem", ("Your Claude plan has a billing problem, so the GM can't answer. Sort it out in "
+                "your Claude account, then choose Retry.")
     if "rate" in code or "limit" in code:
-        return "You've hit your Claude plan's usage limit for now. Try again later."
-    return f"The GM ran into a problem: {code}"
+        when = _resets(said)
+        return "Usage limit reached", ("You've used up your Claude plan's usage for now, so the GM can't answer. "
+                + (f"It comes back {when if when.startswith('at ') else 'when it resets: ' + when}. "
+                   if when else "It comes back after a while. ")
+                + "Commands like /roll still work, and your game is saved. Choose Retry once it's back.")
+    if "server" in code:
+        return "Problem on Claude's side", ("Claude ran into a problem on its side. Wait a moment, then choose "
+                "Retry.")
+    if "max_turns" in code:
+        return "The GM got stuck", ("The GM took too many steps on that turn and was stopped. What it did so far "
+                "has happened. Choose Retry to let it carry on.")
+    if "invalid_request" in code:
+        return "Claude couldn't take that turn", ("Claude turned down this turn's request.")
+    detail = plain_words(said)
+    return "The GM ran into a problem", (f"Claude Code reported a problem ({plain_words(code, 40)})"
+            + (f': "{detail}".' if detail else "."))
 
 
-def _friendly(e: Exception) -> str:
+def cli_exception_problem(e: Exception) -> tuple[str, str]:
+    """When reaching Claude Code itself failed."""
     name = type(e).__name__
     if name == "CLINotFoundError":
-        return "Couldn't find the Claude Code CLI. Install it, or set ANTHROPIC_API_KEY instead."
-    if name == "TimeoutError":
-        return "The GM took too long to answer. Try again."
-    return f"Couldn't reach Claude Code ({name}): {e}"
+        return "Claude Code not found", ("The game couldn't find Claude Code, so the GM can't answer. Install "
+                "Claude Code, or set ANTHROPIC_API_KEY, then start the game again.")
+    if name == "TimeoutError" or isinstance(e, TimeoutError):
+        return "The GM took too long", ("Claude didn't answer in time. Choose Retry to try again.")
+    return "Couldn't reach Claude Code", ("The game couldn't reach Claude Code. Check your internet connection, "
+            f"then choose Retry. ({name}: {plain_words(str(e), 120) or 'no details'})")

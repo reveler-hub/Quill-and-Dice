@@ -333,6 +333,15 @@ class StoryLog(VerticalScroll):
         self.mount(w)
         self.scroll_end(animate=False)
 
+    def remove_said(self, state, text: str) -> None:
+        """Take the player's last line back out of the story, if it's still the last thing in it (the GM never
+        got it, and it goes back in the box to be sent again)."""
+        last = self.children[-1] if self.children else None
+        if (state.log and state.log[-1] == {"kind": "player", "text": text} and last is not None
+                and last.has_class("msg-player")):
+            state.log.pop()
+            last.remove()
+
     def start_gm(self) -> Static:
         w = Static("[b]🐉 Game Master[/b]\n", classes="msg msg-gm")
         self.mount(w)
@@ -812,8 +821,8 @@ class DungeonApp(App):
             else:
                 result = self.gm.turn(text, mechanics, **callbacks)
         except Exception as e:  # noqa: BLE001 - nor one bad GM turn
-            result = TurnResult(error=unexpected(e))
-        self._to_screen(self._gm_done, result, mechanics)
+            result = TurnResult(error=unexpected(e), error_title="Something went wrong")
+        self._to_screen(self._gm_done, result, mechanics, text, opening)
 
     def _gm_start(self) -> None:
         self._gm_finish_block()
@@ -838,17 +847,49 @@ class DungeonApp(App):
         self.state.save()  # what the GM's tools did is kept even if the app closes before the GM finishes
         self.refresh_panels()
 
-    def _gm_done(self, result: TurnResult, mechanics: list[str]) -> None:
+    def _gm_done(self, result: TurnResult, mechanics: list[str], text: str | None = None,
+                 opening: bool = False) -> None:
         self._gm_finish_block()
-        if result.error:
-            self.held_mechanics = mechanics + self.held_mechanics  # not delivered; try again next time
-            self.show("error", f"[b #f7768e]✗[/] {escape(result.error)}")
+        if result.error and result.unheard:
+            self.held_mechanics = mechanics + self.held_mechanics  # not delivered; sent with the next turn
         self.busy = False
         self.state.save()
         self.refresh_panels()
         inp = self.query_one(Input)
         inp.disabled = False
         inp.focus()
+        if result.error:
+            self._gm_problem(result, text, opening)
+
+    def _gm_problem(self, result: TurnResult, text: str | None, opening: bool) -> None:
+        """The GM couldn't answer: say why in a popup, with Retry and Ok. It's about this computer and Claude, not
+        the story, so like the update popup none of it goes in the story log, the save or anything sent to the GM.
+        """
+        words = text if result.unheard and text else None
+        body = result.error
+        if words:
+            body += ("\n\nThe GM didn't get your last message. Retry sends it again; Ok puts it back in the box "
+                     "below, so you can send it when you're ready.")
+        elif not result.unheard:
+            body += "\n\nRetry asks the GM to carry on from where it stopped."
+
+        def answered(pick: int | None) -> None:
+            if pick == 0:  # Retry: the same turn again (fight results waiting to be told go with it)
+                if self.busy:
+                    return
+                if result.unheard:
+                    self.ask_gm(text, opening=opening)
+                else:
+                    self.ask_gm(None)
+            elif words:  # Ok: keep their words, so nothing has to be typed again
+                self.query_one(StoryLog).remove_said(self.state, escape(words))
+                self.state.save()
+                inp = self.query_one(Input)
+                if not inp.value:
+                    inp.value = words
+                    inp.cursor_position = len(words)
+
+        self.push_screen(ChoicePrompt(f"⚠ {result.error_title}", body, ["Retry", "Ok"]), answered)
 
     def show_events(self, events: list[Event]) -> None:
         for e in events:

@@ -30,6 +30,7 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
     except ImportError:
         pass
     import anthropic
+    monkeypatch.setattr(_NoClaude, "real", anthropic.Anthropic, raising=False)  # (for a pretend Claude server)
     monkeypatch.setattr(anthropic, "Anthropic", _NoClaude)
     from quill import gm_cli
 

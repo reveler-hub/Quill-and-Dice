@@ -9,20 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
-- [ ] When the GM can't answer, show a popup in plain words with **Ok** and **Retry** instead of a raw red error
-      line. Today most cases print the raw error (checked against a pretend Claude server, Dec 2026):
-      - API: credit run out (402 `billing_error`), a spending limit the player set (400, the message says when
-        access returns), the monthly spending cap (429 with `enforced_spend_limit_reached`: it keeps failing until
-        the date in the message, so it must not say "wait a moment"), Claude overloaded (529). Only the ordinary
-        429 rate limit reads well.
-      - Claude Code: plan limit reached (`rate_limit`: say when it resets if the reply gives a time), billing
-        problem (`billing_error`), not logged in (`authentication_failed`).
-      - **Retry** sends the same turn again: the player's words (the GM never heard them; today they're dropped
-        and have to be typed again) and any held fight results. **Ok** closes it and keeps the words in the
-        input box so nothing has to be retyped.
-      - No browser and no links in these popups, and nothing pointing to claude.ai: that could count as
-        "offering a login". Plain words only (for example "add credit to your API account").
-      - Like the update popup, none of it goes in the story log, the save or anything sent to the GM.
 
 
 ## Low
@@ -46,6 +32,7 @@ Low
 
 ## Done
 
+- [x] When the GM can't answer, a popup says why in plain words, with Retry and Ok, instead of a raw red error line. API problems go by HTTP status and Claude's error type and code (`gm.api_problem`): out of credit (402), a spending limit (400, with Claude's own date), the monthly spending cap (429 + `enforced_spend_limit_reached`: "Retrying won't help before then"), too many requests, overloaded, a problem on Claude's side, bad key, no internet. Claude Code problems (`gm_cli.cli_problem`): usage limit (with when it comes back, if Claude Code says), billing, not logged in, stuck, and the rest. Claude's own wording is shown only as plain words: any sentence with a link is dropped, and nothing points to claude.ai or opens a browser. Retry sends the same turn again (the player's words and held fight results) if the GM never got it, or asks it to carry on if it had started; Ok puts the words back in the input box and takes the unheard line back out of the story. Nothing about it goes in the story log, the save or the GM's history.
 - [x] Update popup: View changelog / Update now / Not now. View changelog opens the release notes and brings the popup back. Update now saves, closes the game, and then (in the terminal) runs `uv tool upgrade quill-and-dice`, or `git pull --ff-only` and the package install for a copy made with git, and starts the new version (`os.execv`). A failed step stops there, says why and what to run by hand; the popup comes back next time. Where the game can't update itself (uv not found, an unknown install, or Windows with uv, which can't replace the running `quill`) the popup has View changelog / Not now and says what to run. Checked for real in the scratchpad: uv 0.1.0 → 0.2.0 → 0.3.0 with the restart, and a git copy 0.2.0 → 0.3.0. Tests can never really run uv, git or the restart (conftest).
 - [x] Saves live in the player's own data folder (platformdirs: `~/.local/share/quill-and-dice/saves` on Linux, Application Support on macOS, AppData on Windows), not next to the code, which an update can replace. At start the game moves everything from the old `saves` folder there once (never overwriting: a name already taken stays put, and the player is told), removes the emptied old folder, and says where saves now live. A `QUILL_SAVES` folder is left alone. Claude Code finds an ongoing GM conversation from the new folder too (checked live).
 - [x] Installable with uv: `pyproject.toml` (version from `quill/__init__.py`) and a `quill` command, so `uv tool install git+https://github.com/reveler-hub/Quill-and-Dice` sets the game up. `requirements.txt` is now `-e .`, so `pip install -r requirements.txt` in a git copy installs it from `pyproject.toml`, the one list of packages. `platformdirs` is listed (textual already brings it).

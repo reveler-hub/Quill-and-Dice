@@ -198,7 +198,9 @@ MODEL_NAMES = {"claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5",
 class TurnResult:
     text: str = ""
     events: list[Event] = field(default_factory=list)
-    error: str | None = None
+    error: str | None = None  # what went wrong, in plain words for the player (shown in a popup)
+    error_title: str = "The GM couldn't answer"
+    unheard: bool = False  # the GM never got this turn (the player's words, the fight results): send it again
 
 
 _SECOND_PERSON = re.compile(r"\byou(?:r|rs|rself|'re|'ll|'d|'ve)?\b", re.IGNORECASE)
@@ -344,15 +346,18 @@ class GameMaster:
                 history.append({"role": "user", "content": tool_results})
                 safe = len(history)
             else:
-                result.error = "The GM got stuck in a loop of tool calls and was stopped."
+                result.error_title = "The GM got stuck"
+                result.error = ("The GM took too many steps on that turn and was stopped. What it did so far has "
+                                "happened. Choose Retry to let it carry on.")
         except Exception as e:  # network, auth, rate limits: undo the half-finished turn
             if safe is None:
                 del history[checkpoint:]
                 self._last_state_sent = None
+                result.unheard = True
             else:  # tools already ran (loot given, damage dealt): keep them, so the GM remembers doing it
                 del history[safe:]
                 history.append({"role": "assistant", "content": [{"type": "text", "text": CUT_OFF}]})
-            result.error = _friendly_error(e)
+            result.error_title, result.error = api_problem(e)
             return result
         if history and history[-1]["role"] == "user":
             # Ended on tool results (the loop limit): close the turn so the history stays valid.
@@ -568,15 +573,62 @@ def _transcript(messages: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _friendly_error(e: Exception) -> str:
-    name = type(e).__name__
-    if name == "AuthenticationError":
-        return "Claude rejected the API key. Check ANTHROPIC_API_KEY."
-    if name == "RateLimitError":
-        return "Claude is rate-limited right now. Wait a moment and try again."
-    if name in ("APIConnectionError", "APITimeoutError"):
-        return "Couldn't reach Claude. Check your internet connection and try again."
-    if name == "BadRequestError":
-        return f"Claude rejected the request: {getattr(e, 'message', e)}"
-    return f"GM error ({name}): {e}"
+_LINK = re.compile(r"\S*(?:https?://|www\.|claude\.ai|claude\.com|anthropic\.com)\S*", re.IGNORECASE)
+
+
+def plain_words(text, most: int = 240) -> str:
+    """Claude's own wording of a problem, fit for the player: one line, no links, not too long."""
+    if not isinstance(text, str):
+        return ""
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+    text = " ".join(x for x in sentences if not _LINK.search(x)).strip(" .,:;")  # (a sentence with a link goes)
+    return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + "…"
+
+
+def api_problem(e: Exception) -> tuple[str, str]:
+    """A failed call to the API, as (a title, plain words for the player: what happened and what to do).
+
+    It goes by the HTTP status and Claude's error type and code, not by the library's names for errors (which
+    change between versions). There are never links: the player is told what to do in words.
+    """
+    status = getattr(e, "status_code", None)
+    body = getattr(e, "body", None)
+    err = body.get("error") if isinstance(body, dict) else None
+    err = err if isinstance(err, dict) else {}
+    kind = err.get("type") or getattr(e, "type", None)
+    details = err.get("details")
+    code = details.get("error_code") if isinstance(details, dict) else None
+    said = plain_words(err.get("message"))
+    says = f' Claude says: "{said}."' if said else ""
+    names = {k.__name__ for k in type(e).__mro__}
+    if status == 401 or kind == "authentication_error":
+        return "API key not accepted", ("Claude didn't accept your API key, so the GM can't answer. Check "
+                "ANTHROPIC_API_KEY (it may have a typo, or have been turned off), then start the game again.")
+    if status == 402 or kind == "billing_error":
+        return "Out of API credit", ("Your API account has run out of credit, or has a billing problem, so the GM "
+                "can't answer. Add credit to your API account, then choose Retry." + says)
+    if code == "enforced_spend_limit_reached":
+        return "Monthly spending cap reached", ("Your API account has reached its monthly spending cap, so the GM "
+                "can't answer until it resets. Retrying won't help before then." + says)
+    if status == 400 and "limit" in said.lower():
+        return "Spending limit reached", ("Your API account has reached a spending limit set on it, so the GM "
+                "can't answer until the limit resets or is raised." + says)
+    if status == 429 or kind == "rate_limit_error":
+        return "Too many requests", ("Your API account has sent Claude a lot of requests in a short time. Wait "
+                "a minute, then choose Retry.")
+    if status == 403 or kind == "permission_error":
+        return "Not allowed", ("Your API key isn't allowed to use this model. Try another with QUILL_MODEL, or "
+                "check your API account." + says)
+    if status == 529 or kind == "overloaded_error":
+        return "Claude is overloaded", ("Claude's servers are very busy right now. Wait a minute, then choose "
+                "Retry.")
+    if (isinstance(status, int) and status >= 500) or kind in ("api_error", "timeout_error"):
+        return "Problem on Claude's side", ("Claude ran into a problem on its side. Wait a moment, then choose "
+                "Retry.")
+    if "APIConnectionError" in names or isinstance(e, (ConnectionError, TimeoutError)):
+        return "Couldn't reach Claude", ("The game couldn't reach Claude. Check your internet connection, then "
+                "choose Retry.")
+    if status == 400 or kind == "invalid_request_error":
+        return "Claude couldn't take that turn", ("Claude turned down this turn's request." + says)
+    return "The GM ran into a problem", (f"{type(e).__name__}: {plain_words(str(e)) or 'no details'}.")
 
