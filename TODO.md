@@ -9,6 +9,21 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
+- [ ] Other AI models for the GM, for players without a Claude account: Google's Gemini, or a local model on
+      their own computer (Ollama, LM Studio, llama.cpp). Today the GM only speaks Anthropic's API (`gm.py`) or
+      Claude Code (`gm_cli.py`).
+      How it could work: a third connection that speaks the "OpenAI-compatible" chat format, which Ollama,
+      LM Studio, llama.cpp's server and Gemini (through its OpenAI-compatible address) all offer. Settings for
+      it: `provider`, `base_url` (e.g. `http://localhost:11434/v1` for Ollama), `model`, and a key where one is
+      needed (asked for like `/apikey`, in its own private file). The game's actions (`gm_tools.TOOLS`) are
+      turned into that format's function calls, and its replies back into the same events, so everything the
+      app checks (dice, limits, rewards) works the same whichever model is the GM.
+      Things to sort out: small local models are much weaker at following the GM's rules and at calling the
+      game's actions correctly (needs a list of models that cope, and the game must stay safe when they don't);
+      no prompt caching, so long stories cost more where there's a bill; the cost readout per provider; the
+      offline notice, error popups and `/settings` for each; the connection-switch recap (it carries a story to
+      any connection). The README and the "Claude as the GM" wording change. Testing needs a local model
+      (Ollama) and a Gemini key.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
