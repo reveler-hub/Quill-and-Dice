@@ -21,9 +21,25 @@ engine, and **[R]** means it was found by reading the code.
       Things to sort out: small local models are much weaker at following the GM's rules and at calling the
       game's actions correctly (needs a list of models that cope, and the game must stay safe when they don't);
       prompt caching: the game asks Anthropic for it with Anthropic's own markers, which mean nothing elsewhere.
-      Gemini caches repeated request openings by itself on recent models and also has a separate way to set a
-      cache up (check what works through its OpenAI-compatible address, and what it saves); local models reuse
-      a repeated opening too, which only makes them faster (no bill); the cost readout per provider; the
+      Local models reuse a repeated opening too, which only makes them faster (no bill). Gemini, from Google's
+      docs (aistudio.google.com/docs/caching, /openai, /pricing; read Dec 2026):
+        - Automatic ("implicit") caching is on by default for Gemini 2.5 and newer, from 4,096 tokens (2,048 on
+          2.5). Every GM request opens with ~6,500 tokens (instructions ~2,000 + game actions ~4,500), so it
+          qualifies. Cached tokens cost 5-10% of the normal price (Gemini 3.8 Flash: $0.75 -> $0.075 per million).
+        - Gemini 4: the previous request is only cached in full if the new one adds at least 2,050 tokens; a GM
+          turn adds far less, so each turn pays full price for its last 2,050 tokens. Still a big saving.
+        - A cache set up on purpose ("explicit") works through the OpenAI-compatible address via `extra_body`
+          `cached_content` (Google's sample nests it oddly: check), lasts 1 hour by default, and costs storage
+          (3.8 Flash: $0.50 per million tokens per hour, ~1/3 of a cent an hour for ours). Not on Gemini 4, and
+          automatic caching doesn't apply alongside it. Probably not worth it.
+        - Not in the docs, so test with a real Gemini key (a cent or two): does automatic caching apply to
+          requests through the OpenAI-compatible address, and does its reply report the cached tokens
+          (`usage.prompt_tokens_details.cached_tokens`)? The cost readout needs that number.
+        - Nothing in the docs on whether the tools or system message must stay the same for a cache hit, or how
+          long an automatic cache lasts; their advice is to put large repeated content first and send similar
+          requests close together, which the GM's requests already do. Prices change (Gemini 4 Carbon's cached
+          price doubled on 1 Dec 2026), so check them when building this.
+      The cost readout per provider; the
       offline notice, error popups and `/settings` for each; the connection-switch recap (it carries a story to
       any connection). The README and the "Claude as the GM" wording change. Testing needs a local model
       (Ollama) and a Gemini key.
