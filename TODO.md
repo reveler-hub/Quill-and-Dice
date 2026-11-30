@@ -31,6 +31,7 @@ Low
 
 ## Done
 
+- [x] The `tools/` folder is gone: the pretend GitHub that the update tests use now lives in `tests/test_updates.py`.
 - [x] The GM tells the story in the player's language: the computer's setting (LANGUAGE, LC_ALL, LC_MESSAGES, LANG, or the system locale on Windows), or `QUILL_LANGUAGE`, goes in its instructions, and it switches if the player writes in another. The app's own text and `/commands` stay English. The README no longer says "plain English".
 - [x] The "GM offline" notice says why and what to do: started without the game's virtual environment (it names the command to use instead), packages missing, Claude Code not installed, or not logged in (run `claude` in a terminal, not in the game). It's shown, not saved into the story log, so it no longer piles up in saves. A key without the `anthropic` package is offline instead of a crash.
 - [x] Update notice: the app checks GitHub's latest release at start and hourly in the background (quill/updates.py, version in quill/__init__.py), and shows a popup with View changelog / Not now once the screen is free. Nothing reaches the story log, save or GM; Not now is remembered per version in saves/.update-check; QUILL_UPDATE_CHECK=0 turns it off; tools/pretend_github.py tests it offline. Live check against GitHub waits for the repo to be public and a first release.

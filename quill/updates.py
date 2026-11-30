@@ -11,7 +11,7 @@ It lives in its own small file next to the saves (not a .json file, so the save 
 
 Settings:
     QUILL_UPDATE_CHECK=0    no checks at all
-    QUILL_UPDATE_URL        (for testing) where to ask instead of GitHub, e.g. tools/pretend_github.py
+    QUILL_UPDATE_URL        (for testing) where to ask instead of GitHub (the tests use a pretend one)
     QUILL_UPDATE_EVERY      (for testing) seconds between checks instead of an hour
 """
 

@@ -1,9 +1,8 @@
-"""The update check, offline: a pretend GitHub on this computer (tools/pretend_github.py) answers it."""
+"""The update check, offline: a pretend GitHub on this computer answers it."""
 
-import importlib.util
 import json
 import threading
-from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -13,10 +12,30 @@ from quill.state import GameState
 from quill.tui.app import ChoicePrompt, DungeonApp
 from tests.test_tui import check, run, saves  # noqa: F401 - saves is a fixture
 
-_spec = importlib.util.spec_from_file_location("pretend_github", Path(__file__).parent.parent / "tools" /
-                                               "pretend_github.py")
-pretend_github = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(pretend_github)
+
+def pretend_github(version: str | None) -> ThreadingHTTPServer:
+    """A server on a free port that answers like GitHub's "latest release" (None: no release yet, a 404)."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # (the name http.server uses)
+            host = f"http://127.0.0.1:{self.server.server_address[1]}"
+            if self.path == f"/repos/{updates.REPO}/releases/latest" and version:
+                code, body = 200, json.dumps({
+                    "tag_name": f"v{version}", "name": f"Quill & Dice {version}", "draft": False,
+                    "prerelease": False, "html_url": f"{host}/{updates.REPO}/releases/tag/v{version}",
+                    "body": f"Pretend changes in {version}."}).encode()
+            else:  # what GitHub says when there's no release yet
+                code, body = 404, b'{"message": "Not Found"}'
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):  # (keep the test output quiet)
+            pass
+
+    return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 
 
 @pytest.fixture
@@ -25,7 +44,7 @@ def github(monkeypatch):
     servers = []
 
     def start(version):
-        server = pretend_github.make_server(version, port=0, quiet=True)
+        server = pretend_github(version)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         servers.append(server)
         url = f"http://127.0.0.1:{server.server_address[1]}/repos/{updates.REPO}/releases/latest"
