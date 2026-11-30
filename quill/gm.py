@@ -525,11 +525,11 @@ def offline_reason() -> str:
                 "`pip install -r requirements.txt` (inside the game's virtual environment, see the README), "
                 "then start the game again.")
     if not gm_cli._cli_path():
-        return ("Claude Code isn't installed. Install it (https://claude.com/claude-code) and log in, "
-                "or set ANTHROPIC_API_KEY, then start the game again.")
+        return ("Claude Code isn't installed. Install Claude Code (the command-line version) and log in with "
+                "`claude`, or set ANTHROPIC_API_KEY, then start the game again.")
     if not gm_cli.cli_available():
-        return ("you're not logged in to Claude Code. Quit (Ctrl+Q), run `claude` in a terminal (not in the "
-                "game) and log in, then start the game again. Or set ANTHROPIC_API_KEY.")
+        return (f"you're not logged in to Claude Code. Quit (Ctrl+Q), {gm_cli.log_in_steps()}, then start the "
+                "game again. Or set ANTHROPIC_API_KEY.")
     return "Claude couldn't be reached. Check your internet connection, then start the game again."
 
 

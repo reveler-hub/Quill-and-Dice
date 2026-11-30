@@ -59,6 +59,20 @@ def _cli_path() -> str | None:
     return str(bundled) if bundled.is_file() else None
 
 
+def claude_installed() -> bool:
+    """Whether the `claude` command itself is installed. Without it the game uses the SDK's built-in copy of Claude
+    Code, which shares the same login, but the player has no `claude` to log in with."""
+    return shutil.which("claude") is not None
+
+
+def log_in_steps() -> str:
+    """How to log in to Claude Code: with `claude` if it's installed, or by installing it first. No links."""
+    if claude_installed():
+        return "run `claude` in a terminal (not in the game) and log in"
+    return ("install Claude Code (the command-line version) and log in with `claude` (the game's own copy of "
+            "Claude Code can't log in by itself)")
+
+
 def cli_available() -> bool:
     """Whether the GM can run through a Claude Code login: the SDK is installed and you're logged in."""
     try:
@@ -286,7 +300,7 @@ def cli_problem(code: str, said: str = "") -> tuple[str, str]:
     code = code.lower()
     if "auth" in code or "login" in code:
         return "Claude Code isn't logged in", ("Claude Code's login has run out or was removed, so the GM can't "
-                "answer. Quit the game, run `claude` in a terminal and log in, then start the game again.")
+                f"answer. Quit the game, {log_in_steps()}, then start the game again.")
     if "billing" in code:
         return "Billing problem", ("Your Claude plan has a billing problem, so the GM can't answer. Sort it out in "
                 "your Claude account, then choose Retry.")

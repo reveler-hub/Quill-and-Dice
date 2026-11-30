@@ -99,6 +99,17 @@ def test_a_turn_cut_off_after_the_gm_did_something_was_heard():
     assert result.error and not result.unheard  # (Retry asks the GM to carry on, not to hear it again)
 
 
+def test_not_logged_in_says_how_to_log_in_with_or_without_the_claude_command(monkeypatch):
+    from quill import gm_cli
+    monkeypatch.setattr(gm_cli.shutil, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
+    title, words = cli_problem("authentication_failed")
+    assert title == "Claude Code isn't logged in" and "run `claude` in a terminal" in words
+    monkeypatch.setattr(gm_cli.shutil, "which", lambda name: None)  # no `claude`: the game's built-in copy only
+    title, words = cli_problem("authentication_failed")
+    assert "install Claude Code (the command-line version) and log in with `claude`" in words
+    assert "run `claude` in a terminal" not in words and "http" not in words
+
+
 def test_claude_code_problems_say_when_usage_comes_back_and_never_link():
     title, words = cli_problem("rate_limit", "You've hit your limit · resets 5pm (Europe/London). Upgrade at "
                                              "claude.ai/upgrade")
@@ -109,7 +120,6 @@ def test_claude_code_problems_say_when_usage_comes_back_and_never_link():
     title, words = cli_problem("billing_error", LINK)
     assert title == "Billing problem" and words == ("Your Claude plan has a billing problem, so the GM can't "
                                                     "answer. Sort it out in your Claude account, then choose Retry.")
-    assert "run `claude` in a terminal" in cli_problem("authentication_failed")[1]
     title, words = cli_problem("something_new", "Go to https://claude.ai now. It broke.")
     assert title == "The GM ran into a problem" and "It broke" in words and "claude.ai" not in words
     assert cli_exception_problem(type("CLINotFoundError", (Exception,), {})())[0] == "Claude Code not found"

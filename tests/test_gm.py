@@ -401,8 +401,13 @@ def test_the_offline_notice_says_why_and_what_to_do(monkeypatch):
     monkeypatch.setattr(gm_cli, "_cli_path", lambda: None)
     assert "Claude Code isn't installed" in gm_mod.offline_reason()
     monkeypatch.setattr(gm_cli, "_cli_path", lambda: "/usr/bin/claude")
+    monkeypatch.setattr(gm_cli, "claude_installed", lambda: True)
     why = gm_mod.offline_reason()  # (conftest: not logged in)
-    assert "not logged in" in why and "in a terminal (not in the game)" in why
+    assert "not logged in" in why and "run `claude` in a terminal (not in the game)" in why
+    monkeypatch.setattr(gm_cli, "claude_installed", lambda: False)  # only the SDK's built-in copy: no `claude`
+    why = gm_mod.offline_reason()
+    assert "not logged in" in why and "install Claude Code (the command-line version)" in why
+    assert "run `claude` in a terminal" not in why and "http" not in why
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     has["anthropic"] = False  # a key, but no package to use it with
     assert "pip install" in gm_mod.offline_reason()

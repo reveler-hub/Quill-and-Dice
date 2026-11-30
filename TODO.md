@@ -9,17 +9,6 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
-- [ ] Players without the `claude` command are told to run it. When `claude` isn't installed, the game uses the
-      copy of Claude Code inside the claude-agent-sdk package (`gm_cli._cli_path()`). If that copy isn't logged
-      in, the offline notice (`gm.offline_reason`) and the "not logged in" popup (`gm_cli.cli_problem`) both say
-      "run `claude` in a terminal and log in", a command that player doesn't have.
-      How the fix works: `_cli_path()` already knows which copy it found, so it reports that too (on the PATH,
-      or the built-in copy). With `claude` on the PATH, the message stays as it is. With only the built-in
-      copy, it says to install Claude Code (the command-line version) and log in with `claude`, then start the
-      game again, or to set ANTHROPIC_API_KEY. That one login covers both copies: they share it (checked on
-      Linux, Dec 2026: the built-in copy reported the installed `claude`'s login). Telling players to run the
-      built-in copy's own login instead was ruled out: its full path is long, hidden in the game's packages, and
-      changes with each update. No links in either message. Tests fake `shutil.which` for both cases.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
@@ -56,6 +45,7 @@ Low
 
 ## Done
 
+- [x] Players without the `claude` command are told how to log in: with only the game's built-in copy of Claude Code (no `claude` on the PATH, `gm_cli.claude_installed()`), the offline notice and the "not logged in" popup say to install Claude Code (the command-line version) and log in with `claude`; with `claude` installed they still say to run it in a terminal. One login covers both copies (they share it). The "isn't installed" notice lost its link. Checked for real with `claude` off the PATH and a logged-out config folder.
 - [x] When the GM can't answer, a popup says why in plain words, with Retry and Ok, instead of a raw red error line. API problems go by HTTP status and Claude's error type and code (`gm.api_problem`): out of credit (402), a spending limit (400, with Claude's own date), the monthly spending cap (429 + `enforced_spend_limit_reached`: "Retrying won't help before then"), too many requests, overloaded, a problem on Claude's side, bad key, no internet. Claude Code problems (`gm_cli.cli_problem`): usage limit (with when it comes back, if Claude Code says), billing, not logged in, stuck, and the rest. Claude's own wording is shown only as plain words: any sentence with a link is dropped, and nothing points to claude.ai or opens a browser. Retry sends the same turn again (the player's words and held fight results) if the GM never got it, or asks it to carry on if it had started; Ok puts the words back in the input box and takes the unheard line back out of the story. Nothing about it goes in the story log, the save or the GM's history.
 - [x] Update popup: View changelog / Update now / Not now. View changelog opens the release notes and brings the popup back. Update now saves, closes the game, and then (in the terminal) runs `uv tool upgrade quill-and-dice`, or `git pull --ff-only` and the package install for a copy made with git, and starts the new version (`os.execv`). A failed step stops there, says why and what to run by hand; the popup comes back next time. Where the game can't update itself (uv not found, an unknown install, or Windows with uv, which can't replace the running `quill`) the popup has View changelog / Not now and says what to run. Checked for real in the scratchpad: uv 0.1.0 → 0.2.0 → 0.3.0 with the restart, and a git copy 0.2.0 → 0.3.0. Tests can never really run uv, git or the restart (conftest).
 - [x] Saves live in the player's own data folder (platformdirs: `~/.local/share/quill-and-dice/saves` on Linux, Application Support on macOS, AppData on Windows), not next to the code, which an update can replace. At start the game moves everything from the old `saves` folder there once (never overwriting: a name already taken stays put, and the player is told), removes the emptied old folder, and says where saves now live. A `QUILL_SAVES` folder is left alone. Claude Code finds an ongoing GM conversation from the new folder too (checked live).
