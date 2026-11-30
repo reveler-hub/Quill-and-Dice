@@ -9,6 +9,13 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
+- [ ] Settings in a file instead of environment variables: `settings.toml` in the player's config folder
+      (`~/.config/quill-and-dice` on Linux, Application Support on macOS, AppData on Windows), written on the
+      first start with every setting explained and switched off (`#`), so players edit a file instead of typing
+      `QUILL_...=` before the command. model, effort, language, backend, saves, update_check, dev. Bad values or a
+      broken file never stop the game: it uses the defaults and says which line was wrong. `/settings` shows where
+      the file is and what each setting is now. `QUILL_...` variables still win for one run (and the tests use
+      them). The API key stays an environment variable (`ANTHROPIC_API_KEY`), out of the file.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
