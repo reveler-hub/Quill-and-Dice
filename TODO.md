@@ -5,10 +5,6 @@ D&D player (Nov 2026). Tick items off as they're done. **[V]** means the problem
 engine, and **[R]** means it was found by reading the code.
 
 ## High
-- [ ] Update notice for anyone with a copy: the app checks GitHub for a newer release when it starts and every
-      hour, and shows a popup (View changelog opens the release page in the browser). The check, the popup and
-      the player's answer never reach the story log, the save or the GM. "Not now" is remembered per version,
-      QUILL_UPDATE_CHECK=0 turns it off, and a pretend GitHub (a local server) lets it be tested offline.
 - [ ] git actions file
 
 ## Medium
@@ -34,6 +30,8 @@ Low
 
 
 ## Done
+
+Update notice: the app checks GitHub's latest release at start and hourly in the background (quill/updates.py, version in quill/__init__.py), and shows a popup with View changelog / Not now once the screen is free. Nothing reaches the story log, save or GM; Not now is remembered per version in saves/.update-check; QUILL_UPDATE_CHECK=0 turns it off; tools/pretend_github.py tests it offline. Live check against GitHub waits for the repo to be public and a first release.
 
 New README screenshot of Quill & Dice (uploaded on GitHub), replacing the old one that showed a Half-Elf Ranger.
 

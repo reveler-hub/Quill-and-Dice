@@ -89,6 +89,7 @@ current game stays saved, and an existing save is never overwritten), and `/load
 | `QUILL_EFFORT` | `low` | `medium` or `high` for more considered storytelling, at a higher price |
 | `QUILL_SAVES` | the `saves` folder in this project | any folder, e.g. to keep test games apart |
 | `QUILL_DEV` | off | `1` turns on the developer command `/gm` |
+| `QUILL_UPDATE_CHECK` | on | `0` stops the check for new versions (see Updates) |
 
 In Claude Code mode the GM is sandboxed: Claude Code's own tools (files, shell, web) are turned
 off, your CLAUDE.md, hooks and MCP servers aren't loaded, and it can only use the game's tools.
@@ -101,6 +102,20 @@ yourself with the developer command `/gm`, which only works when the game is sta
 /gm start_combat {"enemies":[{"kind":"goblin","count":2}]}
 /gm request_roll {"kind":"save","stat":"dex","dc":13,"reason":"Pit trap!","on_fail":{"damage":"2d6"}}
 ```
+
+### Updates
+
+When the game starts, and then every hour while it's open, it asks GitHub whether a newer version has
+been released. If there is one, a popup says so, with a button that opens the changelog in your browser.
+To update, run `git pull` in the game's folder, then `pip install -r requirements.txt`.
+
+The check sends GitHub nothing about you or your game (GitHub does see your internet address, as with any
+website). If you're offline, nothing happens. The popup and your answer never appear in the story or
+reach the GM, and after "Not now" it stays quiet until an even newer version comes out. Set
+`QUILL_UPDATE_CHECK=0` to turn the check off.
+
+To try it without the internet, run the pretend GitHub in one terminal: `python tools/pretend_github.py 0.2.0`.
+It prints the command that starts the game against it, checking every 10 seconds instead of every hour.
 
 ## The 2024 rules
 
@@ -161,6 +176,9 @@ quill/
   creation.py    build-your-own hero, one question at a time
   data/          classes, species, backgrounds, feats, equipment, spells, monsters
   tui/           Textual interface (dark theme)
+  updates.py     the check for a newer version
+tools/
+  pretend_github.py   a stand-in GitHub, for trying the update check offline
 ```
 
 To run the tests, install pytest (`pip install pytest`) and run `python -m pytest`. They never reach Claude

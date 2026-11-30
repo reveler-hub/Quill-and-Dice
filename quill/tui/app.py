@@ -19,7 +19,16 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 
-from .. import actions, combat, commands, creation, rules, spellbook
+from .. import (
+    __version__,
+    actions,
+    combat,
+    commands,
+    creation,
+    rules,
+    spellbook,
+    updates,
+)
 from ..character import PREMADES, premade
 from ..data import equipment as E
 from ..data import spells as S
@@ -448,6 +457,9 @@ class DungeonApp(App):
         self.gm = gm or make_game_master(self.state, self.dice)
         self.held_mechanics: list[str] = []  # combat results waiting for the end of the player's turn
         self.busy = False
+        self.update_waiting: updates.Release | None = None  # a newer version to tell the player about
+        self.update_offered: str | None = None  # the version whose popup is showing or was shown
+        self._update_retry = None
         self._gm_widget: Static | None = None
         self._gm_buf = ""
 
@@ -477,6 +489,9 @@ class DungeonApp(App):
                 loop.add_signal_handler(sig, self.exit)
         if self.unreadable:
             self.notify(unreadable_note(self.unreadable), severity="error", timeout=20)
+        if updates.enabled():
+            self._check_for_update()
+            self.set_interval(updates.every(), self._check_for_update)
         if self.placeholder:
             self.new_game(first=True)  # the story starts once a hero is chosen
             return
@@ -710,6 +725,43 @@ class DungeonApp(App):
             self.held_mechanics += [e.gm for e in outcome.events if e.gm]
             if not outcome.batch:
                 self.ask_gm(None)
+
+    # ── Telling the player about a newer version ───────────────────────────
+    # Only popups and toasts: none of it goes in the story log, the save or anything sent to the GM.
+    @work(thread=True, exclusive=True, group="updates")
+    def _check_for_update(self) -> None:
+        release = updates.newer_release()  # (in the background: the game never waits on the internet)
+        if release and self.is_running:
+            with contextlib.suppress(RuntimeError):  # (the app closed in between)
+                self.call_from_thread(self._update_found, release)
+
+    def _update_found(self, release: updates.Release) -> None:
+        if release.version != self.update_offered:
+            self.update_waiting = release
+            if self._update_retry is None:  # (else the popup is already waiting for the screen to be free)
+                self._offer_update()
+
+    def _offer_update(self) -> None:
+        """Show the update popup once the screen is free: never in the middle of a roll, a popup or the GM."""
+        self._update_retry = None
+        release = self.update_waiting
+        if release is None:
+            return
+        if self.busy or isinstance(self.screen, ModalScreen):
+            self._update_retry = self.set_timer(2, self._offer_update)
+            return
+        self.update_waiting, self.update_offered = None, release.version
+        body = (f"Quill & Dice {release.version} is out (you have {__version__}).\n\n"
+                "To update, run these in the game's folder:\n    git pull\n    pip install -r requirements.txt\n\n"
+                f"What's new: {release.url}")
+
+        def answered(pick: int | None) -> None:
+            updates.remember(release.version)  # either way: not again for this version
+            if pick == 0:
+                self.open_url(release.url)
+                self.notify(f"Opening the changelog in your browser. If it doesn't open: {release.url}", timeout=12)
+
+        self.push_screen(ChoicePrompt("🆕 Update available", body, ["View changelog", "Not now"]), answered)
 
     # ── Talking to the GM ───────────────────────────────────────────────────
     def ask_gm(self, text: str | None, opening: bool = False) -> None:

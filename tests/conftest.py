@@ -10,7 +10,7 @@ import quill.state as state_mod
 import quill.tui.app as app_mod
 
 ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "QUILL_BACKEND", "QUILL_MODEL",
-       "QUILL_EFFORT", "QUILL_DEV", "QUILL_SAVES")
+       "QUILL_EFFORT", "QUILL_DEV", "QUILL_SAVES", "QUILL_UPDATE_URL", "QUILL_UPDATE_EVERY")
 
 
 class _NoClaude:
@@ -22,6 +22,7 @@ class _NoClaude:
 def offline_and_scratch_saves(monkeypatch, tmp_path):
     for name in ENV:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("QUILL_UPDATE_CHECK", "0")  # (no update checks, unless a test turns them on)
     try:
         import claude_agent_sdk
         monkeypatch.setattr(claude_agent_sdk, "ClaudeSDKClient", _NoClaude)
