@@ -9,6 +9,11 @@ None of this reaches the game: no story log entry, nothing in the save, nothing 
 kept is which version the player was already told about, so "Not now" stays quiet until an even newer one is out.
 It lives in its own small file next to the saves (not a .json file, so the save list never mistakes it for one).
 
+"Update now" closes the game (it's saved first), and then, back in the terminal, installs the new version the way
+this copy was installed: `uv tool upgrade quill-and-dice`, or `git pull` and the package install for a copy made
+with git. Then it starts the game again. Updating after the game has closed means no file is replaced while the
+game is using it.
+
 Settings:
     QUILL_UPDATE_CHECK=0    no checks at all
     QUILL_UPDATE_URL        (for testing) where to ask instead of GitHub (the tests use a pretend one)
@@ -20,6 +25,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -28,6 +36,9 @@ from pathlib import Path
 from . import __version__
 
 REPO = "reveler-hub/Quill-and-Dice"
+PACKAGE = "quill-and-dice"  # the name uv installs it under
+PROJECT = Path(__file__).resolve().parent.parent  # the game's folder, for a copy made with git
+WINDOWS = os.name == "nt"
 GITHUB_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 EVERY = 60 * 60  # seconds between checks
 TIMEOUT = 5  # seconds to wait for an answer
@@ -119,3 +130,93 @@ def newer_release(url: str | None = None) -> Release | None:
     if seen and parse_version(latest.version) <= parse_version(seen):
         return None
     return latest
+
+
+# ── Updating ────────────────────────────────────────────────────────────────
+def how_installed() -> str | None:
+    """"uv" (uv tool install), "git" (a copy made with git), or None when the game can't tell."""
+    if (Path(sys.prefix) / "uv-receipt.toml").is_file():  # (uv leaves this note in the game's environment)
+        return "uv"
+    if (PROJECT / ".git").exists() and (PROJECT / "pyproject.toml").is_file():
+        return "git"
+    return None
+
+
+def _find_uv() -> str | None:
+    found = shutil.which("uv")
+    if found:
+        return found
+    name = "uv.exe" if WINDOWS else "uv"
+    for folder in (Path.home() / ".local" / "bin", Path.home() / ".cargo" / "bin"):  # (where uv installs itself)
+        if (folder / name).is_file():
+            return str(folder / name)
+    return None
+
+
+def update_steps(how: str | None = None) -> list[tuple[list[str], Path | None]] | None:
+    """The commands that install the newest version, with the folder to run each in, or None if the game can't
+    update itself (and the player is shown what to run instead)."""
+    how = how if how is not None else how_installed()
+    if how == "uv":
+        uv = _find_uv()
+        if not uv or WINDOWS:  # (Windows won't let uv replace the `quill` program while it's still running)
+            return None
+        return [([uv, "tool", "upgrade", PACKAGE], None)]
+    if how == "git":
+        git = shutil.which("git")
+        if not git:
+            return None
+        steps = [([git, "pull", "--ff-only"], PROJECT)]
+        if sys.prefix != sys.base_prefix:  # in the game's virtual environment: install what the new version needs
+            steps.append(([sys.executable, "-m", "pip", "install", "--quiet", "-r", "requirements.txt"], PROJECT))
+        return steps
+    return None
+
+
+def by_hand(how: str | None = None) -> str:
+    """How to update without the game's help."""
+    how = how if how is not None else how_installed()
+    if how == "uv":
+        return f"uv tool upgrade {PACKAGE}"
+    if how == "git":
+        return "git pull, then pip install -r requirements.txt (in the game's folder)"
+    return f"see https://github.com/{REPO}"
+
+
+def _run(command: list[str], cwd: Path | None) -> int:
+    """Run one update step, its output going straight to the terminal. (Tests replace this.)"""
+    return subprocess.run(command, cwd=cwd, check=False).returncode  # (our own fixed commands)
+
+
+def _restart() -> None:
+    """Start the game again, as the new version. (Tests replace this.)"""
+    os.execv(sys.executable, [sys.executable, "-m", "quill"])  # (this same Python, this game)
+
+
+def update_and_restart(version: str) -> bool:
+    """After the game has closed: install the new version, then start it again. False if that didn't work."""
+    steps = update_steps()
+    print(f"\nUpdating Quill & Dice to {version}…  (your game is saved)\n", flush=True)
+    if steps is None:
+        print(f"The game can't update this copy by itself. To update it, run: {by_hand()}")
+        return False
+    for command, cwd in steps:
+        try:
+            code = _run(command, cwd)
+        except OSError as e:
+            code, why = None, str(e)
+        else:
+            why = f"{Path(command[0]).name} stopped with code {code}"
+        if code != 0:
+            print(f"\nThe update didn't finish ({why}). Your game is saved and still works.\n"
+                  f"To update by hand, run: {by_hand()}")
+            return False
+    if WINDOWS:
+        print("\nUpdated. Start the game again with: quill")
+        return True
+    print("\nUpdated. Starting the game again…\n", flush=True)
+    try:
+        _restart()
+    except OSError:
+        print("Start the game again with: quill")
+    return True

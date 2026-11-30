@@ -160,7 +160,15 @@ def _game(saves):  # noqa: F811
     return s
 
 
-def test_the_app_offers_the_update_and_keeps_it_out_of_the_game(saves, github, monkeypatch):  # noqa: F811
+@pytest.fixture
+def can_update(monkeypatch):
+    """This copy can update itself (as if installed with uv), without anything really being run."""
+    monkeypatch.setattr(updates, "update_steps", lambda how=None: [(["uv", "tool", "upgrade", updates.PACKAGE],
+                                                                      None)])
+
+
+def test_the_app_offers_the_update_and_keeps_it_out_of_the_game(saves, github, can_update,  # noqa: F811
+                                                                 monkeypatch):
     github("0.2.0")
     opened = []
     monkeypatch.setattr(DungeonApp, "open_url", lambda self, url, **k: opened.append(url))
@@ -168,20 +176,114 @@ def test_the_app_offers_the_update_and_keeps_it_out_of_the_game(saves, github, m
     before = json.loads((saves / "mira-thistlewick.json").read_text())
     app = DungeonApp()
     seen = []
-    run(app, [_wait_for_popup(app, None),
-              check(lambda a: seen.append((a.screen.title_text, a.screen.options, a.screen.body))),
-              lambda a, p: p.press("y")])  # View changelog
+    look = check(lambda a: seen.append((a.screen.title_text, a.screen.options, a.screen.body)))
+    run(app, [_wait_for_popup(app, None), look,
+              lambda a, p: p.press("1"),  # View changelog: opens it, and the popup comes back
+              look, lambda a, p: p.press("3")])  # Not now
     title, options, body = seen[0]
-    assert title == "🆕 Update available" and options == ["View changelog", "Not now"]
-    assert "0.2.0 is out" in body and f"you have {__version__}" in body and "git pull" in body
+    assert title == "🆕 Update available" and options == ["View changelog", "Update now", "Not now"]
+    assert "0.2.0 is out" in body and f"you have {__version__}" in body and "starts it again" in body
     assert opened and opened[0].endswith("/releases/tag/v0.2.0")
+    assert seen[1] == seen[0]  # (back after the changelog)
     after = json.loads((saves / "mira-thistlewick.json").read_text())
     for key in ("log", "gm_history", "story_summary", "pending_roll"):
         assert after[key] == before[key], key  # nothing about the update in the story, save or GM's history
-    assert not app.held_mechanics and updates.told_about() == "0.2.0"
+    assert not app.held_mechanics and updates.told_about() == "0.2.0" and app.update_on_exit is None
 
 
-def test_not_now_is_remembered_and_the_hourly_check_stays_quiet(saves, github):  # noqa: F811
+def test_update_now_closes_the_game_saved_and_installs_after(saves, github, can_update, monkeypatch):  # noqa: F811
+    github("0.2.0")
+    _game(saves)
+    before = json.loads((saves / "mira-thistlewick.json").read_text())
+    app = DungeonApp()
+    run(app, [_wait_for_popup(app, None), lambda a, p: p.press("2")])  # Update now
+    assert app.update_on_exit == "0.2.0" and app.return_code == 0  # (closed normally)
+    after = json.loads((saves / "mira-thistlewick.json").read_text())
+    assert after["log"] == before["log"] and after["gm_history"] == before["gm_history"]
+    assert updates.told_about() is None  # (if the update fails, the popup comes back next time)
+
+    import quill.tui.app as app_mod
+    installed = []
+
+    class Closed:  # (stands in for the game: it closes at once, after "Update now" or not)
+        def __init__(self, update):
+            self.update_on_exit = update
+
+        def __call__(self, **k):
+            return self
+
+        def run(self):
+            pass
+    monkeypatch.setattr(updates, "update_and_restart", lambda version: installed.append(version))
+    for update in (None, "0.2.0"):
+        monkeypatch.setattr(app_mod, "DungeonApp", Closed(update))
+        app_mod.main()
+    assert installed == ["0.2.0"]  # only after Update now
+
+
+def test_where_the_game_cannot_update_itself_the_popup_says_how(saves, github, monkeypatch):  # noqa: F811
+    github("0.2.0")
+    monkeypatch.setattr(updates, "update_steps", lambda how=None: None)
+    monkeypatch.setattr(updates, "how_installed", lambda: "uv")
+    _game(saves)
+    app = DungeonApp()
+    seen = []
+    run(app, [_wait_for_popup(app, None), check(lambda a: seen.append((a.screen.options, a.screen.body))),
+              lambda a, p: p.press("n")])
+    options, body = seen[0]
+    assert options == ["View changelog", "Not now"] and "uv tool upgrade quill-and-dice" in body
+
+
+def test_how_the_game_was_installed_decides_how_it_updates(tmp_path, monkeypatch):
+    env, project = tmp_path / "env", tmp_path / "game"
+    env.mkdir()
+    project.mkdir()
+    monkeypatch.setattr(updates, "PROJECT", project)
+    monkeypatch.setattr(updates.sys, "prefix", str(env))
+    assert updates.how_installed() is None and updates.update_steps() is None
+    assert "github.com" in updates.by_hand()
+    (env / "uv-receipt.toml").write_text("[tool]\n")  # installed with uv
+    monkeypatch.setattr(updates, "_find_uv", lambda: "/home/me/.local/bin/uv")
+    assert updates.how_installed() == "uv"
+    assert updates.update_steps() == [(["/home/me/.local/bin/uv", "tool", "upgrade", "quill-and-dice"], None)]
+    monkeypatch.setattr(updates, "WINDOWS", True)  # (Windows: uv can't replace the running `quill`)
+    assert updates.update_steps() is None and updates.by_hand() == "uv tool upgrade quill-and-dice"
+    monkeypatch.setattr(updates, "WINDOWS", False)
+    monkeypatch.setattr(updates, "_find_uv", lambda: None)
+    assert updates.update_steps() is None  # (uv itself can't be found)
+    (env / "uv-receipt.toml").unlink()
+    (project / ".git").mkdir()  # a copy made with git
+    (project / "pyproject.toml").write_text("")
+    monkeypatch.setattr(updates.sys, "base_prefix", "/usr")  # (running in the game's virtual environment)
+    steps = updates.update_steps()
+    assert updates.how_installed() == "git" and steps[0][0][1:] == ["pull", "--ff-only"] and steps[0][1] == project
+    assert steps[1][0][1:4] == ["-m", "pip", "install"] and "requirements.txt" in steps[1][0] and len(steps) == 2
+
+
+def test_updating_runs_each_step_then_restarts_and_stops_at_a_failure(monkeypatch, capsys):
+    ran, restarted = [], []
+    monkeypatch.setattr(updates, "update_steps", lambda how=None: [(["git", "pull"], None), (["pip", "x"], None)])
+    monkeypatch.setattr(updates, "how_installed", lambda: "git")
+    monkeypatch.setattr(updates, "_restart", lambda: restarted.append(True))
+    monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 0)
+    assert updates.update_and_restart("0.2.0") and ran == ["git", "pip"] and restarted == [True]
+    assert "Updating Quill & Dice to 0.2.0" in capsys.readouterr().out
+    ran.clear()
+    restarted.clear()
+    monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 1)  # git pull fails
+    assert not updates.update_and_restart("0.2.0") and ran == ["git"] and not restarted
+    out = capsys.readouterr().out
+    assert "didn't finish (git stopped with code 1)" in out and "Your game is saved" in out and "git pull" in out
+
+    def missing(command, cwd):
+        raise FileNotFoundError("no such program")
+    monkeypatch.setattr(updates, "_run", missing)
+    assert not updates.update_and_restart("0.2.0") and "no such program" in capsys.readouterr().out
+    monkeypatch.setattr(updates, "update_steps", lambda how=None: None)
+    assert not updates.update_and_restart("0.2.0") and "can't update this copy" in capsys.readouterr().out
+
+
+def test_not_now_is_remembered_and_the_hourly_check_stays_quiet(saves, github, can_update):  # noqa: F811
     github("0.2.0")
     _game(saves)
     app = DungeonApp()
@@ -189,7 +291,7 @@ def test_not_now_is_remembered_and_the_hourly_check_stays_quiet(saves, github): 
     async def next_hourly_check(app, pilot):
         await app._check_for_update().wait()
         await pilot.pause(2.5)  # (longer than the popup's wait for a free screen)
-    run(app, [_wait_for_popup(app, None), lambda a, p: p.press("n"),  # Not now
+    run(app, [_wait_for_popup(app, None), lambda a, p: p.press("escape"),  # Not now
               next_hourly_check, check(lambda a: shown.append(isinstance(a.screen, ChoicePrompt)))])
     assert shown == [False] and updates.told_about() == "0.2.0"
     assert all("update" not in e["text"].lower() for e in GameState.load(saves / "mira-thistlewick.json").log)

@@ -37,6 +37,12 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
         return False
     not_logged_in.real = getattr(gm_cli.cli_available, "real", gm_cli.cli_available)
     monkeypatch.setattr(gm_cli, "cli_available", not_logged_in)
+    from quill import updates
+
+    def no_updating(*args, **kwargs):
+        raise RuntimeError("Tests must not really update or restart the game: replace updates._run/_restart.")
+    monkeypatch.setattr(updates, "_run", no_updating)
+    monkeypatch.setattr(updates, "_restart", no_updating)
     folder = tmp_path / "scratch-saves"
     monkeypatch.setattr(state_mod, "SAVE_DIR", folder)
     monkeypatch.setattr(app_mod, "SAVE_DIR", folder)

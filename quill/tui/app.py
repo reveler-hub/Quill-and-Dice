@@ -462,6 +462,7 @@ class DungeonApp(App):
         self.update_waiting: updates.Release | None = None  # a newer version to tell the player about
         self.update_offered: str | None = None  # the version whose popup is showing or was shown
         self._update_retry = None
+        self.update_on_exit: str | None = None  # "Update now": the version to install once the game has closed
         self._why_offline: str | None = None
         self._gm_widget: Static | None = None
         self._gm_buf = ""
@@ -762,17 +763,32 @@ class DungeonApp(App):
             self._update_retry = self.set_timer(2, self._offer_update)
             return
         self.update_waiting, self.update_offered = None, release.version
-        body = (f"Quill & Dice {release.version} is out (you have {__version__}).\n\n"
-                "To update, run these in the game's folder:\n    git pull\n    pip install -r requirements.txt\n\n"
-                f"What's new: {release.url}")
+        self._update_popup(release)
+
+    def _update_popup(self, release: updates.Release) -> None:
+        can_update = updates.update_steps() is not None
+        body = f"Quill & Dice {release.version} is out (you have {__version__}).\n\n"
+        if can_update:
+            body += "Update now closes the game (it's saved), installs the new version and starts it again."
+        else:
+            body += f"To update, run: {updates.by_hand()}"
+        options = ["View changelog", "Update now", "Not now"] if can_update else ["View changelog", "Not now"]
 
         def answered(pick: int | None) -> None:
-            updates.remember(release.version)  # either way: not again for this version
-            if pick == 0:
+            choice = options[pick] if pick is not None else "Not now"
+            if choice == "View changelog":
                 self.open_url(release.url)
                 self.notify(f"Opening the changelog in your browser. If it doesn't open: {release.url}", timeout=12)
+                self.call_later(self._update_popup, release)  # back to the choice: update now, or not now
+            elif choice == "Update now":
+                if not self.placeholder:
+                    self.state.save()
+                self.update_on_exit = release.version
+                self.exit()  # (main() installs the update once the game has closed, then starts it again)
+            else:
+                updates.remember(release.version)  # not again for this version
 
-        self.push_screen(ChoicePrompt("🆕 Update available", body, ["View changelog", "Not now"]), answered)
+        self.push_screen(ChoicePrompt("🆕 Update available", body, options), answered)
 
     # ── Talking to the GM ───────────────────────────────────────────────────
     def ask_gm(self, text: str | None, opening: bool = False) -> None:
@@ -946,7 +962,10 @@ def unreadable_note(paths: list[str]) -> str:
 
 def main() -> None:
     moved = move_old_saves()  # (saves used to be kept next to the code)
-    DungeonApp(saves_moved=moved).run()
+    app = DungeonApp(saves_moved=moved)
+    app.run()
+    if app.update_on_exit:  # the player chose "Update now": install it now that nothing is using the game's files
+        updates.update_and_restart(app.update_on_exit)
 
 
 def moved_note(moved: list[str], left: list[str]) -> str | None:
