@@ -9,6 +9,30 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
+- [ ] Players without the `claude` command are told to run it. When `claude` isn't installed, the game uses the
+      copy of Claude Code inside the claude-agent-sdk package (`gm_cli._cli_path()`). If that copy isn't logged
+      in, the offline notice (`gm.offline_reason`) and the "not logged in" popup (`gm_cli.cli_problem`) both say
+      "run `claude` in a terminal and log in", a command that player doesn't have.
+      How the fix works: `_cli_path()` already knows which copy it found, so it reports that too (on the PATH,
+      or the built-in copy). With `claude` on the PATH, the message stays as it is. With only the built-in
+      copy, it says to install Claude Code (the command-line version) and log in with `claude`, then start the
+      game again, or to set ANTHROPIC_API_KEY. That one login covers both copies: they share it (checked on
+      Linux, Dec 2026: the built-in copy reported the installed `claude`'s login). Telling players to run the
+      built-in copy's own login instead was ruled out: its full path is long, hidden in the game's packages, and
+      changes with each update. No links in either message. Tests fake `shutil.which` for both cases.
+- [ ] Test on Windows (in a VM):
+      - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
+        and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
+      - The game in Windows Terminal and PowerShell: drawing (box lines, emoji), keys (F1, F2, Ctrl+Q, Ctrl+R),
+        and quitting by closing the window.
+      - Saves land in `AppData\Local\quill-and-dice\saves`, and old saves in the game's folder move there.
+      - Update popup: with uv it offers View changelog / Not now and the `uv tool upgrade quill-and-dice`
+        command. Check whether uv can in fact replace the running `quill.exe`: if it can, offer Update now on
+        Windows too. For a git copy, check Update now's `git pull` and package install (files in use may block
+        pip).
+      - Claude Code on Windows: the GM through the `claude` login, the offline notice and the error popups. Does
+        logging in to the Claude desktop app also log in the `claude` command? (Anthropic's docs don't say.)
+      - The GM's language from the Windows language setting (no LANG there), and `QUILL_LANGUAGE`.
 
 
 ## Low
