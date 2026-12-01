@@ -482,7 +482,7 @@ def c_settings(state, dice, arg):
     from .gm import api_key_source
     from .gm_gemini import key_source as gemini_key_source
     for kind, label, env, where in (("claude", "api key", "ANTHROPIC_API_KEY", api_key_source()),
-                                    ("gemini", "gemini key", "GEMINI_API_KEY", gemini_key_source())):
+                                    ("gemini", "gemini key", "", gemini_key_source())):
         key = {"env": f"from {env}", None: f"none (/apikey {kind} adds one)"}.get(where)
         if key is None:
             saved = settings.saved_key(kind) or ""

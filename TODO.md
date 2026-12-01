@@ -83,7 +83,7 @@ Low
       Built: the first-start question (only when playing for the very first time; Esc doesn't pick); the
       Gemini key prompt (the key is checked with Google before it's saved: a refused key is asked for again);
       the free-key popup (20 a day, 5 a minute, Google may use what's sent); `/apikey gemini` and `/apikey
-      claude`; `/settings` shows both keys; GEMINI_API_KEY wins over a saved key. The GM: Interactions API with
+      claude`; `/settings` shows both keys; the key only comes from the game's own file. The GM: Interactions API with
       the history in the save (`gemini_history`), the same actions, recaps (Flash-Lite writes them), thinking
       taken out after a recap or new instructions, a busy model (503) hands the turn to the next one down
       (3.8 Flash, 3 Flash preview, 3.5 Flash-Lite), the cost readout at Google's paid prices, plain error

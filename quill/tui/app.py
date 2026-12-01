@@ -873,10 +873,6 @@ class DungeonApp(App):
                 self.notify(f"There's no saved {name} to forget.")
             return
         if kind == "gemini":
-            if gemini_key_source() == "env":
-                self.notify("Your Gemini key comes from GEMINI_API_KEY (or GOOGLE_API_KEY), which wins over a saved "
-                            "one. Change it there.", timeout=12)
-                return
             self.ask_gemini_key()
             return
         if api_key_source() == "env":

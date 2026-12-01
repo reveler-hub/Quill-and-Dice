@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import urllib.error
 import urllib.request
@@ -65,15 +64,13 @@ class GeminiError(Exception):
 
 # ── The key ─────────────────────────────────────────────────────────────────
 def key_source() -> str | None:
-    """Where the Gemini key comes from: "env" (GEMINI_API_KEY or GOOGLE_API_KEY), "file" (saved), or None."""
-    if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
-        return "env"
+    """Where the Gemini key comes from: "file" (the one the player gave the game), or None. Nowhere else: a
+    GEMINI_API_KEY set for other programs is left alone, so the player is always asked."""
     return "file" if settings.saved_key("gemini") else None
 
 
 def api_key() -> str | None:
-    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or settings.saved_key("gemini")
-            or None)
+    return settings.saved_key("gemini")
 
 
 def _post(path: str, body: dict, key: str, timeout: float = TIMEOUT) -> dict:
@@ -385,9 +382,6 @@ def gemini_problem(e: Exception) -> tuple[str, str]:
     said = plain_words(e.message)
     says = f' Gemini says: "{said}."' if said else ""
     if _key_refused(e):
-        if key_source() == "env":
-            return "Gemini key not accepted", ("Google didn't accept your Gemini API key, so the GM can't answer. "
-                                               "Check GEMINI_API_KEY, then start the game again.")
         return "Gemini key not accepted", ("Google didn't accept your Gemini API key, so the GM can't answer. It may "
                                            "have a typo, or have been turned off: choose Ok and type /apikey "
                                            "gemini to replace it.")

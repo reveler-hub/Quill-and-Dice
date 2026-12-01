@@ -9,8 +9,8 @@ them.
 
 The API key isn't in settings.toml, so that file can be shared or shown safely. The game asks for it (or /apikey)
 and keeps it in its own file next to it, `api-key` (or `gemini-key` for Gemini), readable only by the player's
-account. Only this game reads those files, so Claude Code never picks the key up. ANTHROPIC_API_KEY (and
-GEMINI_API_KEY) still work, and win.
+account. Only this game reads those files, so Claude Code never picks the key up. ANTHROPIC_API_KEY still works,
+and wins; the Gemini key only ever comes from its file (a GEMINI_API_KEY set for other programs is ignored).
 """
 
 from __future__ import annotations

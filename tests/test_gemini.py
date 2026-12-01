@@ -163,6 +163,14 @@ def test_a_gemini_key_has_its_own_private_file():
     assert gm_gemini.key_source() == "file"
 
 
+def test_a_gemini_key_set_for_other_programs_is_never_used(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", KEY)
+    monkeypatch.setenv("GOOGLE_API_KEY", KEY)
+    assert gm_gemini.key_source() is None and gm_gemini.api_key() is None
+    monkeypatch.setenv("QUILL_BACKEND", "gemini")
+    assert not make_game_master(GameState(premade(), location="Road"), Dice()).online  # (the player is asked)
+
+
 @pytest.mark.parametrize(("reply", "tier"), [
     ({"steps": []}, "paid"),
     (GeminiError(429, "Rate limit exceeded for model gemini-4-neon (limit: 0 input tokens per minute on Free Tier)"),
