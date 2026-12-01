@@ -7,7 +7,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 ## High
 
 ## Medium
-lets setup the openai for local models first
 
 
 ## Low
