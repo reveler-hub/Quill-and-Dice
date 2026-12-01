@@ -38,9 +38,11 @@ Waiting on something outside the code before it can be done.
       works on Windows (Dec 2026, a git-installed 0.1.0 finding the 0.1.1 release): it showed, and View
       changelog opened the release notes in the browser. Still to check:
       - uv can't replace the `quill.exe` that's running (checked: "The process cannot access the file because it
-        is being used by another process", os error 32), so showing the `uv tool upgrade quill-and-dice` command
-        instead of Update now is right. Idea: Update now on Windows could start a small helper that waits for the
-        game to close, runs the upgrade and starts it again.
+        is being used by another process", os error 32). So on Windows, Update now now hands over to a new
+        PowerShell window (`updates.windows_script`): it waits for the game to close, runs the upgrade (up to 10
+        tries, 2 seconds apart, while the launcher lets go), and starts the game again there; if it can't, it
+        says what to run and waits for Enter. Not run on Windows yet: test it in the VM at the next release
+        (start the game on the old version, choose Update now, watch the new window).
       - For a git copy, check Update now's `git pull` and package install (files in use may block pip).
 
 ## New-player experience

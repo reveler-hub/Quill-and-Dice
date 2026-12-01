@@ -246,8 +246,9 @@ def test_how_the_game_was_installed_decides_how_it_updates(tmp_path, monkeypatch
     monkeypatch.setattr(updates, "_find_uv", lambda: "/home/me/.local/bin/uv")
     assert updates.how_installed() == "uv"
     assert updates.update_steps() == [(["/home/me/.local/bin/uv", "tool", "upgrade", "quill-and-dice"], None)]
-    monkeypatch.setattr(updates, "WINDOWS", True)  # (Windows: uv can't replace the running `quill`)
-    assert updates.update_steps() is None and updates.by_hand() == "uv tool upgrade quill-and-dice"
+    monkeypatch.setattr(updates, "WINDOWS", True)  # (Windows: it updates too, from a new window)
+    assert updates.update_steps() == [(["/home/me/.local/bin/uv", "tool", "upgrade", "quill-and-dice"], None)]
+    assert updates.by_hand() == "uv tool upgrade quill-and-dice"
     monkeypatch.setattr(updates, "WINDOWS", False)
     monkeypatch.setattr(updates, "_find_uv", lambda: None)
     assert updates.update_steps() is None  # (uv itself can't be found)
@@ -336,3 +337,28 @@ def test_the_popup_waits_while_the_gm_talks_or_another_popup_is_open(saves):  # 
     assert updates_told is None
     run(app, [another_popup])
     assert seen == ["🎲 Heroic Inspiration", "🆕 Update available"]
+
+
+def test_on_windows_a_uv_copy_updates_from_a_new_window_after_the_game_closes(tmp_path, monkeypatch, capsys):
+    env = tmp_path / "env"
+    env.mkdir()
+    (env / "uv-receipt.toml").write_text("[tool]\n")
+    monkeypatch.setattr(updates.sys, "prefix", str(env))
+    monkeypatch.setattr(updates, "WINDOWS", True)
+    monkeypatch.setattr(updates, "_find_uv", lambda: "C:\\Users\\o'brien\\.local\\bin\\uv.exe")
+    monkeypatch.setattr(updates.os, "getpid", lambda: 4321)
+    scripts = []
+    monkeypatch.setattr(updates, "_hand_over", scripts.append)
+    assert updates.update_and_restart("0.2.0")
+    script = scripts[0]
+    assert "Wait-Process -Id 4321" in script  # (it waits for this game to close first)
+    assert "& 'C:\\Users\\o''brien\\.local\\bin\\uv.exe' tool upgrade quill-and-dice" in script  # (quoted)
+    assert "for ($try = 1; $try -le 10" in script and "& quill" in script and "Read-Host" in script
+    assert "0.2.0" in script and "new window" in capsys.readouterr().out
+    assert "the new version" in updates.windows_script("uv", "0.2.0; Remove-Item", 1)  # (only a real version)
+
+    def cannot(script):
+        raise OSError("powershell not found")
+    monkeypatch.setattr(updates, "_hand_over", cannot)
+    assert not updates.update_and_restart("0.2.0")
+    assert "uv tool upgrade quill-and-dice" in capsys.readouterr().out

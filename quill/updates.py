@@ -14,6 +14,10 @@ this copy was installed: `uv tool upgrade quill-and-dice`, or `git pull` and the
 with git. Then it starts the game again. Updating after the game has closed means no file is replaced while the
 game is using it.
 
+On Windows a program's file can't be replaced while it runs, and the `quill` launcher is still open when this
+code runs, so a uv copy hands the update over to a new PowerShell window: it waits for the game to close, runs the
+upgrade (trying again for a little while if the launcher hasn't let go yet), and starts the game again there.
+
 Settings:
     update_check = false    (in the settings file) no checks at all
     QUILL_UPDATE_URL        (for testing) where to ask instead of GitHub (the tests use a pretend one)
@@ -159,9 +163,9 @@ def update_steps(how: str | None = None) -> list[tuple[list[str], Path | None]] 
     how = how if how is not None else how_installed()
     if how == "uv":
         uv = _find_uv()
-        if not uv or WINDOWS:  # (Windows won't let uv replace the `quill` program while it's still running)
+        if not uv:
             return None
-        return [([uv, "tool", "upgrade", PACKAGE], None)]
+        return [([uv, "tool", "upgrade", PACKAGE], None)]  # (on Windows, run from a new window: _hand_over)
     if how == "git":
         git = shutil.which("git")
         if not git:
@@ -193,6 +197,35 @@ def _restart() -> None:
     os.execv(sys.executable, [sys.executable, "-m", "quill"])  # (this same Python, this game)
 
 
+def windows_script(uv: str, version: str, pid: int) -> str:
+    """The PowerShell that updates a uv copy on Windows once this game (process pid) has closed, then starts it."""
+    uv = uv.replace("'", "''")  # (PowerShell's single-quoted string)
+    version = version if parse_version(version) else "the new version"
+    return "\n".join([
+        "$Host.UI.RawUI.WindowTitle = 'Updating Quill & Dice'",
+        f"Write-Host 'Updating Quill & Dice to {version} (your game is saved)...'",
+        f"Wait-Process -Id {int(pid)} -ErrorAction SilentlyContinue",
+        "$ok = $false",
+        "for ($try = 1; $try -le 10; $try++) {",  # (the launcher can take a moment to let go of its file)
+        f"  & '{uv}' tool upgrade {PACKAGE}",
+        "  if ($LASTEXITCODE -eq 0) { $ok = $true; break }",
+        "  Write-Host 'The game is still closing, trying again...'",
+        "  Start-Sleep -Seconds 2",
+        "}",
+        "if ($ok) { Write-Host 'Updated. Starting the game again...'; & quill }",
+        (f"else {{ Write-Host 'The update did not finish. Your game is saved and still works. Close every Quill & Dice "
+         f"window and run: uv tool upgrade {PACKAGE}'; Read-Host 'Press Enter to close this window' }}"),
+    ])
+
+
+def _hand_over(script: str) -> None:
+    """Run the Windows update script in a new PowerShell window, which carries on after this game closes. (Tests
+    replace this.)"""
+    new_window = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x10)
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                     creationflags=new_window, close_fds=True)
+
+
 def update_and_restart(version: str) -> bool:
     """After the game has closed: install the new version, then start it again. False if that didn't work."""
     steps = update_steps()
@@ -200,6 +233,15 @@ def update_and_restart(version: str) -> bool:
     if steps is None:
         print(f"The game can't update this copy by itself. To update it, run: {by_hand()}")
         return False
+    if WINDOWS and how_installed() == "uv":  # (quill.exe is still open: the update goes on in a new window)
+        try:
+            _hand_over(windows_script(steps[0][0][0], version, os.getpid()))
+        except OSError as e:
+            print(f"The update couldn't start ({e}). Your game is saved and still works.\n"
+                  f"Close the game and run: {by_hand()}")
+            return False
+        print("The update carries on in a new window, and starts the game again there when it's done.")
+        return True
     for command, cwd in steps:
         try:
             code = _run(command, cwd)

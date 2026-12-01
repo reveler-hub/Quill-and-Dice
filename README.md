@@ -181,8 +181,9 @@ a popup gives you three choices:
 
 The check sends nothing about you or your game, and neither the popup nor your answer ever appears in your story
 or reaches the GM. To update by hand, run `uv tool upgrade quill-and-dice` (or, for a git copy, `git pull` and
-then `pip install -r requirements.txt`). On Windows, close the game first: Windows won't let a program be
-replaced while it's running, so the popup tells you the command instead of offering Update now.
+then `pip install -r requirements.txt`); on Windows, close the game first, since Windows won't let a program be
+replaced while it's running. That's also why, on Windows, Update now carries on in a new window: it waits for the
+game to close, updates it and starts it again.
 
 ## Licence
 
