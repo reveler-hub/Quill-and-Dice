@@ -163,7 +163,7 @@ def test_forget_removes_it_and_an_environment_key_is_left_alone(first_start, mon
 def test_slash_settings_shows_only_the_end_of_the_key():
     settings.save_key(KEY)
     text = "\n".join(e.text for e in commands.handle(GameState(premade()), Dice(), "/settings").events)
-    assert "…WXYZ" in text and KEY not in text and "/apikey forget" in text
+    assert "…WXYZ" in text and KEY not in text and "/apikey claude forget" in text
     settings.forget_key()
     text = "\n".join(e.text for e in commands.handle(GameState(premade()), Dice(), "/settings").events)
-    assert "none (/apikey adds one)" in text
+    assert "none (/apikey claude adds one)" in text

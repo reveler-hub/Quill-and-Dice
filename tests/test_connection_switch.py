@@ -199,4 +199,4 @@ def test_the_player_is_told_when_their_story_moved(monkeypatch, both):
     app = DungeonApp()
     monkeypatch.setattr(app, "notify", lambda text, **k: told.append(text))
     run(app, [check(lambda a: None)])
-    assert any("played through your Claude Code login, and carries on with your API key" in t for t in told)
+    assert any("played through your Claude Code login, and carries on with your Claude API key" in t for t in told)

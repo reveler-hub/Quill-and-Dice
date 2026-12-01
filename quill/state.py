@@ -109,7 +109,8 @@ class GameState:
     story_summary: str = ""  # recap of older story, once the history is compacted
     gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
     gm_session_id: str | None = None  # Claude Code session, when playing through the CLI login
-    gm_connection: str = ""  # where the GM's memory of this story lives: "api", "cli", or "" (not yet / unknown)
+    gm_connection: str = ""  # where the GM's memory of this story lives: "api", "cli", "gemini", or "" (not yet)
+    gemini_history: list[dict] = field(default_factory=list)  # the conversation with Gemini (its own format)
     gm_prefix: str = ""  # fingerprint of the GM's instructions and actions its saved thinking was made with (API)
     last_long_rest: int | None = None  # when the last long rest ended (minutes since day 1 began)
     cover: bool = False  # the GM says there are places to hide here (darkness, thick brush, crates...)
@@ -259,6 +260,7 @@ class GameState:
             "pending_roll": self.pending_roll, "log": self.log,
             "gm_history": self.gm_history, "story_summary": self.story_summary, "gm_usage": self.gm_usage,
             "gm_session_id": self.gm_session_id, "gm_connection": self.gm_connection, "gm_prefix": self.gm_prefix,
+            "gemini_history": self.gemini_history,
             "last_long_rest": self.last_long_rest, "cover": self.cover,
             "former_companions": self.former_companions,
         }
@@ -278,6 +280,8 @@ class GameState:
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
             gm_session_id=d.get("gm_session_id"), gm_connection=d.get("gm_connection", ""),
             gm_prefix=d.get("gm_prefix", ""),
+            gemini_history=[s for s in d.get("gemini_history") or [] if isinstance(s, dict)]
+            if isinstance(d.get("gemini_history"), list) else [],
             last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
             former_companions=d.get("former_companions") or {},
         )

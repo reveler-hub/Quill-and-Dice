@@ -12,31 +12,9 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 lets setup the openai for local models first
-- [ ] Gemini as a second GM, for players without Claude (building now). On the first start the game asks
-      "Which GM do you want to use?" Claude (the normal check: Claude Code login, else an API key) or Gemini
-      (a key field, with a note that a paid key is recommended). A free-tier key is spotted and the player is
-      told why it won't give the best game (20 requests a day). Settings: `backend = "gemini"`; the key in its
-      own private file like the Claude key.
-      Tested with a free key (2 Dec 2026, Gemini 3 Flash preview, the GM's real instructions and actions, a
-      4-turn story, then a recap):
-        - Use the newer Interactions API (`POST /v1beta/interactions`, `store: false`, the history kept in
-          the save like Claude's). Its `usage.total_cached_tokens` reports the cache, so the cost readout can
-          be honest. The game's actions worked as its function declarations, and the GM called them well
-          (`set_scene`, `update_quest`, `request_roll` with fair DCs), and refused a player-invented item.
-        - Gemini saves its reasoning as "thought" steps with a signature. Removing them is accepted; an altered
-          signature is refused ("Corrupted thought signature", 400). So a recap works like Claude's: the kept
-          turns lose their saved thinking. Asked out of character after a recap, with and without the kept
-          thinking (twice each), the GM remembered the story correctly every time.
-        - The older `generateContent` is strict: an action call without its signature is refused (400), so it
-          isn't used.
-        - Caching: about 4,000 of 7,000-8,500 tokens came from cache on most requests, none on a few (Google:
-          "best effort", up to 24 hours, kept in memory, no guarantee). Minimum 4,096 tokens on Gemini 3 and 4.
-        - Free tier: Gemini 3 Flash allows 5 requests a minute and 20 a day (`generate_content_free_tier_
-          requests`, limit 20). A GM turn with a roll takes 2-3 requests, so ~8-10 turns a day. Gemini 4 has
-          no free quota ("limit: 0 ... on Free Tier"), and the newer Flash models (3.5-3.8) answered "high
-          demand" (503) all day; 3 Flash preview and 3.5 Flash-Lite answered.
-        - Thinking can't be switched off on Gemini 3.8 Flash or Gemini 4 (lowest level "low").
-      Still to check with a paid key: the newer Flash models, Gemini 4, and the cost per turn.
+- [ ] Gemini, still to do: check with a paid key (the newer Flash models, Gemini 4, the cost per turn, and that
+      the free/paid check says "paid"); on a free key, keep ~12 seconds between requests so quick players don't
+      hit the 5-a-minute limit (now they get a "too fast" popup with Retry); the README section (local).
 - [ ] Local models (Ollama, LM Studio, llama.cpp) for the GM: they speak the "OpenAI-compatible" chat format.
       Small local models are much weaker at following the GM's rules and at calling the game's actions.
       Decision (Dec 2026): local models are skipped for now. If someone asks for them: supporting local models
@@ -78,6 +56,43 @@ Low
 
 ## Done
 
+- [x] Gemini as a second GM, for players without Claude (`quill/gm_gemini.py`). On the first start the game asks
+      "Which GM do you want to use?" Claude (the normal check: Claude Code login, else an API key) or Gemini
+      (a key field, with a note that a paid key is recommended). A free-tier key is spotted and the player is
+      told why it won't give the best game (20 requests a day). Settings: `backend = "gemini"`; the key in its
+      own private file like the Claude key.
+      Tested with a free key (2 Dec 2026, Gemini 3 Flash preview, the GM's real instructions and actions, a
+      4-turn story, then a recap):
+        - Use the newer Interactions API (`POST /v1beta/interactions`, `store: false`, the history kept in
+          the save like Claude's). Its `usage.total_cached_tokens` reports the cache, so the cost readout can
+          be honest. The game's actions worked as its function declarations, and the GM called them well
+          (`set_scene`, `update_quest`, `request_roll` with fair DCs), and refused a player-invented item.
+        - Gemini saves its reasoning as "thought" steps with a signature. Removing them is accepted; an altered
+          signature is refused ("Corrupted thought signature", 400). So a recap works like Claude's: the kept
+          turns lose their saved thinking. Asked out of character after a recap, with and without the kept
+          thinking (twice each), the GM remembered the story correctly every time.
+        - The older `generateContent` is strict: an action call without its signature is refused (400), so it
+          isn't used.
+        - Caching: about 4,000 of 7,000-8,500 tokens came from cache on most requests, none on a few (Google:
+          "best effort", up to 24 hours, kept in memory, no guarantee). Minimum 4,096 tokens on Gemini 3 and 4.
+        - Free tier: Gemini 3 Flash allows 5 requests a minute and 20 a day (`generate_content_free_tier_
+          requests`, limit 20). A GM turn with a roll takes 2-3 requests, so ~8-10 turns a day. Gemini 4 has
+          no free quota ("limit: 0 ... on Free Tier"), and the newer Flash models (3.5-3.8) answered "high
+          demand" (503) all day; 3 Flash preview and 3.5 Flash-Lite answered.
+        - Thinking can't be switched off on Gemini 3.8 Flash or Gemini 4 (lowest level "low").
+      Built: the first-start question (only when playing for the very first time; Esc doesn't pick); the
+      Gemini key prompt (the key is checked with Google before it's saved: a refused key is asked for again);
+      the free-key popup (20 a day, 5 a minute, Google may use what's sent); `/apikey gemini` and `/apikey
+      claude`; `/settings` shows both keys; GEMINI_API_KEY wins over a saved key. The GM: Interactions API with
+      the history in the save (`gemini_history`), the same actions, recaps (Flash-Lite writes them), thinking
+      taken out after a recap or new instructions, a busy model (503) hands the turn to the next one down
+      (3.8 Flash, 3 Flash preview, 3.5 Flash-Lite), the cost readout at Google's paid prices, plain error
+      popups (free daily limit, too fast, key refused, busy, model retired). Stories move between Claude and
+      Gemini with a recap, like Claude Code and the API. The free/paid check asks Gemini 4 Neon (no free quota)
+      for one word: a free key is turned away, a paid one pays a tiny fraction of a cent.
+      Checked live with the free key (2 Dec 2026): the key check said "free"; on 3.5 Flash-Lite the opening
+      set the scene and a quest, and a turn asked for a Survival check (DC 10); about half of each request
+      came from cache; ~$0.006 for the two turns at paid prices.
 - [x] Tested live with an API key (Dec 2026), and it was broken: after a recap, every API turn was refused ("Invalid signature in thinking block. The block is bound to a different conversation"), because Claude's saved thinking is tied to everything before it, and the recap changed that. An API-key game would have stopped working for good after ~120 messages; an update or a language change (new instructions or actions) would have done the same to saved games. Fixed the way Anthropic's docs say (`strip_thinking`): the kept turns lose their saved thinking after a recap; a fingerprint of the instructions and actions (`gm_prefix`) takes old thinking out when they change; and a refusal for old thinking takes it out and tries once more. Rerun live: three Haiku recaps, no refusals, a mid-story language change fine, and asked out of character, Opus answered from the recap correctly (Pip, Oswin kidnapped, the mule Bess, the wolf-skull leader). ~$0.29 for 13 Opus turns and 3 recaps.
 - [x] Recaps are written by Haiku 5.5 (`RECAP_MODEL`), not the GM's model: a plain summary doesn't need Opus, and Haiku costs about a fortieth as much ($0.10 / $0.50 per million tokens against $4 / $20). If Haiku can't be used (not allowed, busy), the GM's own model writes it instead. The cost readout prices each model's tokens at its own rate (`gm_usage["others"]`, and each model's cache-read share: 5% for Opus and Sonnet, 10% for Haiku); Haiku as the GM now shows a cost too. API key play only (Claude Code makes its own recaps). From Gemini's cost guide; its other ideas were already done here, or don't fit (see the Gemini item for rate limits).
 - [x] A story keeps the connection its GM remembers it on: the save notes where that memory lives (`gm_connection`, worked out for older saves from `gm_session_id` / `gm_history`), and `make_game_master` uses that connection while it still works; a new story uses the API key first, then Claude Code, and the backend setting still forces one. If a story must move (logged out, key removed, or the setting), `carry_over` gives the other GM a recap: the old recap plus the latest part of the story log (about 16,000 characters: the GM's narration, the player's words and what the game reported, without notices about the computer), lets the old connection's memory go, and the GM is asked to pick the story up (RESUME), not start a new one. The player is told it moved. A lost Claude Code conversation also restarts from such a recap. Checked on a copy of Thalia's save: 57 lines, ending with Garaele's last words.

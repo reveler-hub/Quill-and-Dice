@@ -1,7 +1,8 @@
 """Every test runs offline and away from your real saves.
 
-Without this, a developer with ANTHROPIC_API_KEY set (or logged in to Claude Code) would have some tests talk to
-the real Claude, which costs money and makes results random, and a test that saves would write into saves/.
+Without this, a developer with ANTHROPIC_API_KEY or GEMINI_API_KEY set (or logged in to Claude Code) would have
+some tests talk to the real Claude or Gemini, which costs money and makes results random, and a test that saves
+would write into saves/.
 """
 
 import pytest
@@ -11,7 +12,7 @@ import quill.tui.app as app_mod
 
 ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "QUILL_BACKEND", "QUILL_MODEL",
        "QUILL_EFFORT", "QUILL_DEV", "QUILL_SAVES", "QUILL_UPDATE_URL", "QUILL_UPDATE_EVERY",
-       "QUILL_LANGUAGE")
+       "QUILL_LANGUAGE", "GEMINI_API_KEY", "GOOGLE_API_KEY")
 
 
 class _NoClaude:
@@ -38,6 +39,11 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
         return False
     not_logged_in.real = getattr(gm_cli.cli_available, "real", gm_cli.cli_available)
     monkeypatch.setattr(gm_cli, "cli_available", not_logged_in)
+    from quill import gm_gemini
+
+    def no_gemini(*args, **kwargs):
+        raise RuntimeError("Tests must not reach the real Gemini: pass a fake post instead.")
+    monkeypatch.setattr(gm_gemini, "_post", no_gemini)
     from quill import updates
 
     def no_updating(*args, **kwargs):

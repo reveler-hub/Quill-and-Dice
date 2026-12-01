@@ -8,14 +8,16 @@ A QUILL_<NAME> environment variable still wins, for one run (`QUILL_LANGUAGE=Spa
 them.
 
 The API key isn't in settings.toml, so that file can be shared or shown safely. The game asks for it (or /apikey)
-and keeps it in its own file next to it, `api-key`, readable only by the player's account. Only this game reads
-that file, so Claude Code never picks the key up. ANTHROPIC_API_KEY still works, and wins.
+and keeps it in its own file next to it, `api-key` (or `gemini-key` for Gemini), readable only by the player's
+account. Only this game reads those files, so Claude Code never picks the key up. ANTHROPIC_API_KEY (and
+GEMINI_API_KEY) still work, and win.
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
 import textwrap
 from dataclasses import dataclass
@@ -37,15 +39,17 @@ class Setting:
 
 
 SETTINGS = {s.name: s for s in (
-    Setting("model", str, "Which Claude model tells the story. Default: claude-opus-5-5 with an API key, or Claude "
-            "Code's own default with your Claude Code login. claude-sonnet-5-5 is cheaper and lighter on usage "
-            "limits.", "claude-sonnet-5-5"),
+    Setting("model", str, "Which model tells the story. Default: claude-opus-5-5 with a Claude API key, Claude "
+            "Code's own default with your Claude Code login, or gemini-3.8-flash with Gemini. claude-sonnet-5-5 is "
+            "cheaper and lighter on usage limits. A Claude model name only applies to Claude, and a gemini- one "
+            "only to Gemini.", "claude-sonnet-5-5"),
     Setting("effort", str, 'How much thought the GM puts into each reply: "low" (the default), "medium" or '
             '"high". More is slower and costs more.', "medium", ("low", "medium", "high", "xhigh", "max")),
     Setting("language", str, "The language the GM tells the story in. Default: your computer's language. The "
             "game's own screens and /commands stay in English.", "Spanish"),
-    Setting("backend", str, 'How the game reaches Claude: "api" (an API key) or "cli" (your Claude Code login). '
-            "Default: the API key if there is one, otherwise Claude Code.", "cli", ("api", "cli")),
+    Setting("backend", str, 'Which GM, and how the game reaches it: "api" (a Claude API key), "cli" (your Claude '
+            'Code login) or "gemini" (a Gemini API key). Default: a Claude API key if there is one, otherwise '
+            "Claude Code, otherwise a Gemini key.", "cli", ("api", "cli", "gemini")),
     Setting("saves", str, "The folder games are saved in. Default: the saves folder in the game's data folder "
             "(/settings shows where).", "~/Games/quill-and-dice"),
     Setting("update_check", bool, "Look for a newer version on GitHub when the game starts and every hour: true "
@@ -182,6 +186,24 @@ def problems() -> list[str]:
     return list(_problems)
 
 
+def set_value(name: str, value: str | bool) -> None:
+    """Write one setting into the file (switched on), keeping everything else in it as it was. Raises OSError."""
+    s = SETTINGS[name]
+    shown = ("true" if value else "false") if s.kind is bool else '"' + str(value).replace('"', "") + '"'
+    write_default()
+    lines = FILE.read_text(encoding="utf-8").splitlines()
+    pattern = re.compile(rf"^\s*#?\s*{re.escape(name)}\s*=")
+    on = [i for i, line in enumerate(lines) if pattern.match(line) and not line.lstrip().startswith("#")]
+    off = [i for i, line in enumerate(lines) if pattern.match(line)]
+    where = (on or off or [None])[0]
+    if where is None:
+        lines.append(f"{name} = {shown}")
+    else:
+        lines[where] = f"{name} = {shown}"
+    FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    reload()
+
+
 def reload() -> None:
     """Read the file again next time (after it changed, or in tests)."""
     global _loaded
@@ -189,30 +211,36 @@ def reload() -> None:
     _problems.clear()
 
 
-# ── The API key ─────────────────────────────────────────────────────────────
-def key_file() -> Path:
-    """Where a saved API key is kept: api-key, next to settings.toml."""
-    return FILE.parent / "api-key"
+# ── The API keys ────────────────────────────────────────────────────────────
+# kind is "claude" (api-key) or "gemini" (gemini-key): each in its own file next to settings.toml.
+def key_file(kind: str = "claude") -> Path:
+    """Where a saved API key is kept: api-key (Claude) or gemini-key, next to settings.toml."""
+    return FILE.parent / ("gemini-key" if kind == "gemini" else "api-key")
 
 
-def looks_like_key(text: str) -> bool:
-    """Whether some text looks like a Claude API key (sk-ant-…, one word): catches pasting the wrong thing."""
+def looks_like_key(text: str, kind: str = "claude") -> bool:
+    """Whether some text looks like an API key of that kind, one word: catches pasting the wrong thing. A Claude key
+    starts sk-ant-; a Gemini key is letters, digits, - and _ (today AIza…, but Google may change that)."""
     text = text.strip()
-    return text.startswith("sk-ant-") and 20 <= len(text) <= 300 and not any(c.isspace() for c in text)
+    if any(c.isspace() for c in text):
+        return False
+    if kind == "gemini":
+        return 30 <= len(text) <= 200 and not text.startswith("sk-ant-") and bool(re.fullmatch(r"[\w.-]+", text))
+    return text.startswith("sk-ant-") and 20 <= len(text) <= 300
 
 
-def saved_key() -> str | None:
+def saved_key(kind: str = "claude") -> str | None:
     """The API key saved with /apikey, or None."""
     try:
-        text = key_file().read_text(encoding="utf-8").strip()
+        text = key_file(kind).read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError):
         return None
-    return text if looks_like_key(text) else None
+    return text if looks_like_key(text, kind) else None
 
 
-def save_key(key: str) -> Path:
+def save_key(key: str, kind: str = "claude") -> Path:
     """Keep the API key in its own file that only the player's account can read. Raises OSError if it can't."""
-    path = key_file()
+    path = key_file(kind)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         os.chmod(path, 0o600)  # (closed before the key goes in, if an older file was more open)
@@ -224,10 +252,10 @@ def save_key(key: str) -> Path:
     return path
 
 
-def forget_key() -> bool:
+def forget_key(kind: str = "claude") -> bool:
     """Delete the saved API key. True if there was one."""
     try:
-        key_file().unlink()
+        key_file(kind).unlink()
     except FileNotFoundError:
         return False
     return True

@@ -47,7 +47,7 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
   [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
-  [b #7aa2f7]/apikey[/]                connect the GM with a Claude API key   [dim](/apikey forget removes it)[/dim]
+  [b #7aa2f7]/apikey[/]                connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
 Anything without a / is what your character says or does, and it goes to the GM."""
 
 
@@ -473,17 +473,22 @@ def c_settings(state, dice, arg):
             found = player_language()
             shown = f"your computer's ({found[0]})" if found else "the player's (the GM follows yours)"
         else:
-            shown = {"model": "Opus 5.5 with an API key, or Claude Code's own", "effort": "low",
-                     "backend": "the API key if there is one, otherwise Claude Code"}[s.name]
+            shown = {"model": "Opus 5.5 with a Claude API key, Claude Code's own, or Gemini 3.8 Flash",
+                     "effort": "low",
+                     "backend": "a Claude API key if there is one, otherwise Claude Code, otherwise Gemini"}[s.name]
         note = {"env": f"QUILL_{s.name.upper()}, this run only", "file": "set in the file",
                 "default": "the default"}[where]
         lines.append(f"  [b]{s.name:<13}[/b] {escape(str(shown))}  [dim]({note})[/dim]")
     from .gm import api_key_source
-    key = {"env": "from ANTHROPIC_API_KEY", None: "none (/apikey adds one)"}.get(api_key_source())
-    if key is None:
-        saved = settings.saved_key() or ""
-        key = f"saved, ending …{saved[-4:]}  [dim](/apikey replaces it, /apikey forget removes it)[/dim]"
-    lines.append(f"  [b]{'api key':<13}[/b] {key}")
+    from .gm_gemini import key_source as gemini_key_source
+    for kind, label, env, where in (("claude", "api key", "ANTHROPIC_API_KEY", api_key_source()),
+                                    ("gemini", "gemini key", "GEMINI_API_KEY", gemini_key_source())):
+        key = {"env": f"from {env}", None: f"none (/apikey {kind} adds one)"}.get(where)
+        if key is None:
+            saved = settings.saved_key(kind) or ""
+            key = (f"saved, ending …{saved[-4:]}  [dim](/apikey {kind} replaces it, /apikey {kind} forget removes "
+                   "it)[/dim]")
+        lines.append(f"  [b]{label:<13}[/b] {key}")
     lines.append("[dim]To change a setting, edit the file (every setting is explained in it), then restart the "
                  "game.[/dim]")
     events = [Event("system", "\n".join(lines))]

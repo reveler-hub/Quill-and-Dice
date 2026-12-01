@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import re
 import signal
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from rich.errors import MarkupError
@@ -42,6 +44,9 @@ from ..gm import (
     make_game_master,
     offline_reason,
 )
+from ..gm_gemini import FREE_TIER_NOTE
+from ..gm_gemini import check_key as gemini_check_key
+from ..gm_gemini import key_source as gemini_key_source
 from ..rules import titled
 from ..state import OLD_SAVE_DIR, SAVE_DIR, GameState, move_old_saves, save_path_for
 
@@ -358,11 +363,11 @@ class StoryLog(VerticalScroll):
 
 class ChoicePrompt(ModalScreen[int]):
     """Asks the player to pick one of several options. Number keys pick, y/n work for two options,
-    and Esc picks the last option (always the "no thanks" one)."""
+    and Esc picks the last option (always the "no thanks" one), unless there is none (escape=False)."""
 
-    def __init__(self, title: str, body: str, options: list[str]):
+    def __init__(self, title: str, body: str, options: list[str], escape: bool = True):
         super().__init__()
-        self.title_text, self.body, self.options = title, body, options
+        self.title_text, self.body, self.options, self.escape = title, body, options, escape
 
     def compose(self) -> ComposeResult:
         with Vertical(id="choice"):
@@ -370,7 +375,8 @@ class ChoicePrompt(ModalScreen[int]):
             yield Static(escape(self.body), id="choice-body")
             with Vertical(id="choice-buttons"):
                 for i, label in enumerate(self.options):
-                    key = ("y" if i == 0 else "n") if len(self.options) == 2 else "0" if i == 9 else str(i + 1)
+                    yes_no = len(self.options) == 2 and self.escape
+                    key = ("y" if i == 0 else "n") if yes_no else "0" if i == 9 else str(i + 1)
                     hint = f"  ({key})" if i < 10 else ""
                     yield Button(f"{label}{hint}", id=f"opt{i}", variant="warning" if i == 0 else "default")
 
@@ -382,8 +388,8 @@ class ChoicePrompt(ModalScreen[int]):
 
     def on_key(self, event) -> None:
         n = len(self.options)
-        pick = {"escape": n - 1}.get(event.key)
-        if n == 2:
+        pick = {"escape": n - 1}.get(event.key) if self.escape else None
+        if n == 2 and self.escape:
             pick = {"y": 0, "n": 1}.get(event.key, pick)
         if event.key.isdigit() and (int(event.key) or 10) <= n:
             pick = (int(event.key) or 10) - 1  # 1-9, and 0 for the 10th
@@ -418,19 +424,40 @@ class NamePrompt(ModalScreen[str | None]):
             self.dismiss(None)
 
 
+GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet and decides what happens. The game "
+               "itself does every roll and sum.\n\n"
+               "Claude: uses your Claude Code login, or a Claude API key.\n"
+               "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n\n"
+               "You can change this later in the settings file (/settings).")
+
+GEMINI_KEY_TEXT = ("The GM needs Gemini to tell the story. Paste your Gemini API key below (you can make one in "
+                   "Google AI Studio). It's kept in a private file that only your account can read, and only this "
+                   "game uses it.\n\nA paid key is recommended. A free key works, but Google's free tier allows only "
+                   "about 20 GM requests a day (roughly 8 to 10 turns), and Google may use what you send to improve "
+                   "its products.")
+
+
 class KeyPrompt(ModalScreen[str | None]):
-    """Asks for the player's Claude API key. What they type is hidden; Enter saves it, Esc is "not now"."""
+    """Asks for the player's Claude (or Gemini) API key. What they type is hidden; Enter saves it, Esc is "not
+    now"."""
+
+    def __init__(self, kind: str = "claude", problem: str = ""):
+        super().__init__()
+        self.kind, self.problem = kind, problem
 
     def compose(self) -> ComposeResult:
         with Vertical(id="choice"):
             yield Static("[b #e0af68]🔑 Connect the GM[/]")
-            yield Static("The GM needs Claude to tell the story. Paste your Claude API key below (it starts with "
-                         "sk-ant-). It's kept in a private file that only your account can read, and only this "
-                         "game uses it.\n\nYou can make a key in your Claude API account (the Claude Console). "
-                         "Each GM turn is paid from it.\n\nHave a Claude plan instead? Choose Not now, log in to "
-                         "Claude Code with `claude`, and start the game again.", id="choice-body")
-            yield Input(placeholder="sk-ant-…", password=True, id="key")
-            yield Static("", id="key-problem")
+            if self.kind == "gemini":
+                yield Static(GEMINI_KEY_TEXT, id="choice-body")
+            else:
+                yield Static("The GM needs Claude to tell the story. Paste your Claude API key below (it starts with "
+                             "sk-ant-). It's kept in a private file that only your account can read, and only this "
+                             "game uses it.\n\nYou can make a key in your Claude API account (the Claude Console). "
+                             "Each GM turn is paid from it.\n\nHave a Claude plan instead? Choose Not now, log in to "
+                             "Claude Code with `claude`, and start the game again.", id="choice-body")
+            yield Input(placeholder="AIza…" if self.kind == "gemini" else "sk-ant-…", password=True, id="key")
+            yield Static(f"[#f7768e]{escape(self.problem)}[/]" if self.problem else "", id="key-problem")
             with Vertical(id="choice-buttons"):
                 yield Button("Save key  (Enter)", id="save", variant="warning")
                 yield Button("Not now  (Esc)", id="later")
@@ -440,8 +467,12 @@ class KeyPrompt(ModalScreen[str | None]):
 
     def _try(self) -> None:
         key = self.query_one("#key", Input).value.strip()
-        if settings.looks_like_key(key):
+        if settings.looks_like_key(key, self.kind):
             self.dismiss(key)
+        elif self.kind == "gemini":
+            self.query_one("#key-problem", Static).update(
+                "[#f7768e]That doesn't look like a Gemini API key: one long word of letters and numbers, no "
+                "spaces.[/]")
         else:
             self.query_one("#key-problem", Static).update(
                 "[#f7768e]That doesn't look like a Claude API key: they start with sk-ant- and have no spaces.[/]")
@@ -565,8 +596,11 @@ class DungeonApp(App):
         if updates.enabled():
             self._check_for_update()
             self.set_interval(updates.every(), self._check_for_update)
-        if self.placeholder:
-            self.new_game(first=True)  # the story starts once a hero is chosen
+        if self.placeholder:  # the story starts once a hero is chosen
+            if self.settings_made:  # (playing for the first time: which GM first)
+                self.choose_gm(lambda: self.new_game(first=True))
+            else:
+                self.new_game(first=True)
             return
         self._show_story()
         if self.gm.online and not self.gm.started:
@@ -775,7 +809,9 @@ class DungeonApp(App):
             self.load_game()
             return
         if word == "/apikey":
-            self.api_key(forget=line.split()[1:2] == ["forget"])
+            words = [w.lower() for w in line.split()[1:]]
+            kind = "gemini" if "gemini" in words else "claude" if "claude" in words else None
+            self.api_key(forget="forget" in words, kind=kind)
             return
         self.busy = True
         commands.gm_online = self.gm.online  # /rest asks the GM when there is one
@@ -816,20 +852,32 @@ class DungeonApp(App):
         """Say so when this story had to move to the other connection (its GM there got a recap)."""
         came = getattr(self.gm, "moved_from", None)
         if came:
-            names = {"cli": "your Claude Code login", "api": "an API key"}
-            self.notify(f"This story was played through {names[came]}, and carries on with "
-                        f"{names[self.gm.backend].replace('an API', 'your API')} now. The GM has been given a recap of "
-                        "the story so far, to pick up where you left off.", timeout=15)
+            was = {"cli": "your Claude Code login", "api": "a Claude API key", "gemini": "Gemini"}
+            now = {"cli": "your Claude Code login", "api": "your Claude API key", "gemini": "Gemini"}
+            self.notify(f"This story was played through {was[came]}, and carries on with {now[self.gm.backend]} "
+                        "now. The GM has been given a recap of the story so far, to pick up where you left off.",
+                        timeout=15)
 
     # ── The API key ─────────────────────────────────────────────────────────
     # The key is never shown in full, logged in the story, saved in the game or sent to the GM.
-    def api_key(self, forget: bool = False) -> None:
+    def api_key(self, forget: bool = False, kind: str | None = None) -> None:
+        """/apikey: add, replace or forget the key for the GM in use (or the one named: claude or gemini)."""
+        gemini = settings.get("backend") == "gemini" or getattr(self.gm, "backend", "") == "gemini"
+        kind = kind or ("gemini" if gemini else "claude")
+        name = "Gemini API key" if kind == "gemini" else "API key"
         if forget:
-            if settings.forget_key():
-                self.notify("Your saved API key is gone." + (" The GM goes offline from the next start."
+            if settings.forget_key(kind):
+                self.notify(f"Your saved {name} is gone." + (" The GM goes offline from the next start."
                                                              if self.gm.online else ""))
             else:
-                self.notify("There's no saved API key to forget.")
+                self.notify(f"There's no saved {name} to forget.")
+            return
+        if kind == "gemini":
+            if gemini_key_source() == "env":
+                self.notify("Your Gemini key comes from GEMINI_API_KEY (or GOOGLE_API_KEY), which wins over a saved "
+                            "one. Change it there.", timeout=12)
+                return
+            self.ask_gemini_key()
             return
         if api_key_source() == "env":
             self.notify("Your API key comes from ANTHROPIC_API_KEY, which wins over a saved one. Change it there.",
@@ -861,6 +909,90 @@ class DungeonApp(App):
                 self.ask_gm(None, opening=True)
 
         self.push_screen(KeyPrompt(), answered)
+
+    # ── Which GM: Claude or Gemini ──────────────────────────────────────────
+    def choose_gm(self, then: Callable[[], None]) -> None:
+        """The first start: Claude (its usual check follows) or Gemini (the key). Then carry on with then()."""
+        def picked(i: int | None) -> None:
+            if i == 1:
+                self.use_gemini(then)
+            else:
+                then()
+
+        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION, ["Claude", "Gemini"],
+                                      escape=False), picked)
+
+    def use_gemini(self, then: Callable[[], None] | None = None) -> None:
+        try:
+            settings.set_value("backend", "gemini")
+        except OSError as e:
+            self.notify(escape(f"Couldn't write the settings file ({e}), so Gemini is only used until you quit."),
+                        severity="warning", timeout=15)
+            os.environ["QUILL_BACKEND"] = "gemini"
+        self.settings_made = False  # (so no Claude key popup follows)
+        if gemini_key_source():
+            self._reconnect_gm()
+            if then:
+                then()
+            return
+        self.ask_gemini_key(then)
+
+    def ask_gemini_key(self, then: Callable[[], None] | None = None, problem: str = "") -> None:
+        def answered(key: str | None) -> None:
+            if not key:
+                self._why_offline = None
+                if then:
+                    then()
+                return
+            self.notify("Checking the key with Google…", timeout=5)
+            self._check_gemini_key(key, then)
+
+        self.push_screen(KeyPrompt("gemini", problem), answered)
+
+    @work(thread=True, exclusive=True, group="gemini-key")
+    def _check_gemini_key(self, key: str, then: Callable[[], None] | None) -> None:
+        tier = gemini_check_key(key)  # (off the UI thread: it asks Google)
+        self._to_screen(self._gemini_key_checked, key, tier, then)
+
+    def _gemini_key_checked(self, key: str, tier: str, then: Callable[[], None] | None) -> None:
+        if tier == "bad":
+            self.ask_gemini_key(then, "Google didn't accept that key. Check it, and paste it again.")
+            return
+        try:
+            settings.save_key(key, "gemini")
+        except OSError as e:
+            self.notify(escape(f"Couldn't save the key ({e})."), severity="error", timeout=15)
+            if then:
+                then()
+            return
+        if self.gm.online and getattr(self.gm, "backend", "") != "gemini" and settings.get("backend") != "gemini":
+            self.notify(f"Gemini key saved (…{key[-4:]}). This story carries on with Claude. To play with Gemini, "
+                        'set backend = "gemini" in the settings file (/settings).', timeout=15)
+        else:
+            self._reconnect_gm()
+            if self.gm.online:
+                self.notify(f"Gemini key saved (…{key[-4:]}). The GM is connected.", timeout=10)
+        if tier == "unknown":
+            self.notify("The game couldn't check the key with Google just now. If it's wrong, the GM will say so.",
+                        severity="warning", timeout=12)
+        if tier == "free":
+            self.push_screen(ChoicePrompt("🆓 This is a free Gemini key", FREE_TIER_NOTE, ["Ok"]),
+                             lambda _: then() if then else None)
+        elif then:
+            then()
+
+    def _reconnect_gm(self) -> None:
+        """Connect the GM again (after a key or the GM choice changed), and start the story if it's waiting."""
+        self.gm.close()
+        self.gm = make_game_master(self.state, self.dice)
+        self._note_story_moved()
+        self._why_offline = None
+        self.refresh_panels()
+        if not self.gm.online:
+            self.notify("Key saved, but the GM still can't connect.", severity="warning")
+            return
+        if not self.placeholder and not self.gm.started and not self.busy:
+            self.ask_gm(None, opening=True)
 
     # ── Telling the player about a newer version ───────────────────────────
     # Only popups and toasts: none of it goes in the story log, the save or anything sent to the GM.
@@ -1129,6 +1261,8 @@ def needs_a_key() -> bool:
     """Whether an API key is the missing piece: the game's packages are there, but there's no key, and Claude
     Code can't be used (or the player chose the API)."""
     from .. import gm as gm_mod
+    if settings.get("backend") == "gemini":
+        return False  # (Gemini asks for its own key)
     if api_key_source() or not gm_mod._installed("anthropic") or settings.get("backend") == "cli":
         return False
     from ..gm_cli import cli_available
