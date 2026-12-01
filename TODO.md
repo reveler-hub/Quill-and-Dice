@@ -8,7 +8,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-
 ## Low
 
 - Not doing, decided: local models (Ollama, LM Studio, llama.cpp) for the GM. They speak the "OpenAI-compatible"
@@ -21,8 +20,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
   simplification (`spellbook.py` docstring).
-  
-- Wiki, for setting up Claude and Gemini, maybe throw some of the commands in there? which commands are going to use the most anyway?
 
 ## Pending
 Waiting on something outside the code before it can be done.
