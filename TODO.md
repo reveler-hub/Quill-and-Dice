@@ -84,6 +84,8 @@ lets setup the openai for local models first
 
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
   simplification (`spellbook.py` docstring).
+  
+- Wiki, for setting up Claude and Gemini, maybe throw some of the commands in there? which commands are going to use the most anyway?
 
 ## New-player experience
 
@@ -95,14 +97,11 @@ Medium
 Low
 - [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
       `.env` and `*.log` explicitly.
-- [ ] **[R]** Not verified: compaction drops the front of the history, which may upset the API's checks on
-      thinking blocks in long games (`gm.py:383`). Test one compaction live before release. (Needs an API key, that I don't have)
-      Since Dec 2026 the recap is written by Haiku 5.5 (`RECAP_MODEL`), so the same live test should also check
-      that the GM (Opus) picks the story up well from Haiku's recap. (The user can get a Claude key for this.)
 
 
 ## Done
 
+- [x] Tested live with an API key (Dec 2026), and it was broken: after a recap, every API turn was refused ("Invalid signature in thinking block. The block is bound to a different conversation"), because Claude's saved thinking is tied to everything before it, and the recap changed that. An API-key game would have stopped working for good after ~120 messages; an update or a language change (new instructions or actions) would have done the same to saved games. Fixed the way Anthropic's docs say (`strip_thinking`): the kept turns lose their saved thinking after a recap; a fingerprint of the instructions and actions (`gm_prefix`) takes old thinking out when they change; and a refusal for old thinking takes it out and tries once more. Rerun live: three Haiku recaps, no refusals, a mid-story language change fine, and asked out of character, Opus answered from the recap correctly (Pip, Oswin kidnapped, the mule Bess, the wolf-skull leader). ~$0.29 for 13 Opus turns and 3 recaps.
 - [x] Recaps are written by Haiku 5.5 (`RECAP_MODEL`), not the GM's model: a plain summary doesn't need Opus, and Haiku costs about a fortieth as much ($0.10 / $0.50 per million tokens against $4 / $20). If Haiku can't be used (not allowed, busy), the GM's own model writes it instead. The cost readout prices each model's tokens at its own rate (`gm_usage["others"]`, and each model's cache-read share: 5% for Opus and Sonnet, 10% for Haiku); Haiku as the GM now shows a cost too. API key play only (Claude Code makes its own recaps). From Gemini's cost guide; its other ideas were already done here, or don't fit (see the Gemini item for rate limits).
 - [x] A story keeps the connection its GM remembers it on: the save notes where that memory lives (`gm_connection`, worked out for older saves from `gm_session_id` / `gm_history`), and `make_game_master` uses that connection while it still works; a new story uses the API key first, then Claude Code, and the backend setting still forces one. If a story must move (logged out, key removed, or the setting), `carry_over` gives the other GM a recap: the old recap plus the latest part of the story log (about 16,000 characters: the GM's narration, the player's words and what the game reported, without notices about the computer), lets the old connection's memory go, and the GM is asked to pick the story up (RESUME), not start a new one. The player is told it moved. A lost Claude Code conversation also restarts from such a recap. Checked on a copy of Thalia's save: 57 lines, ending with Garaele's last words.
 - [x] The hero-name popup sits in the middle of the screen over a dimmed game, like the other popups (it was in the top-left corner over a blank screen: `NamePrompt` was missing from the centring rule in `theme.tcss`).

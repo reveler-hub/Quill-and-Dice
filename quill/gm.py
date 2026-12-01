@@ -16,6 +16,8 @@ Token savers:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import sys
@@ -336,6 +338,10 @@ class GameMaster:
             return TurnResult(error="The GM is offline. Add an API key with /apikey, or log in to Claude Code.")
         gm_tools.new_reply(self.state)
         history = self.state.gm_history
+        prefix = self._prefix_key()
+        if self.state.gm_prefix != prefix:  # (an update, or a new language: the old thinking no longer fits)
+            strip_thinking(history)
+            self.state.gm_prefix = prefix
         checkpoint = len(history)
         history.append({"role": "user", "content": self._user_blocks(player_text, mechanics)})
         result = TurnResult()
@@ -343,7 +349,12 @@ class GameMaster:
         safe = None  # the history's length after the last tool results: past here, tools have changed the game
         try:
             for _ in range(MAX_TOOL_ROUNDS):
-                message = self._call(narration)
+                try:
+                    message = self._call(narration)
+                except Exception as e:  # (only one kind is handled here; the rest go on up)
+                    if not thinking_refused(e) or not strip_thinking(history):
+                        raise
+                    message = self._call(narration)  # (the saved thinking no longer fitted: without it)
                 history.append({"role": "assistant", "content": [_dump(b) for b in message.content]})
                 result.text = narration.text
                 if message.stop_reason != "tool_use":
@@ -413,6 +424,11 @@ class GameMaster:
         first = history[0]
         content = first["content"] if isinstance(first["content"], list) else [{"type": "text", "text": first["content"]}]
         return [{**first, "content": [recap] + content}] + history[1:]
+
+    def _prefix_key(self) -> str:
+        """A fingerprint of what the GM's thinking is tied to besides the messages: its instructions and actions."""
+        text = system_prompt() + json.dumps(gm_tools.TOOLS, sort_keys=True)
+        return hashlib.sha256(text.encode()).hexdigest()[:16]
 
     def _call(self, narration: Narration):
         kwargs = dict(
@@ -499,7 +515,34 @@ class GameMaster:
             return  # try again next turn
         self.state.story_summary = "".join(b.text for b in msg.content if b.type == "text").strip()
         del history[:cut]
+        strip_thinking(history)  # (its thinking was made without the recap in front of it: it no longer fits)
         self._last_state_sent = None
+
+
+THINKING = ("thinking", "redacted_thinking")
+
+
+def strip_thinking(history: list[dict]) -> int:
+    """Take Claude's saved thinking out of the GM's history; how many blocks went.
+
+    Each thinking block is tied to exactly what came before it (the instructions, the actions and every earlier
+    message), and the API refuses a request where that changed: after a recap, an update, or a new language. Leaving
+    all of it out is allowed, and the GM carries on without its old reasoning.
+    """
+    removed = 0
+    for message in history:
+        content = message.get("content")
+        if message.get("role") != "assistant" or not isinstance(content, list):
+            continue
+        kept = [b for b in content if not (isinstance(b, dict) and b.get("type") in THINKING)]
+        removed += len(content) - len(kept)
+        message["content"] = kept or [{"type": "text", "text": "(The GM pauses.)"}]
+    return removed
+
+
+def thinking_refused(e: Exception) -> bool:
+    """Whether the API refused a request because saved thinking no longer fits the conversation."""
+    return getattr(e, "status_code", None) == 400 and "bound to a different conversation" in str(e)
 
 
 def _priced(used: dict, price: tuple[float, float, float]) -> float:

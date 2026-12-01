@@ -478,3 +478,66 @@ def test_a_recap_falls_back_to_the_gm_model_and_each_model_is_priced(monkeypatch
     assert state.gm_usage["others"]["claude-haiku-5-5"]["input_tokens"] == 1_000_010
     gm.model = "claude-haiku-5-5"
     assert gm.cost() is not None  # (Haiku as the GM has a price now too)
+
+
+def _thinking_turns():
+    """A history where each GM reply carries saved thinking (as Opus 5.5's replies do)."""
+    history = []
+    for i in range(3):
+        history.append({"role": "user", "content": [{"type": "text", "text": f"turn {i}"}]})
+        history.append({"role": "assistant", "content": [{"type": "thinking", "thinking": "", "signature": f"s{i}"},
+                                                         {"type": "text", "text": f"Scene {i}."}]})
+    return history
+
+
+def test_strip_thinking_leaves_the_story_and_only_takes_the_reasoning():
+    history = _thinking_turns()
+    history.append({"role": "assistant", "content": [{"type": "redacted_thinking", "data": "x"}]})
+    assert gm_mod.strip_thinking(history) == 4
+    assert all(b["type"] != "thinking" for m in history for b in m["content"])
+    assert history[1]["content"] == [{"type": "text", "text": "Scene 0."}]
+    assert history[-1]["content"] == [{"type": "text", "text": "(The GM pauses.)"}]  # (never an empty reply)
+    assert gm_mod.strip_thinking(history) == 0
+
+
+def test_a_recap_takes_the_thinking_out_of_the_kept_turns(monkeypatch):
+    monkeypatch.setattr(gm_mod, "COMPACT_AT", 6)
+    monkeypatch.setattr(gm_mod, "KEEP_RECENT", 2)
+    state, _, gm = make([reply("Scene.")])
+    state.gm_history = _thinking_turns()
+    state.gm_prefix = gm._prefix_key()
+    gm.turn("one more")
+    assert state.story_summary == "A recap."
+    assert not any(b.get("type") == "thinking" for m in state.gm_history for b in m["content"]
+                   if isinstance(m["content"], list))  # (made before the recap was in front of it)
+
+
+def test_new_instructions_take_the_old_thinking_out_first(monkeypatch):
+    state, client, gm = make([reply("Scene."), reply("Escena.")])
+    state.gm_history = _thinking_turns()
+    state.gm_prefix = gm._prefix_key()
+    gm.turn("hello")
+    sent = client.calls[0]["messages"]
+    assert any(b.get("type") == "thinking" for m in sent for b in m["content"] if isinstance(m["content"], list))
+    monkeypatch.setenv("QUILL_LANGUAGE", "Spanish")  # (the GM's instructions change, as after an update)
+    gm.turn("hola")
+    sent = client.calls[1]["messages"]
+    assert not any(b.get("type") == "thinking" for m in sent for b in m["content"] if isinstance(m["content"], list))
+    assert state.gm_prefix == gm._prefix_key()
+
+
+def test_refused_for_old_thinking_it_tries_again_without_it():
+    class Refused(Exception):
+        status_code = 400
+
+    refusal = Refused("messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a "
+                      "different conversation.")
+    state, client, gm = make([refusal, reply("Where were we?")])
+    state.gm_history = _thinking_turns()
+    state.gm_prefix = gm._prefix_key()
+    result = gm.turn("hello?")
+    assert not result.error and result.text == "Where were we?" and len(client.calls) == 2
+    assert not any(b.get("type") == "thinking" for m in client.calls[1]["messages"] for b in m["content"]
+                   if isinstance(m["content"], list))
+    state, client, gm = make([Refused("some other bad request")])  # (any other refusal isn't retried)
+    assert gm.turn("hello?").error and len(client.calls) == 1
