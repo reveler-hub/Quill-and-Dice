@@ -12,16 +12,26 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 lets setup the openai for local models first
-- [ ] Gemini, still to do: check with a paid key (the newer Flash models, Gemini 4, the cost per turn, and that
-      the free/paid check says "paid"); on a free key, keep ~12 seconds between requests so quick players don't
-      hit the 5-a-minute limit (now they get a "too fast" popup with Retry); the README section (local).
-- [ ] Local models (Ollama, LM Studio, llama.cpp) for the GM: they speak the "OpenAI-compatible" chat format.
-      Small local models are much weaker at following the GM's rules and at calling the game's actions.
-      Decision (Dec 2026): local models are skipped for now. If someone asks for them: supporting local models
-      in general is too much work, because it depends on which models everyone uses. For the well-known Qwen
-      ones, a small model (e.g. Qwen3 4B) can be tested to see whether the game's action calls work. For a
-      custom D&D or roleplay model (Wayfarer, Mistral Nemo 12B roleplay models and the like), people who can run
-      it are welcome to test it themselves, and a report from them would be appreciated.
+
+
+## Low
+
+- Not doing, decided: local models (Ollama, LM Studio, llama.cpp) for the GM. They speak the "OpenAI-compatible"
+  chat format. Small local models are much weaker at following the GM's rules and at calling the game's actions.
+  Decision (Dec 2026): local models are skipped for now. If someone asks for them: supporting local models in
+  general is too much work, because it depends on which models everyone uses. For the well-known Qwen ones, a
+  small model (e.g. Qwen3 4B) can be tested to see whether the game's action calls work. For a custom D&D or
+  roleplay model (Wayfarer, Mistral Nemo 12B roleplay models and the like), people who can run it are welcome to
+  test it themselves, and a report from them would be appreciated.
+
+- Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
+  simplification (`spellbook.py` docstring).
+  
+- Wiki, for setting up Claude and Gemini, maybe throw some of the commands in there? which commands are going to use the most anyway?
+
+## Pending
+Waiting on something outside the code before it can be done.
+
 - [ ] Test on Windows (in a VM). Checked: install with uv and the `quill` command, Windows Terminal (box lines,
       emoji), the keys, saves in `AppData\Local\quill-and-dice\saves`, the GM through the `claude` login, and
       switching language mid-game. The Claude desktop app on its own is not enough: with only the app, `claude`
@@ -33,14 +43,6 @@ lets setup the openai for local models first
         Windows too. Easiest once the repo is public with a first release (while it's private, GitHub won't
         answer the check). For a git copy, check Update now's `git pull` and package install (files in use may
         block pip).
-
-
-## Low
-
-- Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
-  simplification (`spellbook.py` docstring).
-  
-- Wiki, for setting up Claude and Gemini, maybe throw some of the commands in there? which commands are going to use the most anyway?
 
 ## New-player experience
 
@@ -56,6 +58,7 @@ Low
 
 ## Done
 
+- [x] Free Gemini keys space their requests out: the key's tier (free or paid) is noted next to it when it's entered (`gemini-tier`), or learnt from Google's "free tier" answers. On a free key each request waits until 12.5 seconds have passed since the last, so a quick player never hits the 5-a-minute limit; if Google says "too fast" anyway, the game waits and tries once more by itself, and only a second refusal shows the popup. Paid keys never wait. The local README has the Gemini section. (Checking with a paid key was skipped: it needs $10 of credit.)
 - [x] Gemini as a second GM, for players without Claude (`quill/gm_gemini.py`). On the first start the game asks
       "Which GM do you want to use?" Claude (the normal check: Claude Code login, else an API key) or Gemini
       (a key field, with a note that a paid key is recommended). A free-tier key is spotted and the player is
