@@ -37,9 +37,11 @@ Waiting on something outside the code before it can be done.
       local README). The error popups weren't seen, but they're the same code as on Linux. The update popup
       works on Windows (Dec 2026, a git-installed 0.1.0 finding the 0.1.1 release): it showed, and View
       changelog opened the release notes in the browser. Still to check:
-      - Whether uv can replace the `quill.exe` that's running: if it can, offer Update now on Windows too (now it
-        shows the `uv tool upgrade quill-and-dice` command instead). For a git copy, check Update now's
-        `git pull` and package install (files in use may block pip).
+      - uv can't replace the `quill.exe` that's running (checked: "The process cannot access the file because it
+        is being used by another process", os error 32), so showing the `uv tool upgrade quill-and-dice` command
+        instead of Update now is right. Idea: Update now on Windows could start a small helper that waits for the
+        game to close, runs the upgrade and starts it again.
+      - For a git copy, check Update now's `git pull` and package install (files in use may block pip).
 
 ## New-player experience
 
