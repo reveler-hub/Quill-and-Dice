@@ -85,8 +85,11 @@ Low
       the free-key popup (20 a day, 5 a minute, Google may use what's sent); `/apikey gemini` and `/apikey
       claude`; `/settings` shows both keys; the key only comes from the game's own file. The GM: Interactions API with
       the history in the save (`gemini_history`), the same actions, recaps (Flash-Lite writes them), thinking
-      taken out after a recap or new instructions, a busy model (503) hands the turn to the next one down
-      (3.8 Flash, 3 Flash preview, 3.5 Flash-Lite), the cost readout at Google's paid prices, plain error
+      taken out after a recap or new instructions, a ladder of models (4 Hydrogen, 3.8 Flash, 3.6 Flash,
+      3 Flash preview, 3.5 Flash-Lite, 3.1 Flash-Lite): a busy one (503) or one whose free daily limit is used
+      up (429, then skipped for the session) hands the turn to the next one down, the player gets a note that
+      the storytelling may be simpler, and the top bar shows the model in use; the free-key popup says so too.
+      Checked live: Hydrogen, 3.8 and 3.6 busy, 3 Flash used up, and 3.5 Flash-Lite told the opening; the cost readout at Google's paid prices, plain error
       popups (free daily limit, too fast, key refused, busy, model retired). Stories move between Claude and
       Gemini with a recap, like Claude Code and the API. The free/paid check asks Gemini 4 Neon (no free quota)
       for one word: a free key is turned away, a paid one pays a tiny fraction of a cent.

@@ -213,6 +213,7 @@ class TurnResult:
     error: str | None = None  # what went wrong, in plain words for the player (shown in a popup)
     error_title: str = "The GM couldn't answer"
     unheard: bool = False  # the GM never got this turn (the player's words, the fight results): send it again
+    note: str | None = None  # something to tell the player beside the story (Gemini moved down to another model)
 
 
 _SECOND_PERSON = re.compile(r"\byou(?:r|rs|rself|'re|'ll|'d|'ve)?\b", re.IGNORECASE)

@@ -10,6 +10,11 @@ What was found testing it (Dec 2026, see TODO.md):
 - Caching is automatic ("implicit"), reported in usage.total_cached_tokens.
 - A free-tier key allows about 20 requests a day per model, and 5 a minute; a turn with a roll takes 2-3.
   check_key spots a free key when the player enters it, so the game can tell them.
+- The GM starts with the best model on the ladder (MODELS) and moves down a step when one is busy or its free
+  daily limit is used up, so a free key keeps playing longer (each model has its own daily limit).
+
+The key comes only from where the game keeps it (settings.key_file("gemini")), never from the environment: the
+player is always asked for it.
 """
 
 from __future__ import annotations
@@ -41,10 +46,12 @@ from .gm import (
 from .state import GameState
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_MODEL = "gemini-3.8-flash"
-# When a model is too busy (503), the turn goes to the next one down instead of failing. (Google's newer Flash
-# models were "busy" for free keys all through the test day.)
-BUSY_FALLBACK = ("gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite")
+# The ladder, best first: when a model is busy (503) or its free daily limit is used up (429), the turn goes to the
+# next one down instead of failing. Each model has its own free daily limit; Gemini 4 Neon, Carbon and Argon have
+# no free tier at all. (The newer models were often "busy" for free keys in testing, Dec 2026.)
+MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3-flash-preview",
+          "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+DEFAULT_MODEL = MODELS[0]
 RECAP_MODEL = "gemini-3.5-flash-lite"  # writes the recaps: cheap, and a plain summary doesn't need more
 TIER_PROBE_MODEL = "gemini-4-neon"  # has no free quota at all, so asking it tells a free key from a paid one
 MAX_TOKENS = 4096
@@ -125,8 +132,8 @@ def _free_tier(e: GeminiError) -> bool:
 
 
 def model_name(model: str) -> str:
-    """gemini-3.8-flash -> Gemini 3.8 Flash."""
-    return " ".join(w if w[:1].isdigit() else w.capitalize() for w in model.split("-"))
+    """gemini-3.8-flash -> Gemini 3.8 Flash; gemini-3.5-flash-lite -> Gemini 3.5 Flash-Lite."""
+    return " ".join(w if w[:1].isdigit() else w.capitalize() for w in model.split("-")).replace(" Lite", "-Lite")
 
 
 # ── The GM ──────────────────────────────────────────────────────────────────
@@ -142,9 +149,12 @@ class GeminiGameMaster:
         self.key = key or api_key()
         self._post = post or _post
         self._last_state_sent: tuple[str, str] | None = None
+        self.current = self.model  # the model answering now (lower down the ladder once one is busy or used up)
+        self.used_up: set[str] = set()  # models whose free daily limit ran out (skipped for this session)
+        self._moves: list[str] = []  # why the GM moved down a step during this turn, for the player
 
     online = property(lambda self: self.key is not None)
-    label = property(lambda self: model_name(self.model))
+    label = property(lambda self: model_name(self.current))
     started = property(lambda self: bool(self.state.gemini_history))
 
     def close(self) -> None:
@@ -172,6 +182,7 @@ class GeminiGameMaster:
         checkpoint = len(history)
         history.append({"type": "user_input", "content": blocks})
         result = TurnResult()
+        self._moves = []
         narration = Narration(on_text, on_text_start, self.state.character.name)
         safe = None  # the history's length after the last action results: past here, actions changed the game
         try:
@@ -220,8 +231,10 @@ class GeminiGameMaster:
                 del history[safe:]
                 history.append(_said(CUT_OFF))
             result.error_title, result.error = gemini_problem(e)
+            result.note = self._moved_note()
             return result
         self.state.gm_connection = "gemini"
+        result.note = self._moved_note()
         if history and history[-1].get("type") == "function_result":  # (the step limit: close the turn)
             history.append(_said("(The GM pauses.)"))
         self._maybe_compact()
@@ -241,18 +254,33 @@ class GeminiGameMaster:
         text = "gemini" + system_prompt() + json.dumps(gm_tools.TOOLS, sort_keys=True)
         return hashlib.sha256(text.encode()).hexdigest()[:16]
 
+    def _ladder(self) -> list[str]:
+        """The models to try, in order: the one answering now, then the rest of the ladder below it."""
+        start = self.current if self.current in MODELS else None
+        below = list(MODELS[MODELS.index(start) + 1:]) if start else list(MODELS)
+        return [m for m in dict.fromkeys([self.current, *below]) if m not in self.used_up] or [self.current]
+
     def _call(self) -> list[dict]:
-        """Send the conversation; the steps Gemini answered with. A busy model hands the turn to the next one."""
+        """Send the conversation; the steps Gemini answered with. A busy or used-up model hands the turn to the next
+        one down the ladder."""
         body = {"input": self._steps(), "system_instruction": system_prompt(), "tools": TOOLS, "store": False,
                 "generation_config": {"thinking_level": self.level, "max_output_tokens": MAX_TOKENS}}
-        models = [self.model] + [m for m in BUSY_FALLBACK if m != self.model and self.model in BUSY_FALLBACK]
+        models = self._ladder()
         for i, model in enumerate(models):
             try:
                 out = self._post("interactions", {"model": model, **body}, self.key)
             except GeminiError as e:
-                if e.status == 503 and i + 1 < len(models):
+                daily = e.status == 429 and _free_tier(e) and not re.search(r"minute", e.message, re.IGNORECASE)
+                if daily:
+                    self.used_up.add(model)
+                if (e.status == 503 or daily) and i + 1 < len(models):
+                    why = "is busy" if e.status == 503 else "has used up its free daily limit"
+                    self._moves.append(f"{model_name(model)} {why}")
                     continue
                 raise
+            if model != self.current:
+                self._moves.append(f"so the GM is {model_name(model)} now")
+                self.current = model
             self._track(out.get("usage"), model)
             steps = out.get("steps")
             return [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
@@ -286,6 +314,19 @@ class GeminiGameMaster:
         others = others if isinstance(others, dict) else {}
         return sum(_priced(used, PRICES[m]) for m, used in others.items() if m in PRICES and isinstance(used, dict))
 
+    def _moved_note(self) -> str | None:
+        """What to tell the player when the GM moved down the ladder this turn, or None."""
+        if not self._moves or not self._moves[-1].startswith("so the GM is"):
+            return None
+        why = list(dict.fromkeys(self._moves[:-1]))
+        if len(why) == 1:
+            why = why[0]
+        elif why:
+            why = "The better Gemini models are busy or have used up their free daily limit"
+        else:
+            why = "The model it was using couldn't answer"
+        return f"{why}, {self._moves[-1]}. The storytelling may be a little simpler."
+
     def _recap_with(self, model: str, prompt: str) -> str | None:
         """Ask one model for a recap: its text, or None if it can't (busy, not allowed, offline)."""
         try:
@@ -306,7 +347,7 @@ class GeminiGameMaster:
         cut = starts[-KEEP_TURNS]
         prompt = recap_prompt(self.state.story_summary, _transcript(history[:cut]))
         recap = next(filter(None, (self._recap_with(model, prompt)  # (Flash-Lite, or the GM's own if it won't do)
-                                   for model in dict.fromkeys((RECAP_MODEL, self.model)))), None)
+                                   for model in dict.fromkeys((RECAP_MODEL, self.current)))), None)
         if not recap:
             return
         self.state.story_summary = recap
@@ -367,9 +408,12 @@ FREE_TIER_NOTE = ("Your Gemini key is on Google's free tier. It works, but it wo
                   "each roll or game action). That's roughly 8 to 10 turns a day, then the GM stops until the limit "
                   "resets at midnight Pacific time.\n"
                   "• Only 5 requests a minute, so quick turns can be turned away.\n"
-                  "• Google may use what you send on the free tier to improve its products.\n\n"
+                  "• Google may use what you send on the free tier to improve its products.\n"
+                  "• The game starts with the best Gemini model your key can use, and moves down to the next one "
+                  "when a model's daily limit is used up or it's too busy. Each step down is a smaller model, so "
+                  "the quality of the storytelling may go down as the day goes on.\n\n"
                   "For a full game, turn on billing for your key's project in Google AI Studio. A turn usually "
-                  "costs around a cent on Gemini 3.8 Flash.")
+                  "costs around 2 cents on Gemini 4 Hydrogen, and less further down.")
 
 
 def gemini_problem(e: Exception) -> tuple[str, str]:
@@ -390,7 +434,8 @@ def gemini_problem(e: Exception) -> tuple[str, str]:
             return "Free Gemini key: too fast", ("Google's free tier allows only 5 requests a minute. Wait a minute, "
                                                  "then choose Retry. A paid key doesn't have this limit.")
         return "Free Gemini key: today's limit is used up", (
-            "Google's free tier allows only about 20 GM requests a day, and they're used up. The limit resets at "
+            "Google's free tier allows only about 20 GM requests a day for each model, and every model the game "
+            "can move down to has used them up. The limit resets at "
             "midnight Pacific time, so the GM can't answer until then. For a full game, turn on billing for your "
             "key's project in Google AI Studio.")
     if e.status == 429:

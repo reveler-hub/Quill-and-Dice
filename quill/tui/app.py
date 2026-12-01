@@ -1101,6 +1101,8 @@ class DungeonApp(App):
         inp = self.query_one(Input)
         inp.disabled = False
         inp.focus()
+        if result.note:  # (about the connection, not the story: a toast, never the log)
+            self.notify(escape(result.note), severity="warning", timeout=15)
         if result.error:
             self._gm_problem(result, text, opening)
 

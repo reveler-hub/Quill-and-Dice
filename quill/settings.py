@@ -40,8 +40,9 @@ class Setting:
 
 SETTINGS = {s.name: s for s in (
     Setting("model", str, "Which model tells the story. Default: claude-opus-5-5 with a Claude API key, Claude "
-            "Code's own default with your Claude Code login, or gemini-3.8-flash with Gemini. claude-sonnet-5-5 is "
-            "cheaper and lighter on usage limits. A Claude model name only applies to Claude, and a gemini- one "
+            "Code's own default with your Claude Code login, or gemini-4-hydrogen with Gemini (it moves down to "
+            "smaller Gemini models when one is busy or used up). claude-sonnet-5-5 is cheaper and lighter on usage "
+            "limits. A Claude model name only applies to Claude, and a gemini- one "
             "only to Gemini.", "claude-sonnet-5-5"),
     Setting("effort", str, 'How much thought the GM puts into each reply: "low" (the default), "medium" or '
             '"high". More is slower and costs more.', "medium", ("low", "medium", "high", "xhigh", "max")),

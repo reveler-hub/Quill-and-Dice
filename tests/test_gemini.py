@@ -68,12 +68,13 @@ def test_a_turn_runs_the_games_actions_and_keeps_the_conversation_in_the_save():
     assert kinds == ["user_input", "thought", "function_call", "function_result", "thought", "model_output"]
     assert gm.state.gemini_history[3]["call_id"] == "c1" and gm.state.gm_connection == "gemini"
     first = fake.sent[0]
-    assert first["model"] == "gemini-3.8-flash" and first["store"] is False  # (nothing kept on Google's side)
+    assert first["model"] == "gemini-4-hydrogen" and first["store"] is False  # (nothing kept on Google's side)
     assert {t["name"] for t in first["tools"]} >= {"request_roll", "set_scene"} and first["system_instruction"]
     assert fake.sent[1]["input"][1] == thought()  # (the saved thinking goes back exactly as it came)
-    used = gm.state.gm_usage["others"]["gemini-3.8-flash"]
+    used = gm.state.gm_usage["others"]["gemini-4-hydrogen"]
     assert used == {"input_tokens": 8000, "cache_read_input_tokens": 8000, "output_tokens": 500, "calls": 2}
-    assert gm.cost() == pytest.approx((8000 * 0.75 + 8000 * 0.075 + 500 * 3.75) / 1e6)
+    assert gm.cost() == pytest.approx((8000 * 1.5 + 8000 * 1.5 * 0.05 + 500 * 7.5) / 1e6)
+    assert result.note is None  # (it didn't have to move down)
     back = GameState.from_dict(json.loads(json.dumps(gm.state.to_dict())))
     assert back.gemini_history == gm.state.gemini_history and back.gm_connection == "gemini"
 
@@ -84,16 +85,46 @@ def test_an_old_save_without_gemini_loads():
     assert GameState.from_dict(d).gemini_history == []
 
 
-def test_a_busy_model_hands_the_turn_to_the_next_one():
+DAILY = "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20"
+MINUTE = "Rate limit exceeded for model x (limit: 5 requests per minute on Free Tier)."
+
+
+def test_a_busy_model_hands_the_turn_to_the_next_one_down():
     gm, fake = gm_with(GeminiError(503, "high demand", "service_unavailable"), answer(said("You wait.")))
-    assert gm.turn("I wait.").error is None
-    assert [b["model"] for b in fake.sent] == ["gemini-3.8-flash", "gemini-3-flash-preview"]
-    assert "gemini-3-flash-preview" in gm.state.gm_usage["others"]
+    result = gm.turn("I wait.")
+    assert result.error is None
+    assert [b["model"] for b in fake.sent] == ["gemini-4-hydrogen", "gemini-3.8-flash"]
+    assert "gemini-3.8-flash" in gm.state.gm_usage["others"] and gm.label == "Gemini 3.8 Flash"
+    assert result.note == ("Gemini 4 Hydrogen is busy, so the GM is Gemini 3.8 Flash now. The storytelling may be a "
+                           "little simpler.")
+    fake.replies.append(answer(said("Onward.")))
+    assert gm.turn("Onward.").note is None and fake.sent[-1]["model"] == "gemini-3.8-flash"  # (it stays there)
 
 
-def test_a_failed_turn_is_undone_and_said_plainly():
-    gm, _ = gm_with(GeminiError(429, "Quota exceeded for metric: generate_content_free_tier_requests, limit: 20"))
+def test_a_used_up_free_model_is_skipped_for_the_rest_of_the_session():
+    gm, fake = gm_with(GeminiError(429, DAILY), GeminiError(503, "high demand"), answer(said("Hi.")))
+    result = gm.turn("Hello.")
+    assert [b["model"] for b in fake.sent] == ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"]
+    assert result.note == ("The better Gemini models are busy or have used up their free daily limit, so the GM is "
+                           "Gemini 3.6 Flash now. The storytelling may be a little simpler.")
+    assert gm_gemini.model_name("gemini-3.5-flash-lite") == "Gemini 3.5 Flash-Lite"
+    assert gm.used_up == {"gemini-4-hydrogen"}
+    gm.current = "gemini-4-hydrogen"  # (even back at the top, a used-up model isn't asked again today)
+    fake.replies.append(answer(said("Again.")))
+    gm.turn("Again.")
+    assert fake.sent[-1]["model"] == "gemini-3.8-flash"
+
+
+def test_too_fast_doesnt_move_down():
+    gm, fake = gm_with(GeminiError(429, MINUTE))
+    result = gm.turn("Quick!")
+    assert len(fake.sent) == 1 and "too fast" in result.error_title and not gm.used_up
+
+
+def test_when_every_model_is_used_up_the_player_is_told():
+    gm, fake = gm_with(*[GeminiError(429, DAILY)] * len(gm_gemini.MODELS))
     result = gm.turn("I look around.")
+    assert len(fake.sent) == len(gm_gemini.MODELS)
     assert result.unheard and gm.state.gemini_history == [] and "today's limit" in result.error_title
     assert "midnight Pacific" in result.error
 
@@ -194,7 +225,7 @@ def test_the_backend_setting_picks_gemini_and_says_when_the_key_is_missing(monke
     assert "/apikey gemini" in offline_reason()
     settings.save_key(KEY, "gemini")
     gm = make_game_master(state, Dice())
-    assert gm.online and gm.label == "Gemini 3.8 Flash"
+    assert gm.online and gm.label == "Gemini 4 Hydrogen"
 
 
 def test_a_gemini_story_stays_on_gemini_and_a_claude_story_moves_with_a_recap(monkeypatch):
@@ -202,6 +233,14 @@ def test_a_gemini_story_stays_on_gemini_and_a_claude_story_moves_with_a_recap(mo
     state = GameState(premade(), location="Road")
     state.gemini_history, state.gm_connection = [said("Hi.")], "gemini"
     assert isinstance(make_game_master(state, Dice()), GeminiGameMaster)  # (no setting: it stays)
+def test_a_gemini_key_set_for_other_programs_is_never_used(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", KEY)
+    monkeypatch.setenv("GOOGLE_API_KEY", KEY)
+    assert gm_gemini.key_source() is None and gm_gemini.api_key() is None
+    monkeypatch.setenv("QUILL_BACKEND", "gemini")
+    assert not make_game_master(GameState(premade(), location="Road"), Dice()).online  # (the player is asked)
+
+
     claude_story = GameState(premade(), location="Road")
     claude_story.gm_history = [{"role": "user", "content": "hi"}]
     claude_story.gm_connection = "api"
@@ -259,6 +298,7 @@ def test_choosing_gemini_asks_for_the_key_and_warns_about_a_free_one(first_time,
               check(lambda a: seen.append(_screen(a)))])
     assert seen[0] == ("KeyPrompt", "gemini")
     assert seen[1][0] == "🆓 This is a free Gemini key" and "20 GM requests a day" in seen[1][1]
+    assert "moves down to the next one" in seen[1][1] and "storytelling may go down" in seen[1][1]
     assert "Choose your hero" in seen[2]  # (then on to the heroes)
     assert settings.get("backend") == "gemini" and settings.saved_key("gemini") == KEY
     assert KEY not in settings.FILE.read_text()
