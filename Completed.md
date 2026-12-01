@@ -2,6 +2,7 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+- ✅ Tested on a Mac with GitHub Actions (`.github/workflows/mac.yml`, run by hand: Mac minutes count ten times on a private repo). On an Intel Mac (macOS 15, Python 3.14): all 388 tests passed, `uv tool install` put `quill` in `~/.local/bin`, the game loaded, and settings and saves went to `~/Library/Application Support/quill-and-dice/`. About 7 minutes (~70 of the free 2,000). Apple-silicon Macs had no free machine in two tries.
 - ✅ `.gitignore` lists everything explicitly instead of relying on the venv's and ruff's own ignore files: any venv (`.venv/`, `venv/`, `DnD_Game/`), tool caches, `.env` files (API keys), logs, packaging leftovers (`build/`, `dist/`, `*.egg-info/`), editor swap files and old save folders.
 - ✅ GitHub Actions (`.github/workflows/tests.yml`): on every push and pull request, the tests run on Linux with Python 3.10, 3.12 and 3.14, and a second job checks the game installs with `uv tool install` and loads. Pushes that only change Markdown files are skipped, and a newer push cancels the run it replaces, to save the private repo's free minutes.
 - ✅ `/help` is trimmed to the everyday commands, and starts with "Just type what you do" (the GM does attacks, spells, moving, items and rests when you say them). The combat shortcuts (attack, cast, shove, move, dodge, items, equip, features, rest, check, save) moved to `/help combat`, with the same note and why they're still there: they cost no GM request and work with the GM offline.
