@@ -12,54 +12,33 @@ engine, and **[R]** means it was found by reading the code.
 
 ## Medium
 lets setup the openai for local models first
-- [ ] Other AI models for the GM, for players without a Claude account: Google's Gemini, or a local model on
-      their own computer (Ollama, LM Studio, llama.cpp). Today the GM only speaks Anthropic's API (`gm.py`) or
-      Claude Code (`gm_cli.py`).
-      How it could work: a third connection that speaks the "OpenAI-compatible" chat format, which Ollama,
-      LM Studio, llama.cpp's server and Gemini (through its OpenAI-compatible address) all offer. Settings for
-      it: `provider`, `base_url` (e.g. `http://localhost:11434/v1` for Ollama), `model`, and a key where one is
-      needed (asked for like `/apikey`, in its own private file). The game's actions (`gm_tools.TOOLS`) are
-      turned into that format's function calls, and its replies back into the same events, so everything the
-      app checks (dice, limits, rewards) works the same whichever model is the GM.
-      Things to sort out: small local models are much weaker at following the GM's rules and at calling the
-      game's actions correctly (needs a list of models that cope, and the game must stay safe when they don't);
-      prompt caching: the game asks Anthropic for it with Anthropic's own markers, which mean nothing elsewhere.
-      Local models reuse a repeated opening too, which only makes them faster (no bill). Gemini, from Google's
-      docs (aistudio.google.com/docs/caching, /openai, /pricing; read Dec 2026):
-        - Automatic ("implicit") caching is on by default for Gemini 2.5 and newer, from 4,096 tokens (2,048 on
-          2.5). Every GM request opens with ~6,500 tokens (instructions ~2,000 + game actions ~4,500), so it
-          qualifies. Cached tokens cost 5-10% of the normal price (Gemini 3.8 Flash: $0.75 -> $0.075 per million).
-        - Gemini 4: the previous request is only cached in full if the new one adds at least 2,050 tokens; a GM
-          turn adds far less, so each turn pays full price for its last 2,050 tokens. Still a big saving.
-        - A cache set up on purpose ("explicit") works through the OpenAI-compatible address via `extra_body`
-          `cached_content` (Google's sample nests it oddly: check), lasts 1 hour by default, and costs storage
-          (3.8 Flash: $0.50 per million tokens per hour, ~1/3 of a cent an hour for ours). Not on Gemini 4, and
-          automatic caching doesn't apply alongside it. Probably not worth it.
-        - Tested with a free Gemini key (Dec 2026, Gemini 2.5 Flash, requests shaped like the GM's: instructions
-          + all game actions + a short scene, ~7,000 tokens). Caching does happen: in Gemini's own format,
-          6,758 of 7,018 tokens came from cache on 2 of 3 requests (the first native request hit a cache the
-          OpenAI-format requests had just made, so those are cached too). But the OpenAI-compatible reply
-          doesn't report it: `usage` has only prompt/completion/total tokens, no cached figure. So a Gemini
-          connection would have to use Gemini's own format (`generateContent`, `usageMetadata.
-          cachedContentTokenCount`) for an honest cost readout, or show cost without the cache saving. The
-          game's actions worked as Gemini function declarations (`parametersJsonSchema`), and 2.5 Flash called
-          `request_roll` correctly. Not tested: Gemini 3.7/3.8 Flash (busy, "high demand"), Gemini 4 (no
-          free-tier quota).
-        - Nothing in the docs on whether the tools or system message must stay the same for a cache hit, or how
-          long an automatic cache lasts; their advice is to put large repeated content first and send similar
-          requests close together, which the GM's requests already do. Prices change (Gemini 4 Carbon's cached
-          price doubled on 1 Dec 2026), so check them when building this.
-      Rate limits on Gemini's free tier (requests per minute and per day, counted per model): keep a short gap
-      between GM requests (~4-5 seconds, shown as "the GM is thinking") so quick players don't hit the
-      per-minute limit; when a model's daily limit runs out (429), carry on with the next model down (e.g. a
-      Flash, then a Flash-Lite) instead of stopping, and say so; tell a "busy" 503 apart from a used-up quota
-      429 in the error popups. Check which models are current when building it: models get retired (Gemini
-      said 2.5 Flash is retired on 1 Dec 2026, though it still answered in the test that day), and the newest
-      Flash models were "busy" during the test.
-      The cost readout per provider; the
-      offline notice, error popups and `/settings` for each; the connection-switch recap (it carries a story to
-      any connection). The README and the "Claude as the GM" wording change. Testing needs a local model
-      (Ollama) and a Gemini key.
+- [ ] Gemini as a second GM, for players without Claude (building now). On the first start the game asks
+      "Which GM do you want to use?" Claude (the normal check: Claude Code login, else an API key) or Gemini
+      (a key field, with a note that a paid key is recommended). A free-tier key is spotted and the player is
+      told why it won't give the best game (20 requests a day). Settings: `backend = "gemini"`; the key in its
+      own private file like the Claude key.
+      Tested with a free key (2 Dec 2026, Gemini 3 Flash preview, the GM's real instructions and actions, a
+      4-turn story, then a recap):
+        - Use the newer Interactions API (`POST /v1beta/interactions`, `store: false`, the history kept in
+          the save like Claude's). Its `usage.total_cached_tokens` reports the cache, so the cost readout can
+          be honest. The game's actions worked as its function declarations, and the GM called them well
+          (`set_scene`, `update_quest`, `request_roll` with fair DCs), and refused a player-invented item.
+        - Gemini saves its reasoning as "thought" steps with a signature. Removing them is accepted; an altered
+          signature is refused ("Corrupted thought signature", 400). So a recap works like Claude's: the kept
+          turns lose their saved thinking. Asked out of character after a recap, with and without the kept
+          thinking (twice each), the GM remembered the story correctly every time.
+        - The older `generateContent` is strict: an action call without its signature is refused (400), so it
+          isn't used.
+        - Caching: about 4,000 of 7,000-8,500 tokens came from cache on most requests, none on a few (Google:
+          "best effort", up to 24 hours, kept in memory, no guarantee). Minimum 4,096 tokens on Gemini 3 and 4.
+        - Free tier: Gemini 3 Flash allows 5 requests a minute and 20 a day (`generate_content_free_tier_
+          requests`, limit 20). A GM turn with a roll takes 2-3 requests, so ~8-10 turns a day. Gemini 4 has
+          no free quota ("limit: 0 ... on Free Tier"), and the newer Flash models (3.5-3.8) answered "high
+          demand" (503) all day; 3 Flash preview and 3.5 Flash-Lite answered.
+        - Thinking can't be switched off on Gemini 3.8 Flash or Gemini 4 (lowest level "low").
+      Still to check with a paid key: the newer Flash models, Gemini 4, and the cost per turn.
+- [ ] Local models (Ollama, LM Studio, llama.cpp) for the GM: they speak the "OpenAI-compatible" chat format.
+      Small local models are much weaker at following the GM's rules and at calling the game's actions.
       Decision (Dec 2026): local models are skipped for now. If someone asks for them: supporting local models
       in general is too much work, because it depends on which models everyone uses. For the well-known Qwen
       ones, a small model (e.g. Qwen3 4B) can be tested to see whether the game's action calls work. For a
