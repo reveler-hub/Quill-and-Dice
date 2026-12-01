@@ -33,9 +33,16 @@ lets setup the openai for local models first
           `cached_content` (Google's sample nests it oddly: check), lasts 1 hour by default, and costs storage
           (3.8 Flash: $0.50 per million tokens per hour, ~1/3 of a cent an hour for ours). Not on Gemini 4, and
           automatic caching doesn't apply alongside it. Probably not worth it.
-        - Not in the docs, so test with a real Gemini key (a cent or two): does automatic caching apply to
-          requests through the OpenAI-compatible address, and does its reply report the cached tokens
-          (`usage.prompt_tokens_details.cached_tokens`)? The cost readout needs that number.
+        - Tested with a free Gemini key (Dec 2026, Gemini 2.5 Flash, requests shaped like the GM's: instructions
+          + all game actions + a short scene, ~7,000 tokens). Caching does happen: in Gemini's own format,
+          6,758 of 7,018 tokens came from cache on 2 of 3 requests (the first native request hit a cache the
+          OpenAI-format requests had just made, so those are cached too). But the OpenAI-compatible reply
+          doesn't report it: `usage` has only prompt/completion/total tokens, no cached figure. So a Gemini
+          connection would have to use Gemini's own format (`generateContent`, `usageMetadata.
+          cachedContentTokenCount`) for an honest cost readout, or show cost without the cache saving. The
+          game's actions worked as Gemini function declarations (`parametersJsonSchema`), and 2.5 Flash called
+          `request_roll` correctly. Not tested: Gemini 3.7/3.8 Flash (busy, "high demand"), Gemini 4 (no
+          free-tier quota).
         - Nothing in the docs on whether the tools or system message must stay the same for a cache hit, or how
           long an automatic cache lasts; their advice is to put large repeated content first and send similar
           requests close together, which the GM's requests already do. Prices change (Gemini 4 Carbon's cached
