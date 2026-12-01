@@ -1,0 +1,53 @@
+# Runs the tests on every push and pull request, on Linux with the oldest, a middle and the newest Python the game
+# supports, and checks that the game installs with uv. Windows and Mac can be added once the repo is public (their
+# minutes count double and ten times on a private repo).
+name: Tests
+
+on:
+  push:
+    paths-ignore: ["**.md", "wiki-drafts/**"]  # (only text changed: nothing to test)
+  pull_request:
+    paths-ignore: ["**.md", "wiki-drafts/**"]
+  workflow_dispatch:  # (a "Run workflow" button on the Actions page)
+
+concurrency:  # a newer push cancels the run it replaces
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false  # (one Python failing still shows how the others did)
+      matrix:
+        python: ["3.10", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the game and pytest
+        run: |
+          uv venv
+          uv pip install -e . pytest
+      - name: Run the tests
+        run: uv run --no-sync python -m pytest -q
+
+  install:
+    name: Installs with uv
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the game as a tool (as players do, from this checkout)
+        run: uv tool install .
+      - name: The quill command is there and the game loads
+        run: |
+          command -v quill
+          "$(uv tool dir)/quill-and-dice/bin/python" -c "import quill, quill.tui.app, quill.gm_gemini; print('Quill & Dice', quill.__version__)"

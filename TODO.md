@@ -8,7 +8,6 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] README: install with uv first, the git way second for people changing the code; where saves live; Update now.
       The local copy also has the settings file, the API key prompt, which connection a story uses, and the
       monthly API credit on Max / Ultra / Team plans. Re-read all of it once more before the repo goes public.
-- [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
 lets setup the openai for local models first
@@ -32,6 +31,10 @@ lets setup the openai for local models first
 ## Pending
 Waiting on something outside the code before it can be done.
 
+- [ ] Add Windows and Mac to the GitHub Actions tests (`.github/workflows/tests.yml`) once the repo is public: on a
+      private repo their minutes count double and ten times against the free 2,000 a month; public repos run
+      free. Also install from the GitHub address there (`uv tool install git+https://…`), which needs the repo
+      public.
 - [ ] Test on Windows (in a VM). Checked: install with uv and the `quill` command, Windows Terminal (box lines,
       emoji), the keys, saves in `AppData\Local\quill-and-dice\saves`, the GM through the `claude` login, and
       switching language mid-game. The Claude desktop app on its own is not enough: with only the app, `claude`
@@ -58,6 +61,7 @@ Low
 
 ## Done
 
+- [x] GitHub Actions (`.github/workflows/tests.yml`): on every push and pull request, the tests run on Linux with Python 3.10, 3.12 and 3.14, and a second job checks the game installs with `uv tool install` and loads. Pushes that only change Markdown files are skipped, and a newer push cancels the run it replaces, to save the private repo's free minutes.
 - [x] `/help` is trimmed to the everyday commands, and starts with "Just type what you do" (the GM does attacks, spells, moving, items and rests when you say them). The combat shortcuts (attack, cast, shove, move, dodge, items, equip, features, rest, check, save) moved to `/help combat`, with the same note and why they're still there: they cost no GM request and work with the GM offline.
 - [x] Free Gemini keys space their requests out: the key's tier (free or paid) is noted next to it when it's entered (`gemini-tier`), or learnt from Google's "free tier" answers. On a free key each request waits until 12.5 seconds have passed since the last, so a quick player never hits the 5-a-minute limit; if Google says "too fast" anyway, the game waits and tries once more by itself, and only a second refusal shows the popup. Paid keys never wait. The local README has the Gemini section. (Checking with a paid key was skipped: it needs $10 of credit.)
 - [x] Gemini as a second GM, for players without Claude (`quill/gm_gemini.py`). On the first start the game asks
