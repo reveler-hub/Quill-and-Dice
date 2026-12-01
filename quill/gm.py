@@ -440,7 +440,7 @@ class GameMaster:
     def _call(self, narration: Narration):
         kwargs = dict(
             model=self.model, max_tokens=MAX_TOKENS, system=self._system(), tools=gm_tools.TOOLS,
-            messages=self._messages(), cache_control={"type": "ephemeral"},
+            messages=self._messages(), cache_control=cache_control(),
             output_config={"effort": self.effort},
         )
         with self.client.messages.stream(**kwargs) as stream:
@@ -469,6 +469,9 @@ class GameMaster:
             u = others[model]
         for key in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
             u[key] = u.get(key, 0) + (getattr(usage, key, 0) or 0)
+        hour = getattr(getattr(usage, "cache_creation", None), "ephemeral_1h_input_tokens", 0)  # (long_cache)
+        if isinstance(hour, int) and hour:
+            u["cache_creation_1h_input_tokens"] = u.get("cache_creation_1h_input_tokens", 0) + hour
         u["calls"] = u.get("calls", 0) + 1
 
     def cost(self) -> float | None:
@@ -518,6 +521,11 @@ class GameMaster:
         self._last_state_sent = None
 
 
+def cache_control() -> dict:
+    """Claude's automatic caching: 5 minutes (the default), or an hour with the long_cache setting."""
+    return {"type": "ephemeral", "ttl": "1h"} if settings.get("long_cache") else {"type": "ephemeral"}
+
+
 def recap_prompt(old: str, transcript: str) -> str:
     """What a recap is asked for (the same for every GM): the earlier recap, if any, and the part being folded."""
     return ((f"Earlier recap:\n{old}\n\n" if old else "") +
@@ -561,7 +569,10 @@ def _priced(used: dict, price: tuple[float, float, float]) -> float:
         value = used.get(key, 0)
         return value if isinstance(value, (int, float)) else 0
     inp, out, cache_read = price
+    # Cache writes cost 1.25x the input price, or 2x for the 1-hour cache (long_cache): those are counted in both
+    # totals, so they add the 0.75x difference on top.
     return (n("input_tokens") * inp + n("cache_creation_input_tokens") * inp * 1.25
+            + n("cache_creation_1h_input_tokens") * inp * 0.75
             + n("cache_read_input_tokens") * inp * cache_read + n("output_tokens") * out) / 1e6
 
 

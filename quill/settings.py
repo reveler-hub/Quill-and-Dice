@@ -46,6 +46,10 @@ SETTINGS = {s.name: s for s in (
             "only to Gemini.", "claude-sonnet-5-5"),
     Setting("effort", str, 'How much thought the GM puts into each reply: "low" (the default), "medium" or '
             '"high". More is slower and costs more.', "medium", ("low", "medium", "high", "xhigh", "max")),
+    Setting("long_cache", bool, "With a Claude API key: keep Claude's cache of the story for an hour instead of 5 "
+            "minutes, so a turn after a pause longer than 5 minutes doesn't pay full price. Writing the cache costs "
+            "more each time (2x the normal input price instead of 1.25x), so it only pays off if you often pause "
+            "between 5 minutes and an hour. false (the default) or true.", True),
     Setting("language", str, "The language the GM tells the story in. Default: your computer's language. The "
             "game's own screens and /commands stay in English.", "Spanish"),
     Setting("backend", str, 'Which GM, and how the game reaches it: "api" (a Claude API key), "cli" (your Claude '

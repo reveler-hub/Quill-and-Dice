@@ -541,3 +541,23 @@ def test_refused_for_old_thinking_it_tries_again_without_it():
                    if isinstance(m["content"], list))
     state, client, gm = make([Refused("some other bad request")])  # (any other refusal isn't retried)
     assert gm.turn("hello?").error and len(client.calls) == 1
+
+
+def test_long_cache_asks_claude_to_keep_the_cache_for_an_hour_and_prices_its_writes(monkeypatch):
+    from anthropic.types import CacheCreation
+    hour = reply("The tavern is warm.")
+    hour.usage = Usage(input_tokens=100, output_tokens=20, cache_read_input_tokens=0,
+                       cache_creation_input_tokens=1000,
+                       cache_creation=CacheCreation(ephemeral_1h_input_tokens=1000, ephemeral_5m_input_tokens=0))
+    monkeypatch.setenv("QUILL_LONG_CACHE", "true")
+    state, client, gm = make([hour])
+    gm.turn("I go inside.")
+    assert client.calls[0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert state.gm_usage["cache_creation_input_tokens"] == 1000
+    assert state.gm_usage["cache_creation_1h_input_tokens"] == 1000
+    # Opus 5.5: $4 in, $20 out; the hour-long cache write is 2x the input price
+    assert abs(gm.cost() - (100 * 4 + 1000 * 4 * 2 + 20 * 20) / 1e6) < 1e-12
+    monkeypatch.delenv("QUILL_LONG_CACHE")
+    state, client, gm = make([reply("Quiet.")])
+    gm.turn("I wait.")
+    assert client.calls[0]["cache_control"] == {"type": "ephemeral"}  # (off by default: 5 minutes)

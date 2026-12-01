@@ -160,6 +160,7 @@ value, then restart the game. If something in the file is wrong, the game still 
 |---|---|---|
 | `model` | Claude API: `claude-opus-5-5`; Claude Code: your default; Gemini: `gemini-4-hydrogen` | a cheaper model, e.g. `"claude-sonnet-5-5"` or `"gemini-3.8-flash"` |
 | `effort` | `"low"` | `"medium"` or `"high"` for more considered storytelling, at a higher price |
+| `long_cache` | `false` | `true` keeps Claude's cache for an hour instead of 5 minutes (Claude API key only): cheaper turns after long pauses, but each cache write costs 2x instead of 1.25x |
 | `language` | your computer's language | the language the GM tells the story in, e.g. `"Spanish"` |
 | `backend` | `"gemini"` if you picked Gemini; otherwise a Claude API key if there is one, then Claude Code | `"gemini"`, or for Claude `"cli"` (Claude Code) or `"api"` (a key) |
 | `saves` | your own saves folder (see Playing) | any folder |
