@@ -75,8 +75,11 @@ lets setup the openai for local models first
         command. Check whether uv can in fact replace the running `quill.exe`: if it can, offer Update now on
         Windows too. For a git copy, check Update now's `git pull` and package install (files in use may block
         pip).
-      - Claude Code on Windows: the GM through the `claude` login, the offline notice and the error popups. Does
-        logging in to the Claude desktop app also log in the `claude` command? (Anthropic's docs don't say.)
+      - Claude Code on Windows: the offline notice and the error popups. Checked: the GM connects through the
+        `claude` login straight away (uv install, Windows Terminal). The Claude desktop app on its own is not
+        enough: with only the app, `claude` isn't on PATH, the game's own copy isn't logged in, and the game
+        asks for an API key. Installing the `claude` command (`irm https://claude.ai/install.ps1 | iex`) and
+        logging in with it fixed it. Say so in the README for Windows players.
       - The GM's language from the Windows language setting (no LANG there), and `QUILL_LANGUAGE`.
 
 
