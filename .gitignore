@@ -1,5 +1,27 @@
+# Python
 __pycache__/
 *.pyc
+build/
+dist/
+*.egg-info/
+
+# Virtual environments (any name) and tool caches
 .venv/
+venv/
+DnD_Game/
 .pytest_cache/
+.ruff_cache/
+
+# Secrets: API keys must never be committed
+.env
+.env.*
+
+# Logs and editor leftovers
+*.log
+*.kate-swp
+*.swp
+*~
+
+# Saved games (they live in your own data folder now; these are old or backup copies)
 saves/
+saves_backup/

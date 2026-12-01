@@ -1,8 +1,8 @@
 # Fix list
 
 The rules are the 2024 ones (SRD 5.2.1). Items come from playtesting and from a rules review by an experienced
-D&D player (Nov 2026). When an item is done, it moves to `Completed.md`, with a ✅. **[V]** means the problem was confirmed by running the
-engine, and **[R]** means it was found by reading the code.
+D&D player (Nov 2026). When an item is done, it moves to `Completed.md`, with a ✅. **[V]** means the problem
+was confirmed by running the engine, and **[R]** means it was found by reading the code.
 
 ## High
 - [ ] README: install with uv first, the git way second for people changing the code; where saves live; Update now.
@@ -55,5 +55,3 @@ Waiting on something outside the code before it can be done.
 High
 Medium
 Low
-- [ ] **[R]** `.gitignore` relies on the venv's and ruff's own ignore files; list `DnD_Game/`, `.ruff_cache/`,
-      `.env` and `*.log` explicitly.
