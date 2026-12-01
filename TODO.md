@@ -9,6 +9,7 @@ engine, and **[R]** means it was found by reading the code.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
+lets setup the openai for local models first
 - [ ] Other AI models for the GM, for players without a Claude account: Google's Gemini, or a local model on
       their own computer (Ollama, LM Studio, llama.cpp). Today the GM only speaks Anthropic's API (`gm.py`) or
       Claude Code (`gm_cli.py`).
@@ -43,6 +44,11 @@ engine, and **[R]** means it was found by reading the code.
       offline notice, error popups and `/settings` for each; the connection-switch recap (it carries a story to
       any connection). The README and the "Claude as the GM" wording change. Testing needs a local model
       (Ollama) and a Gemini key.
+      Decision (Dec 2026): local models are skipped for now. If someone asks for them: supporting local models
+      in general is too much work, because it depends on which models everyone uses. For the well-known Qwen
+      ones, a small model (e.g. Qwen3 4B) can be tested to see whether the game's action calls work. For a
+      custom D&D or roleplay model (Wayfarer, Mistral Nemo 12B roleplay models and the like), people who can run
+      it are welcome to test it themselves, and a report from them would be appreciated.
 - [ ] Test on Windows (in a VM):
       - Install with uv (`uv tool install git+https://github.com/reveler-hub/Quill-and-Dice`), uv fetching Python,
         and the `quill` command. Also the git way (`.venv\Scripts\activate`, `pip install -r requirements.txt`).
