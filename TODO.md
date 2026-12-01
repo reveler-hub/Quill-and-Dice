@@ -6,6 +6,8 @@ engine, and **[R]** means it was found by reading the code.
 
 ## High
 - [ ] README: install with uv first, the git way second for people changing the code; where saves live; Update now.
+      The local copy also has the settings file, the API key prompt, which connection a story uses, and the
+      monthly API credit on Max / Ultra / Team plans. Re-read all of it once more before the repo goes public.
 - [ ] git actions file (tests on Python 3.10, 3.12 and 3.14, and a check that the uv install works)
 
 ## Medium
