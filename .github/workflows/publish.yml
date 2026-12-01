@@ -1,0 +1,64 @@
+# Publishes the game to PyPI (so players can `uv tool install quill-and-dice`) when a GitHub release is published.
+#
+# To release: raise __version__ in quill/__init__.py, push, then make a release on GitHub whose tag is that version
+# (e.g. v0.2.0). This checks the tag matches the version, runs the tests, builds the game and publishes it.
+# PyPI trusts this workflow ("trusted publishing": project quill-and-dice, workflow publish.yml, environment pypi),
+# so no password or token is stored anywhere. A published version can never be replaced: a fix needs a new number.
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.14"
+      - name: The release tag matches the game's version
+        run: |
+          version=$(python3 -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('quill/__init__.py').read()).group(1))")
+          tag="${GITHUB_REF_NAME#v}"
+          echo "tag $tag, version $version"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::The release tag ($GITHUB_REF_NAME) doesn't match __version__ in quill/__init__.py ($version)."
+            exit 1
+          fi
+      - name: Run the tests
+        run: |
+          uv venv
+          uv pip install -e . pytest
+          uv run --no-sync python -m pytest -q
+      - name: Build the game
+        run: uv build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/quill-and-dice/
+    permissions:
+      id-token: write  # (trusted publishing: proves to PyPI that this workflow is the one it trusts)
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Publish
+        run: uv publish --trusted-publishing always dist/*
