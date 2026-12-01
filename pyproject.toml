@@ -1,4 +1,4 @@
-# How to install the game: `uv tool install git+https://github.com/reveler-hub/Quill-and-Dice` (see the README).
+# How to install the game: `uv tool install quill-and-dice` (from PyPI; see the README).
 
 [project]
 name = "quill-and-dice"

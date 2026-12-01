@@ -66,7 +66,7 @@ explains, then carries on with the story.
    - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
 2. Install the game:
    ```bash
-   uv tool install git+https://github.com/reveler-hub/Quill-and-Dice
+   uv tool install quill-and-dice
    ```
 3. Start it by typing `quill`. If your terminal can't find `quill`, open a new terminal window, or run
    `uv tool update-shell` once.
