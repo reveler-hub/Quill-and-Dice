@@ -34,12 +34,12 @@ Waiting on something outside the code before it can be done.
       switching language mid-game. The Claude desktop app on its own is not enough: with only the app, `claude`
       isn't on PATH, the game's own copy isn't logged in, and the game asks for an API key. Installing the
       `claude` command (`irm https://claude.ai/install.ps1 | iex`) and logging in with it fixed it (now in the
-      local README). The error popups weren't seen, but they're the same code as on Linux. Still to check:
-      - Update popup: with uv it offers View changelog / Not now and the `uv tool upgrade quill-and-dice`
-        command. Check whether uv can in fact replace the running `quill.exe`: if it can, offer Update now on
-        Windows too. Easiest once the repo is public with a first release (while it's private, GitHub won't
-        answer the check). For a git copy, check Update now's `git pull` and package install (files in use may
-        block pip).
+      local README). The error popups weren't seen, but they're the same code as on Linux. The update popup
+      works on Windows (Dec 2026, a git-installed 0.1.0 finding the 0.1.1 release): it showed, and View
+      changelog opened the release notes in the browser. Still to check:
+      - Whether uv can replace the `quill.exe` that's running: if it can, offer Update now on Windows too (now it
+        shows the `uv tool upgrade quill-and-dice` command instead). For a git copy, check Update now's
+        `git pull` and package install (files in use may block pip).
 
 ## New-player experience
 
