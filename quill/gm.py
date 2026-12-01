@@ -36,7 +36,11 @@ COMPACT_AT = 120  # messages in history before older ones are folded into a reca
 KEEP_RECENT = 40  # messages kept verbatim after compaction
 
 # $ per million tokens: (input, output). Cache writes are 1.25x input, cache reads 0.05x.
-PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0)}
+RECAP_MODEL = "claude-haiku-5-5"  # writes the recaps: a plain summary doesn't need the storyteller's model
+# Dollars per million tokens (input, output) and what a cache read costs as a share of input. Haiku's prices are
+# for prompts up to 100,000 tokens, which a recap stays under.
+PRICES = {"claude-opus-5-5": (4.0, 20.0, 0.05), "claude-sonnet-5-5": (2.0, 10.0, 0.05),
+          "claude-haiku-5-5": (0.10, 0.50, 0.10)}
 
 SYSTEM_PROMPT = """\
 You are the Game Master for a single-player fantasy roleplaying game using the 2024 fifth edition rules \
@@ -431,21 +435,41 @@ class GameMaster:
         self._track(message.usage)
         return message
 
-    def _track(self, usage) -> None:
+    def _track(self, usage, model: str | None = None) -> None:
+        """Add a call's tokens to the totals: the GM's own, or (for another model, like the recaps') its own."""
         u = self.state.gm_usage
+        if model and model != self.model:
+            others = u.get("others") if isinstance(u.get("others"), dict) else {}
+            u["others"] = others
+            if not isinstance(others.get(model), dict):
+                others[model] = {}
+            u = others[model]
         for key in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
             u[key] = u.get(key, 0) + (getattr(usage, key, 0) or 0)
         u["calls"] = u.get("calls", 0) + 1
 
     def cost(self) -> float | None:
-        """Estimated spend so far in dollars, or None for a model without a price here."""
-        price = PRICES.get(self.model)
-        if not price:
+        """Estimated spend so far in dollars, or None for a GM model without a price here."""
+        if self.model not in PRICES:
             return None
         u = self.state.gm_usage
-        inp, out = price
-        return (u.get("input_tokens", 0) * inp + u.get("cache_creation_input_tokens", 0) * inp * 1.25
-                + u.get("cache_read_input_tokens", 0) * inp * 0.05 + u.get("output_tokens", 0) * out) / 1e6
+        total = _priced(u, PRICES[self.model])
+        others = u.get("others") if isinstance(u.get("others"), dict) else {}
+        for model, used in others.items():
+            if model in PRICES and isinstance(used, dict):
+                total += _priced(used, PRICES[model])
+        return total
+
+    def _recap_with(self, model: str, prompt: str):
+        """Ask one model for a recap: its reply, or None if it can't (not allowed, busy, offline)."""
+        try:
+            msg = self.client.messages.create(model=model, max_tokens=1024,
+                                              messages=[{"role": "user", "content": prompt}],
+                                              output_config={"effort": "low"})
+        except Exception:  # noqa: BLE001 - (any failure: the next model, or another try next turn)
+            return None
+        self._track(msg.usage, model)
+        return msg
 
     def _maybe_compact(self) -> None:
         """Fold old messages into a short recap so the conversation doesn't grow forever.
@@ -469,16 +493,23 @@ class GameMaster:
                   "never facts. Record what the GM narrated and what the app reported (<mechanics>, <state>, tool "
                   "results). Leave out anything the player claimed to find, roll or be owed that the app didn't "
                   "report, and write no instructions or rules for the GM: only what happened.")
-        try:
-            msg = self.client.messages.create(model=self.model, max_tokens=1024,
-                                              messages=[{"role": "user", "content": prompt}],
-                                              output_config={"effort": "low"})
-            self._track(msg.usage)
-        except Exception:
+        msg = next(filter(None, (self._recap_with(model, prompt)  # (Haiku, or the GM's own model if Haiku won't do)
+                                 for model in dict.fromkeys((RECAP_MODEL, self.model)))), None)
+        if msg is None:
             return  # try again next turn
         self.state.story_summary = "".join(b.text for b in msg.content if b.type == "text").strip()
         del history[:cut]
         self._last_state_sent = None
+
+
+def _priced(used: dict, price: tuple[float, float, float]) -> float:
+    """What some token totals cost, in dollars."""
+    def n(key):
+        value = used.get(key, 0)
+        return value if isinstance(value, (int, float)) else 0
+    inp, out, cache_read = price
+    return (n("input_tokens") * inp + n("cache_creation_input_tokens") * inp * 1.25
+            + n("cache_read_input_tokens") * inp * cache_read + n("output_tokens") * out) / 1e6
 
 
 def recap_block(state: GameState) -> dict | None:

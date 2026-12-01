@@ -197,6 +197,8 @@ def test_compaction_folds_old_history_into_recap(monkeypatch):
         gm.turn(f"turn {i}")
     assert state.story_summary == "A recap."
     assert state.gm_history[0]["role"] == "user" and len(state.gm_history) == 2
+    recaps = [c for c in client.calls if "tools" not in c]
+    assert [c["model"] for c in recaps] == ["claude-haiku-5-5"]  # the cheap model writes it, not the GM's
     stream_calls = [c for c in client.calls if "tools" in c]
     gm.turn("after")
     first = [c for c in client.calls if "tools" in c][-1]["messages"][0]["content"][0]["text"]
@@ -448,3 +450,31 @@ def test_the_gm_is_told_the_players_language(monkeypatch):
     assert "ja_JP" in gm._system()[0]["text"]
     from quill.gm_cli import CLIGameMaster
     assert "ja_JP" in CLIGameMaster(GameState(premade()), Dice())._options().system_prompt
+
+
+def test_a_recap_falls_back_to_the_gm_model_and_each_model_is_priced(monkeypatch):
+    monkeypatch.setattr(gm_mod, "COMPACT_AT", 6)
+    monkeypatch.setattr(gm_mod, "KEEP_RECENT", 2)
+    state, client, gm = make([reply(f"Scene {i}.") for i in range(3)])
+    real_create = client.create
+
+    def no_haiku(**kwargs):  # (an account that can't use Haiku)
+        if kwargs["model"] == "claude-haiku-5-5":
+            client.calls.append(kwargs)
+            raise PermissionError("not allowed")
+        return real_create(**kwargs)
+    client.create = no_haiku
+    for i in range(3):
+        gm.turn(f"turn {i}")
+    assert state.story_summary == "A recap."  # written by the GM's own model instead
+    assert [c["model"] for c in client.calls if "tools" not in c] == ["claude-haiku-5-5", "claude-opus-5-5"]
+
+    state.gm_usage = {"input_tokens": 1_000_000, "output_tokens": 0,
+                      "others": {"claude-haiku-5-5": {"input_tokens": 1_000_000, "output_tokens": 1_000_000,
+                                                      "cache_read_input_tokens": 1_000_000},
+                                 "some-unpriced-model": {"input_tokens": 5}, "junk": "not a dict"}}
+    assert abs(gm.cost() - (4.0 + 0.10 + 0.50 + 0.01)) < 1e-9  # Opus's million in, plus Haiku's own prices
+    gm._track(NS(input_tokens=10, output_tokens=2), "claude-haiku-5-5")
+    assert state.gm_usage["others"]["claude-haiku-5-5"]["input_tokens"] == 1_000_010
+    gm.model = "claude-haiku-5-5"
+    assert gm.cost() is not None  # (Haiku as the GM has a price now too)

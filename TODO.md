@@ -47,6 +47,13 @@ lets setup the openai for local models first
           long an automatic cache lasts; their advice is to put large repeated content first and send similar
           requests close together, which the GM's requests already do. Prices change (Gemini 4 Carbon's cached
           price doubled on 1 Dec 2026), so check them when building this.
+      Rate limits on Gemini's free tier (requests per minute and per day, counted per model): keep a short gap
+      between GM requests (~4-5 seconds, shown as "the GM is thinking") so quick players don't hit the
+      per-minute limit; when a model's daily limit runs out (429), carry on with the next model down (e.g. a
+      Flash, then a Flash-Lite) instead of stopping, and say so; tell a "busy" 503 apart from a used-up quota
+      429 in the error popups. Check which models are current when building it: models get retired (Gemini
+      said 2.5 Flash is retired on 1 Dec 2026, though it still answered in the test that day), and the newest
+      Flash models were "busy" during the test.
       The cost readout per provider; the
       offline notice, error popups and `/settings` for each; the connection-switch recap (it carries a story to
       any connection). The README and the "Claude as the GM" wording change. Testing needs a local model
@@ -88,10 +95,13 @@ Low
       `.env` and `*.log` explicitly.
 - [ ] **[R]** Not verified: compaction drops the front of the history, which may upset the API's checks on
       thinking blocks in long games (`gm.py:383`). Test one compaction live before release. (Needs an API key, that I don't have)
+      Since Dec 2026 the recap is written by Haiku 5.5 (`RECAP_MODEL`), so the same live test should also check
+      that the GM (Opus) picks the story up well from Haiku's recap. (The user can get a Claude key for this.)
 
 
 ## Done
 
+- [x] Recaps are written by Haiku 5.5 (`RECAP_MODEL`), not the GM's model: a plain summary doesn't need Opus, and Haiku costs about a fortieth as much ($0.10 / $0.50 per million tokens against $4 / $20). If Haiku can't be used (not allowed, busy), the GM's own model writes it instead. The cost readout prices each model's tokens at its own rate (`gm_usage["others"]`, and each model's cache-read share: 5% for Opus and Sonnet, 10% for Haiku); Haiku as the GM now shows a cost too. API key play only (Claude Code makes its own recaps). From Gemini's cost guide; its other ideas were already done here, or don't fit (see the Gemini item for rate limits).
 - [x] A story keeps the connection its GM remembers it on: the save notes where that memory lives (`gm_connection`, worked out for older saves from `gm_session_id` / `gm_history`), and `make_game_master` uses that connection while it still works; a new story uses the API key first, then Claude Code, and the backend setting still forces one. If a story must move (logged out, key removed, or the setting), `carry_over` gives the other GM a recap: the old recap plus the latest part of the story log (about 16,000 characters: the GM's narration, the player's words and what the game reported, without notices about the computer), lets the old connection's memory go, and the GM is asked to pick the story up (RESUME), not start a new one. The player is told it moved. A lost Claude Code conversation also restarts from such a recap. Checked on a copy of Thalia's save: 57 lines, ending with Garaele's last words.
 - [x] The hero-name popup sits in the middle of the screen over a dimmed game, like the other popups (it was in the top-left corner over a blank screen: `NamePrompt` was missing from the centring rule in `theme.tcss`).
 - [x] The game asks for the API key: on the first start, with no key and no Claude Code login, a popup (`KeyPrompt`) takes it, hidden as it's typed and checked to look like a key (`sk-ant-`, no spaces). It's kept in `api-key` next to `settings.toml`, readable only by the player's account (0600), and the GM connects straight away and opens the story. `/apikey` adds or replaces it, `/apikey forget` removes it, `/settings` shows only its last four characters. `ANTHROPIC_API_KEY` still works and wins. Offline notices and the "API key not accepted" popup point to `/apikey`, and a chosen `backend = "api"` with no key now says so (it used to blame the internet). Checked end to end against a pretend Claude: the saved key was sent, the 401 became the popup, and the key was in neither the save nor `settings.toml`. Tests pass on 3.10 and 3.14.
