@@ -37,4 +37,5 @@ path = "quill/__init__.py"
 packages = ["quill"]
 
 [tool.hatch.build.targets.sdist]
-include = ["quill", "tests", "README.md", "LICENSE", "requirements.txt"]
+# (Not tests: they stay on GitHub, for the Actions and anyone changing the code.)
+include = ["quill", "README.md", "LICENSE", "requirements.txt"]

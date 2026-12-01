@@ -2,6 +2,7 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+- ✅ The source package (sdist) leaves out `tests/`: it has only the game, README, LICENSE and setup files. The tests stay on GitHub for the Actions and anyone changing the code; players installing with uv never got them anyway (the installed game is only `quill/`).
 - ✅ The new README: what the game is and why, how the GM stays honest, the rules, getting unstuck, installing with uv (the git way second), choosing your GM (Claude through Claude Code or a key, or Gemini; the `claude` install commands for Linux, Mac, Homebrew and Windows), playing, costs, settings and updates. The longer explanations are drafted for a wiki (`wiki-drafts/`, local) for when the repo is public.
 - ✅ Tested on a Mac with GitHub Actions (`.github/workflows/mac.yml`, run by hand: Mac minutes count ten times on a private repo). On an Intel Mac (macOS 15, Python 3.14): all 388 tests passed, `uv tool install` put `quill` in `~/.local/bin`, the game loaded, and settings and saves went to `~/Library/Application Support/quill-and-dice/`. About 7 minutes (~70 of the free 2,000). Apple-silicon Macs had no free machine in two tries.
 - ✅ `.gitignore` lists everything explicitly instead of relying on the venv's and ruff's own ignore files: any venv (`.venv/`, `venv/`, `DnD_Game/`), tool caches, `.env` files (API keys), logs, packaging leftovers (`build/`, `dist/`, `*.egg-info/`), editor swap files and old save folders.
