@@ -27,10 +27,26 @@ class Outcome:
     batch: bool = False
 
 
-HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
-  [b #7aa2f7]/roll 2d6+3[/]            roll any dice   [dim](add adv or dis for a d20)[/dim]
-  [b #7aa2f7]/check stealth[/]         ability or skill check   [dim](adv, dis, dc 15)[/dim]
-  [b #7aa2f7]/save dex[/]              saving throw
+_JUST_SAY = ("[b]Just type what you do.[/b] Anything without a / is what your character says or does, and the GM "
+             "takes it from there")
+HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper about the missing girl".
+
+[b]Commands[/b]  (they run on your computer: free, no AI needed)
+  [b #7aa2f7]/roll[/]  [dim](Ctrl+R)[/dim]        roll the check the GM asked for   [dim](/roll 2d6 rolls any dice)[/dim]
+  [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn in a fight
+  [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery   [dim](/rules on its own lists them)[/dim]
+  [b #7aa2f7]/spells[/]                your spells and slots   [b #7aa2f7]/learn[/]  pick spells you're owed after levelling up
+  [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
+  [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
+  [b #7aa2f7]/inspiration[/]           spend Heroic Inspiration by itself on your next failed roll
+  [b #7aa2f7]/help combat[/]           shortcuts for fights, items and rests
+  [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
+  [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
+  [b #7aa2f7]/apikey[/]                connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]"""
+
+HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
+
+[b]Combat shortcuts[/b]  (optional: they do the same thing straight away, cost no GM request, and work with the GM offline)
   [b #7aa2f7]/attack goblin[/]         attack   [dim](…with shortsword; …offhand for the Light extra attack)[/dim]
   [b #7aa2f7]/shove goblin[/]  [b #7aa2f7]/grapple goblin[/]  [b #7aa2f7]/punch goblin[/]   unarmed strike options
   [b #7aa2f7]/cast fire bolt at goblin[/]  cast a spell   [dim](…level 2 to upcast)[/dim]
@@ -38,17 +54,9 @@ HELP = """[b]Commands[/b]  (everything here runs on your computer; no AI needed)
   [b #7aa2f7]/dash[/] [b #7aa2f7]/disengage[/] [b #7aa2f7]/dodge[/] [b #7aa2f7]/hide[/] [b #7aa2f7]/stand[/] [b #7aa2f7]/escape[/]   other actions
   [b #7aa2f7]/use potion[/]  [b #7aa2f7]/throw acid at goblin[/]   items   [b #7aa2f7]/equip longsword[/]  [b #7aa2f7]/unequip shield[/]
   [b #7aa2f7]/feature second wind[/]   class & species powers   [dim](/feature on its own lists yours)[/dim]
-  [b #7aa2f7]/inspiration[/]           auto-spend Heroic Inspiration on your next failure
-  [b #7aa2f7]/end[/]                   end your turn in combat
+  [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice   [b #7aa2f7]/rest long[/]   [dim](the GM says if it's safe)[/dim]
-  [b #7aa2f7]/spells[/]                list your spells and slots   [b #7aa2f7]/learn[/]  pick spells you're owed
-  [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
-  [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
-  [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery (/rules vex)
-  [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)   [b #7aa2f7]/load[/]  switch saved games
-  [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
-  [b #7aa2f7]/apikey[/]                connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
-Anything without a / is what your character says or does, and it goes to the GM."""
+  [b #7aa2f7]/check stealth[/]  [b #7aa2f7]/save dex[/]   roll a check or save you weren't asked for   [dim](adv, dis, dc 15)[/dim]"""
 
 
 def _adv_and_dc(words: list[str]) -> tuple[list[str], int, int | None]:
@@ -133,6 +141,9 @@ def handle(state: GameState, dice: Dice, line: str) -> Outcome:
 # ── Command implementations ─────────────────────────────────────────────────
 
 def c_help(state, dice, arg):
+    """/help: the everyday commands; /help combat: the optional shortcuts for fights, items and rests."""
+    if arg.strip().lower() in ("combat", "fight", "fighting", "shortcuts"):
+        return Outcome([Event("system", HELP_COMBAT)])
     return Outcome([Event("system", HELP)])
 
 

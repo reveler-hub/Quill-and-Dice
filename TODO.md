@@ -58,6 +58,7 @@ Low
 
 ## Done
 
+- [x] `/help` is trimmed to the everyday commands, and starts with "Just type what you do" (the GM does attacks, spells, moving, items and rests when you say them). The combat shortcuts (attack, cast, shove, move, dodge, items, equip, features, rest, check, save) moved to `/help combat`, with the same note and why they're still there: they cost no GM request and work with the GM offline.
 - [x] Free Gemini keys space their requests out: the key's tier (free or paid) is noted next to it when it's entered (`gemini-tier`), or learnt from Google's "free tier" answers. On a free key each request waits until 12.5 seconds have passed since the last, so a quick player never hits the 5-a-minute limit; if Google says "too fast" anyway, the game waits and tries once more by itself, and only a second refusal shows the popup. Paid keys never wait. The local README has the Gemini section. (Checking with a paid key was skipped: it needs $10 of credit.)
 - [x] Gemini as a second GM, for players without Claude (`quill/gm_gemini.py`). On the first start the game asks
       "Which GM do you want to use?" Claude (the normal check: Claude Code login, else an API key) or Gemini
