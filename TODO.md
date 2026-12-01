@@ -5,9 +5,6 @@ D&D player (Nov 2026). When an item is done, it moves to `Completed.md`, with a 
 was confirmed by running the engine, and **[R]** means it was found by reading the code.
 
 ## High
-- [ ] README: install with uv first, the git way second for people changing the code; where saves live; Update now.
-      The local copy also has the settings file, the API key prompt, which connection a story uses, and the
-      monthly API credit on Max / Ultra / Team plans. Re-read all of it once more before the repo goes public.
 
 ## Medium
 lets setup the openai for local models first
