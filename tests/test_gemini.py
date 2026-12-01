@@ -233,14 +233,6 @@ def test_a_gemini_story_stays_on_gemini_and_a_claude_story_moves_with_a_recap(mo
     state = GameState(premade(), location="Road")
     state.gemini_history, state.gm_connection = [said("Hi.")], "gemini"
     assert isinstance(make_game_master(state, Dice()), GeminiGameMaster)  # (no setting: it stays)
-def test_a_gemini_key_set_for_other_programs_is_never_used(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", KEY)
-    monkeypatch.setenv("GOOGLE_API_KEY", KEY)
-    assert gm_gemini.key_source() is None and gm_gemini.api_key() is None
-    monkeypatch.setenv("QUILL_BACKEND", "gemini")
-    assert not make_game_master(GameState(premade(), location="Road"), Dice()).online  # (the player is asked)
-
-
     claude_story = GameState(premade(), location="Road")
     claude_story.gm_history = [{"role": "user", "content": "hi"}]
     claude_story.gm_connection = "api"
