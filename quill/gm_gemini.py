@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -59,6 +60,12 @@ COMPACT_TURNS = 40  # player turns in the history before older ones are folded i
 KEEP_TURNS = 10  # player turns kept as they were after that
 LEVELS = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
 TIMEOUT = 180
+# A free key allows 5 requests a minute: on one, requests are kept at least this many seconds apart (the player sees
+# "The GM is thinking"), so a quick player never hits the limit. If Google says "too fast" anyway, the game waits a
+# little longer and tries once more by itself.
+PACE = 12.5
+_now, _sleep = time.monotonic, time.sleep  # (tests replace these)
+_last_sent = [float("-inf")]  # when the last request went (for every GM: the limit is per key's project)
 
 
 class GeminiError(Exception):
@@ -78,6 +85,30 @@ def key_source() -> str | None:
 
 def api_key() -> str | None:
     return settings.saved_key("gemini")
+
+
+def tier_file():
+    """Where the game notes whether the saved Gemini key is "free" or "paid": gemini-tier, next to the key."""
+    return settings.key_file("gemini").with_name("gemini-tier")
+
+
+def saved_tier() -> str | None:
+    try:
+        tier = tier_file().read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return tier if tier in ("free", "paid") else None
+
+
+def save_tier(tier: str | None) -> None:
+    """Note the key's tier ("free" or "paid"); anything else (a new key not checked, or forgotten) clears it."""
+    try:
+        if tier in ("free", "paid"):
+            tier_file().write_text(tier + "\n", encoding="utf-8")
+        else:
+            tier_file().unlink(missing_ok=True)
+    except OSError:
+        pass  # (then the game just doesn't know, and learns it from Google's answers)
 
 
 def _post(path: str, body: dict, key: str, timeout: float = TIMEOUT) -> dict:
@@ -131,6 +162,10 @@ def _free_tier(e: GeminiError) -> bool:
     return "free tier" in text or "free_tier" in text
 
 
+def _per_minute(e: GeminiError) -> bool:
+    return bool(re.search(r"minute", e.message, re.IGNORECASE))
+
+
 def model_name(model: str) -> str:
     """gemini-3.8-flash -> Gemini 3.8 Flash; gemini-3.5-flash-lite -> Gemini 3.5 Flash-Lite."""
     return " ".join(w if w[:1].isdigit() else w.capitalize() for w in model.split("-")).replace(" Lite", "-Lite")
@@ -152,6 +187,7 @@ class GeminiGameMaster:
         self.current = self.model  # the model answering now (lower down the ladder once one is busy or used up)
         self.used_up: set[str] = set()  # models whose free daily limit ran out (skipped for this session)
         self._moves: list[str] = []  # why the GM moved down a step during this turn, for the player
+        self.free = saved_tier() == "free"  # a free key: requests are spaced out (PACE)
 
     online = property(lambda self: self.key is not None)
     label = property(lambda self: model_name(self.current))
@@ -268,9 +304,9 @@ class GeminiGameMaster:
         models = self._ladder()
         for i, model in enumerate(models):
             try:
-                out = self._post("interactions", {"model": model, **body}, self.key)
+                out = self._send({"model": model, **body})
             except GeminiError as e:
-                daily = e.status == 429 and _free_tier(e) and not re.search(r"minute", e.message, re.IGNORECASE)
+                daily = e.status == 429 and _free_tier(e) and not _per_minute(e)
                 if daily:
                     self.used_up.add(model)
                 if (e.status == 503 or daily) and i + 1 < len(models):
@@ -285,6 +321,28 @@ class GeminiGameMaster:
             steps = out.get("steps")
             return [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
         return []  # (not reached: the last model's error goes up)
+
+    def _send(self, body: dict) -> dict:
+        """One request. On a free key it waits until PACE seconds have passed since the last one; and if Google says
+        "too fast" anyway, it waits again and tries once more, so the player doesn't have to."""
+        for attempt in (1, 2):
+            if self.free:
+                wait = _last_sent[0] + PACE - _now()
+                if wait > 0:
+                    _sleep(wait)
+            try:
+                return self._post("interactions", body, self.key)
+            except GeminiError as e:
+                if e.status == 429 and _free_tier(e):
+                    if not self.free:  # (learnt from Google: a free key after all)
+                        self.free = True
+                        save_tier("free")
+                    if attempt == 1 and _per_minute(e):
+                        continue
+                raise
+            finally:
+                _last_sent[0] = _now()
+        raise AssertionError("not reached")  # (the second attempt returns or raises)
 
     def _track(self, usage, model: str) -> None:
         """Add a request's tokens to the totals, under the model that answered."""
@@ -330,9 +388,8 @@ class GeminiGameMaster:
     def _recap_with(self, model: str, prompt: str) -> str | None:
         """Ask one model for a recap: its text, or None if it can't (busy, not allowed, offline)."""
         try:
-            out = self._post("interactions", {"model": model, "input": prompt, "store": False,
-                                              "generation_config": {"thinking_level": "low",
-                                                                    "max_output_tokens": 1500}}, self.key)
+            out = self._send({"model": model, "input": prompt, "store": False,
+                              "generation_config": {"thinking_level": "low", "max_output_tokens": 1500}})
         except Exception:  # noqa: BLE001 - (any failure: the next model, or another try next turn)
             return None
         self._track(out.get("usage"), model)

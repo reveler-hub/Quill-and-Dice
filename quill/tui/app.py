@@ -47,6 +47,7 @@ from ..gm import (
 from ..gm_gemini import FREE_TIER_NOTE
 from ..gm_gemini import check_key as gemini_check_key
 from ..gm_gemini import key_source as gemini_key_source
+from ..gm_gemini import save_tier as gemini_save_tier
 from ..rules import titled
 from ..state import OLD_SAVE_DIR, SAVE_DIR, GameState, move_old_saves, save_path_for
 
@@ -866,6 +867,8 @@ class DungeonApp(App):
         kind = kind or ("gemini" if gemini else "claude")
         name = "Gemini API key" if kind == "gemini" else "API key"
         if forget:
+            if kind == "gemini":
+                gemini_save_tier(None)
             if settings.forget_key(kind):
                 self.notify(f"Your saved {name} is gone." + (" The GM goes offline from the next start."
                                                              if self.gm.online else ""))
@@ -956,6 +959,7 @@ class DungeonApp(App):
             return
         try:
             settings.save_key(key, "gemini")
+            gemini_save_tier(tier)  # (free: the GM spaces its requests out)
         except OSError as e:
             self.notify(escape(f"Couldn't save the key ({e})."), severity="error", timeout=15)
             if then:

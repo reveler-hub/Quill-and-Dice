@@ -50,6 +50,26 @@ class FakeGemini:
         return reply
 
 
+class Clock:
+    """A pretend clock: waiting moves it on at once, and every wait is noted."""
+
+    def __init__(self):
+        self.now, self.waits = 1000.0, []
+
+    def sleep(self, seconds):
+        self.waits.append(round(seconds, 1))
+        self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    c = Clock()
+    monkeypatch.setattr(gm_gemini, "_now", lambda: c.now)
+    monkeypatch.setattr(gm_gemini, "_sleep", c.sleep)
+    monkeypatch.setattr(gm_gemini, "_last_sent", [float("-inf")])
+    return c
+
+
 def gm_with(*replies, state=None):
     state = state or GameState(premade(), location="Road")
     fake = FakeGemini(*replies)
@@ -115,10 +135,33 @@ def test_a_used_up_free_model_is_skipped_for_the_rest_of_the_session():
     assert fake.sent[-1]["model"] == "gemini-3.8-flash"
 
 
-def test_too_fast_doesnt_move_down():
-    gm, fake = gm_with(GeminiError(429, MINUTE))
+def test_too_fast_waits_and_tries_once_more_without_moving_down(clock):
+    gm, fake = gm_with(GeminiError(429, MINUTE), answer(said("Easy now.")))
     result = gm.turn("Quick!")
-    assert len(fake.sent) == 1 and "too fast" in result.error_title and not gm.used_up
+    assert result.error is None and len(fake.sent) == 2 and not gm.used_up
+    assert clock.waits == [12.5] and gm.free and gm_gemini.saved_tier() == "free"  # (learnt: a free key)
+    gm, fake = gm_with(GeminiError(429, MINUTE), GeminiError(429, MINUTE))
+    result = gm.turn("Quick!")
+    assert len(fake.sent) == 2 and "too fast" in result.error_title  # (twice: the player is told)
+
+
+def test_a_free_key_spaces_its_requests_out_and_a_paid_one_doesnt(clock):
+    gm_gemini.save_tier("free")
+    gm, fake = gm_with(answer(call("set_scene", {"location": "Mill"})), answer(said("At the mill.")))
+    clock.now += 3
+    gm.turn("To the mill.")
+    assert len(fake.sent) == 2 and clock.waits == [12.5]  # (the second request waited out the gap)
+    clock.now += 20  # (the player took their time: no wait)
+    fake.replies.append(answer(said("Hi.")))
+    gm.turn("Hello.")
+    assert clock.waits == [12.5]
+    gm_gemini.save_tier("paid")
+    clock.waits.clear()
+    gm, fake = gm_with(answer(call("set_scene", {"location": "Mill"})), answer(said("At the mill.")))
+    gm.turn("To the mill.")
+    assert clock.waits == [] and not gm.free
+    gm_gemini.save_tier(None)
+    assert gm_gemini.saved_tier() is None
 
 
 def test_when_every_model_is_used_up_the_player_is_told():
@@ -293,7 +336,7 @@ def test_choosing_gemini_asks_for_the_key_and_warns_about_a_free_one(first_time,
     assert "moves down to the next one" in seen[1][1] and "storytelling may go down" in seen[1][1]
     assert "Choose your hero" in seen[2]  # (then on to the heroes)
     assert settings.get("backend") == "gemini" and settings.saved_key("gemini") == KEY
-    assert KEY not in settings.FILE.read_text()
+    assert KEY not in settings.FILE.read_text() and gm_gemini.saved_tier() == "free"
 
 
 def test_a_key_google_refuses_is_asked_for_again(first_time, monkeypatch):
