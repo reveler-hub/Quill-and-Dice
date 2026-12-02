@@ -1,6 +1,7 @@
 """The terminal app, driven headless: choosing a hero, naming them and switching saved games."""
 
 import asyncio
+import signal
 
 import pytest
 
@@ -166,6 +167,7 @@ def test_quitting_at_a_popup_keeps_the_roll(saves):
     assert saved["character"]["heroic_inspiration"] is True
 
 
+@pytest.mark.skipif(not hasattr(signal, "SIGHUP"), reason="Windows has no SIGHUP")
 def test_closing_the_terminal_at_a_popup_keeps_the_roll(saves):
     """Closing the terminal window (SIGHUP) at the Heroic Inspiration question quits like pressing quit."""
     import json

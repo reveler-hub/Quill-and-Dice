@@ -263,6 +263,7 @@ def test_how_the_game_was_installed_decides_how_it_updates(tmp_path, monkeypatch
 
 def test_updating_runs_each_step_then_restarts_and_stops_at_a_failure(monkeypatch, capsys):
     ran, restarted = [], []
+    monkeypatch.setattr(updates, "WINDOWS", False)  # (Linux and Mac: every step here, then a restart)
     monkeypatch.setattr(updates, "update_steps", lambda how=None: [(["git", "pull"], None), (["pip", "x"], None)])
     monkeypatch.setattr(updates, "how_installed", lambda: "git")
     monkeypatch.setattr(updates, "_restart", lambda: restarted.append(True))
