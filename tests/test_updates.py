@@ -355,10 +355,45 @@ def test_on_windows_a_uv_copy_updates_from_a_new_window_after_the_game_closes(tm
     assert "& 'C:\\Users\\o''brien\\.local\\bin\\uv.exe' tool upgrade quill-and-dice" in script  # (quoted)
     assert "for ($try = 1; $try -le 10" in script and "& quill" in script and "Read-Host" in script
     assert "0.2.0" in script and "new window" in capsys.readouterr().out
-    assert "the new version" in updates.windows_script("uv", "0.2.0; Remove-Item", 1)  # (only a real version)
+    assert "the new version" in updates.windows_script(["uv"], "0.2.0; Remove-Item", 1)  # (only a real version)
 
     def cannot(script):
         raise OSError("powershell not found")
     monkeypatch.setattr(updates, "_hand_over", cannot)
     assert not updates.update_and_restart("0.2.0")
     assert "uv tool upgrade quill-and-dice" in capsys.readouterr().out
+
+
+def test_on_windows_a_git_copy_pulls_then_reinstalls_from_a_new_window(tmp_path, monkeypatch, capsys):
+    """pip can't replace .venv\\Scripts\\quill.exe while the game it started is still running (WinError 32)."""
+    project = tmp_path / "o'game"
+    project.mkdir()
+    python = "C:\\Users\\me\\o'game\\.venv\\Scripts\\python.exe"
+    monkeypatch.setattr(updates, "WINDOWS", True)
+    monkeypatch.setattr(updates, "how_installed", lambda: "git")
+    monkeypatch.setattr(updates.sys, "executable", python)
+    monkeypatch.setattr(updates, "update_steps", lambda how=None: [
+        (["git", "pull", "--ff-only"], project),
+        ([python, "-m", "pip", "install", "--quiet", "-r", "requirements.txt"], project)])
+    monkeypatch.setattr(updates.os, "getpid", lambda: 4321)
+    ran, scripts = [], []
+    monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 0)
+    monkeypatch.setattr(updates, "_hand_over", scripts.append)
+    assert updates.update_and_restart("0.2.0")
+    assert ran == ["git"]  # (git pull runs now: it replaces no running program)
+    script = scripts[0]
+    assert "Wait-Process -Id 4321" in script and "for ($try = 1; $try -le 10" in script
+    assert f"Set-Location -LiteralPath '{str(project).replace(chr(39), chr(39) * 2)}'" in script
+    assert "& 'C:\\Users\\me\\o''game\\.venv\\Scripts\\python.exe' -m pip install --quiet -r requirements.txt" in script
+    assert "-m quill" in script and "& quill" not in script  # (quill isn't on the PATH outside the venv)
+    assert "new window" in capsys.readouterr().out
+
+    ran.clear()
+    scripts.clear()
+    monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 1)  # git pull fails
+    assert not updates.update_and_restart("0.2.0") and ran == ["git"] and not scripts
+    assert "didn't finish" in capsys.readouterr().out
+
+    monkeypatch.setattr(updates, "_run", lambda command, cwd: 0)
+    monkeypatch.setattr(updates, "update_steps", lambda how=None: [(["git", "pull", "--ff-only"], project)])
+    assert updates.update_and_restart("0.2.0") and not scripts  # (no virtual environment: nothing to reinstall)
