@@ -84,8 +84,8 @@ quill
 
 ### Choose your GM
 
-The first time you start the game, it asks which GM you want: **Claude**, **Gemini** or **a local model**
-(experimental). You can change it later with the `backend` setting (see Settings).
+The first time you start the game, it asks which GM you want: **Claude**, **Gemini** or **a local model**. You
+can change it later with the `backend` setting (see Settings).
 
 **Claude.** There are two ways to connect:
 
@@ -108,12 +108,21 @@ each model (roughly 8 to 10 turns), and Google may use what you send to improve 
 if your key is a free one. The game starts with the best Gemini model your key can use, and moves down to the
 next one when a model is busy or its daily limit is used up.
 
-**A local model (experimental).** Run a model on your own computer, or another one at home, with Ollama, LM
-Studio or llama.cpp, and give the game its address (e.g. `http://localhost:11434/v1`) and the model's name (e.g.
-`qwen3:8b`) when it asks, or with `/local`. It's free and private, but untested: how well it plays depends on the
-model, and small models often forget the rules. The game still checks every action, so a weak model makes a poorer
-story, never wrong dice. For Ollama, give the model a big enough memory with `OLLAMA_CONTEXT_LENGTH=16384`. If you
-try one, please tell us how it went in an issue.
+**Local models.** Play with a model running on your own computer, or another one at home. It's free and private.
+
+1. If you don't have one yet, install a model that fits your computer or server, the way you prefer: Ollama, LM
+   Studio or llama.cpp. With Ollama, for example: `ollama pull qwen3:8b`.
+2. Set these environment variables on the computer running it, then restart the program (Ollama shown):
+   - `OLLAMA_CONTEXT_LENGTH=16384` gives the model enough memory for the GM's instructions and your story.
+   - `OLLAMA_HOST=0.0.0.0`, only if the model runs on another computer: it lets your network reach it (also allow
+     port 11434 through that computer's firewall, and keep it on your home network).
+3. Start the game: the first time, pick **A local model** when it asks which GM you want; if you've played
+   before, type `/local` in the game.
+   Give it the address (`http://localhost:11434/v1`, or the other computer's, like `http://192.168.1.50:11434/v1`)
+   and the model's name (like `qwen3:8b`).
+
+> **Note:** Read the [Local Models](https://github.com/reveler-hub/Quill-and-Dice/wiki/Local-Models) wiki page
+> for more about running this game with local models.
 
 **Your keys** are each kept in their own private file (only your account can read them, and only this game uses
 them). Type `/apikey` to add or replace the key for the GM you're using (`/apikey claude` or `/apikey gemini` to
