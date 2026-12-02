@@ -44,6 +44,11 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
     def no_gemini(*args, **kwargs):
         raise RuntimeError("Tests must not reach the real Gemini: pass a fake post instead.")
     monkeypatch.setattr(gm_gemini, "_post", no_gemini)
+    from quill import gm_local
+
+    def no_local(*args, **kwargs):
+        raise RuntimeError("Tests must not reach a real local model: pass a fake post instead.")
+    monkeypatch.setattr(gm_local, "_request", no_local)
     from quill import updates
 
     def no_updating(*args, **kwargs):

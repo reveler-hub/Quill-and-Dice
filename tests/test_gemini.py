@@ -290,7 +290,9 @@ def test_set_value_switches_one_setting_on_and_keeps_the_rest():
     settings.write_default()
     settings.set_value("backend", "gemini")
     text = settings.FILE.read_text()
-    assert 'backend = "gemini"' in text and "# model =" in text and text.count("backend =") == 1
+    lines = text.splitlines()
+    assert 'backend = "gemini"' in lines and "# model = \"claude-sonnet-5-5\"" in lines
+    assert sum(line.lstrip("# ").startswith("backend =") for line in lines) == 1  # (switched on, not added twice)
     assert settings.get("backend") == "gemini" and settings.problems() == []
     settings.set_value("backend", "cli")
     assert settings.get("backend") == "cli"

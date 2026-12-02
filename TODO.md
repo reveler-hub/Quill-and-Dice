@@ -10,20 +10,15 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- Not doing, decided: local models (Ollama, LM Studio, llama.cpp) for the GM. They speak the "OpenAI-compatible"
-  chat format. Small local models are much weaker at following the GM's rules and at calling the game's actions.
-  Decision (Dec 2026): local models are skipped for now. If someone asks for them: supporting local models in
-  general is too much work, because it depends on which models everyone uses. For the well-known Qwen ones, a
-  small model (e.g. Qwen3 4B) can be tested to see whether the game's action calls work. For a custom D&D or
-  roleplay model (Wayfarer, Mistral Nemo 12B roleplay models and the like), people who can run it are welcome to
-  test it themselves, and a report from them would be appreciated.
-
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
   simplification (`spellbook.py` docstring).
 
 ## Pending
 Waiting on something outside the code before it can be done.
 
+- [ ] Local models (experimental, built Dec 2026): test with Ollama on the other computer (RTX 2060, 32 GB): Qwen3 8B
+      first, then 4B if it's slow. Check the actions get called, the `<think>` text stays hidden, the memory-window
+      note, and how long a turn takes. Then the wiki section, and an issue asking players to report models.
 - [ ] Add Windows and Mac to the GitHub Actions tests (`.github/workflows/tests.yml`) once the repo is public: on a
       private repo their minutes count double and ten times against the free 2,000 a month; public repos run
       free. The Mac job already exists by hand (`mac.yml`): move it into tests.yml, and try Apple-silicon Macs

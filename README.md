@@ -84,8 +84,8 @@ quill
 
 ### Choose your GM
 
-The first time you start the game, it asks which GM you want: **Claude** or **Gemini**. You can change it later
-with the `backend` setting (see Settings).
+The first time you start the game, it asks which GM you want: **Claude**, **Gemini** or **a local model**
+(experimental). You can change it later with the `backend` setting (see Settings).
 
 **Claude.** There are two ways to connect:
 
@@ -107,6 +107,13 @@ A paid key is recommended. A free key works, but Google's free tier allows only 
 each model (roughly 8 to 10 turns), and Google may use what you send to improve its products; the game tells you
 if your key is a free one. The game starts with the best Gemini model your key can use, and moves down to the
 next one when a model is busy or its daily limit is used up.
+
+**A local model (experimental).** Run a model on your own computer, or another one at home, with Ollama, LM
+Studio or llama.cpp, and give the game its address (e.g. `http://localhost:11434/v1`) and the model's name (e.g.
+`qwen3:8b`) when it asks, or with `/local`. It's free and private, but untested: how well it plays depends on the
+model, and small models often forget the rules. The game still checks every action, so a weak model makes a poorer
+story, never wrong dice. For Ollama, give the model a big enough memory with `OLLAMA_CONTEXT_LENGTH=16384`. If you
+try one, please tell us how it went in an issue.
 
 **Your keys** are each kept in their own private file (only your account can read them, and only this game uses
 them). Type `/apikey` to add or replace the key for the GM you're using (`/apikey claude` or `/apikey gemini` to
@@ -162,7 +169,8 @@ value, then restart the game. If something in the file is wrong, the game still 
 | `effort` | `"low"` | `"medium"` or `"high"` for more considered storytelling, at a higher price |
 | `long_cache` | `false` | `true` keeps Claude's cache for an hour instead of 5 minutes (Claude API key only): cheaper turns after long pauses, but each cache write costs 2x instead of 1.25x |
 | `language` | your computer's language | the language the GM tells the story in, e.g. `"Spanish"` |
-| `backend` | `"gemini"` if you picked Gemini; otherwise a Claude API key if there is one, then Claude Code | `"gemini"`, or for Claude `"cli"` (Claude Code) or `"api"` (a key) |
+| `backend` | `"gemini"` or `"local"` if you picked them; otherwise a Claude API key if there is one, then Claude Code | `"gemini"`, `"local"`, or for Claude `"cli"` (Claude Code) or `"api"` (a key) |
+| `local_url`, `local_model` | `http://localhost:11434/v1`, none | where your local model runs and its name (experimental; `/local` sets both) |
 | `saves` | your own saves folder (see Playing) | any folder |
 | `update_check` | `true` | `false` stops the check for new versions |
 | `dev` | `false` | `true` turns on `/gm`, a developer command for calling the GM's actions by hand |

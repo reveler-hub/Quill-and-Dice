@@ -27,6 +27,7 @@ from .. import (
     combat,
     commands,
     creation,
+    gm_local,
     rules,
     settings,
     spellbook,
@@ -428,7 +429,9 @@ class NamePrompt(ModalScreen[str | None]):
 GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet and decides what happens. The game "
                "itself does every roll and sum.\n\n"
                "Claude: uses your Claude Code login, or a Claude API key.\n"
-               "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n\n"
+               "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n"
+               "A local model (experimental): a model running on your own computer, or another one at home, with "
+               "Ollama, LM Studio or llama.cpp. Free, but how well it plays depends on the model.\n\n"
                "You can change this later in the settings file (/settings).")
 
 GEMINI_KEY_TEXT = ("The GM needs Gemini to tell the story. Paste your Gemini API key below (you can make one in "
@@ -477,6 +480,57 @@ class KeyPrompt(ModalScreen[str | None]):
         else:
             self.query_one("#key-problem", Static).update(
                 "[#f7768e]That doesn't look like a Claude API key: they start with sk-ant- and have no spaces.[/]")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self._try()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        if event.button.id == "save":
+            self._try()
+        else:
+            self.dismiss(None)
+
+    def on_key(self, event) -> None:
+        if event.key == "escape":
+            event.stop()
+            self.dismiss(None)
+
+
+class LocalPrompt(ModalScreen[tuple[str, str] | None]):
+    """Asks where the local model runs and what it's called (experimental). Enter checks it, Esc is "not now"."""
+
+    def __init__(self, address: str, name: str, problem: str = ""):
+        super().__init__()
+        self.address, self.model_name, self.problem = address, name, problem
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="choice"):
+            yield Static("[b #e0af68]🖥 Connect a local model (experimental)[/]")
+            yield Static("The address of the program running the model, ending in /v1. Ollama on this computer is "
+                         "http://localhost:11434/v1; on another computer at home, use its address, like "
+                         "http://192.168.1.50:11434/v1. Then the model's name, like qwen3:8b.", id="choice-body")
+            yield Input(value=self.address, placeholder="http://localhost:11434/v1", id="url")
+            yield Input(value=self.model_name, placeholder="qwen3:8b", id="model")
+            yield Static(f"[#f7768e]{escape(self.problem)}[/]" if self.problem else "", id="key-problem")
+            with Vertical(id="choice-buttons"):
+                yield Button("Connect  (Enter)", id="save", variant="warning")
+                yield Button("Not now  (Esc)", id="later")
+
+    def on_mount(self) -> None:
+        self.query_one("#url" if not self.address else "#model", Input).focus()
+
+    def _try(self) -> None:
+        address = self.query_one("#url", Input).value.strip().rstrip("/")
+        name = self.query_one("#model", Input).value.strip()
+        if not gm_local.valid_url(address):
+            self.query_one("#key-problem", Static).update(
+                "[#f7768e]That doesn't look like an address: it starts with http:// and ends in /v1.[/]")
+        elif not name or any(c.isspace() for c in name):
+            self.query_one("#key-problem", Static).update("[#f7768e]Type the model's name, like qwen3:8b.[/]")
+        else:
+            self.dismiss((address, name))
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         event.stop()
@@ -558,6 +612,7 @@ class DungeonApp(App):
         self._update_retry = None
         self.update_on_exit: str | None = None  # "Update now": the version to install once the game has closed
         self._why_offline: str | None = None
+        self._local_failed: tuple[str, str] | None = None  # the local model that just failed its check
         self._gm_widget: Static | None = None
         self._gm_buf = ""
 
@@ -809,6 +864,9 @@ class DungeonApp(App):
         if word == "/load":
             self.load_game()
             return
+        if word == "/local":
+            self.ask_local()
+            return
         if word == "/apikey":
             words = [w.lower() for w in line.split()[1:]]
             kind = "gemini" if "gemini" in words else "claude" if "claude" in words else None
@@ -853,8 +911,10 @@ class DungeonApp(App):
         """Say so when this story had to move to the other connection (its GM there got a recap)."""
         came = getattr(self.gm, "moved_from", None)
         if came:
-            was = {"cli": "your Claude Code login", "api": "a Claude API key", "gemini": "Gemini"}
-            now = {"cli": "your Claude Code login", "api": "your Claude API key", "gemini": "Gemini"}
+            was = {"cli": "your Claude Code login", "api": "a Claude API key", "gemini": "Gemini",
+                   "local": "a local model"}
+            now = {"cli": "your Claude Code login", "api": "your Claude API key", "gemini": "Gemini",
+                   "local": "your local model"}
             self.notify(f"This story was played through {was[came]}, and carries on with {now[self.gm.backend]} "
                         "now. The GM has been given a recap of the story so far, to pick up where you left off.",
                         timeout=15)
@@ -911,15 +971,68 @@ class DungeonApp(App):
 
     # ── Which GM: Claude or Gemini ──────────────────────────────────────────
     def choose_gm(self, then: Callable[[], None]) -> None:
-        """The first start: Claude (its usual check follows) or Gemini (the key). Then carry on with then()."""
+        """The first start: Claude (its usual check follows), Gemini (the key) or a local model (its address). Then
+        carry on with then()."""
         def picked(i: int | None) -> None:
             if i == 1:
                 self.use_gemini(then)
+            elif i == 2:
+                self.settings_made = False  # (so no Claude key popup follows)
+                self.ask_local(then)
             else:
                 then()
 
-        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION, ["Claude", "Gemini"],
-                                      escape=False), picked)
+        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION,
+                                      ["Claude", "Gemini", "A local model (experimental)"], escape=False), picked)
+
+    # ── A local model (experimental) ────────────────────────────────────────
+    def ask_local(self, then: Callable[[], None] | None = None, problem: str = "",
+                  address: str | None = None, name: str | None = None) -> None:
+        """Ask where the local model runs and what it's called, check it answers, and switch the GM to it."""
+        def answered(pair: tuple[str, str] | None) -> None:
+            if not pair:
+                if then:
+                    then()
+                return
+            if pair == self._local_failed:  # (the same again after a failed check: the player wants it anyway)
+                self._local_checked(pair, ("ok", ""), then)
+                return
+            self.notify(f"Checking {pair[0]}…", timeout=5)
+            self._check_local(pair, then)
+
+        self.push_screen(LocalPrompt(address or gm_local.url(), name or gm_local.model() or "qwen3:8b", problem),
+                         answered)
+
+    @work(thread=True, exclusive=True, group="local-check")
+    def _check_local(self, pair: tuple[str, str], then: Callable[[], None] | None) -> None:
+        found = gm_local.check(*pair)  # (off the UI thread: it asks the other computer)
+        self._to_screen(self._local_checked, pair, found, then)
+
+    def _local_checked(self, pair: tuple[str, str], found: tuple[str, str], then: Callable[[], None] | None) -> None:
+        (address, name), (status, detail) = pair, found
+        if status != "ok":
+            self._local_failed = pair
+            why = (f"{address} has no model called {name}. It has: {detail}. For Ollama, run `ollama pull {name}` "
+                   "on that computer." if status == "no-model" else
+                   f"Couldn't reach {address} ({detail}). Is the program running, and does that computer accept "
+                   "connections from your network?")
+            self.ask_local(then, why + " Press Enter again to use it anyway.", address, name)
+            return
+        self._local_failed = None
+        try:
+            for setting, value in (("local_url", address), ("local_model", name), ("backend", "local")):
+                settings.set_value(setting, value)
+        except OSError as e:
+            self.notify(escape(f"Couldn't write the settings file ({e})."), severity="error", timeout=15)
+            if then:
+                then()
+            return
+        self._reconnect_gm()
+        if self.gm.online:
+            self.notify(f"The GM is {name} on {address} (experimental). A turn can take a while on an ordinary "
+                        "computer.", timeout=12)
+        if then:
+            then()
 
     def use_gemini(self, then: Callable[[], None] | None = None) -> None:
         try:
@@ -1263,8 +1376,8 @@ def needs_a_key() -> bool:
     """Whether an API key is the missing piece: the game's packages are there, but there's no key, and Claude
     Code can't be used (or the player chose the API)."""
     from .. import gm as gm_mod
-    if settings.get("backend") == "gemini":
-        return False  # (Gemini asks for its own key)
+    if settings.get("backend") in ("gemini", "local"):
+        return False  # (Gemini asks for its own key; a local model needs none)
     if api_key_source() or not gm_mod._installed("anthropic") or settings.get("backend") == "cli":
         return False
     from ..gm_cli import cli_available

@@ -624,6 +624,9 @@ def _project_venv() -> str | None:
 def offline_reason() -> str:
     """Why the GM can't be reached, and what to do about it, in plain words (for the offline notice)."""
     from . import gm_cli
+    if settings.get("backend") == "local":
+        return ('the game is set to use a local model (backend = "local", experimental), but it isn\'t set up yet. '
+                "Set it up with /local.")
     if settings.get("backend") == "gemini":
         return ('the game is set to use Gemini (backend = "gemini"), but there\'s no Gemini API key yet. Add it '
                 "with /apikey gemini.")
@@ -658,6 +661,8 @@ def make_game_master(state: GameState, dice: Dice):
     from .gm_cli import CLIGameMaster, cli_available
     from .gm_gemini import GeminiGameMaster
     from .gm_gemini import key_source as gemini_key
+    from .gm_local import LocalGameMaster
+    from .gm_local import configured as local_configured
     backend = settings.get("backend") or ""
     logged_in: list[bool] = []
 
@@ -667,7 +672,11 @@ def make_game_master(state: GameState, dice: Dice):
         return logged_in[0]
 
     home = story_connection(state)
-    if backend == "gemini" or (not backend and home == "gemini" and gemini_key()):
+    if backend == "local" or (not backend and home == "local" and local_configured()):
+        gm = LocalGameMaster(state, dice)
+        if not gm.online:
+            return gm  # offline: offline_reason says to set it up with /local
+    elif backend == "gemini" or (not backend and home == "gemini" and gemini_key()):
         gm = GeminiGameMaster(state, dice)
         if not gm.online:
             return gm  # offline: offline_reason says to add the key
@@ -688,8 +697,8 @@ def make_game_master(state: GameState, dice: Dice):
 
 
 def story_connection(state: GameState) -> str | None:
-    """Which connection holds the GM's memory of this story: "api", "cli", "gemini", or None (a new story)."""
-    if state.gm_connection in ("api", "cli", "gemini"):
+    """Which connection holds the GM's memory of this story: "api", "cli", "gemini", "local", or None (new)."""
+    if state.gm_connection in ("api", "cli", "gemini", "local"):
         return state.gm_connection
     if state.gm_history and not state.gm_session_id:  # (saves from before gm_connection was kept)
         return "api"
@@ -712,6 +721,8 @@ def carry_over(state: GameState, gm) -> str | None:
         state.gm_history = []
     if gm.backend != "gemini":
         state.gemini_history = []
+    if gm.backend != "local":
+        state.local_history = []
     state.gm_connection = gm.backend
     return home
 
