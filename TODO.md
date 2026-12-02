@@ -24,8 +24,6 @@ Waiting on something outside the code before it can be done.
       free. The Mac job already exists by hand (`mac.yml`): move it into tests.yml, and try Apple-silicon Macs
       (`macos-latest`) again (in Dec 2026 none was free in two tries, so it runs on `macos-15-intel`). Also
       install from the GitHub address there (`uv tool install git+https://…`), which needs the repo public.
-- [ ] Windows, a copy made with git: check Update now's `git pull` and package install there (files in use may
-      block pip). Everything else on Windows is tested (see Completed.md).
 
 ## New-player experience
 
