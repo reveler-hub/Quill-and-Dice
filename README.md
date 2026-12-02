@@ -1,6 +1,6 @@
 # Quill & Dice
 
-A single-player fantasy roleplaying game in your terminal, made for new players but also welcomes experienced players as well, with Claude or Gemini as the Game Master.
+A single-player fantasy roleplaying game in your terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini or a Local model as the Game Master.
 
 <img width="1905" height="926" alt="Quill-and-Dice" src="https://github.com/user-attachments/assets/53636915-87fe-42ad-a175-917f6b96fd12" />
 
