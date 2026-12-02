@@ -196,3 +196,37 @@ def test_a_refused_action_tells_the_gm_it_didnt_happen_and_how_to_fix_it():
     assert "action_surge" in summary and "to='stand'" in summary  # (the usual fixes, for the GM)
     assert all("did not happen" not in e.text for e in events)  # (the player sees only the short message)
     assert "Type /end" in events[0].text
+
+
+@pytest.fixture
+def playing_locally(first_time):
+    """Has played before, with a local model as the GM."""
+    settings.set_value("backend", "local")
+    settings.set_value("local_model", "qwen3:8b")
+    GameState(premade(), location="Road").save()
+
+
+def test_switchgm_goes_back_to_claude_through_claude_code_or_the_key(playing_locally, monkeypatch):
+    app = DungeonApp()
+    seen = []
+    run(app, [type_command("/switchgm"), check(lambda a: seen.append((_screen(a), a.screen.options))),
+              lambda a, p: p.press("1"), lambda a, p: p.pause(0.3)])
+    assert seen[0] == ("🐉 Which GM do you want to use?", ["Claude", "Gemini", "A local model (experimental)", "Cancel"])
+    assert settings.get("backend") == "cli"  # (no API key: the Claude Code login)
+    monkeypatch.setattr(app_mod, "api_key_available", lambda: True)
+    settings.set_value("backend", "local")
+    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("1"), lambda a, p: p.pause(0.3)])
+    assert settings.get("backend") == "api"  # (with a key, as a new story would)
+
+
+def test_switchgm_can_pick_a_local_model_or_gemini_or_change_nothing(playing_locally):
+    seen = []
+    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("escape"), lambda a, p: p.pause(0.2),
+                       check(lambda a: seen.append(_screen(a)))])
+    assert "Which GM" not in seen[0]
+    assert settings.get("backend") == "local"  # (Cancel: nothing changed)
+    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("3"),
+                       check(lambda a: seen.append(type(a.screen).__name__))])
+    assert seen[-1] == "LocalPrompt"
+    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("2"), lambda a, p: p.pause(0.3)])
+    assert settings.get("backend") == "gemini"

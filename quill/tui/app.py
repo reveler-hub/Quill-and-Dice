@@ -41,6 +41,7 @@ from ..events import Event, error
 from ..gm import (
     GameMaster,
     TurnResult,
+    api_key_available,
     api_key_source,
     make_game_master,
     offline_reason,
@@ -432,7 +433,7 @@ GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet a
                "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n"
                "A local model (experimental): a model running on your own computer, or another one at home, with "
                "Ollama, LM Studio or llama.cpp. Free, but how well it plays depends on the model.\n\n"
-               "You can change this later in the settings file (/settings).")
+               "You can change this later with /switchgm.")
 
 GEMINI_KEY_TEXT = ("The GM needs Gemini to tell the story. Paste your Gemini API key below (you can make one in "
                    "Google AI Studio). It's kept in a private file that only your account can read, and only this "
@@ -867,6 +868,9 @@ class DungeonApp(App):
         if word == "/local":
             self.ask_local()
             return
+        if word == "/switchgm":
+            self.switch_gm()
+            return
         if word == "/apikey":
             words = [w.lower() for w in line.split()[1:]]
             kind = "gemini" if "gemini" in words else "claude" if "claude" in words else None
@@ -985,6 +989,32 @@ class DungeonApp(App):
         self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION,
                                       ["Claude", "Gemini", "A local model (experimental)"], escape=False), picked)
 
+    def switch_gm(self) -> None:
+        """/switchgm: the first start's question, any time. The story moves to the GM picked, with a recap."""
+        def picked(i: int | None) -> None:
+            if i == 0:
+                self.use_claude()
+            elif i == 1:
+                self.use_gemini()
+            elif i == 2:
+                self.ask_local()
+
+        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION,
+                                      ["Claude", "Gemini", "A local model (experimental)", "Cancel"]), picked)
+
+    def use_claude(self) -> None:
+        """Claude: through the API key if there is one, as a new story would, otherwise the Claude Code login."""
+        backend = "api" if api_key_available() else "cli"
+        try:
+            settings.set_value("backend", backend)
+        except OSError as e:
+            self.notify(escape(f"Couldn't write the settings file ({e})."), severity="error", timeout=15)
+            return
+        self._reconnect_gm()
+        if self.gm.online:
+            how = "your Claude API key" if backend == "api" else "your Claude Code login"
+            self.notify(f"The GM is Claude now, through {how}.", timeout=10)
+
     # ── A local model (experimental) ────────────────────────────────────────
     def ask_local(self, then: Callable[[], None] | None = None, problem: str = "",
                   address: str | None = None, name: str | None = None) -> None:
@@ -1080,7 +1110,7 @@ class DungeonApp(App):
             return
         if self.gm.online and getattr(self.gm, "backend", "") != "gemini" and settings.get("backend") != "gemini":
             self.notify(f"Gemini key saved (…{key[-4:]}). This story carries on with Claude. To play with Gemini, "
-                        'set backend = "gemini" in the settings file (/settings).', timeout=15)
+                        "type /switchgm.", timeout=15)
         else:
             self._reconnect_gm()
             if self.gm.online:
@@ -1102,7 +1132,7 @@ class DungeonApp(App):
         self._why_offline = None
         self.refresh_panels()
         if not self.gm.online:
-            self.notify("Key saved, but the GM still can't connect.", severity="warning")
+            self.notify(escape(f"The GM can't connect: {offline_reason()}"), severity="warning", timeout=15)
             return
         if not self.placeholder and not self.gm.started and not self.busy:
             self.ask_gm(None, opening=True)

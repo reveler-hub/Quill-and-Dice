@@ -45,7 +45,8 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/load[/]                  switch saved games
   [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
   [b #7aa2f7]/apikey[/]                connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
-  [b #7aa2f7]/local[/]                 connect a model running on your own computer   [dim](experimental)[/dim]"""
+  [b #7aa2f7]/local[/]                 connect a model running on your own computer   [dim](experimental)[/dim]
+  [b #7aa2f7]/switchgm[/]              change the GM: Claude, Gemini or a local model   [dim](the story carries on)[/dim]"""
 
 HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
 

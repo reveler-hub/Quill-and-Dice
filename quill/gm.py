@@ -628,10 +628,10 @@ def offline_reason() -> str:
     from . import gm_cli
     if settings.get("backend") == "local":
         return ('the game is set to use a local model (backend = "local", experimental), but it isn\'t set up yet. '
-                "Set it up with /local.")
+                "Set it up with /local, or pick another GM with /switchgm.")
     if settings.get("backend") == "gemini":
         return ('the game is set to use Gemini (backend = "gemini"), but there\'s no Gemini API key yet. Add it '
-                "with /apikey gemini.")
+                "with /apikey gemini, or pick another GM with /switchgm.")
     if not (_installed("claude_agent_sdk") and (_installed("anthropic") or not api_key_available())):
         venv = _project_venv()
         if sys.prefix == sys.base_prefix and venv:  # started with the computer's own Python, not the game's
@@ -642,7 +642,8 @@ def offline_reason() -> str:
                 "`pip install -r requirements.txt` (inside the game's virtual environment, see the README), "
                 "then start the game again.")
     if settings.get("backend") == "api" and not api_key_available():
-        return 'the game is set to use an API key (backend = "api"), but there isn\'t one yet. Add it with /apikey.'
+        return ('the game is set to use an API key (backend = "api"), but there isn\'t one yet. Add it with /apikey, '
+                "or pick another GM with /switchgm.")
     if not gm_cli._cli_path():
         return ("there's no API key, and Claude Code isn't installed. Add an API key with /apikey, or install "
                 "Claude Code (the command-line version), log in with `claude` and start the game again.")
