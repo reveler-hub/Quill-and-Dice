@@ -1,6 +1,6 @@
-# Runs the tests on every push and pull request, on Linux with the oldest, a middle and the newest Python the game
-# supports, and checks that the game installs with uv. Windows and Mac can be added once the repo is public (their
-# minutes count double and ten times on a private repo).
+# Runs the tests on every push and pull request: on Linux with the oldest, a middle and the newest Python the game
+# supports, and on Windows and a Mac (Apple silicon) with the newest. Then checks the game installs with uv on all
+# three. (Free on a public repo.)
 name: Tests
 
 on:
@@ -17,15 +17,23 @@ concurrency:  # a newer push cancels the run it replaces
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash  # (also on Windows, where it's Git Bash: one set of commands for every computer)
+
 jobs:
   tests:
-    name: Tests (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
-      fail-fast: false  # (one Python failing still shows how the others did)
+      fail-fast: false  # (one failing still shows how the others did)
       matrix:
+        os: [ubuntu-latest]
         python: ["3.10", "3.12", "3.14"]
+        include:
+          - {os: windows-latest, python: "3.14"}
+          - {os: macos-latest, python: "3.14"}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
@@ -39,15 +47,24 @@ jobs:
         run: uv run --no-sync python -m pytest -q
 
   install:
-    name: Installs with uv
-    runs-on: ubuntu-latest
+    name: Installs with uv (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
       - name: Install the game as a tool (as players do, from this checkout)
-        run: uv tool install .
+        run: |
+          uv tool install .
+          uv tool dir --bin >> "$GITHUB_PATH"  # (where the quill command goes, for the next step)
       - name: The quill command is there and the game loads
         run: |
           command -v quill
-          "$(uv tool dir)/quill-and-dice/bin/python" -c "import quill, quill.tui.app, quill.gm_gemini; print('Quill & Dice', quill.__version__)"
+          python="$(uv tool dir)/quill-and-dice/bin/python"
+          [ -e "$python" ] || python="$(uv tool dir)/quill-and-dice/Scripts/python.exe"  # (Windows)
+          "$python" -c "import quill, quill.tui.app, quill.gm_gemini, quill.gm_local; print('Quill & Dice', quill.__version__)"
+          "$python" -c "from quill import settings, state; print('settings:', settings.FILE); print('saves:', state.SAVE_DIR)"
