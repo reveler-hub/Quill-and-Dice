@@ -16,11 +16,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 ## Pending
 Waiting on something outside the code before it can be done.
 
-- [ ] Add Windows and Mac to the GitHub Actions tests (`.github/workflows/tests.yml`) once the repo is public: on a
-      private repo their minutes count double and ten times against the free 2,000 a month; public repos run
-      free. The Mac job already exists by hand (`mac.yml`): move it into tests.yml, and try Apple-silicon Macs
-      (`macos-latest`) again (in Dec 2026 none was free in two tries, so it runs on `macos-15-intel`). Also
-      install from the GitHub address there (`uv tool install git+https://…`), which needs the repo public.
 
 ## New-player experience
 
