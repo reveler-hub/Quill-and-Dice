@@ -183,3 +183,16 @@ def test_a_failed_check_asks_again_and_enter_again_uses_it_anyway(first_time, mo
               lambda a, p: p.press("enter"), lambda a, p: p.pause(0.5)])
     assert seen[0][0] and "ollama pull qwen3:8b" in seen[0][1] and "llama3.2:latest" in seen[0][1]
     assert settings.get("backend") == "local" and settings.get("local_model") == "qwen3:8b"
+
+
+def test_a_refused_action_tells_the_gm_it_didnt_happen_and_how_to_fix_it():
+    from quill import gm_tools
+    state = GameState(premade("fighter", "Kestrel"), location="Road")
+    gm_tools.dispatch(state, Dice(), "start_combat", {"enemies": [{"kind": "goblin", "count": 2}]})
+    state.encounter.action_used = True  # (the attack this turn already happened)
+    state.character.conditions.append("prone")
+    summary, events = gm_tools.dispatch(state, Dice(), "player_attack", {"target": "Goblin Warrior 1"})
+    assert summary.startswith("error:") and "did not happen" in summary and "Type /end" not in summary
+    assert "action_surge" in summary and "to='stand'" in summary  # (the usual fixes, for the GM)
+    assert all("did not happen" not in e.text for e in events)  # (the player sees only the short message)
+    assert "Type /end" in events[0].text

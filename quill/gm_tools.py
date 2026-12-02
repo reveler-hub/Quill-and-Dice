@@ -329,7 +329,35 @@ TOOLS: list[dict] = [
 
 
 def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, list[Event]]:
-    """Run a GM tool. Returns (short result for Claude, events for the player's screen)."""
+    """Run a GM tool. Returns (short result for Claude, events for the player's screen). A refusal tells the GM
+    that nothing happened and how to put it right; the player's screen shows only the short message."""
+    summary, events = _dispatch(state, dice, name, args)
+    if summary.startswith("error:"):
+        summary = _for_the_gm(summary) + " " + _how_to_fix(state, name, summary)
+    return summary, events
+
+
+def _for_the_gm(summary: str) -> str:
+    """A refusal without the bits meant for the player (\"Type /end to …\": the GM has tools, not commands)."""
+    return re.sub(r"\s*Type /\w+[^.]*\.", "", summary).strip()
+
+
+def _how_to_fix(state: GameState, name: str, summary: str) -> str:
+    """What the GM can do about a refusal: it didn't happen, and, for the common ones, which call comes first."""
+    text = summary.lower()
+    hints = ["(This did not happen: don't narrate it as if it did.)"]
+    if "already used your action" in text:
+        hints.append("The player's action is used this turn. If they used Action Surge, call player_action with "
+                     "action_surge first, then try again; otherwise they're out of actions: say so, or call "
+                     "end_player_turn if their turn is done.")
+    if "prone" in state.character.conditions and name in ("player_attack", "move_player", "player_action"):
+        hints.append("The player is prone: if they stand up, call move_player with to='stand' first.")
+    if len(hints) == 1:
+        hints.append("Fix the call and try again, or tell the player why it can't be done.")
+    return " ".join(hints)
+
+
+def _dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, list[Event]]:
     fn = _HANDLERS.get(name)
     if not fn:
         return f"error: unknown tool {name}", [error(f"GM used unknown tool '{name}'.")]
