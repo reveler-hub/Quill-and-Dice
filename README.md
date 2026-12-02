@@ -98,7 +98,7 @@ After that, start the game from its folder with `.venv\Scripts\quill`.
 ### Choose your GM
 
 The first time you start the game, it asks which GM you want: **Claude**, **Gemini** or **a local model**. You
-can change it later with the `backend` setting (see Settings).
+can change it later in the game with `/switchgm`.
 
 **Claude.** There are two ways to connect:
 
