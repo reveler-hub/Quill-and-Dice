@@ -2,7 +2,8 @@
 
 A single-player fantasy roleplaying game in your terminal, made for new players but also welcomes experienced players as well, with Claude or Gemini as the Game Master.
 
-<img width="1905" height="926" alt="quill_and_dice" src="https://github.com/user-attachments/assets/99b883e4-359e-41ed-a2a6-56c19a5d143b" />
+<img width="1905" height="926" alt="Quill-and-Dice" src="https://github.com/user-attachments/assets/53636915-87fe-42ad-a175-917f6b96fd12" />
+
 
 ## The idea
 
