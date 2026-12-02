@@ -865,10 +865,9 @@ class DungeonApp(App):
         if word == "/load":
             self.load_game()
             return
-        if word == "/local":
-            self.ask_local()
-            return
-        if word == "/switchgm":
+        if word in ("/switchgm", "/local"):  # (/local was its own command in 0.1.3)
+            if word == "/local":
+                self.notify("/local is part of /switchgm now: pick \"A local model\".", timeout=8)
             self.switch_gm()
             return
         if word == "/apikey":

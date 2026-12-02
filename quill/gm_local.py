@@ -152,7 +152,7 @@ class LocalGameMaster:
              on_events: Callable[[list[Event]], None] | None = None,
              on_text_start: Callable[[], None] | None = None) -> TurnResult:
         if not self.online:
-            return TurnResult(error="The GM is offline. Set up your local model with /local.")
+            return TurnResult(error="The GM is offline. Set up your local model with /switchgm.")
         gm_tools.new_reply(self.state)
         history = self.state.local_history
         if not history:
@@ -297,11 +297,11 @@ def local_problem(e: Exception, base: str, name: str | None) -> tuple[str, str]:
     says = f' The server says: "{said}."' if said else ""
     if e.status == 404 or "not found" in e.message.lower():
         return "Model not found", (f"The server doesn't have the model {name}. For Ollama, run `ollama pull {name}` "
-                                   "on the computer running it, or pick another model with /local." + says)
+                                   "on the computer running it, or pick another model with /switchgm." + says)
     if "does not support tools" in e.message.lower() or ("tool" in e.message.lower() and e.status == 400):
         return "This model can't use the game's actions", (
             f"{name} doesn't support tools (the game's actions), which the GM needs. Pick a model that does, e.g. "
-            "qwen3:8b, with /local." + says)
+            "qwen3:8b, with /switchgm." + says)
     if e.status >= 500:
         return "The local model ran into a problem", (
             "The program running the model hit a problem (it may have run out of memory). Try again, or a smaller "

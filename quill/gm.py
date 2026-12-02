@@ -628,7 +628,7 @@ def offline_reason() -> str:
     from . import gm_cli
     if settings.get("backend") == "local":
         return ('the game is set to use a local model (backend = "local", experimental), but it isn\'t set up yet. '
-                "Set it up with /local, or pick another GM with /switchgm.")
+                "Set it up, or pick another GM, with /switchgm.")
     if settings.get("backend") == "gemini":
         return ('the game is set to use Gemini (backend = "gemini"), but there\'s no Gemini API key yet. Add it '
                 "with /apikey gemini, or pick another GM with /switchgm.")
@@ -678,7 +678,7 @@ def make_game_master(state: GameState, dice: Dice):
     if backend == "local" or (not backend and home == "local" and local_configured()):
         gm = LocalGameMaster(state, dice)
         if not gm.online:
-            return gm  # offline: offline_reason says to set it up with /local
+            return gm  # offline: offline_reason says to set it up with /switchgm
     elif backend == "gemini" or (not backend and home == "gemini" and gemini_key()):
         gm = GeminiGameMaster(state, dice)
         if not gm.online:

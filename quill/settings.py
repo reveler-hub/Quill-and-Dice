@@ -58,10 +58,10 @@ SETTINGS = {s.name: s for s in (
             ("api", "cli", "gemini", "local")),
     Setting("local_url", str, "Experimental, with backend = \"local\": the address of the program running your "
             "local model, ending in /v1. Ollama on this computer: http://localhost:11434/v1 (the default). On "
-            "another computer at home, use its address, e.g. http://192.168.1.50:11434/v1. /local sets it.",
+            "another computer at home, use its address, e.g. http://192.168.1.50:11434/v1. /switchgm sets it.",
             "http://192.168.1.50:11434/v1"),
     Setting("local_model", str, "Experimental, with backend = \"local\": the model's name as that program knows "
-            "it, e.g. qwen3:8b for Ollama. /local sets it.", "qwen3:8b"),
+            "it, e.g. qwen3:8b for Ollama. /switchgm sets it.", "qwen3:8b"),
     Setting("saves", str, "The folder games are saved in. Default: the saves folder in the game's data folder "
             "(/settings shows where).", "~/Games/quill-and-dice"),
     Setting("update_check", bool, "Look for a newer version on GitHub when the game starts and every hour: true "

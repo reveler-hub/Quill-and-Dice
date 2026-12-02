@@ -45,7 +45,6 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/load[/]                  switch saved games
   [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
   [b #7aa2f7]/apikey[/]                connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
-  [b #7aa2f7]/local[/]                 connect a model running on your own computer   [dim](experimental)[/dim]
   [b #7aa2f7]/switchgm[/]              change the GM: Claude, Gemini or a local model   [dim](the story carries on)[/dim]"""
 
 HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
@@ -504,7 +503,7 @@ def c_settings(state, dice, arg):
             shown = {"model": "Opus 5.5 with a Claude API key, Claude Code's own, or Gemini 4 Hydrogen",
                      "effort": "low",
                      "backend": "a Claude API key if there is one, otherwise Claude Code, otherwise Gemini",
-                     "local_url": "http://localhost:11434/v1", "local_model": "none (/local sets one)"}[s.name]
+                     "local_url": "http://localhost:11434/v1", "local_model": "none (/switchgm sets one)"}[s.name]
         note = {"env": f"QUILL_{s.name.upper()}, this run only", "file": "set in the file",
                 "default": "the default"}[where]
         lines.append(f"  [b]{s.name:<13}[/b] {escape(str(shown))}  [dim]({note})[/dim]")

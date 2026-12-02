@@ -1,5 +1,5 @@
 """A local model as the GM (experimental): its turns, recaps and errors, and setting it up on the first start or
-with /local. A stand-in answers like Ollama's OpenAI-compatible server (conftest stops any real request)."""
+with /switchgm. A stand-in answers like Ollama's OpenAI-compatible server (conftest stops any real request)."""
 
 import json
 
@@ -135,7 +135,7 @@ def test_the_backend_setting_picks_the_local_model_and_says_when_it_isnt_set_up(
     state = GameState(premade(), location="Road")
     monkeypatch.setenv("QUILL_BACKEND", "local")
     gm = make_game_master(state, Dice())
-    assert isinstance(gm, LocalGameMaster) and not gm.online and "/local" in offline_reason()
+    assert isinstance(gm, LocalGameMaster) and not gm.online and "/switchgm" in offline_reason()
     monkeypatch.setenv("QUILL_LOCAL_MODEL", "qwen3:8b")
     monkeypatch.setenv("QUILL_LOCAL_URL", URL)
     gm = make_game_master(state, Dice())
@@ -174,10 +174,10 @@ def test_choosing_a_local_model_on_the_first_start_checks_and_saves_it(first_tim
 
 def test_a_failed_check_asks_again_and_enter_again_uses_it_anyway(first_time, monkeypatch):
     monkeypatch.setattr(gm_local, "check", lambda address, name: ("no-model", "llama3.2:latest"))
-    GameState(premade(), location="Road").save()  # (has played before: /local, not the first-start question)
+    GameState(premade(), location="Road").save()  # (has played before: /switchgm, not the first-start question)
     app = DungeonApp()
     seen = []
-    run(app, [type_command("/local"), _fill(URL, "qwen3:8b"),
+    run(app, [type_command("/switchgm"), lambda a, p: p.press("3"), _fill(URL, "qwen3:8b"),
               check(lambda a: seen.append((isinstance(a.screen, LocalPrompt),
                                            str(a.screen.query_one("#key-problem").render())))),
               lambda a, p: p.press("enter"), lambda a, p: p.pause(0.5)])
@@ -230,3 +230,9 @@ def test_switchgm_can_pick_a_local_model_or_gemini_or_change_nothing(playing_loc
     assert seen[-1] == "LocalPrompt"
     run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("2"), lambda a, p: p.pause(0.3)])
     assert settings.get("backend") == "gemini"
+
+
+def test_the_old_local_command_opens_switchgm(playing_locally):
+    seen = []
+    run(DungeonApp(), [type_command("/local"), check(lambda a: seen.append(_screen(a)))])
+    assert seen == ["🐉 Which GM do you want to use?"]

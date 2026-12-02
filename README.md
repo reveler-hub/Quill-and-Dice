@@ -130,7 +130,7 @@ next one when a model is busy or its daily limit is used up.
    - `OLLAMA_HOST=0.0.0.0`, only if the model runs on another computer: it lets your network reach it (also allow
      port 11434 through that computer's firewall, and keep it on your home network).
 3. Start the game: the first time, pick **A local model** when it asks which GM you want; if you've played
-   before, type `/local` in the game.
+   before, type `/switchgm` in the game and pick **A local model**.
    Give it the address (`http://localhost:11434/v1`, or the other computer's, like `http://192.168.1.50:11434/v1`)
    and the model's name (like `qwen3:8b`).
 
