@@ -77,10 +77,23 @@ explains, then carries on with the story.
 git clone https://github.com/reveler-hub/Quill-and-Dice
 cd Quill-and-Dice
 python3 -m venv .venv
-source .venv/bin/activate        # fish: source .venv/bin/activate.fish   Windows: .venv\Scripts\activate
+source .venv/bin/activate        # fish: source .venv/bin/activate.fish
 pip install -r requirements.txt
 quill
 ```
+
+**On Windows**, skip `activate`. PowerShell blocks it by default ("running scripts is disabled on this system"). Use
+the game's own copy of Python instead:
+
+```powershell
+git clone https://github.com/reveler-hub/Quill-and-Dice
+cd Quill-and-Dice
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\quill
+```
+
+After that, start the game from its folder with `.venv\Scripts\quill`.
 
 ### Choose your GM
 
