@@ -218,8 +218,10 @@ game to close, updates it and starts it again.
 
 ## Licence
 
-The code is under the MIT License (see `LICENSE`). The game rules it uses come from the SRD 5.2.1 and stay under
-Creative Commons Attribution 4.0:
+The code is under the GNU General Public License, version 3 or later (see `LICENSE` and `NOTICE`). You're free to
+play, change and share the game; if you share a changed version, its code has to be shared under the same licence.
+(Versions up to 0.1.4 were MIT-licensed.) The game rules it uses come from the SRD 5.2.1 and stay under Creative
+Commons Attribution 4.0:
 
 This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of
 the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the

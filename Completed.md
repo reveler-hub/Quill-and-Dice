@@ -393,3 +393,4 @@ Everything finished from the fix list (`TODO.md`), newest first.
 - ✅ Heroic Inspiration offered on failed rolls, naming the roll and the stakes; the GM is told when it's spent.
 - ✅ GM `rest` tool, so long rests restore slots and features.
 - ✅ Underscored names from the GM ("sleight_of_hand").
+- ✅ Licence changed from MIT to GPL-3.0-or-later (from 0.1.5): the GPL text in LICENSE; NOTICE has the copyright line, the note that versions up to 0.1.4 were MIT, and the SRD 5.2.1 attribution (with its folder corrected to quill/data/).

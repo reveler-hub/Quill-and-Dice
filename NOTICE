@@ -1,0 +1,32 @@
+Quill & Dice
+Copyright (C) 2026 reveler-hub
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program (the LICENSE file). If not, see <https://www.gnu.org/licenses/>.
+
+Versions up to and including 0.1.4 were released under the MIT License, and
+anyone who got one of those versions can keep using it under that licence.
+
+-------------------------------------------------------------------------------
+
+Game rules material
+
+The GNU GPL above covers this project's own code. The game rules it uses
+(classes, species, backgrounds, feats, equipment, spells, monsters and rules
+text, mostly in quill/data/) are not covered by it: they come from the System
+Reference Document 5.2.1 and stay under their own licence.
+
+This work includes material from the System Reference Document 5.2.1
+("SRD 5.2.1") by Wizards of the Coast LLC, available at
+https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative
+Commons Attribution 4.0 International License, available at
+https://creativecommons.org/licenses/by/4.0/legalcode.
