@@ -1,4 +1,4 @@
-"""The Game Master through your Claude Code login, with no API key needed.
+"""The Game Master through your Claude CLI login, with no API key needed.
 
 Uses the Claude Agent SDK, which drives the `claude` CLI you're already
 logged into. Turns count against your Claude plan's usage limits.
@@ -6,7 +6,7 @@ logged into. Turns count against your Claude plan's usage limits.
 This is meant for playing on your own machine. Anthropic doesn't allow
 products offered to other people to use claude.ai logins; those need API keys.
 
-The GM is set up as a sandboxed storyteller: Claude Code's built-in tools
+The GM is set up as a sandboxed storyteller: Claude CLI's built-in tools
 (files, shell, web) are switched off, your own settings, CLAUDE.md, hooks and
 MCP servers are not loaded, and the only tools are the game's own.
 """
@@ -67,15 +67,15 @@ def claude_installed() -> bool:
 
 
 def log_in_steps() -> str:
-    """How to log in to Claude Code: with `claude` if it's installed, or by installing it first. No links."""
+    """How to log in to the Claude CLI: with `claude` if it's installed, or by installing it first. No links."""
     if claude_installed():
         return "run `claude` in a terminal (not in the game) and log in"
-    return ("install Claude Code (the command-line version) and log in with `claude` (the game's own copy of "
-            "Claude Code can't log in by itself)")
+    return ("install the Claude CLI and log in with `claude` (the game's own copy of "
+            "the Claude CLI can't log in by itself)")
 
 
 def cli_available() -> bool:
-    """Whether the GM can run through a Claude Code login: the SDK is installed and you're logged in."""
+    """Whether the GM can run through a Claude CLI login: the SDK is installed and you're logged in."""
     try:
         import claude_agent_sdk  # noqa: F401
     except ImportError:
@@ -87,7 +87,7 @@ def cli_available() -> bool:
         out = subprocess.run([path, "auth", "status", "--json"], capture_output=True, text=True, timeout=20, check=False)
         return bool(json.loads(out.stdout).get("loggedIn"))
     except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
-        return True  # can't tell (an older Claude Code): try it, and a turn will say what's wrong
+        return True  # can't tell (an older Claude CLI): try it, and a turn will say what's wrong
 
 
 class CLIGameMaster:
@@ -96,7 +96,7 @@ class CLIGameMaster:
     def __init__(self, state: GameState, dice: Dice, model: str | None = None, effort: str | None = None):
         self.state = state
         self.dice = dice
-        self.model = model or settings.get("model")  # None: whatever your Claude Code uses
+        self.model = model or settings.get("model")  # None: whatever your Claude CLI uses
         self.effort = effort or settings.get("effort") or DEFAULT_EFFORT
         self.cli_path = _cli_path()
         self._client = None
@@ -111,7 +111,7 @@ class CLIGameMaster:
 
     @property
     def label(self) -> str:
-        return f"Claude Code ({self.model})" if self.model else "Claude Code"
+        return f"Claude CLI ({self.model})" if self.model else "Claude CLI"
 
     def cost(self) -> None:
         return None  # covered by your plan; no per-token bill to show
@@ -232,7 +232,7 @@ class CLIGameMaster:
             except Exception:
                 if not self.state.gm_session_id:
                     raise
-                # The saved session may be gone (e.g. Claude Code cleaned it up): start a fresh one, from a recap.
+                # The saved session may be gone (e.g. the Claude CLI cleaned it up): start a fresh one, from a recap.
                 self.state.gm_session_id = None
                 self._last_state_sent = None
                 if not self.state.story_summary:
@@ -284,11 +284,11 @@ async def _quietly(coro) -> None:
 
 
 _RESETS = re.compile(r"\bresets?\s+(?:at\s+|on\s+|in\s+)?([^·|\n]{1,60})", re.IGNORECASE)
-_RESET_TIME = re.compile(r"\|\s*(\d{9,11})\b")  # (older Claude Code: "…usage limit reached|1767225600")
+_RESET_TIME = re.compile(r"\|\s*(\d{9,11})\b")  # (older Claude CLI: "…usage limit reached|1767225600")
 
 
 def _resets(said: str) -> str | None:
-    """When the plan's usage comes back, if Claude Code said: "5pm (Europe/London)", or None."""
+    """When the plan's usage comes back, if the Claude CLI said: "5pm (Europe/London)", or None."""
     if m := _RESET_TIME.search(said):
         with contextlib.suppress(ValueError, OverflowError, OSError):
             when = datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc).astimezone()
@@ -299,11 +299,11 @@ def _resets(said: str) -> str | None:
 
 
 def cli_problem(code: str, said: str = "") -> tuple[str, str]:
-    """A turn Claude Code couldn't finish, as (a title, plain words for the player). No links, ever: Claude Code's
+    """A turn the Claude CLI couldn't finish, as (a title, plain words for the player). No links, ever: Claude CLI's
     own message can point at a website, so only the reset time is taken from it."""
     code = code.lower()
     if "auth" in code or "login" in code:
-        return "Claude Code isn't logged in", ("Claude Code's login has run out or was removed, so the GM can't "
+        return "Claude CLI isn't logged in", ("Your Claude CLI login has run out or was removed, so the GM can't "
                 f"answer. Quit the game, {log_in_steps()}, then start the game again.")
     if "billing" in code:
         return "Billing problem", ("Your Claude plan has a billing problem, so the GM can't answer. Sort it out in "
@@ -323,17 +323,17 @@ def cli_problem(code: str, said: str = "") -> tuple[str, str]:
     if "invalid_request" in code:
         return "Claude couldn't take that turn", ("Claude turned down this turn's request.")
     detail = plain_words(said)
-    return "The GM ran into a problem", (f"Claude Code reported a problem ({plain_words(code, 40)})"
+    return "The GM ran into a problem", (f"The Claude CLI reported a problem ({plain_words(code, 40)})"
             + (f': "{detail}".' if detail else "."))
 
 
 def cli_exception_problem(e: Exception) -> tuple[str, str]:
-    """When reaching Claude Code itself failed."""
+    """When reaching the Claude CLI itself failed."""
     name = type(e).__name__
     if name == "CLINotFoundError":
-        return "Claude Code not found", ("The game couldn't find Claude Code, so the GM can't answer. Install "
-                "Claude Code and start the game again, or add an API key with /apikey.")
+        return "Claude CLI not found", ("The game couldn't find the Claude CLI, so the GM can't answer. Install "
+                "the Claude CLI and start the game again, or add an API key with /apikey.")
     if name == "TimeoutError" or isinstance(e, TimeoutError):
         return "The GM took too long", ("Claude didn't answer in time. Choose Retry to try again.")
-    return "Couldn't reach Claude Code", ("The game couldn't reach Claude Code. Check your internet connection, "
+    return "Couldn't reach the Claude CLI", ("The game couldn't reach the Claude CLI. Check your internet connection, "
             f"then choose Retry. ({name}: {plain_words(str(e), 120) or 'no details'})")

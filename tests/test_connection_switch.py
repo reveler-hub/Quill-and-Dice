@@ -1,4 +1,4 @@
-"""A story keeps the connection its GM remembers it on (Claude Code or an API key), and if it has to move to the
+"""A story keeps the connection its GM remembers it on (Claude CLI or an API key), and if it has to move to the
 other one, the GM there gets a recap of the story so far instead of starting a new adventure."""
 
 import pytest
@@ -25,14 +25,14 @@ def story(**kw):
     s.add_log("gm", "Sister Garaele looks up from the altar. *\"You came,\"* she says.")
     s.add_log("player", "I ask why she needs the book")
     s.add_log("roll", "🎲 [b]Insight check[/b] · 1d20 [14] +2 = 16")
-    s.add_log("info", "[dim]The GM is offline: you're not logged in to Claude Code.[/dim]")
+    s.add_log("info", "[dim]The GM is offline: you're not logged in to the Claude CLI.[/dim]")
     s.add_log("gm", "She hesitates. \"The banshee knows where it lies,\" she whispers.")
     return s
 
 
 @pytest.fixture
 def both(monkeypatch):
-    """An API key and a Claude Code login, both working (stand-ins: nothing reaches Claude)."""
+    """An API key and a Claude CLI login, both working (stand-ins: nothing reaches Claude)."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-0123456789abcdef")
     monkeypatch.setattr("anthropic.Anthropic", lambda **k: object())
     monkeypatch.setattr(gm_cli, "cli_available", lambda: True)
@@ -40,7 +40,7 @@ def both(monkeypatch):
 
 def test_where_a_story_lives_including_older_saves():
     assert story_connection(GameState(premade())) is None  # a new story
-    assert story_connection(GameState(premade(), gm_session_id="abc")) == "cli"  # (an older Claude Code save)
+    assert story_connection(GameState(premade(), gm_session_id="abc")) == "cli"  # (an older Claude CLI save)
     assert story_connection(GameState(premade(), gm_history=[{"role": "user", "content": "hi"}])) == "api"
     assert story_connection(GameState(premade(), gm_session_id="abc", gm_connection="api")) == "api"
 
@@ -57,7 +57,7 @@ def test_a_story_stays_where_the_gm_remembers_it(both):
 
 
 def test_moving_to_the_api_carries_the_story_over_in_a_recap(both, monkeypatch):
-    monkeypatch.setattr(gm_cli, "cli_available", lambda: False)  # logged out of Claude Code since
+    monkeypatch.setattr(gm_cli, "cli_available", lambda: False)  # logged out of Claude CLI since
     s = story(gm_session_id="abc")
     gm = make_game_master(s, Dice())
     assert gm.backend == "api" and gm.moved_from == "cli" and not gm.started
@@ -84,7 +84,7 @@ def test_the_recap_reaches_the_api_gm():
 
 
 def test_moving_to_claude_code_keeps_the_old_recap_and_adds_the_latest_part(monkeypatch):
-    monkeypatch.setattr(gm_cli, "cli_available", lambda: True)  # no key any more, but logged in to Claude Code
+    monkeypatch.setattr(gm_cli, "cli_available", lambda: True)  # no key any more, but logged in to the Claude CLI
     s = story(gm_history=[{"role": "user", "content": [{"type": "text", "text": "hi"}]},
                           {"role": "assistant", "content": [{"type": "text", "text": "Hello."}]}])
     s.story_summary = "Thalia agreed to find the spellbook for Garaele."
@@ -115,7 +115,7 @@ def test_a_new_story_and_an_offline_gm_change_nothing(monkeypatch):
     gm = make_game_master(fresh, Dice())
     assert gm.moved_from is None and not fresh.story_summary
     s = story(gm_session_id="abc")
-    monkeypatch.setattr(gm_cli, "cli_available", lambda: False)  # no key, no Claude Code: offline
+    monkeypatch.setattr(gm_cli, "cli_available", lambda: False)  # no key, no Claude CLI login: offline
     gm = make_game_master(s, Dice())
     assert not gm.online and s.gm_session_id == "abc" and not s.story_summary  # (kept for when it's back)
 
@@ -199,4 +199,4 @@ def test_the_player_is_told_when_their_story_moved(monkeypatch, both):
     app = DungeonApp()
     monkeypatch.setattr(app, "notify", lambda text, **k: told.append(text))
     run(app, [check(lambda a: None)])
-    assert any("played through your Claude Code login, and carries on with your Claude API key" in t for t in told)
+    assert any("played through your Claude CLI login, and carries on with your Claude API key" in t for t in told)

@@ -1,6 +1,6 @@
 """Every test runs offline and away from your real saves.
 
-Without this, a developer with ANTHROPIC_API_KEY or GEMINI_API_KEY set (or logged in to Claude Code) would have
+Without this, a developer with ANTHROPIC_API_KEY or GEMINI_API_KEY set (or logged in to the Claude CLI) would have
 some tests talk to the real Claude or Gemini, which costs money and makes results random, and a test that saves
 would write into saves/.
 """
@@ -35,7 +35,7 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
     monkeypatch.setattr(anthropic, "Anthropic", _NoClaude)
     from quill import gm_cli
 
-    def not_logged_in():  # (not logged in to Claude Code, unless a test says so)
+    def not_logged_in():  # (not logged in to the Claude CLI, unless a test says so)
         return False
     not_logged_in.real = getattr(gm_cli.cli_available, "real", gm_cli.cli_available)
     monkeypatch.setattr(gm_cli, "cli_available", not_logged_in)

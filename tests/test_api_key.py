@@ -62,7 +62,7 @@ def test_offline_messages_point_to_apikey(monkeypatch):
     monkeypatch.setattr(gm_cli, "_cli_path", lambda: None)
     assert "/apikey" in gm_mod.offline_reason()
     assert "/apikey" in GameMaster(GameState(premade()), Dice()).turn("hi").error
-    monkeypatch.setattr(gm_cli, "cli_available", lambda: True)  # logged in to Claude Code, but the API was chosen
+    monkeypatch.setattr(gm_cli, "cli_available", lambda: True)  # logged in to the Claude CLI, but the API was chosen
     monkeypatch.setenv("QUILL_BACKEND", "api")
     assert "set to use an API key" in gm_mod.offline_reason() and "internet" not in gm_mod.offline_reason()
 
@@ -88,7 +88,7 @@ class FreshGM:
 
 @pytest.fixture
 def first_start(monkeypatch):
-    """The game's first start: offline (no key, no Claude Code login), and connected once a key is saved."""
+    """The game's first start: offline (no key, no Claude CLI login), and connected once a key is saved."""
     fresh = FreshGM()
     monkeypatch.setattr(app_mod, "make_game_master",
                         lambda s, d: fresh if settings.saved_key() else GameMaster(s, d, client=None))
@@ -133,10 +133,10 @@ def test_not_now_leaves_it_and_apikey_asks_again_later(first_start):
 
 def test_no_popup_when_claude_code_is_there_or_chosen(first_start, monkeypatch):
     from quill import gm_cli
-    monkeypatch.setattr(gm_cli, "cli_available", lambda: True)  # logged in to Claude Code
+    monkeypatch.setattr(gm_cli, "cli_available", lambda: True)  # logged in to the Claude CLI
     assert not app_mod.needs_a_key()
     monkeypatch.setattr(gm_cli, "cli_available", lambda: False)
-    monkeypatch.setenv("QUILL_BACKEND", "cli")  # (the player chose Claude Code)
+    monkeypatch.setenv("QUILL_BACKEND", "cli")  # (the player chose the Claude CLI)
     assert not app_mod.needs_a_key()
     monkeypatch.delenv("QUILL_BACKEND")
     assert app_mod.needs_a_key()

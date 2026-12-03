@@ -460,7 +460,7 @@ class NamePrompt(ModalScreen[str | None]):
 
 GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet and decides what happens. The game "
                "itself does every roll and sum.\n\n"
-               "Claude: uses your Claude Code login, or a Claude API key.\n"
+               "Claude: uses your Claude CLI login, or a Claude API key.\n"
                "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n"
                "A local model (experimental): a model running on your own computer, or another one at home, with "
                "Ollama, LM Studio or llama.cpp. Free, but how well it plays depends on the model.\n\n"
@@ -490,8 +490,8 @@ class KeyPrompt(ModalScreen[str | None]):
                 yield Static("The GM needs Claude to tell the story. Paste your Claude API key below (it starts with "
                              "sk-ant-). It's kept in a private file that only your account can read, and only this "
                              "game uses it.\n\nYou can make a key in your Claude API account (the Claude Console). "
-                             "Each GM turn is paid from it.\n\nHave a Claude plan instead? Choose Not now, log in to "
-                             "Claude Code with `claude`, and start the game again.", id="choice-body")
+                             "Each GM turn is paid from it.\n\nHave a Claude plan instead? Choose Not now, log in to the "
+                             "Claude CLI with `claude`, and start the game again.", id="choice-body")
             yield Input(placeholder="AIza…" if self.kind == "gemini" else "sk-ant-…", password=True, id="key")
             yield Static(f"[#f7768e]{escape(self.problem)}[/]" if self.problem else "", id="key-problem")
             with Vertical(id="choice-buttons"):
@@ -880,7 +880,7 @@ class DungeonApp(App):
 
     def offline_note(self, heard: bool = True) -> str:
         first = "The GM is offline, so nobody hears that" if not heard else "The GM is offline"
-        if self._why_offline is None:  # (worked out once: it can ask Claude Code, which takes a moment)
+        if self._why_offline is None:  # (worked out once: it can ask the Claude CLI, which takes a moment)
             self._why_offline = offline_reason()
         return (f"[dim]{first}: {escape(self._why_offline)} Commands like /roll and /check work without "
                 f"the GM.[/dim]")
@@ -945,9 +945,9 @@ class DungeonApp(App):
         """Say so when this story had to move to the other connection (its GM there got a recap)."""
         came = getattr(self.gm, "moved_from", None)
         if came:
-            was = {"cli": "your Claude Code login", "api": "a Claude API key", "gemini": "Gemini",
+            was = {"cli": "your Claude CLI login", "api": "a Claude API key", "gemini": "Gemini",
                    "local": "a local model"}
-            now = {"cli": "your Claude Code login", "api": "your Claude API key", "gemini": "Gemini",
+            now = {"cli": "your Claude CLI login", "api": "your Claude API key", "gemini": "Gemini",
                    "local": "your local model"}
             self.notify(f"This story was played through {was[came]}, and carries on with {now[self.gm.backend]} "
                         "now. The GM has been given a recap of the story so far, to pick up where you left off.",
@@ -985,8 +985,8 @@ class DungeonApp(App):
             except OSError as e:
                 self.notify(escape(f"Couldn't save the key ({e})."), severity="error", timeout=15)
                 return
-            if self.gm.online:  # (playing through Claude Code: this story stays there, so the GM remembers it)
-                self.notify(f"API key saved (…{key[-4:]}). This story carries on through Claude Code, where the GM "
+            if self.gm.online:  # (playing through the Claude CLI: this story stays there, so the GM remembers it)
+                self.notify(f"API key saved (…{key[-4:]}). This story carries on through the Claude CLI, where the GM "
                             "remembers it; new stories use the key.", timeout=15)
                 return
             self.gm.close()
@@ -1033,7 +1033,7 @@ class DungeonApp(App):
                                       ["Claude", "Gemini", "A local model (experimental)", "Cancel"]), picked)
 
     def use_claude(self) -> None:
-        """Claude: through the API key if there is one, as a new story would, otherwise the Claude Code login."""
+        """Claude: through the API key if there is one, as a new story would, otherwise the Claude CLI login."""
         backend = "api" if api_key_available() else "cli"
         try:
             settings.set_value("backend", backend)
@@ -1042,7 +1042,7 @@ class DungeonApp(App):
             return
         self._reconnect_gm()
         if self.gm.online:
-            how = "your Claude API key" if backend == "api" else "your Claude Code login"
+            how = "your Claude API key" if backend == "api" else "your Claude CLI login"
             self.notify(f"The GM is Claude now, through {how}.", timeout=10)
 
     # ── A local model (experimental) ────────────────────────────────────────

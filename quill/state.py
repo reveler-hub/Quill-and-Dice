@@ -121,7 +121,7 @@ class GameState:
     gm_history: list[dict] = field(default_factory=list)  # the conversation with Claude
     story_summary: str = ""  # recap of older story, once the history is compacted
     gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
-    gm_session_id: str | None = None  # Claude Code session, when playing through the CLI login
+    gm_session_id: str | None = None  # Claude CLI session, when playing through the CLI login
     gm_connection: str = ""  # where the GM's memory of this story lives: "api", "cli", "gemini", or "" (not yet)
     gemini_history: list[dict] = field(default_factory=list)  # the conversation with Gemini (its own format)
     local_history: list[dict] = field(default_factory=list)  # the conversation with a local model (OpenAI format)

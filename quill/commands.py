@@ -517,9 +517,9 @@ def c_settings(state, dice, arg):
             found = player_language()
             shown = f"your computer's ({found[0]})" if found else "the player's (the GM follows yours)"
         else:
-            shown = {"model": "Opus 5.5 with a Claude API key, Claude Code's own, or Gemini 4 Hydrogen",
+            shown = {"model": "Opus 5.5 with a Claude API key, Claude CLI's own, or Gemini 4 Hydrogen",
                      "effort": "low",
-                     "backend": "a Claude API key if there is one, otherwise Claude Code, otherwise Gemini",
+                     "backend": "a Claude API key if there is one, otherwise the Claude CLI, otherwise Gemini",
                      "local_url": "http://localhost:11434/v1", "local_model": "none (/switchgm sets one)"}[s.name]
         note = {"env": f"QUILL_{s.name.upper()}, this run only", "file": "set in the file",
                 "default": "the default"}[where]

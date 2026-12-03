@@ -245,7 +245,7 @@ def test_an_unexpected_error_in_a_command_doesnt_close_the_game(saves, monkeypat
 
 def test_the_offline_notice_says_why_but_stays_out_of_the_story(saves, monkeypatch):
     GameState(premade("wizard"), location="Tower").save()
-    monkeypatch.setattr(appmod, "offline_reason", lambda: "you're not logged in to Claude Code.")
+    monkeypatch.setattr(appmod, "offline_reason", lambda: "you're not logged in to the Claude CLI.")
     shown = []
     real_add = appmod.StoryLog.add
     monkeypatch.setattr(appmod.StoryLog, "add", lambda self, kind, text: shown.append(text) or real_add(self, kind, text))

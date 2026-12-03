@@ -112,7 +112,7 @@ can change it later in the game with `/switchgm`.
 
 **Claude.** There are two ways to connect:
 
-- **Your Claude Code login (no key needed).** Install the `claude` command-line tool and log in with it; the game
+- **Your Claude CLI login (no key needed).** Install the `claude` command-line tool and log in with it; the game
   uses that, and turns count against your Claude plan's usage limits. The Claude desktop app on its own isn't
   enough: the game needs the `claude` command.
   - Linux and Mac: `curl -fsSL https://claude.ai/install.sh | bash`
@@ -121,7 +121,7 @@ can change it later in the game with `/switchgm`.
 
   Then open a new terminal window, run `claude` and log in.
 - **A Claude API key.** Make one in your Claude API account (https://platform.claude.com), where you pay per use.
-  If Claude Code isn't set up, the game asks for the key: paste it in, and the GM connects. On Claude Max, Ultra
+  If the Claude CLI isn't set up, the game asks for the key: paste it in, and the GM connects. On Claude Max, Ultra
   or Team, your plan includes monthly API credit, so you can play with a key at no extra cost (details:
   https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers).
 
@@ -198,11 +198,11 @@ value, then restart the game. If something in the file is wrong, the game still 
 
 | Setting | Default | |
 |---|---|---|
-| `model` | Claude API: `claude-opus-5-5`; Claude Code: your default; Gemini: `gemini-4-hydrogen` | a cheaper model, e.g. `"claude-sonnet-5-5"` or `"gemini-3.8-flash"` |
+| `model` | Claude API: `claude-opus-5-5`; Claude CLI: your default; Gemini: `gemini-4-hydrogen` | a cheaper model, e.g. `"claude-sonnet-5-5"` or `"gemini-3.8-flash"` |
 | `effort` | `"low"` | `"medium"` or `"high"` for more considered storytelling, at a higher price |
 | `long_cache` | `false` | `true` keeps Claude's cache for an hour instead of 5 minutes (Claude API key only): cheaper turns after long pauses, but each cache write costs 2x instead of 1.25x |
 | `language` | your computer's language | the language the GM tells the story in, e.g. `"Spanish"` |
-| `backend` | `"gemini"` or `"local"` if you picked them; otherwise a Claude API key if there is one, then Claude Code | `"gemini"`, `"local"`, or for Claude `"cli"` (Claude Code) or `"api"` (a key) |
+| `backend` | `"gemini"` or `"local"` if you picked them; otherwise a Claude API key if there is one, then the Claude CLI | `"gemini"`, `"local"`, or for Claude `"cli"` (Claude CLI) or `"api"` (a key) |
 | `local_url`, `local_model` | `http://localhost:11434/v1`, none | where your local model runs and its name (experimental; `/local` sets both) |
 | `saves` | your own saves folder (see Playing) | any folder |
 | `update_check` | `true` | `false` stops the check for new versions |

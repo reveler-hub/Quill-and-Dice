@@ -9,7 +9,7 @@ them.
 
 The API key isn't in settings.toml, so that file can be shared or shown safely. The game asks for it (or /apikey)
 and keeps it in its own file next to it, `api-key` (or `gemini-key` for Gemini), readable only by the player's
-account. Only this game reads those files, so Claude Code never picks the key up. ANTHROPIC_API_KEY still works,
+account. Only this game reads those files, so the Claude CLI never picks the key up. ANTHROPIC_API_KEY still works,
 and wins; the Gemini key only ever comes from its file (a GEMINI_API_KEY set for other programs is ignored).
 """
 
@@ -40,7 +40,7 @@ class Setting:
 
 SETTINGS = {s.name: s for s in (
     Setting("model", str, "Which model tells the story. Default: claude-opus-5-5 with a Claude API key, Claude "
-            "Code's own default with your Claude Code login, or gemini-4-hydrogen with Gemini (it moves down to "
+            "CLI's own default with your Claude CLI login, or gemini-4-hydrogen with Gemini (it moves down to "
             "smaller Gemini models when one is busy or used up). claude-sonnet-5-5 is cheaper and lighter on usage "
             "limits. A Claude model name only applies to Claude, and a gemini- one "
             "only to Gemini.", "claude-sonnet-5-5"),
@@ -53,8 +53,8 @@ SETTINGS = {s.name: s for s in (
     Setting("language", str, "The language the GM tells the story in. Default: your computer's language. The "
             "game's own screens and /commands stay in English.", "Spanish"),
     Setting("backend", str, 'Which GM, and how the game reaches it: "api" (a Claude API key), "cli" (your Claude '
-            'Code login), "gemini" (a Gemini API key) or "local" (a model on your own computer, experimental). '
-            "Default: a Claude API key if there is one, otherwise Claude Code, otherwise a Gemini key.", "cli",
+            'CLI login), "gemini" (a Gemini API key) or "local" (a model on your own computer, experimental). '
+            "Default: a Claude API key if there is one, otherwise the Claude CLI, otherwise a Gemini key.", "cli",
             ("api", "cli", "gemini", "local")),
     Setting("local_url", str, "Experimental, with backend = \"local\": the address of the program running your "
             "local model, ending in /v1. Ollama on this computer: http://localhost:11434/v1 (the default). On "

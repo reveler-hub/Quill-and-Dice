@@ -353,7 +353,7 @@ class GameMaster:
         text; on_events gets the results of tool calls as they happen.
         """
         if not self.online:
-            return TurnResult(error="The GM is offline. Add an API key with /apikey, or log in to Claude Code.")
+            return TurnResult(error="The GM is offline. Add an API key with /apikey, or log in to the Claude CLI.")
         gm_tools.new_reply(self.state)
         history = self.state.gm_history
         prefix = self._prefix_key()
@@ -654,10 +654,10 @@ def offline_reason() -> str:
         return ('the game is set to use an API key (backend = "api"), but there isn\'t one yet. Add it with /apikey, '
                 "or pick another GM with /switchgm.")
     if not gm_cli._cli_path():
-        return ("there's no API key, and Claude Code isn't installed. Add an API key with /apikey, or install "
-                "Claude Code (the command-line version), log in with `claude` and start the game again.")
+        return ("there's no API key, and the Claude CLI isn't installed. Add an API key with /apikey, or install "
+                "the Claude CLI, log in with `claude` and start the game again.")
     if not gm_cli.cli_available():
-        return (f"there's no API key, and you're not logged in to Claude Code. Add an API key with /apikey, or "
+        return (f"there's no API key, and you're not logged in to the Claude CLI. Add an API key with /apikey, or "
                 f"quit (Ctrl+Q), {gm_cli.log_in_steps()}, then start the game again.")
     return "Claude couldn't be reached. Check your internet connection, then start the game again."
 
@@ -666,7 +666,7 @@ def make_game_master(state: GameState, dice: Dice):
     """Pick the GM for this story, and how to reach it.
 
     A story keeps the connection it was played on (its GM's memory lives there) while that one still works. A new
-    story uses a Claude API key if there is one, otherwise the Claude Code login, otherwise a Gemini key. The backend
+    story uses a Claude API key if there is one, otherwise the Claude CLI login, otherwise a Gemini key. The backend
     setting ("api", "cli" or "gemini") forces one. If the story has to move to the other connection, the GM there gets a recap of it
     all (carry_over), so it picks up where the story left off instead of starting over.
     """

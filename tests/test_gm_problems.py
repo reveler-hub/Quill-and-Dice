@@ -103,10 +103,10 @@ def test_not_logged_in_says_how_to_log_in_with_or_without_the_claude_command(mon
     from quill import gm_cli
     monkeypatch.setattr(gm_cli.shutil, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
     title, words = cli_problem("authentication_failed")
-    assert title == "Claude Code isn't logged in" and "run `claude` in a terminal" in words
+    assert title == "Claude CLI isn't logged in" and "run `claude` in a terminal" in words
     monkeypatch.setattr(gm_cli.shutil, "which", lambda name: None)  # no `claude`: the game's built-in copy only
     title, words = cli_problem("authentication_failed")
-    assert "install Claude Code (the command-line version) and log in with `claude`" in words
+    assert "install the Claude CLI and log in with `claude`" in words
     assert "run `claude` in a terminal" not in words and "http" not in words
 
 
@@ -114,7 +114,7 @@ def test_claude_code_problems_say_when_usage_comes_back_and_never_link():
     title, words = cli_problem("rate_limit", "You've hit your limit · resets 5pm (Europe/London). Upgrade at "
                                              "claude.ai/upgrade")
     assert title == "Usage limit reached" and "5pm (Europe/London)" in words and "claude.ai" not in words
-    title, words = cli_problem("rate_limit", "Claude AI usage limit reached|1767225600")  # (older Claude Code)
+    title, words = cli_problem("rate_limit", "Claude AI usage limit reached|1767225600")  # (older Claude CLI)
     assert " on 1 January" in words or " on 31 December" in words  # (in this computer's time zone)
     assert "comes back after a while" in cli_problem("rate_limit")[1]
     title, words = cli_problem("billing_error", LINK)
@@ -122,7 +122,7 @@ def test_claude_code_problems_say_when_usage_comes_back_and_never_link():
                                                     "answer. Sort it out in your Claude account, then choose Retry.")
     title, words = cli_problem("something_new", "Go to https://claude.ai now. It broke.")
     assert title == "The GM ran into a problem" and "It broke" in words and "claude.ai" not in words
-    assert cli_exception_problem(type("CLINotFoundError", (Exception,), {})())[0] == "Claude Code not found"
+    assert cli_exception_problem(type("CLINotFoundError", (Exception,), {})())[0] == "Claude CLI not found"
     assert cli_exception_problem(TimeoutError())[0] == "The GM took too long"
     assert plain_words("A. Visit www.claude.com today. B.") == "A. B"
 
