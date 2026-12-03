@@ -154,6 +154,15 @@ class CharacterSheet(VerticalScroll):
             if feats:
                 yield Static(f"[dim]Feats[/dim] {', '.join(feats)}", classes="row")
 
+        s = self.state
+        if s.npcs:  # how the people in the story feel about you: the latest changes first
+            yield Static("PEOPLE", classes="section-title")
+            for n in reversed(s.npcs[-PEOPLE_SHOWN:]):
+                style = {"friendly": "#9ece6a", "indifferent": "dim", "hostile": "#f7768e"}[n.attitude]
+                yield Static(f"{escape(_short(n.name, 17))} [{style}]{n.attitude.title()}[/]", classes="row")
+            if len(s.npcs) > PEOPLE_SHOWN:
+                yield Static(f"[dim]…and {len(s.npcs) - PEOPLE_SHOWN} more (/people)[/dim]", classes="row")
+
         if c.conditions or c.death.successes or c.death.failures:
             yield Static("CONDITIONS", classes="section-title")
             for cond in c.conditions:
@@ -241,14 +250,6 @@ class SidePanel(VerticalScroll):
             for q in s.quests:
                 icon, style = {"active": ("◆", "b"), "completed": ("✓", "dim"), "failed": ("✗", "dim")}[q.status]
                 yield Static(f"[{style}]{icon} {escape(q.title)}[/{style}]", classes="row")
-
-        if s.npcs:  # how the people in the story feel about you: the latest changes first
-            yield Static("PEOPLE", classes="section-title")
-            for n in reversed(s.npcs[-PEOPLE_SHOWN:]):
-                style = {"friendly": "#9ece6a", "indifferent": "dim", "hostile": "#f7768e"}[n.attitude]
-                yield Static(f"{escape(_short(n.name, 20))} [{style}]{n.attitude.title()}[/]", classes="row")
-            if len(s.npcs) > PEOPLE_SHOWN:
-                yield Static(f"[dim]…and {len(s.npcs) - PEOPLE_SHOWN} more (/people)[/dim]", classes="row")
 
         title, tip = self.tip()
         yield Static(f"💡 {title}", classes="section-title tip-title")

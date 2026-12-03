@@ -279,3 +279,19 @@ def test_your_turn_hints_are_things_to_say_not_slash_commands():
     summary = appmod.turn_summary({"Action": ["/attack goblin", "/cast fire bolt at goblin"], "Move": ["/move away"]})
     plain = Text.from_markup(summary).plain
     assert plain.startswith("Your turn: attack, cast a spell or move. Say what you do.") and "/" not in plain
+
+
+def test_people_are_on_the_character_sheet_under_features(saves):
+    s = GameState(premade("rogue"), location="Millbrook")
+    s.npcs = [st.NPC("Otto Brandt", "indifferent", "x"), st.NPC("Elsa Brandt of Millbrook Mill", "hostile", "y")]
+    s.save()
+    app = DungeonApp()
+
+    def sheet_lines(a):
+        lines = [str(w.render()) for w in a.query_one(appmod.CharacterSheet).query(appmod.Static)]
+        assert "PEOPLE" in lines and lines.index("PEOPLE") > lines.index("FEATURES")
+        people = lines[lines.index("PEOPLE") + 1:lines.index("PEOPLE") + 3]
+        assert people[0].startswith("Elsa Brandt of M…") and "Hostile" in people[0] and "Otto" in people[1]
+        assert all(len(line) <= 29 for line in people)  # (fits the narrow left panel on one line)
+        assert not [w for w in a.query_one(appmod.SidePanel).query(appmod.Static) if str(w.render()) == "PEOPLE"]
+    run(app, [check(sheet_lines)])
