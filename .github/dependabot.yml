@@ -1,0 +1,18 @@
+# Dependabot opens a pull request when something the game uses has a newer version. Checked once a month, so there
+# isn't a stream of them; the tests run on each one (Linux, Windows and a Mac) before it's merged. (Security fixes come
+# separately, as soon as they're out: that's the "Dependabot security updates" setting on GitHub.)
+version: 2
+updates:
+  - package-ecosystem: "github-actions"  # the actions the workflows use (checkout, setup-uv, …)
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:  # (all of them in one pull request)
+        patterns: ["*"]
+
+  - package-ecosystem: "pip"  # the packages in pyproject.toml (textual, anthropic, …)
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    versioning-strategy: "increase-if-necessary"  # (only change a limit when a new version falls outside it)
