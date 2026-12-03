@@ -39,6 +39,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/learn[/]                 pick spells you're owed after levelling up
   [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
   [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
+  [b #7aa2f7]/people[/]                how the people you've met feel about you, and why
   [b #7aa2f7]/inspiration[/]           spend Heroic Inspiration by itself on your next failed roll
   [b #7aa2f7]/help combat[/]           shortcuts for fights, items and rests
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)
@@ -445,6 +446,19 @@ def c_spells(state, dice, arg):
     return Outcome([Event("system", "\n".join(lines))])
 
 
+def c_people(state, dice, arg):
+    if not state.npcs:
+        return Outcome([info("You haven't got to know anyone yet. As you meet people, the GM notes how they feel "
+                             "about you, and it shows here.")])
+    style = {"friendly": "#9ece6a", "indifferent": "dim", "hostile": "#f7768e"}
+    lines = ["[b]People[/b]  [dim](Friendly: Advantage when you try to sway them · Hostile: Disadvantage)[/dim]"]
+    for n in reversed(state.npcs):
+        lines.append(f"  [b]{escape(n.name)}[/b]  [{style[n.attitude]}]{n.attitude.title()}[/]")
+        if n.why:
+            lines.append(f"    [dim]{escape(n.why)}[/dim]")
+    return Outcome([Event("system", "\n".join(lines))])
+
+
 def c_learn(state, dice, arg):
     if state.encounter:
         return Outcome([error("Not during a fight.")])
@@ -555,14 +569,14 @@ def _failed(events: list[Event]) -> bool:
 COMMANDS = {
     "help": c_help, "roll": c_roll, "check": c_check, "save": c_save, "attack": c_attack,
     "cast": c_cast, "use": c_use, "equip": c_equip, "end": c_end, "rest": c_rest,
-    "spells": c_spells, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
+    "spells": c_spells, "people": c_people, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "copy": c_copy, "settings": c_settings,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "rules", "inspiration", "settings"}
+WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "rules", "inspiration", "settings"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",

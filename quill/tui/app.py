@@ -55,6 +55,7 @@ from ..gm_gemini import save_tier as gemini_save_tier
 from ..rules import titled
 from ..state import OLD_SAVE_DIR, SAVE_DIR, GameState, move_old_saves, save_path_for
 
+PEOPLE_SHOWN = 6  # people listed in the side panel (/people lists them all, with why)
 ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🫙", "scroll": "📜",
          "gear": "•"}
 
@@ -240,6 +241,14 @@ class SidePanel(VerticalScroll):
             for q in s.quests:
                 icon, style = {"active": ("◆", "b"), "completed": ("✓", "dim"), "failed": ("✗", "dim")}[q.status]
                 yield Static(f"[{style}]{icon} {escape(q.title)}[/{style}]", classes="row")
+
+        if s.npcs:  # how the people in the story feel about you: the latest changes first
+            yield Static("PEOPLE", classes="section-title")
+            for n in reversed(s.npcs[-PEOPLE_SHOWN:]):
+                style = {"friendly": "#9ece6a", "indifferent": "dim", "hostile": "#f7768e"}[n.attitude]
+                yield Static(f"{escape(_short(n.name, 20))} [{style}]{n.attitude.title()}[/]", classes="row")
+            if len(s.npcs) > PEOPLE_SHOWN:
+                yield Static(f"[dim]…and {len(s.npcs) - PEOPLE_SHOWN} more (/people)[/dim]", classes="row")
 
         title, tip = self.tip()
         yield Static(f"💡 {title}", classes="section-title tip-title")
@@ -1328,7 +1337,8 @@ class DungeonApp(App):
         quick = self.query_one("#quick", Static)
         if s.pending_roll:
             p = s.pending_roll
-            quick.update(f"[b #e0af68]🎲 Roll {titled(p['stat'])} {p['kind']} (DC {p['dc']})[/]  "
+            edge = {1: " with Advantage", -1: " with Disadvantage"}.get(p.get("adv", 0), "")
+            quick.update(f"[b #e0af68]🎲 Roll {titled(p['stat'])} {p['kind']} (DC {p['dc']}){edge}[/]  "
                          "[dim]press Ctrl+R[/dim]")
         elif s.encounter and s.encounter.is_player_turn:
             quick.update(turn_summary(dict(combat.turn_options(s))))

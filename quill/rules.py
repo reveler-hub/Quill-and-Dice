@@ -216,6 +216,8 @@ GLOSSARY = {
     "escape": "If something grapples you, spend your action on an Athletics or Acrobatics check against its escape DC. Caught in a web? Attack the web to break it.",
     "movement": "Each turn you get one move as well as your action: step up to an enemy, back off, or stand up from prone. Dash gives you another.",
     "ability check": "Roll a d20 and add a modifier to see whether you succeed at something uncertain. Meet or beat the DC to succeed.",
+    "attitude": "How someone in the story feels about you: Friendly (inclined to help; you have Advantage when you try to persuade, trick or intimidate them), Indifferent (the usual: no wish to help or hinder) or Hostile (inclined to hinder; Disadvantage on those rolls). What you do changes it, and they remember. /people lists everyone you've met.",
+    "influence": "Getting someone to do something. If it's what they want anyway, they just do it; if it goes against everything they care about, they refuse. If they're unsure, the GM asks for a check that fits how you go about it (Persuasion, Deception, Intimidation, Performance, or Animal Handling for an animal), usually DC 15, with Advantage if they're Friendly and Disadvantage if they're Hostile. If it fails, the same plea won't work on them again for a day.",
     "advantage": "Roll two d20s and keep the higher. Disadvantage: keep the lower. If you have both, they cancel out.",
     "ac": "Armor Class. How hard you are to hit. An attack hits if its roll is equal to or higher than your AC.",
     "attack": "Roll a d20 and add your attack bonus. If that meets the target's AC, roll damage. A natural 20 is a critical hit, which rolls double dice.",

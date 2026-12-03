@@ -94,11 +94,24 @@ class Quest:
     notes: list[str] = field(default_factory=list)
 
 
+ATTITUDES = ("friendly", "indifferent", "hostile")  # (2024 rules: Indifferent is where everyone starts)
+
+
+@dataclass
+class NPC:
+    """How a named character in the story feels about the player, kept by the game so it lasts: the GM changes
+    it when the player gives them reason, and it gives Advantage or Disadvantage on checks to influence them."""
+    name: str
+    attitude: str = "indifferent"  # friendly | indifferent | hostile
+    why: str = ""  # the latest reason, in a few words ("you saved her brother")
+
+
 @dataclass
 class GameState:
     character: Character
     encounter: Encounter | None = None
     quests: list[Quest] = field(default_factory=list)
+    npcs: list[NPC] = field(default_factory=list)  # oldest change first
     companions: list[Companion] = field(default_factory=list)
     location: str = "Unknown"
     day: int = 1
@@ -239,6 +252,9 @@ class GameState:
         active = [q.title for q in self.quests if q.status == "active"]
         if active:
             lines.append("Quests: " + "; ".join(active))
+        if self.npcs:
+            lines.append("People (their attitude toward the player): " + "; ".join(
+                f"{n.name}: {n.attitude}" + (f" ({n.why})" if n.why else "") for n in self.npcs))
         gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")
         slots = ", ".join(f"L{i + 1} {c.slots_left(i + 1)}/{m}" for i, m in enumerate(c.slots_max) if m)
@@ -256,6 +272,7 @@ class GameState:
             "character": self.character.to_dict(),
             "encounter": self.encounter.to_dict() if self.encounter else None,
             "quests": [asdict(q) for q in self.quests],
+            "npcs": [asdict(n) for n in self.npcs],
             "companions": [asdict(c) for c in self.companions],
             "location": self.location, "day": self.day, "minutes": self.minutes,
             "pending_roll": self.pending_roll, "log": self.log,
@@ -274,6 +291,7 @@ class GameState:
             character=Character.from_dict(d["character"]),
             encounter=Encounter.from_dict(d["encounter"]) if d.get("encounter") else None,
             quests=fit_each(Quest, d.get("quests", [])),
+            npcs=[n for n in fit_each(NPC, d.get("npcs", [])) if n.attitude in ATTITUDES],
             companions=fit_each(Companion, d.get("companions", [])),
             location=d.get("location", "Unknown"), day=d.get("day", 1),
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),

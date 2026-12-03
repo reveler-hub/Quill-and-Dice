@@ -1,0 +1,104 @@
+"""How people in the story feel about the hero: kept by the game, shown to the player, and applied to checks to
+influence them (2024 rules: Friendly gives Advantage, Hostile Disadvantage, Indifferent is the default)."""
+
+from quill import commands, gm_tools
+from quill.character import premade
+from quill.dice import Dice
+from quill.gm import SYSTEM_PROMPT
+from quill.state import GameState
+from tests.test_engine import Scripted
+from tests.test_tactics import texts
+
+
+def game(*faces):
+    return GameState(premade("rogue"), location="Millbrook"), Dice(Scripted(list(faces)))
+
+
+def test_the_gm_records_an_attitude_and_changes_it_when_the_player_gives_reason():
+    s, d = game()
+    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly",
+                                                         "why": "you found her brother"})
+    assert "Mara[/b] feels" in texts(events) and "Friendly" in texts(events) and "you found her brother" in texts(events)
+    assert "friendly" in gm
+    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "mara", "attitude": "hostile",
+                                                         "why": "you sold her map"})
+    assert "now feels" in texts(events) and "Hostile" in texts(events) and "was friendly" in gm
+    assert [(n.name, n.attitude, n.why) for n in s.npcs] == [("Mara", "hostile", "you sold her map")]
+    assert "People (their attitude toward the player): Mara: hostile (you sold her map)" in s.summary_for_gm()
+
+
+def test_the_same_attitude_again_just_updates_the_reason_and_the_latest_change_comes_last():
+    s, d = game()
+    for name in ("Mara", "the ferryman"):
+        gm_tools.dispatch(s, d, "set_attitude", {"name": name, "attitude": "friendly", "why": "a kind word"})
+    _, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "Ferryman", "attitude": "friendly",
+                                                        "why": "you paid double"})
+    assert "still Friendly" in texts(events)
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "again"})
+    assert [n.name for n in s.npcs] == ["the ferryman", "Mara"]
+    assert s.npcs[0].why == "you paid double"
+
+
+def test_a_bad_attitude_is_refused():
+    s, d = game()
+    gm, _ = gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "smitten", "why": "x"})
+    assert gm.startswith("error") and not s.npcs
+
+
+def test_attitudes_are_saved_and_a_hand_edited_bad_one_is_left_out(tmp_path):
+    s, d = game()
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    saved = s.to_dict()
+    saved["npcs"].append({"name": "Odd", "attitude": "smitten", "why": ""})
+    back = GameState.from_dict(saved)
+    assert [(n.name, n.attitude, n.why) for n in back.npcs] == [("Mara", "friendly", "you found her brother")]
+
+
+def test_a_friendly_npc_gives_advantage_and_a_hostile_one_disadvantage_on_checks_to_influence_them():
+    s, d = game()
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Captain Holt", "attitude": "hostile", "why": "you lied"})
+    gm, events = gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "persuasion", "dc": 15,
+                                                         "reason": "ask Mara for the key", "npc": "Mara"})
+    assert s.pending_roll["adv"] == 1 and "Mara is Friendly: Advantage" in texts(events) and "Advantage" in gm
+    gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "deception", "dc": 15,
+                                             "reason": "bluff past Holt", "npc": "captain holt"})
+    assert s.pending_roll["adv"] == -1
+
+
+def test_attitude_and_the_gms_own_advantage_cancel_out_and_other_checks_are_untouched():
+    s, d = game()
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Holt", "attitude": "hostile", "why": "you lied"})
+    _, events = gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "intimidation", "dc": 15,
+                                                        "reason": "scare him", "npc": "Holt",
+                                                        "advantage": "advantage"})
+    assert s.pending_roll["adv"] == 0 and "it cancels out" in texts(events)
+    gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "insight", "dc": 15, "reason": "read him",
+                                             "npc": "Holt"})
+    assert s.pending_roll["adv"] == 0  # (Insight reads someone; it doesn't sway them)
+    gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "persuasion", "dc": 15, "reason": "x",
+                                             "npc": "a stranger"})
+    assert s.pending_roll["adv"] == 0  # (someone the game doesn't know: Indifferent)
+
+
+def test_the_roll_itself_uses_the_attitude():
+    s, d = game(4, 17)  # two d20s: Advantage keeps the 17
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "persuasion", "dc": 15, "reason": "the key",
+                                             "npc": "Mara"})
+    out = texts(commands.handle(s, d, "/check").events)
+    assert "17" in out and s.pending_roll is None
+
+
+def test_people_lists_everyone_with_why_newest_first():
+    s, d = game()
+    assert "haven't got to know anyone" in texts(commands.handle(s, d, "/people").events)
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Holt", "attitude": "hostile", "why": "you lied"})
+    out = texts(commands.handle(s, d, "/people").events)
+    assert out.index("Holt") < out.index("Mara") and "you found her brother" in out and "Hostile" in out
+
+
+def test_the_gm_is_told_to_keep_attitudes_and_let_them_last():
+    assert "set_attitude" in SYSTEM_PROMPT and "let it last" in SYSTEM_PROMPT and "npc" in SYSTEM_PROMPT
+    assert any(t["name"] == "set_attitude" for t in gm_tools.TOOLS)

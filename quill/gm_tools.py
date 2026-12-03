@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import re
 
+from rich.markup import escape
+
 from . import actions, combat, journal, rules
 from .rules import titled
 from .data import equipment as E
@@ -18,7 +20,7 @@ from .data import monsters as M
 from .dice import Dice, DiceError
 from .dice import parse as parse_dice
 from .events import Event, error, info
-from .state import GameState, Quest
+from .state import NPC, GameState, Quest
 
 # Stats for a creature not in the monster list (enemies and companions alike).
 CUSTOM_STATS = {"type": "object", "description": "Stats for a creature not in the list.", "properties": {
@@ -43,6 +45,10 @@ TOOLS: list[dict] = [
                                                                      "20 hard, 25 very hard. Never adjust it for the character's bonus."},
             "reason": {"type": "string", "description": "Short reason shown to the player."},
             "advantage": {"type": "string", "enum": ["normal", "advantage", "disadvantage"]},
+            "npc": {"type": "string", "description": "For a check to influence a named NPC (Persuasion, Deception, "
+                                                     "Intimidation, Performance, or Animal Handling for a beast): "
+                                                     "their name. The app applies their attitude: Advantage if "
+                                                     "friendly, Disadvantage if hostile."},
             "on_fail": {"type": "object", "properties": {
                 "damage": {"type": "string", "description": "Dice, e.g. 2d6"},
                 "damage_type": {"type": "string"},
@@ -290,6 +296,23 @@ TOOLS: list[dict] = [
         }, "required": ["title"]},
     },
     {
+        "name": "set_attitude",
+        "description": "Record how a named NPC who matters to the story feels about the player: friendly (views "
+                       "them favorably, predisposed to help), indifferent (the default: no wish to help or hinder) "
+                       "or hostile (views them unfavorably, inclined to hinder). Call it when such an NPC first "
+                       "shows a clear attitude, and whenever the player's choices give them reason to change: help "
+                       "or harm, a promise kept or broken, a lie found out, a threat, a betrayal. The app keeps it "
+                       "(it's in the state every turn), shows it to the player, and applies it to checks to "
+                       "influence them (request_roll's npc).",
+        "input_schema": {"type": "object", "properties": {
+            "name": {"type": "string", "description": "The NPC's name as the player knows it, e.g. \"Mara\" or "
+                                                      "\"the ferryman\"."},
+            "attitude": {"type": "string", "enum": ["friendly", "indifferent", "hostile"]},
+            "why": {"type": "string", "description": "The reason in a few words, shown to the player, e.g. \"you "
+                                                     "saved her brother\"."},
+        }, "required": ["name", "attitude", "why"]},
+    },
+    {
         "name": "rest",
         "description": "The player rests. long: a night's sleep (8 hours, e.g. a room at an inn or a camp) restores "
                        "all HP, spell slots, hit dice and features like Favored Enemy. short: an hour's breather that "
@@ -454,6 +477,12 @@ def _request_roll(state, dice, a):
         if stat not in rules.ABILITIES:
             raise ValueError(f"'{a['stat']}' is not an ability")
     adv = {"advantage": 1, "disadvantage": -1}.get(a.get("advantage", "normal"), 0)
+    swayed = ""  # how the NPC's attitude changes the roll, shown with it
+    npc = _npc(state, a.get("npc") or "")
+    if npc and kind == "check" and stat in INFLUENCE_SKILLS and npc.attitude != "indifferent":
+        adv = max(-1, min(1, adv + (1 if npc.attitude == "friendly" else -1)))
+        swayed = f"{npc.name} is {npc.attitude.title()}: " + ("Advantage" if adv > 0 else "Disadvantage"
+                                                                   if adv < 0 else "it cancels out")
     fail = a.get("on_fail")
     if fail and fail.get("damage"):
         parse_dice(str(fail["damage"]))  # bad dice are an error now, not a crash when the roll fails
@@ -464,9 +493,9 @@ def _request_roll(state, dice, a):
                           "adv": adv, "on_fail": a.get("on_fail")}
     cmd = "/check" if kind == "check" else "/save"
     label = rules.stat_label(*rules.resolve_stat(stat)) if kind == "check" else stat
-    return [Event("system", f"🎲 [b #e0af68]The GM asks for a {label} {kind}[/] (DC {a['dc']}) · {a.get('reason', '')}\n"
-                            f"   [dim]Press Ctrl+R or type {cmd} to roll.[/dim]",
-                  "Waiting for the player to roll" + replaced)]
+    return [Event("system", f"🎲 [b #e0af68]The GM asks for a {label} {kind}[/] (DC {a['dc']}) · {a.get('reason', '')}"
+                            f"{' · ' + escape(swayed) if swayed else ''}\n   [dim]Press Ctrl+R or type {cmd} to roll.[/dim]",
+                  "Waiting for the player to roll" + (f" ({swayed})" if swayed else "") + replaced)]
 
 
 def _cancel_roll(state, dice, a):
@@ -650,6 +679,42 @@ def _update_quest(state, dice, a):
     return events or [info(f"[dim]Quest updated: {q.title}[/dim]", "Quest note added")]
 
 
+INFLUENCE_SKILLS = {"persuasion", "deception", "intimidation", "performance", "animal handling"}
+MAX_NPCS = 40  # (the oldest change is forgotten first)
+_ATTITUDE_STYLE = {"friendly": "#9ece6a", "indifferent": "#a9b1d6", "hostile": "#f7768e"}
+
+
+def _npc(state, name: str):
+    """The NPC the game knows by this name (any case, with or without "the"), or None."""
+    want = re.sub(r"^the\s+", "", name.strip().lower())
+    return next((n for n in state.npcs if re.sub(r"^the\s+", "", n.name.lower()) == want), None) if want else None
+
+
+def _set_attitude(state, dice, a):
+    name, attitude, why = " ".join(a["name"].split()), a["attitude"], " ".join(a.get("why", "").split())
+    if not name:
+        raise ValueError("name is empty")
+    if attitude not in _ATTITUDE_STYLE:
+        raise ValueError(f"attitude should be friendly, indifferent or hostile, not {attitude!r}")
+    npc = _npc(state, name)
+    before = npc.attitude if npc else None
+    if npc:
+        state.npcs.remove(npc)
+    else:
+        npc = NPC(name)
+    npc.attitude, npc.why = attitude, why or npc.why
+    state.npcs.append(npc)  # (the latest change last)
+    del state.npcs[:-MAX_NPCS]
+    shown = f"[b {_ATTITUDE_STYLE[attitude]}]{attitude.title()}[/]"
+    reason = f" · {escape(why)}" if why else ""
+    if before == attitude:
+        return [info(f"[dim]{escape(npc.name)} is still {attitude.title()}{reason}[/dim]",
+                     f"{npc.name} stays {attitude}")]
+    verb = "now feels" if before else "feels"
+    return [info(f"🤝 [b]{escape(npc.name)}[/b] {verb} {shown} toward you{reason}",
+                 f"{npc.name} is {attitude} toward the player now" + (f" (was {before})" if before else ""))]
+
+
 def _teach_spell(state, dice, a):
     from . import spellbook
     return spellbook.copy_spell(state, a["spell"], a["source"], bool(a.get("free")))
@@ -770,6 +835,6 @@ _HANDLERS = {
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
     "grant_inspiration": _grant_inspiration, "companion": _companion, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
-    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest,
+    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude,
     "teach_spell": _teach_spell,
 }

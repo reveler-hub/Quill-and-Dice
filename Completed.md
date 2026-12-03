@@ -394,3 +394,4 @@ Everything finished from the fix list (`TODO.md`), newest first.
 - ✅ GM `rest` tool, so long rests restore slots and features.
 - ✅ Underscored names from the GM ("sleight_of_hand").
 - ✅ Licence changed from MIT to GPL-3.0-or-later (from 0.1.5): the GPL text in LICENSE; NOTICE has the copyright line, the note that versions up to 0.1.4 were MIT, and the SRD 5.2.1 attribution (with its folder corrected to quill/data/).
+- ✅ NPC attitudes (2024 rules: Friendly, Indifferent, Hostile): the GM records them with set_attitude and is told to let them last; the game keeps them (in every turn's state, so they survive recaps), shows them under PEOPLE and in /people, and gives Advantage/Disadvantage on checks to influence them (request_roll's npc). Idea from a r/Solo_Roleplaying thread about AI GMs going easy on players.

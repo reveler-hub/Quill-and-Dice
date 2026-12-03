@@ -43,6 +43,9 @@ be talked into things. So the GM never touches the numbers:
 - **Difficulty is fair.** How hard a task is (its DC) depends on the task, never on your character's bonus, so
   your strengths really feel strong.
 - **Rewards are earned in the story.** Asking the GM for 1,000 gold, or telling it you rolled a 20, won't work.
+- **People remember.** How each person you meet feels about you (Friendly, Indifferent or Hostile) is kept by
+  the game, not left to the AI's memory, and it lasts until you give them a reason to change. Trying to win over
+  a Friendly person gets Advantage; a Hostile one, Disadvantage. `/people` lists everyone you've met, and why.
 
 ## The rules
 
@@ -164,6 +167,7 @@ Anything you type without a `/` is what your hero says or does, and it goes to t
 | `/check stealth`, `/roll 2d6` | roll a check, or any dice |
 | `/attack goblin`, `/cast fire bolt at goblin` | fight |
 | `/end` (or F2) | end your turn in a fight |
+| `/people` | how the people you've met feel about you, and why |
 | `/rest short`, `/rest long` | rest to heal (the GM says if it's safe) |
 | `/newgame`, `/load` | start another hero, or switch between saved games |
 
