@@ -4,6 +4,7 @@ import asyncio
 import signal
 
 import pytest
+from rich.text import Text
 
 import quill.state as st
 import quill.tui.app as appmod
@@ -265,3 +266,16 @@ def test_indented_lines_keep_their_indent_when_they_wrap():
     lines = console.export_text().splitlines()
     assert lines[0] == "Title" and all(line.startswith("  ") for line in lines[1:])
     assert appmod.hanging("no indent here") == "no indent here"
+
+
+def test_your_turn_hints_are_things_to_say_not_slash_commands():
+    say = appmod._say
+    assert say("/attack goblin warrior 2 (2 more attacks)") == "I attack <enemy name>"
+    assert say("/cast fire bolt at goblin warrior 2") == "I cast <spell name>"
+    assert say("/use potion") == "I drink a potion"
+    assert say("/move away (enemies in reach get a free attack)") == "I move away (enemies in reach get a free attack)"
+    assert say("/dodge") == "I dodge (harder to hit)"
+    assert appmod.fmt_say("I attack <enemy name>") == "  I attack [dim]enemy name[/dim]"
+    summary = appmod.turn_summary({"Action": ["/attack goblin", "/cast fire bolt at goblin"], "Move": ["/move away"]})
+    plain = Text.from_markup(summary).plain
+    assert plain.startswith("Your turn: attack, cast a spell or move. Say what you do.") and "/" not in plain

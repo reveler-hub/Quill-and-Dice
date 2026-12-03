@@ -198,15 +198,16 @@ class SidePanel(VerticalScroll):
                         yield Static(f"[dim]    {escape(', '.join(cb.conditions))}[/dim]", classes="combatant")
             if enc.is_player_turn:
                 yield Static("YOUR TURN", classes="section-title turn-title")
+                yield Static("[dim]Say what you do, in your own words:[/dim]", classes="row")
                 options = dict(combat.turn_options(s))
                 for part in ("Action", "Bonus action", "Move"):
                     if part in options:
                         yield Static(f"[#9ece6a]●[/] [b]{part}[/b]", classes="row")
-                        shapes = list(dict.fromkeys(_template(c) for c in options[part]))
-                        yield Static("\n".join(fmt_template(t) for t in shapes), classes="turn-cmds")
+                        said = list(dict.fromkeys(_say(c) for c in options[part]))
+                        yield Static("\n".join(fmt_say(t) for t in said), classes="turn-cmds")
                     else:
                         yield Static(f"[dim]○ {part} (used)[/dim]", classes="row")
-                yield Static(f"{fmt_command('/end')} [dim]when you're done[/dim]", classes="row")
+                yield Static("[dim]Shortcuts: /help combat[/dim]", classes="row")
 
         if s.companions and not enc:
             yield Static("COMPANIONS", classes="section-title")
@@ -269,40 +270,46 @@ class SidePanel(VerticalScroll):
         return key.upper(), rules.GLOSSARY[key]
 
 
-# How each command is shown under YOUR TURN: the general shape, with what to fill in.
-_SHAPES = [("/attack ", "/attack <Enemy Name>"), ("/offhand ", "/offhand <Enemy Name>"),
-           ("/throw ", "/throw <Item> at <Enemy Name>"), ("/cast ", "/cast <Spell Name>"), ("/use ", "/use <Item>"),
-           ("/move away", "/move away"), ("/move ", "/move <Enemy Name>"),
-           ("/feature spark ", "/feature spark <Enemy Name>"), ("/feature jaunt", "/feature jaunt")]
+# How each command is shown under YOUR TURN: as something to say, in the player's own words, with what to fill in
+# (new players read the panel as how to play, so it doesn't teach slash commands; /help combat lists those).
+_SAY = [("/attack ", "I attack <enemy name>"), ("/offhand ", "I attack with my other weapon"),
+        ("/throw ", "I throw <item> at <enemy name>"), ("/cast ", "I cast <spell name>"),
+        ("/use spell scroll", "I read a spell scroll"), ("/use potion", "I drink a potion"), ("/use ", "I use <item>"),
+        ("/move away", "I move away"), ("/move ", "I move to <enemy name>"), ("/escape", "I break free (of the grapple)"),
+        ("/dodge", "I dodge (harder to hit)"), ("/dash", "I dash (move twice as far)"),
+        ("/disengage", "I disengage (back off safely)"), ("/hide", "I hide"), ("/stand", "I stand up"),
+        ("/feature spark ", "I use Divine Spark on <enemy name>"), ("/feature breath", "I use my breath weapon"),
+        ("/feature second wind", "I use Second Wind"), ("/feature steady aim", "I use Steady Aim"),
+        ("/feature adrenaline rush", "I use Adrenaline Rush"), ("/feature jaunt", "I use Cloud's Jaunt")]
 
 
-def _template(cmd: str) -> str:
-    """'/attack goblin warrior (2 more attacks)' -> '/attack <Enemy Name>'; '/dodge' stays '/dodge'."""
-    cmd = cmd.partition(" (")[0]
-    return next((shape for prefix, shape in _SHAPES if cmd.startswith(prefix) or cmd == prefix.strip()), cmd)
+def _say(cmd: str) -> str:
+    """'/attack goblin warrior (2 more attacks)' -> 'I attack <enemy name>'; '/move away (enemies in reach get a free
+    attack)' keeps its note: 'I move away (enemies in reach get a free attack)'."""
+    bare, _, note = cmd.partition(" (")
+    said = next((say for prefix, say in _SAY if bare.startswith(prefix) or bare == prefix.strip()), cmd)
+    if said == "I move away" and note:
+        said += f" ({note}"
+    return said
 
 
-def fmt_template(text: str) -> str:
-    """The command in blue, the parts to fill in dimmed: '/attack <Enemy Name>'."""
-    out = escape(text)
-    for hole in re.findall(r"<[^<>]+>", text):
-        out = out.replace(escape(hole), f"[/][dim]{escape(hole[1:-1])}[/dim][#7aa2f7]")
-    return f"  [#7aa2f7]{out}[/]"
+def fmt_say(text: str) -> str:
+    """What to say in plain text, the parts to fill in and the notes dimmed: 'I attack [dim]enemy name[/dim]'."""
+    said, _, note = text.partition(" (")
+    out = escape(said)
+    for hole in re.findall(r"<[^<>]+>", said):
+        out = out.replace(escape(hole), f"[dim]{escape(hole[1:-1])}[/dim]")
+    return f"  {out}" + (f" [dim]({escape(note)}[/dim]" if note else "")
 
 
-def _verb(cmd: str) -> str:
-    """'/cast hunter's mark at goblin warrior (free)' -> "/cast hunter's mark"; '/attack goblin' -> '/attack'."""
-    cmd = cmd.partition(" (")[0].partition(" at ")[0]
-    word = cmd.split()[0] if cmd.startswith("/") else cmd
-    return word if word in ("/attack", "/move", "/offhand", "/throw") else cmd
-
-
-def fmt_command(text: str) -> str:
-    """'/move away (enemies in reach get a free attack)' -> the command highlighted, the note dimmed."""
-    cmd, _, note = text.partition(" (")
-    if not cmd.startswith("/"):
-        return f"[dim]{escape(text)}[/dim]"
-    return f"[#7aa2f7]{escape(cmd)}[/]" + (f" [dim]({escape(note)}[/dim]" if note else "")
+def turn_summary(options: dict[str, list[str]]) -> str:
+    """The bar under the story on the player's turn: 'Your turn: attack, cast a spell or move. Say what you do.'"""
+    cmds = [c for part in ("Action", "Bonus action", "Move") for c in options.get(part, [])]
+    bits = [word for word, prefix in (("attack", "/attack"), ("cast a spell", "/cast"), ("move", "/move"))
+            if any(c.startswith(prefix) for c in cmds)]
+    ideas = (", ".join(bits[:-1]) + " or " + bits[-1]) if len(bits) > 1 else "".join(bits)
+    return (f"[b]Your turn:[/b] {ideas}. Say what you do." if ideas else "[b]Your turn.[/b] Say what you do.") + \
+        "  [dim](ideas on the right)[/dim]"
 
 
 def low_hp_tip(c) -> str:
@@ -1324,11 +1331,7 @@ class DungeonApp(App):
             quick.update(f"[b #e0af68]🎲 Roll {titled(p['stat'])} {p['kind']} (DC {p['dc']})[/]  "
                          "[dim]press Ctrl+R[/dim]")
         elif s.encounter and s.encounter.is_player_turn:
-            short = {"Action": "Action", "Bonus action": "Bonus", "Move": "Move"}
-            bits = [f"{short[part]} {fmt_command(_verb(cmds[0]))}"
-                    for part, cmds in combat.turn_options(s) if part in short]
-            quick.update("Your turn: " + "  ·  ".join(bits + [fmt_command("/end")])
-                         + "  [dim](more on the right)[/dim]")
+            quick.update(turn_summary(dict(combat.turn_options(s))))
         else:
             quick.update("Quick: [b #7aa2f7]/roll 1d20[/]  [b #7aa2f7]/check perception[/]  "
                          "[b #7aa2f7]/rest short[/]  [b #7aa2f7]/rules[/]  [b #7aa2f7]/help[/]")
