@@ -131,6 +131,8 @@ each model (roughly 8 to 10 turns), and Google may use what you send to improve 
 if your key is a free one. The game starts with the best Gemini model your key can use, and moves down to the
 next one when a model is busy or its daily limit is used up.
 
+Note: Google doesn't want third-party apps offering a way to sign in to Gemini with your Google account, so an API key is the only option.
+
 **Local models.** Play with a model running on your own computer, or another one at home. It's free and private.
 
 1. If you don't have one yet, install a model that fits your computer or server, the way you prefer: Ollama, LM
