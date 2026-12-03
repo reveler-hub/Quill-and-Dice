@@ -1,5 +1,10 @@
 # Quill & Dice
 
+[![PyPI](https://img.shields.io/pypi/v/quill-and-dice)](https://pypi.org/project/quill-and-dice/)
+[![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Freveler-hub%2FQuill-and-Dice%2Fmain%2Fpyproject.toml&query=%24.project%5B'requires-python'%5D&label=python)](https://www.python.org/downloads/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/reveler-hub/Quill-and-Dice/tests.yml?branch=main&label=tests)](https://github.com/reveler-hub/Quill-and-Dice/actions/workflows/tests.yml)
+[![License](https://img.shields.io/github/license/reveler-hub/Quill-and-Dice)](LICENSE)
+
 A single-player fantasy roleplaying game in your terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini or a Local model as the Game Master.
 
 <img width="1905" height="926" alt="Quill-and-Dice" src="https://github.com/user-attachments/assets/53636915-87fe-42ad-a175-917f6b96fd12" />
