@@ -241,7 +241,7 @@ def test_how_the_game_was_installed_decides_how_it_updates(tmp_path, monkeypatch
     monkeypatch.setattr(updates, "PROJECT", project)
     monkeypatch.setattr(updates.sys, "prefix", str(env))
     assert updates.how_installed() is None and updates.update_steps() is None
-    assert "github.com" in updates.by_hand()
+    assert updates.by_hand() == "see https://github.com/reveler-hub/Quill-and-Dice"
     (env / "uv-receipt.toml").write_text("[tool]\n")  # installed with uv
     monkeypatch.setattr(updates, "_find_uv", lambda: "/home/me/.local/bin/uv")
     assert updates.how_installed() == "uv"
