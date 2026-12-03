@@ -108,3 +108,13 @@ def test_false_life_and_ray_of_sickness():
 def test_forest_gnomes_speak_with_animals_proficiency_times():
     s, _ = hero("gnome", "forest gnome", "fighter", 5)
     assert s.character.resource_max("speak with animals (free)") == 3
+
+
+def test_spells_are_listed_by_level_with_each_description_under_its_name():
+    s, d = hero("elf", "high elf", "wizard", 5)
+    text = texts(commands.handle(s, d, "/spells").events)
+    headings = [text.index(h) for h in ("Slots", "Cantrips", "Level 1", "Level 2", "Level 3")]
+    assert headings == sorted(headings)
+    lines = text.splitlines()
+    fireball = next(i for i, line in enumerate(lines) if "Fireball" in line)
+    assert lines[fireball].startswith("  ") and lines[fireball + 1].startswith("    A bead of fire")

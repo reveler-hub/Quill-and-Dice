@@ -11,8 +11,10 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from rich.console import Group
 from rich.errors import MarkupError
 from rich.markup import escape, render
+from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
 from textual import work
@@ -329,6 +331,18 @@ def safe_markup(text: str) -> str:
         return escape(text)
 
 
+def hanging(text: str) -> str | Group:
+    """Lines that start with spaces keep that indent when they wrap (/help, /spells), instead of the wrapped part
+    going back to the left edge, where it would hide the next command or spell name."""
+    if not text.startswith(" ") and "\n " not in text:
+        return text
+    lines = []
+    for line in render(text).split("\n", allow_blank=True):
+        n = len(line.plain) - len(line.plain.lstrip(" "))
+        lines.append(Padding(line[n:], (0, 0, 0, n)) if n else line)
+    return Group(*lines)
+
+
 class StoryLog(VerticalScroll):
     def on_mount(self) -> None:
         self.anchor()  # stay pinned to the newest text as the story grows
@@ -340,11 +354,11 @@ class StoryLog(VerticalScroll):
         elif kind == "player":
             w = Static(f"[b]🧝 You[/b]\n{text}", classes="msg msg-player")
         elif kind in ("roll", "combat", "levelup"):
-            w = Static(text, classes=f"msg-{kind}")
+            w = Static(hanging(text), classes=f"msg-{kind}")
         elif kind == "error":
-            w = Static(text, classes="msg-error")
+            w = Static(hanging(text), classes="msg-error")
         else:
-            w = Static(text, classes="msg-info")
+            w = Static(hanging(text), classes="msg-info")
         self.mount(w)
         self.scroll_end(animate=False)
 

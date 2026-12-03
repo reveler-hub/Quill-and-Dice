@@ -254,3 +254,14 @@ def test_the_offline_notice_says_why_but_stays_out_of_the_story(saves, monkeypat
     assert len(notes) == 2 and all("not logged in" in t for t in notes) and "nobody hears that" in notes[1]
     log = app.state.log  # (what gets saved)
     assert not any("offline" in e["text"] for e in log) and log[-1]["text"] == "hello there"
+
+
+def test_indented_lines_keep_their_indent_when_they_wrap():
+    from rich.console import Console, Group
+    out = appmod.hanging("[b]Title[/b]\n  [b]/spells[/]  your spells and slots, and a lot more words to wrap")
+    assert isinstance(out, Group)
+    console = Console(width=30, record=True)
+    console.print(out)
+    lines = console.export_text().splitlines()
+    assert lines[0] == "Title" and all(line.startswith("  ") for line in lines[1:])
+    assert appmod.hanging("no indent here") == "no indent here"
