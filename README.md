@@ -7,6 +7,8 @@
 
 A single-player fantasy roleplaying game in your terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini or a Local model as the Game Master.
 
+For players aged 13 and up: the adventures include fantasy combat and danger.
+
 <img width="2293" height="1232" alt="Quill-and-Dice-vid" src="https://github.com/user-attachments/assets/79d02a59-d00d-4126-934f-24493e1523cc" />
 
 
