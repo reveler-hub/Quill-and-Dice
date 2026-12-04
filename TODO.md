@@ -35,6 +35,17 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
   Warlock's Pact Magic slots work differently (few slots, back on a short rest). One class per release, each
   with tests. Rough order, simplest first: Barbarian (Rage), Paladin, Sorcerer, Druid, Bard, Monk, Warlock.
 
+- **ChatGPT (OpenAI) support.** Players ask for it (first request: r/DnDwithAI). Two ways in:
+  - *Sign in with ChatGPT*: OpenAI's official route for open-source and locally run apps (a preview since
+    DevDay, Sep 2026). The player's Go, Plus, Pro or Business plan pays, with no API key; ChatGPT Free can sign
+    in but has no allowance. OAuth with PKCE and a localhost redirect, then the Responses API (stream on,
+    store off); tool calling works (tools grouped in namespaces). Terms: the app is free to use, login tokens
+    are stored only on the player's computer, sign-in shows the app's own name, OpenAI names and logos only as
+    authorised, no background requests without consent. Read the full terms and Usage Policies first.
+  - *API key*: pay-as-you-go prepaid credits ($5 minimum), no free allowance. Would sit beside the Gemini key
+    option; the local backend already speaks OpenAI's format.
+  Either way, playtest that its models use the GM tools reliably (rolls, combat, attitudes).
+
 ## Low
 
 - **Ideas for what to do, outside combat.** New players can freeze at "What do you do?". Like the YOUR TURN
