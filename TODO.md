@@ -8,6 +8,12 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
+- **Test levelling up: can XP be farmed?** Combat XP is automatic, but the GM can also award story XP
+  (`award_xp`), capped only at one level's worth per reply. Playtest the trick that worked in Echoing Halls:
+  question the same NPC over and over, and keep "pushing the story" with small talk, then see whether the GM
+  hands out XP each time. If it does, tighten it, e.g. a cap per in-game day or per scene, story XP only with a
+  quest step or a real milestone, and a GM instruction that talking isn't an achievement by itself.
+
 - **Genders or custom.** The hero has no gender or pronouns, so when characters talk *about* the hero ("she's
   the one who…"), the GM guesses from the name. Ask when a hero is made (he, she, they, or type your own),
   show it on the sheet, keep it in the save, and give it to the GM. Premade heroes need one too, and old saves
