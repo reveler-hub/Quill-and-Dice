@@ -8,6 +8,11 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
+- **Genders or custom.** The hero has no gender or pronouns, so when characters talk *about* the hero ("she's
+  the one who…"), the GM guesses from the name. Ask when a hero is made (he, she, they, or type your own),
+  show it on the sheet, keep it in the save, and give it to the GM. Premade heroes need one too, and old saves
+  need a sensible default (ask once, or "they"). Seen in another solo AI RPG (Echoing Halls), which asks.
+
 ## Low
 
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
