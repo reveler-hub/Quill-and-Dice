@@ -20,6 +20,12 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
+- **Ideas for what to do, outside combat.** New players can freeze at "What do you do?". Like the YOUR TURN
+  hints in combat, offer two or three short ideas that fit the scene ("Ask whose sign that is", "Follow the
+  tracks"), as plain sentences to type or adapt, not buttons the story is limited to. The GM would suggest them
+  with each reply (a tool, so they're kept apart from the narration); easy to switch off in settings for
+  players who'd rather not see them. Seen in Echoing Halls, which shows three as buttons under each reply.
+
 - **Backstory.** An optional few sentences about the hero's past (where they're from, someone they lost, what
   they're running from), asked when a hero is made and editable later. Kept in the save and given to the GM,
   told to weave it into the story now and then (an old friend turns up, a rumour about their home) without
