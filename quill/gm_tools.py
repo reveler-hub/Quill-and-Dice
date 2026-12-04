@@ -493,7 +493,8 @@ def _request_roll(state, dice, a):
                           "adv": adv, "on_fail": a.get("on_fail")}
     cmd = "/check" if kind == "check" else "/save"
     label = rules.stat_label(*rules.resolve_stat(stat)) if kind == "check" else stat
-    return [Event("system", f"🎲 [b #e0af68]The GM asks for a {label} {kind}[/] (DC {a['dc']}) · {a.get('reason', '')}"
+    article = "an" if label[:1].lower() in "aeiou" else "a"
+    return [Event("system", f"🎲 [b #e0af68]The GM asks for {article} {label} {kind}[/] (DC {a['dc']}) · {a.get('reason', '')}"
                             f"{' · ' + escape(swayed) if swayed else ''}\n   [dim]Press Ctrl+R or type {cmd} to roll.[/dim]",
                   "Waiting for the player to roll" + (f" ({swayed})" if swayed else "") + replaced)]
 
