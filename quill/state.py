@@ -166,6 +166,11 @@ class GameState:
                                                        if helpers else "")
         return rules.xp_budget(self.character.level, 1 + 0.5 * len(helpers)), who
 
+    def enemy_limit(self) -> int:
+        """The most enemies that can fight at once: 6 against a hero alone, 3 more for each companion who can
+        still fight, never more than 12. A crowd is deadlier than its XP suggests against a small party."""
+        return min(6 + 3 * sum(1 for c in self.companions if not c.down), 12)
+
     def spell_time_left(self) -> str:
         """How long the concentration spell has left, e.g. '7 rounds left' or '42 minutes left'."""
         c, enc = self.character, self.encounter
@@ -225,7 +230,8 @@ class GameState:
             lines.append(f"Active effects: {', '.join(active)}")
         if not self.encounter:
             (low, moderate, high), who = self.fight_budget()
-            lines.append(f"Fight XP budget ({who}): Low {low}, Moderate {moderate}, High {high}")
+            lines.append(f"Fight XP budget ({who}): Low {low}, Moderate {moderate}, High {high}; "
+                         f"at most {self.enemy_limit()} enemies at once")
         lines.append(f"Where: {self.location}. {self.time_str}."
                      + (" There are places to hide here." if self.cover else ""))
         if self.encounter:

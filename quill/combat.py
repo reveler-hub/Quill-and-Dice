@@ -138,6 +138,17 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
             m.range = rng
             new.append(m)
 
+    fighting = sum(1 for c in enc.enemies() if c.active) if joining else 0
+    limit = state.enemy_limit()
+    if fighting + len(new) > limit:
+        helpers = sum(1 for c in state.companions if not c.down)
+        side = "a hero alone" if not helpers else f"the hero and {helpers} companion{'s' if helpers > 1 else ''}"
+        still = f" ({fighting} are still fighting)" if joining else ""
+        return [error(f"Too many enemies: at most {limit} can fight {side} at once{still}, and this would make "
+                      f"{fighting + len(new)}. A crowd of weak monsters is deadlier than its XP suggests. "
+                      "Use fewer, tougher ones (a leader, a stronger kind), or keep the rest out of the fight "
+                      "for now (they hold back, guard the door, arrive once others fall).")]
+
     events: list[Event] = []
     if not joining:
         state.character.spell_swaps = 0  # prepared spells are changed as you rest, not kept for a fight
