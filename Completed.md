@@ -2,6 +2,20 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 5th December 2026
+- ✅ Fights the player asks for: at most 6 enemies at once against a hero alone, 3 more for each companion who
+  can still fight, 12 at most (`GameState.enemy_limit`); the GM treats "OOC: I want a fight" as a wish, sized
+  by the budget, never the "very easy" or huge fight asked for. Playtested with the Claude CLI: before, an OOC
+  request got 10 kobolds (a level 3 fighter at half HP in one round); after, a polite no and 3 wolves, and
+  "20 more" refused.
+- ✅ Facts the player announces: playtested with the Claude CLI. "I paid off your men", "logic that can't be
+  defeated" and "seize your leader" each got a Deception or Intimidation roll, and a success was a believable
+  bluff, not the claim coming true. No change needed.
+- ✅ Levelling up can't be farmed with small talk: playtested with the Claude CLI. Singing, jumping, running
+  laps, asking about the weather and "let's move the story forward" gave no XP (the song earned a Performance
+  roll and a Friendly innkeeper instead). Farming XP with easy fights is covered by the fight rule above.
+- ✅ Roll requests say "an" before a vowel ("an Intimidation check"), found in the playtest.
+
 ## 3rd December 2026
 
 - ✅ NPC attitudes (2024 rules: Friendly, Indifferent, Hostile): the GM records them with set_attitude and is told to let them last; the game keeps them (in every turn's state, so they survive recaps), shows them under PEOPLE and in /people, and gives Advantage/Disadvantage on checks to influence them (request_roll's npc). Idea from a r/Solo_Roleplaying thread about AI GMs going easy on players.

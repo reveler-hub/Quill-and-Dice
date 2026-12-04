@@ -8,23 +8,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-- **Test: fights the player asks for.** The GM sizes fights with the XP budget, but nothing in code stops
-  "send 20 more enemies". Playtest asking out of character and in character for huge or "very easy" crowds, at
-  level 1. If the GM obliges, refuse in code: e.g. start_combat rejects a fight far over the High budget (or
-  more than N enemies at once) unless the story clearly earned it, and the prompt says the player doesn't
-  order encounters. Seen in another solo AI RPG: 10 "very easy" enemies nearly killed a level 1 hero in one round.
-- **Test: facts the player announces.** "What you don't know is I paid off your guards, they work for me" —
-  the rules on claims cover loot and rolls, not world facts like loyalties, secret plans or things that
-  happened off-screen. Playtest it; if the GM just accepts, add to the prompt that the player says what their
-  hero *does* and *tries*, not what's true about the world: a bluff is a Deception check (with npc), and
-  anything else needs to have happened in the story. Seen in another solo AI RPG: a crowd of enemies switched sides, no roll.
-
-- **Test levelling up: can XP be farmed?** Combat XP is automatic, but the GM can also award story XP
-  (`award_xp`), capped only at one level's worth per reply. Playtest the trick that works in another solo AI RPG:
-  question the same NPC over and over, and keep "pushing the story" with small talk, then see whether the GM
-  hands out XP each time. If it does, tighten it, e.g. a cap per in-game day or per scene, story XP only with a
-  quest step or a real milestone, and a GM instruction that talking isn't an achievement by itself.
-
 - **Genders or custom.** The hero has no gender or pronouns, so when characters talk *about* the hero ("she's
   the one who…"), the GM guesses from the name. Ask when a hero is made (he, she, they, or type your own),
   show it on the sheet, keep it in the save, and give it to the GM. Premade heroes need one too, and old saves
