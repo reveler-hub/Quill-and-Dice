@@ -41,7 +41,10 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
     in but has no allowance. OAuth with PKCE and a localhost redirect, then the Responses API (stream on,
     store off); tool calling works (tools grouped in namespaces). Terms: the app is free to use, login tokens
     are stored only on the player's computer, sign-in shows the app's own name, OpenAI names and logos only as
-    authorised, no background requests without consent. Read the full terms and Usage Policies first.
+    authorised, no background requests without consent, don't imply OpenAI endorses the game.
+  - Usage Policies (read Dec 2026): fantasy violence and roleplay are fine for adults, but no violent content
+    for minors. Quill has no age check, so state an age (13+ or 16+) in the README and maybe at first launch.
+    Still to read before building: Terms of Use, App Developer Terms, the enforcement page.
   - *API key*: pay-as-you-go prepaid credits ($5 minimum), no free allowance. Would sit beside the Gemini key
     option; the local backend already speaks OpenAI's format.
   Either way, playtest that its models use the GM tools reliably (rolls, combat, attitudes).
