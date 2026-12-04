@@ -1,4 +1,4 @@
-# Quill & Dice
+<img src="https://raw.githubusercontent.com/reveler-hub/Quill-and-Dice/main/assets/banner.jpg" alt="Quill &amp; Dice: a solo AI-GM tabletop RPG" width="100%">
 
 [![PyPI](https://img.shields.io/pypi/v/quill-and-dice)](https://pypi.org/project/quill-and-dice/)
 [![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Freveler-hub%2FQuill-and-Dice%2Fmain%2Fpyproject.toml&query=%24.project%5B'requires-python'%5D&label=python)](https://www.python.org/downloads/)
