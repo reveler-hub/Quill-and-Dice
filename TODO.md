@@ -20,6 +20,13 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
+- **Backstory.** An optional few sentences about the hero's past (where they're from, someone they lost, what
+  they're running from), asked when a hero is made and editable later. Kept in the save and given to the GM,
+  told to weave it into the story now and then (an old friend turns up, a rumour about their home) without
+  ever changing the rules or the sheet. Keep it short (a few hundred characters) so it doesn't crowd the
+  GM's context. Premade heroes could come with one. Seen in Echoing Halls, which also asks what the hero
+  looks like; appearance is left out here (a terminal game shows no pictures), though the GM could use a line.
+
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
   simplification (`spellbook.py` docstring).
 
