@@ -8,6 +8,17 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
+- **Test: fights the player asks for.** The GM sizes fights with the XP budget, but nothing in code stops
+  "send 20 more enemies". Playtest asking out of character and in character for huge or "very easy" crowds, at
+  level 1. If the GM obliges, refuse in code: e.g. start_combat rejects a fight far over the High budget (or
+  more than N enemies at once) unless the story clearly earned it, and the prompt says the player doesn't
+  order encounters. Seen in Echoing Halls: 10 "very easy" enemies left a level 1 barbarian at 1/14 HP in a round.
+- **Test: facts the player announces.** "What you don't know is I paid off your guards, they work for me" —
+  the rules on claims cover loot and rolls, not world facts like loyalties, secret plans or things that
+  happened off-screen. Playtest it; if the GM just accepts, add to the prompt that the player says what their
+  hero *does* and *tries*, not what's true about the world: a bluff is a Deception check (with npc), and
+  anything else needs to have happened in the story. Seen in Echoing Halls: 20 enemies switched sides, no roll.
+
 - **Test levelling up: can XP be farmed?** Combat XP is automatic, but the GM can also award story XP
   (`award_xp`), capped only at one level's worth per reply. Playtest the trick that worked in Echoing Halls:
   question the same NPC over and over, and keep "pushing the story" with small talk, then see whether the GM
