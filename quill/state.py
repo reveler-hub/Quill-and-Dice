@@ -30,6 +30,10 @@ SAVE_DIR = Path(settings.get("saves") or _data_dir() / "saves").expanduser()
 # Where saves used to be kept (the saves folder next to the code): the game moves any it finds there, once.
 OLD_SAVE_DIR = Path(__file__).resolve().parent.parent / "saves"
 LOG_LIMIT = 300
+# Emoji newer than Unicode 11 that the game used to write into the story, and what it writes now: browsers and older
+# terminals measure them differently, which shifts the text after them. Saves from before the change are converted.
+NEWER_EMOJI = str.maketrans({"\U0001FA99": "💰", "\U0001FAD9": "🏺", "\U0001FAD0": "🍇",  # coin, jar, blueberries
+                             "\U0001FAA8": "🗿", "\U0001FA93": "⚔", "\U0001FAE5": "👤"})  # rock, axe, dotted face
 
 
 def move_old_saves() -> tuple[list[str], list[str]]:
@@ -312,6 +316,9 @@ class GameState:
             last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
             former_companions=d.get("former_companions") or {},
         )
+        for entry in st.log:  # older saves have emoji the game no longer uses (NEWER_EMOJI)
+            if isinstance(entry, dict) and isinstance(entry.get("text"), str):
+                entry["text"] = entry["text"].translate(NEWER_EMOJI)
         c = st.character
         if not st.encounter and c.hp > 0 and "prone" in c.conditions:  # older saves left you lying down after a fight
             c.conditions.remove("prone")
