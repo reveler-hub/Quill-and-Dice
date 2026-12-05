@@ -642,7 +642,7 @@ def _change_inventory(state, dice, a):
         if gold > 0:
             state.gm_reply["gold"] = state.gm_reply.get("gold", 0) + gold
         verb = "Gained" if cp > 0 else "Spent"
-        events.append(info(f"🪙 {verb} {abs(gold):g} gp · now {ch.gold_str}", f"PC gold now {ch.gold_str}"))
+        events.append(info(f"💰 {verb} {abs(gold):g} gp · now {ch.gold_str}", f"PC gold now {ch.gold_str}"))
     return events or [error("Nothing to change.")]
 
 

@@ -1082,7 +1082,7 @@ def _wither_goodberries(state: GameState) -> list[Event]:
             gone += n
     if not gone:
         return []
-    return [info(f"[dim]🫐 {gone} goodberr{'y' if gone == 1 else 'ies'} wither: their magic has run out.[/dim]",
+    return [info(f"[dim]🍇 {gone} goodberr{'y' if gone == 1 else 'ies'} wither: their magic has run out.[/dim]",
                  f"{gone} goodberries withered")]
 
 

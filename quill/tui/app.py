@@ -56,7 +56,7 @@ from ..rules import titled
 from ..state import OLD_SAVE_DIR, SAVE_DIR, GameState, move_old_saves, save_path_for
 
 PEOPLE_SHOWN = 6  # people listed in the side panel (/people lists them all, with why)
-ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🫙", "scroll": "📜",
+ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🏺", "scroll": "📜",
          "gear": "•"}
 
 
@@ -243,7 +243,7 @@ class SidePanel(VerticalScroll):
             qty = f" ×{item.qty}" if item.qty > 1 else ""
             eq = " [#e0af68](equipped)[/]" if equipped else ""
             yield Static(f"{ICONS[kind]} {escape(titled(item.name))}[dim]{qty}[/dim]{eq}", classes="row")
-        yield Static(f"[dim]🪙 {c.gold_str}[/dim]", classes="row")
+        yield Static(f"[dim]💰 {c.gold_str}[/dim]", classes="row")
 
         if s.quests:
             yield Static("QUESTS", classes="section-title")

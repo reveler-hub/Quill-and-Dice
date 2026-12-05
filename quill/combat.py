@@ -960,7 +960,7 @@ def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]],
         return []
     big = total >= 10 or total >= ch.hp
     left = ch.uses_left("giant ancestry")
-    if actions.choose("🪨 Stone's Endurance",
+    if actions.choose("🗿 Stone's Endurance",
                       f"{who} hits you for {total} damage (you have {ch.hp} HP"
                       + (", so this would drop you" if total >= ch.hp else "") + f"). Use your reaction to reduce it "
                       f"by 1d12{signed(ch.mod('CON'))}? You have {left} use{'s' if left > 1 else ''} left until a "
@@ -974,7 +974,7 @@ def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]],
         take = min(a, cut)
         dealt[i] = (a - take, kind)
         cut -= take
-    return [Event("roll", f"   🪨 Stone's Endurance · {r.detail()} less damage", "PC used Stone's Endurance")]
+    return [Event("roll", f"   🗿 Stone's Endurance · {r.detail()} less damage", "PC used Stone's Endurance")]
 
 
 def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
@@ -1550,7 +1550,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if mastery == "cleave" and cleave and not ranged and enc.once_per_turn("cleave"):
         second = next((e for e in enc.close_enemies() if e is not t), None)
         if second:
-            events.append(Event("combat", f"   🪓 Cleave! Your swing carries on into {second.name}.", "Cleave"))
+            events.append(Event("combat", f"   ⚔ Cleave! Your swing carries on into {second.name}.", "Cleave"))
             events += _resolve_player_attack(state, dice, second, wname, False, add_mod=False, tag="cleave",
                                              cleave=False)
     return events
@@ -1892,7 +1892,7 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
             return [info(f"🛡 You Disengage{how}: moving away this turn won't provoke opportunity attacks.",
                          "PC disengages")]
         events, ok = actions.ability_check(state, dice, "stealth", 15)
-        events[0].text = f"🫥 You try to Hide{how}. " + events[0].text
+        events[0].text = f"👤 You try to Hide{how}. " + events[0].text
         return events + (_become_hidden(state) if ok else [])
 
     if kind == "dodge":
@@ -1959,7 +1959,7 @@ def _become_hidden(state: GameState) -> list[Event]:
     if "invisible" not in ch.conditions:
         ch.conditions.append("invisible")
         ch.hide_invisible = True
-    return [info("🫥 You're hidden: your attacks have advantage and attacks against you have disadvantage, "
+    return [info("👤 You're hidden: your attacks have advantage and attacks against you have disadvantage, "
                  "until you attack, cast a spell or make noise.", "PC is hidden (Invisible)")]
 
 
@@ -2128,7 +2128,7 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
         return [error(err)]
     ch.remove_item(item.name)
     dc = 8 + ch.mod("DEX") + ch.prof
-    events = [Event("info", f"🫙 You throw the {item.name} at {t.name} [dim](DEX save DC {dc})[/dim]",
+    events = [Event("info", f"🏺 You throw the {item.name} at {t.name} [dim](DEX save DC {dc})[/dim]",
                     f"PC throws {item.name} at {t.name}"), ]
     ev, ok = _monster_save(dice, t, "DEX", dc)
     events.append(ev)
@@ -2632,7 +2632,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     elif kind == "goodberry":
         ch.add_item("goodberry", 10)
         ch.goodberries.append([state.clock + 24 * 60, 10])
-        events.append(info("   🫐 Ten goodberries appear in your hand. Eat one with /use goodberry (a bonus action, "
+        events.append(info("   🍇 Ten goodberries appear in your hand. Eat one with /use goodberry (a bonus action, "
                            "1 HP each). They wither in 24 hours.", "PC has 10 goodberries (they last 24 hours)"))
     elif kind == "utility":
         if not sp.get("concentration") and sp.get("minutes"):
@@ -2644,7 +2644,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if "invisible" not in ch.conditions:
                 ch.conditions.append("invisible")
             ch.hide_invisible = False
-            events.append(info("   🫥 You turn invisible: attacks against you have disadvantage and yours have "
+            events.append(info("   👤 You turn invisible: attacks against you have disadvantage and yours have "
                                "advantage. It ends if you attack, cast a spell or deal damage.",
                                "PC is invisible (Invisibility): ends if they attack, cast or deal damage"))
         elif key == "sanctuary":
