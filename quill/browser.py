@@ -31,9 +31,13 @@ def free_port() -> int:
 
 
 def game_command() -> str:
-    """The command that starts one copy of the game for a tab: this same Python, this game (quoted for the shell
-    textual-serve runs it with, so a folder with spaces in its name works)."""
-    args = [sys.executable, "-m", "quill"]
+    """The command that starts one copy of the game for a tab: this same Python, this game, or in the download the
+    game's own program with --play (quoted for the shell textual-serve runs it with, so a folder with spaces in its
+    name works)."""
+    if getattr(sys, "frozen", False):  # the download: the game itself is the program (no separate Python)
+        args = [sys.executable, "--play"]
+    else:
+        args = [sys.executable, "-m", "quill"]
     return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
 
 

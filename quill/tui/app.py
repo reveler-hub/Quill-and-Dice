@@ -1208,6 +1208,8 @@ class DungeonApp(App):
         body = f"Quill & Dice {release.version} is out (you have {__version__}).\n\n"
         if can_update:
             body += "Update now closes the game (it's saved), installs the new version and starts it again."
+        elif updates.how_installed() == "download":
+            body += "To update, download the new version: View changelog opens its page, with the downloads at the end."
         else:
             body += f"To update, run: {updates.by_hand()}"
         options = ["View changelog", "Update now", "Not now"] if can_update else ["View changelog", "Not now"]
@@ -1430,7 +1432,8 @@ def unreadable_note(paths: list[str]) -> str:
 
 
 def main() -> None:
-    if sys.argv[1:2] == ["--browser"]:  # `quill --browser`: play in a browser tab instead of the terminal
+    download = getattr(sys, "frozen", False)  # the double-click download (PyInstaller) opens in the browser
+    if sys.argv[1:2] == ["--browser"] or (download and not sys.argv[1:]):  # `quill --browser`: in a browser tab
         raise SystemExit(browser.serve())
     made = settings.write_default()  # (the first start: every setting explained, all switched off)
     moved = move_old_saves()  # (saves used to be kept next to the code)

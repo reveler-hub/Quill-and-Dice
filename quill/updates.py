@@ -139,7 +139,10 @@ def newer_release(url: str | None = None) -> Release | None:
 
 # ── Updating ────────────────────────────────────────────────────────────────
 def how_installed() -> str | None:
-    """"uv" (uv tool install), "git" (a copy made with git), or None when the game can't tell."""
+    """"uv" (uv tool install), "git" (a copy made with git), "download" (the double-click download, with Python
+    inside), or None when the game can't tell."""
+    if getattr(sys, "frozen", False):  # (PyInstaller sets this in the download)
+        return "download"
     if (Path(sys.prefix) / "uv-receipt.toml").is_file():  # (uv leaves this note in the game's environment)
         return "uv"
     if (PROJECT / ".git").exists() and (PROJECT / "pyproject.toml").is_file():
@@ -185,6 +188,8 @@ def by_hand(how: str | None = None) -> str:
         return f"uv tool upgrade {PACKAGE}"
     if how == "git":
         return "git pull, then pip install -r requirements.txt (in the game's folder)"
+    if how == "download":
+        return f"download the new version from https://github.com/{REPO}/releases/latest"
     return f"see https://github.com/{REPO}"
 
 

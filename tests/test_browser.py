@@ -98,3 +98,32 @@ def test_in_a_tab_there_is_no_quit_shortcut(saves, monkeypatch, tab):  # noqa: F
               lambda a, p: p.press("ctrl+q")])
     assert ("quit" in shown[0]) is not tab  # (the footer shows the shortcuts that are active)
     assert bool(quits) is not tab  # in a tab, Ctrl+Q doesn't quit the game
+
+
+def test_the_download_opens_in_the_browser_and_each_tab_starts_the_game_with_play(monkeypatch):
+    import quill.tui.app as app_mod
+    monkeypatch.setattr(sys, "frozen", True, raising=False)  # (what PyInstaller sets in the download)
+    monkeypatch.setattr(sys, "executable", "/Applications/Quill and Dice/quill")
+    assert shlex.split(browser.game_command()) == ["/Applications/Quill and Dice/quill", "--play"] or \
+        sys.platform == "win32"
+    started = []
+    monkeypatch.setattr(browser, "serve", lambda: started.append(True) or 0)
+    monkeypatch.setattr(sys, "argv", ["quill"])  # a double-click: no options
+    with pytest.raises(SystemExit):
+        app_mod.main()
+    assert started
+    assert updates.how_installed() == "download" and updates.update_steps() is None
+    assert "releases/latest" in updates.by_hand()
+
+
+def test_the_downloads_update_popup_points_to_the_download_page(saves, github, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.delenv("TEXTUAL_DRIVER", raising=False)
+    github("0.2.0")
+    _game(saves)
+    app = DungeonApp()
+    seen = []
+    run(app, [_wait_for_popup(app, None), check(lambda a: seen.append((a.screen.options, a.screen.body))),
+              lambda a, p: p.press("n")])
+    options, body = seen[0]
+    assert options == ["View changelog", "Not now"] and "download the new version" in body
