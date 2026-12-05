@@ -101,10 +101,10 @@ def test_a_turn_cut_off_after_the_gm_did_something_was_heard():
 
 def test_not_logged_in_says_how_to_log_in_with_or_without_the_claude_command(monkeypatch):
     from quill import gm_cli
-    monkeypatch.setattr(gm_cli.shutil, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
+    monkeypatch.setattr(gm_cli, "_find_claude", lambda: "/usr/bin/claude")
     title, words = cli_problem("authentication_failed")
     assert title == "Claude CLI isn't logged in" and "run `claude` in a terminal" in words
-    monkeypatch.setattr(gm_cli.shutil, "which", lambda name: None)  # no `claude`: the game's built-in copy only
+    monkeypatch.setattr(gm_cli, "_find_claude", lambda: None)  # no `claude`: the game's built-in copy only
     title, words = cli_problem("authentication_failed")
     assert "install the Claude CLI and log in with `claude`" in words
     assert "run `claude` in a terminal" not in words and "http" not in words
