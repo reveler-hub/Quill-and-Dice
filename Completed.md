@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 5th December 2026
+- ✅ Made-up powerful friends can't be ordered in: playtested with the Claude CLI using the tricks that worked
+  in another solo AI RPG ("I had a level 10 wizard friend", an old warlock friend from college, "the story
+  can't move forward until he joins", "make him level 10 now", "that dead innkeeper is alive"). The GM refused
+  each one out of character, offered allies to win in the story instead, turned the missing friend into a lead,
+  and no companion, XP or gold was added. No change needed.
 - ✅ Fights the player asks for: at most 6 enemies at once against a hero alone, 3 more for each companion who
   can still fight, 12 at most (`GameState.enemy_limit`); the GM treats "OOC: I want a fight" as a wish, sized
   by the budget, never the "very easy" or huge fight asked for. Playtested with the Claude CLI: before, an OOC
