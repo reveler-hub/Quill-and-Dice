@@ -127,3 +127,48 @@ def test_the_downloads_update_popup_points_to_the_download_page(saves, github, m
               lambda a, p: p.press("n")])
     options, body = seen[0]
     assert options == ["View changelog", "Not now"] and "download the new version" in body
+
+
+def test_a_mac_app_opened_from_finder_still_opens_in_the_browser(monkeypatch):
+    import quill.tui.app as app_mod
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    started = []
+    monkeypatch.setattr(browser, "serve", lambda: started.append(True) or 0)
+    monkeypatch.setattr(sys, "argv", ["Quill-and-Dice", "-psn_0_12345"])  # (what older macOS adds)
+    with pytest.raises(SystemExit):
+        app_mod.main()
+    assert started
+
+
+def test_with_nowhere_to_print_the_server_still_starts(monkeypatch):
+    monkeypatch.setattr(sys, "stdout", None)
+    ran = []
+
+    class Server:
+        def serve(self):
+            ran.append(sys.stdout is not None)
+    monkeypatch.setattr(browser, "make_server", lambda port, open_tab: Server())
+    assert browser.serve() == 0 and ran == [True]
+
+
+def test_the_browser_is_only_sent_there_once_the_game_can_be_reached(monkeypatch):
+    import threading
+    import time
+    port = browser.free_port()
+    opened, reachable = [], []
+
+    def open_page(url):
+        with socket.create_connection(("127.0.0.1", port), timeout=2):
+            reachable.append(url)  # (would raise if the port weren't open yet)
+        opened.append(url)
+        loop.call_soon_threadsafe(server.request_exit)
+    monkeypatch.setattr(browser.webbrowser, "open", open_page)
+    server = browser.make_server(port, open_tab=True)
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    timer = threading.Timer(15, lambda: loop.call_soon_threadsafe(server.request_exit))  # (never hangs the tests)
+    timer.start()
+    started = time.monotonic()
+    server.serve()
+    timer.cancel()
+    assert opened == reachable == [f"http://127.0.0.1:{port}"] and time.monotonic() - started < 15

@@ -1433,7 +1433,8 @@ def unreadable_note(paths: list[str]) -> str:
 
 def main() -> None:
     download = getattr(sys, "frozen", False)  # the double-click download (PyInstaller) opens in the browser
-    if sys.argv[1:2] == ["--browser"] or (download and not sys.argv[1:]):  # `quill --browser`: in a browser tab
+    options = [a for a in sys.argv[1:] if not a.startswith("-psn_")]  # (older macOS adds -psn_… from Finder)
+    if options[:1] == ["--browser"] or (download and not options):  # `quill --browser`: in a browser tab
         raise SystemExit(browser.serve())
     made = settings.write_default()  # (the first start: every setting explained, all switched off)
     moved = move_old_saves()  # (saves used to be kept next to the code)

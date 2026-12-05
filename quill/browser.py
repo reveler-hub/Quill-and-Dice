@@ -52,6 +52,17 @@ def make_server(port: int, open_tab: bool = True):
             self._stopping: asyncio.TimerHandle | None = None
 
         async def on_startup(self, app) -> None:
+            self._ready = asyncio.create_task(self._when_listening())  # (startup runs before the port is open)
+
+        async def _when_listening(self) -> None:
+            for _ in range(100):
+                try:
+                    _, writer = await asyncio.open_connection("127.0.0.1", port)
+                except OSError:
+                    await asyncio.sleep(0.1)
+                    continue
+                writer.close()
+                break
             print(f"Quill & Dice is running at {self.public_url}\n"
                   "It opens in your browser. It stops by itself once you close its tab (or press Ctrl+C here).",
                   flush=True)
@@ -81,6 +92,9 @@ def make_server(port: int, open_tab: bool = True):
 
 def serve(open_tab: bool = True) -> int:
     """Run the game in the browser until its last tab has been closed. The exit code for the `quill` command."""
+    for name in ("stdout", "stderr"):  # (the Mac app has no Terminal window, so nowhere to print to)
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w"))  # noqa: SIM115 - open until the game stops
     try:
         server = make_server(free_port(), open_tab)
     except ImportError:
