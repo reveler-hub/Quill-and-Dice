@@ -62,6 +62,7 @@ def make_server(port: int, open_tab: bool = True):
                     await asyncio.sleep(0.1)
                     continue
                 writer.close()
+                await writer.wait_closed()
                 break
             print(f"Quill & Dice is running at {self.public_url}\n"
                   "It opens in your browser. It stops by itself once you close its tab (or press Ctrl+C here).",

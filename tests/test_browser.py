@@ -171,4 +171,5 @@ def test_the_browser_is_only_sent_there_once_the_game_can_be_reached(monkeypatch
     started = time.monotonic()
     server.serve()
     timer.cancel()
+    loop.close()
     assert opened == reachable == [f"http://127.0.0.1:{port}"] and time.monotonic() - started < 15
