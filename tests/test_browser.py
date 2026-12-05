@@ -82,3 +82,19 @@ def test_in_a_tab_the_update_popup_gives_the_command_instead_of_update_now(saves
               lambda a, p: p.press("n")])
     options, body = seen[0]
     assert options == ["View changelog", "Not now"] and "uv tool upgrade quill-and-dice" in body
+
+
+@pytest.mark.parametrize("tab", [False, True])
+def test_in_a_tab_there_is_no_quit_shortcut(saves, monkeypatch, tab):  # noqa: F811
+    if tab:
+        monkeypatch.setenv("TEXTUAL_DRIVER", "textual.drivers.web_driver:WebDriver")
+    else:
+        monkeypatch.delenv("TEXTUAL_DRIVER", raising=False)
+    _game(saves)
+    app = DungeonApp()
+    shown, quits = [], []
+    monkeypatch.setattr(app, "exit", lambda *a, **k: quits.append(True))
+    run(app, [check(lambda a: shown.append({b.binding.action for b in a.active_bindings.values()})),
+              lambda a, p: p.press("ctrl+q")])
+    assert ("quit" in shown[0]) is not tab  # (the footer shows the shortcuts that are active)
+    assert bool(quits) is not tab  # in a tab, Ctrl+Q doesn't quit the game

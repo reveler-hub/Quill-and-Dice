@@ -624,6 +624,13 @@ class DungeonApp(App):
         ("ctrl+q", "quit", "Quit"),
     ]
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """In a browser tab there's no Quit (the footer leaves it out): Ctrl+Q quits the whole browser on Linux, and
+        closing the tab stops the game anyway."""
+        if action == "quit" and browser.in_tab():
+            return False
+        return super().check_action(action, parameters)
+
     def __init__(self, state: GameState | None = None, dice: Dice | None = None, gm: GameMaster | None = None,
                  saves_moved: tuple[list[str], list[str]] = ([], []), settings_made: bool = False):
         super().__init__()
