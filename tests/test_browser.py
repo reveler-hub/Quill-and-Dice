@@ -1,0 +1,84 @@
+"""`quill --browser`: the game in a browser tab, through textual-serve."""
+
+import asyncio
+import shlex
+import socket
+import sys
+
+import pytest
+
+from quill import browser, updates
+from quill.tui.app import DungeonApp
+from tests.test_tui import check, run, saves  # noqa: F401 - saves is a fixture
+from tests.test_updates import (  # noqa: F401 - fixtures
+    _game,
+    _wait_for_popup,
+    can_update,
+    github,
+)
+
+
+def test_the_game_knows_when_it_is_in_a_browser_tab(monkeypatch):
+    monkeypatch.delenv("TEXTUAL_DRIVER", raising=False)
+    assert not browser.in_tab()
+    monkeypatch.setenv("TEXTUAL_DRIVER", "textual.drivers.web_driver:WebDriver")  # (what textual-serve sets)
+    assert browser.in_tab()
+
+
+def test_the_port_is_one_nothing_is_using():
+    port = browser.free_port()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", port))  # (would fail if something had it)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the shell quoting checked here is the one for Mac and Linux")
+def test_each_tab_starts_this_python_even_from_a_folder_with_spaces(monkeypatch):
+    monkeypatch.setattr(sys, "executable", "/home/a player/Quill and Dice/bin/python")
+    assert shlex.split(browser.game_command()) == ["/home/a player/Quill and Dice/bin/python", "-m", "quill"]
+
+
+def test_quill_dash_dash_browser_runs_the_server(monkeypatch):
+    import quill.tui.app as app_mod
+    started = []
+    monkeypatch.setattr(browser, "serve", lambda: started.append(True) or 0)
+    monkeypatch.setattr(sys, "argv", ["quill", "--browser"])
+    with pytest.raises(SystemExit) as stop:
+        app_mod.main()
+    assert started and stop.value.code == 0
+
+
+def test_the_game_stops_a_while_after_the_last_tab_closes_but_not_on_a_reload(monkeypatch):
+    monkeypatch.setattr(browser, "WAIT", 0.05)
+    server = browser.make_server(browser.free_port(), open_tab=False)
+    stopped = []
+    monkeypatch.setattr(server, "request_exit", lambda: stopped.append(True))
+
+    async def tabs():
+        server.tab_opened()
+        server.tab_opened()
+        server.tab_closed()
+        await asyncio.sleep(0.1)
+        assert not stopped  # (one tab is still open)
+        server.tab_closed()
+        server.tab_opened()  # a reload: the page reconnects at once
+        await asyncio.sleep(0.1)
+        assert not stopped
+        server.tab_closed()
+        await asyncio.sleep(0.1)
+        assert stopped == [True]
+
+    asyncio.run(tabs())
+
+
+def test_in_a_tab_the_update_popup_gives_the_command_instead_of_update_now(saves, github, can_update,  # noqa: F811
+                                                                         monkeypatch):
+    monkeypatch.setenv("TEXTUAL_DRIVER", "textual.drivers.web_driver:WebDriver")
+    monkeypatch.setattr(updates, "how_installed", lambda: "uv")
+    github("0.2.0")
+    _game(saves)
+    app = DungeonApp()
+    seen = []
+    run(app, [_wait_for_popup(app, None), check(lambda a: seen.append((a.screen.options, a.screen.body))),
+              lambda a, p: p.press("n")])
+    options, body = seen[0]
+    assert options == ["View changelog", "Not now"] and "uv tool upgrade quill-and-dice" in body

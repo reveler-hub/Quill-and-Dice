@@ -1,0 +1,87 @@
+"""`quill --browser`: play in a browser tab instead of the terminal.
+
+textual-serve runs the game on this computer only (127.0.0.1) and shows its screen in the browser, the same screen
+as in a terminal. Each tab runs its own copy of the game. A little while after the last tab is closed, the game
+stops by itself (the wait lets a reload of the page reconnect).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import webbrowser
+
+WAIT = 10.0  # seconds after the last tab closes before the game stops
+
+
+def in_tab() -> bool:
+    """Whether this copy of the game is being shown in a browser tab (textual-serve starts it with its web driver)."""
+    return "web_driver" in os.environ.get("TEXTUAL_DRIVER", "")
+
+
+def free_port() -> int:
+    """A port nothing on this computer is using right now."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def game_command() -> str:
+    """The command that starts one copy of the game for a tab: this same Python, this game (quoted for the shell
+    textual-serve runs it with, so a folder with spaces in its name works)."""
+    args = [sys.executable, "-m", "quill"]
+    return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+
+
+def make_server(port: int, open_tab: bool = True):
+    """The textual-serve server for the game, which opens the browser once it's ready and counts the open tabs."""
+    from textual_serve.server import Server
+
+    class GameServer(Server):
+        def __init__(self) -> None:
+            super().__init__(game_command(), host="127.0.0.1", port=port, title="Quill & Dice")
+            self.tabs = 0
+            self._stopping: asyncio.TimerHandle | None = None
+
+        async def on_startup(self, app) -> None:
+            print(f"Quill & Dice is running at {self.public_url}\n"
+                  "It opens in your browser. It stops by itself once you close its tab (or press Ctrl+C here).",
+                  flush=True)
+            if open_tab:
+                webbrowser.open(self.public_url)
+
+        def tab_opened(self) -> None:
+            self.tabs += 1
+            if self._stopping:  # (a reload: the tab came back in time)
+                self._stopping.cancel()
+                self._stopping = None
+
+        def tab_closed(self) -> None:
+            self.tabs -= 1
+            if self.tabs <= 0:
+                self._stopping = asyncio.get_running_loop().call_later(WAIT, self.request_exit)
+
+        async def handle_websocket(self, request):
+            self.tab_opened()
+            try:
+                return await super().handle_websocket(request)
+            finally:
+                self.tab_closed()
+
+    return GameServer()
+
+
+def serve(open_tab: bool = True) -> int:
+    """Run the game in the browser until its last tab has been closed. The exit code for the `quill` command."""
+    try:
+        server = make_server(free_port(), open_tab)
+    except ImportError:
+        print("Playing in the browser needs the textual-serve package. Update the game, or install it with: "
+              "uv tool install --force quill-and-dice", file=sys.stderr)
+        return 1
+    server.serve()
+    return 0

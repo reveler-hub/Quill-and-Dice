@@ -7,6 +7,7 @@ import contextlib
 import os
 import re
 import signal
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -26,6 +27,7 @@ from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 from .. import (
     __version__,
     actions,
+    browser,
     combat,
     commands,
     creation,
@@ -1195,7 +1197,7 @@ class DungeonApp(App):
         self._update_popup(release)
 
     def _update_popup(self, release: updates.Release) -> None:
-        can_update = updates.update_steps() is not None
+        can_update = not browser.in_tab() and updates.update_steps() is not None  # (a tab can't restart the game)
         body = f"Quill & Dice {release.version} is out (you have {__version__}).\n\n"
         if can_update:
             body += "Update now closes the game (it's saved), installs the new version and starts it again."
@@ -1421,6 +1423,8 @@ def unreadable_note(paths: list[str]) -> str:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["--browser"]:  # `quill --browser`: play in a browser tab instead of the terminal
+        raise SystemExit(browser.serve())
     made = settings.write_default()  # (the first start: every setting explained, all switched off)
     moved = move_old_saves()  # (saves used to be kept next to the code)
     app = DungeonApp(saves_moved=moved, settings_made=made)

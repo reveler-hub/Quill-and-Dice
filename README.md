@@ -83,6 +83,10 @@ explains, then carries on with the story.
 3. Start it by typing `quill`. If your terminal can't find `quill`, open a new terminal window, or run
    `uv tool update-shell` once.
 
+**Playing in your browser.** Start it with `quill --browser` instead, and the same game opens in a browser tab.
+It still runs only on your computer, and it stops by itself once you close the tab. Handy if your terminal
+window is too small for the game's three panels.
+
 **Using git instead.** use the `source` command each time you want to start the game, then type `quill` (Python 3.10 or newer):
 
 ```bash
