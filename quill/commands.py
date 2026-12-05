@@ -455,7 +455,7 @@ def c_people(state, dice, arg):
     for n in reversed(state.npcs):
         lines.append(f"  [b]{escape(n.name)}[/b]  [{style[n.attitude]}]{n.attitude.title()}[/]")
         if n.why:
-            lines.append(f"    [dim]{escape(n.why)}[/dim]")
+            lines.append(f"    [dim]{escape(n.why[:1].upper() + n.why[1:])}[/dim]")  # (on a line of its own)
     return Outcome([Event("system", "\n".join(lines))])
 
 

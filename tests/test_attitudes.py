@@ -96,7 +96,16 @@ def test_people_lists_everyone_with_why_newest_first():
     gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
     gm_tools.dispatch(s, d, "set_attitude", {"name": "Holt", "attitude": "hostile", "why": "you lied"})
     out = texts(commands.handle(s, d, "/people").events)
-    assert out.index("Holt") < out.index("Mara") and "you found her brother" in out and "Hostile" in out
+    assert out.index("Holt") < out.index("Mara") and "You found her brother" in out and "Hostile" in out
+
+
+def test_in_people_each_note_starts_with_a_capital_but_keeps_the_rest_as_written():
+    s, d = game()
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Enna", "attitude": "hostile",
+                                             "why": "you left her alone at the ravine near Old Tam's farm"})
+    out = texts(commands.handle(s, d, "/people").events)
+    assert "You left her alone at the ravine near Old Tam's farm" in out
+    assert s.npcs[0].why.startswith("you left")  # (stored as written: elsewhere it reads mid-sentence)
 
 
 def test_the_gm_is_told_to_keep_attitudes_and_let_them_last():
