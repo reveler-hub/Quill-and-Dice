@@ -31,6 +31,8 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
   - *API key*: pay-as-you-go prepaid credits ($5 minimum), no free allowance. Would sit beside the Gemini key
     option; the local backend already speaks OpenAI's format.
   Either way, playtest that its models use the GM tools reliably (rolls, combat, attitudes).
+  README: keep it to a line or two and link OpenAI's own page for plans, limits and settings
+  (https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites), not a copy of it.
 
 ## Low
 
