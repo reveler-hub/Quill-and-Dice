@@ -158,8 +158,9 @@ def test_the_browser_is_only_sent_there_once_the_game_can_be_reached(monkeypatch
     opened, reachable = [], []
 
     def open_page(url):
-        with socket.create_connection(("127.0.0.1", port), timeout=2):
-            reachable.append(url)  # (would raise if the port weren't open yet)
+        with socket.socket() as s, pytest.raises(OSError):
+            s.bind(("127.0.0.1", port))  # (taken: the game is already listening on it)
+        reachable.append(url)
         opened.append(url)
         loop.call_soon_threadsafe(server.request_exit)
     monkeypatch.setattr(browser.webbrowser, "open", open_page)
