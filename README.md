@@ -62,25 +62,60 @@ A few things are simpler than at a real table, which experienced players may wan
 
 ## Stuck?
 
-Forgot what something means? Type `/rules` and the thing, for example `/rules advantage`, `/rules prone` or
+Forgot what something means? Type `/help` or `/rules` and the thing, for example `/rules advantage`, `/rules prone` or
 `/rules vex`. `/rules` on its own lists every topic, and `/help` (or F1) shows every command.
+
+
 
 Still not sure? Ask the GM, like you would at a real table: "GM, help me understand how grappling works." It
 explains, then carries on with the story.
 
 ## Getting started
 
-### Install
+### Download (no install needed)
 
-1. Install [uv](https://docs.astral.sh/uv/), a free tool that installs Python programs. It also fetches Python
-   itself if your computer doesn't have a recent enough one.
-   - Linux and Mac: `curl -LsSf https://astral.sh/uv/install.sh | sh`
-   - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-2. Install the game:
+The easiest way: download the game, unzip it and double-click it. It opens in your web browser and runs only on
+your computer. Get the file for your computer from the
+[latest release](https://github.com/reveler-hub/Quill-and-Dice/releases/latest) (under **Assets**):
+
+| Your computer | File to download | What to double-click |
+| --- | --- | --- |
+| Windows | `Quill-and-Dice-…-Windows-amd64.zip` | `Quill-and-Dice.exe`, in the `Quill-and-Dice` folder |
+| Mac (M1 or newer) | `Quill-and-Dice-…-Mac-arm64.zip` | `Quill-and-Dice` (the app) |
+| Linux | `Quill-and-Dice-…-Linux-x86_64.tar.gz` | Right click `Quill-and-Dice`, in the `Quill-and-Dice` folder and select `Run as executable` |
+
+Unzip it first: running it from inside the zip doesn't work. Keep the whole folder together, since the game needs
+all the files next to it.
+
+**The first start can take a minute.** Your computer checks every file of a new program the first time. On
+Windows a small black window says "Starting Quill & Dice..." while it does (leave it open while you play). Later
+starts are quicker.
+
+**Your computer may warn you about it.** The game isn't signed (signing costs money every year), so the first
+time, your computer asks whether you trust it:
+
+- **Windows:** if a blue "Windows protected your PC" box appears, click **More info**, then **Run anyway**. If a
+  "Security Warning" box appears instead, untick "Always ask before opening this file" and click **Run**.
+- **Mac:** if it says the app "can't be opened" or "Not Opened", click **Done**, open **System Settings →
+  Privacy & Security**, scroll down and click **Open Anyway** next to Quill-and-Dice.
+- **Linux:** if your file manager asks whether to run the file or open it as text, choose **Run**.
+
+**To stop the game,** close its browser tab. The program stops by itself a few seconds later, and your game is
+saved as you play.
+
+The download is the same game as the install below, so your saves and settings are shared between them. It
+doesn't update itself: when a new version is out, the game tells you, and you download the new one the same way.
+Next, [choose your GM](#choose-your-gm).
+
+### Install with uv
+
+If you have a tool called `uv` installed and you want to play in the terminal:
+
+1. Install the game:
    ```bash
    uv tool install quill-and-dice
    ```
-3. Start it by typing `quill`. If your terminal can't find `quill`, open a new terminal window, or run
+2. Start it by typing `quill`. If your terminal can't find `quill`, open a new terminal window, or run
    `uv tool update-shell` once.
 
 **Playing in your browser.** Start it with `quill --browser` instead, and the same game opens in a browser tab.
@@ -113,71 +148,19 @@ After that, start the game from its folder with `.venv\Scripts\quill`.
 
 ### Choose your GM
 
-The first time you start the game, it asks which GM you want: **Claude**, **Gemini** or **a local model**. You
-can change it later in the game with `/switchgm`.
+The first time you start the game, it asks which GM you want. You can change it later in the game with
+`/switchgm`.
 
-**Claude.** There are two ways to connect:
+- **Claude:** the strongest storyteller. Use your Claude plan through the Claude CLI (no key needed), or a Claude
+  API key.
+- **Gemini:** a Gemini API key from Google AI Studio. A free key works, with tight daily limits.
+- **A local model:** a model running on your own computer, or another one at home. Free and private.
 
-- **Your Claude CLI login (no key needed).** Install the `claude` command-line tool and log in with it; the game
-  uses that, and turns count against your Claude plan's usage limits. The Claude desktop app on its own isn't
-  enough: the game needs the `claude` command.
-  - Linux and Mac: `curl -fsSL https://claude.ai/install.sh | bash`
-  - Mac with Homebrew: `brew install --cask claude-code`
-  - Windows (PowerShell): `irm https://claude.ai/install.ps1 | iex`
-
-  Then open a new terminal window, run `claude` and log in.
-- **A Claude API key.** Make one in your Claude API account (https://platform.claude.com), where you pay per use.
-  If the Claude CLI isn't set up, the game asks for the key: paste it in, and the GM connects. On Claude Max, Ultra
-  or Team, your plan includes monthly API credit, so you can play with a key at no extra cost (details:
-  https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers).
-
-**Gemini.** Make an API key in Google AI Studio (https://aistudio.google.com) and paste it in when the game asks.
-A paid key is recommended. A free key works, but Google's free tier allows only about 20 GM requests a day for
-each model (roughly 8 to 10 turns), and Google may use what you send to improve its products; the game tells you
-if your key is a free one. The game starts with the best Gemini model your key can use, and moves down to the
-next one when a model is busy or its daily limit is used up.
-
-Note: Google doesn't want third-party apps offering a way to sign in to Gemini with your Google account, so an API key is the only option.
-
-**Local models.** Play with a model running on your own computer, or another one at home. It's free and private.
-
-1. If you don't have one yet, install a model that fits your computer or server, the way you prefer: Ollama, LM
-   Studio or llama.cpp. With Ollama, for example: `ollama pull qwen3:8b`.
-2. Set these environment variables on the computer running it, then restart the program (Ollama shown):
-   - `OLLAMA_CONTEXT_LENGTH=16384` gives the model enough memory for the GM's instructions and your story.
-   - `OLLAMA_HOST=0.0.0.0`, only if the model runs on another computer: it lets your network reach it (also allow
-     port 11434 through that computer's firewall, and keep it on your home network).
-3. Start the game: the first time, pick **A local model** when it asks which GM you want; if you've played
-   before, type `/switchgm` in the game and pick **A local model**.
-   Give it the address (`http://localhost:11434/v1`, or the other computer's, like `http://192.168.1.50:11434/v1`)
-   and the model's name (like `qwen3:8b`).
-
-> **Note:** Read the [Local Models](https://github.com/reveler-hub/Quill-and-Dice/wiki/Local-Models) wiki page
-> for more about running this game with local models.
-
-**Your keys** are each kept in their own private file (only your account can read them, and only this game uses
-them). Type `/apikey` to add or replace the key for the GM you're using (`/apikey claude` or `/apikey gemini` to
-pick), or `/apikey forget` to remove it. The top bar shows a running estimate of what you've spent.
-
-A story keeps the GM it was started with, which remembers it. If that GM stops working (say you log out of Claude
-Code), the story moves to another one, and that GM gets a recap so it picks up where you left off. With no GM at
-all, the game still runs offline and tells you why and what to do; commands like `/roll` and `/check` still work.
-The GM is sandboxed: it only gets the game's own actions, never your files, shell or the web.
+**[Choosing your GM](https://github.com/reveler-hub/Quill-and-Dice/wiki/Choosing-your-GM)** on the wiki has the
+steps for each one, what you need and what it costs. Whichever you pick, the game does every roll itself, and the
+GM is sandboxed: it only gets the game's own actions, never your files, shell or the web.
 
 ### Playing
-
-Anything you type without a `/` is what your hero says or does, and it goes to the GM. Commands start with `/`:
-
-| Command | What it does |
-|---|---|
-| `/help` | the everyday commands (`/help combat` for the fight shortcuts) |
-| `/rules prone` | explains a rule, condition or weapon trick |
-| `/check stealth`, `/roll 2d6` | roll a check, or any dice |
-| `/attack goblin`, `/cast fire bolt at goblin` | fight |
-| `/end` (or F2) | end your turn in a fight |
-| `/people` | how the people you've met feel about you, and why |
-| `/rest short`, `/rest long` | rest to heal (the GM says if it's safe) |
-| `/newgame`, `/load` | start another hero, or switch between saved games |
 
 You can write in any language. The GM tells the story in your computer's language from the first scene, and
 switches if you write in another one. The game's own screens and commands stay in English.
@@ -187,9 +170,9 @@ left off. Saves are kept in your own folder, not with the GM.
 
 ### What it costs
 
-The game keeps the GMs work small, so turns stay cheap. It handles every rule and number itself, so the GM's
-messages are short, and it re-reads earlier parts of the conversation from cache at a fraction of the price. It
-also sends each fight one round at a time, and folds a long story into a short recap.
+The game keeps the GM's work small, so turns stay cheap. It handles every rule and number itself, so the GM's
+messages are short. You can read more on the wiki:
+[Costs and limits](https://github.com/reveler-hub/Quill-and-Dice/wiki/Costs-and-limits).
 
 ### Settings
 
@@ -229,7 +212,8 @@ a popup gives you three choices:
 - **Not now** stays quiet until an even newer version comes out.
 
 The check sends nothing about you or your game, and neither the popup nor your answer ever appears in your story
-or reaches the GM. To update by hand, run `uv tool upgrade quill-and-dice` (or, for a git copy, `git pull` and
+or reaches the GM. The [download](#download-no-install-needed) can't update itself, so its popup offers only View
+changelog (where the new downloads are, at the end of the page) and Not now. To update by hand, run `uv tool upgrade quill-and-dice` (or, for a git copy, `git pull` and
 then `pip install -r requirements.txt`); on Windows, close the game first, since Windows won't let a program be
 replaced while it's running. That's also why, on Windows, Update now carries on in a new window: it waits for the
 game to close, updates it and starts it again.
