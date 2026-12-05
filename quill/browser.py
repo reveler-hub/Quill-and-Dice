@@ -13,14 +13,31 @@ import shlex
 import socket
 import subprocess
 import sys
+import threading
 import webbrowser
 
 WAIT = 10.0  # seconds after the last tab closes before the game stops
+WINDOWS = os.name == "nt"
 
 
 def in_tab() -> bool:
     """Whether this copy of the game is being shown in a browser tab (textual-serve starts it with its web driver)."""
     return "web_driver" in os.environ.get("TEXTUAL_DRIVER", "")
+
+
+def finish(code: int = 0) -> None:
+    """After a tab's game has closed, on Windows: end the process once the game's own work is done.
+
+    Textual's thread that waits for keys from the tab can't be woken on Windows, and isn't a daemon thread, so
+    Python would wait for it forever: the tab's game never ends, and textual-serve (waiting for it) never notices
+    the tab has closed. Work the game itself still has going (a GM turn being saved, say) finishes first."""
+    for thread in threading.enumerate():
+        if thread is not threading.current_thread() and not thread.daemon and thread.name != "textual-input":
+            thread.join()
+    for stream in (sys.stdout, sys.stderr):
+        if stream:
+            stream.flush()
+    os._exit(code)
 
 
 def free_port() -> int:

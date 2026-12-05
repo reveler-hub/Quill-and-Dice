@@ -173,3 +173,38 @@ def test_the_browser_is_only_sent_there_once_the_game_can_be_reached(monkeypatch
     timer.cancel()
     loop.close()
     assert opened == reachable == [f"http://127.0.0.1:{port}"] and time.monotonic() - started < 15
+
+
+def test_on_windows_a_tabs_game_ends_once_its_own_work_is_done(saves, monkeypatch):  # noqa: F811
+    import threading
+    import time
+    ended, order = [], []
+    monkeypatch.setattr(browser.os, "_exit", lambda code: ended.append(code))
+    stuck = threading.Event()
+    keys = threading.Thread(target=stuck.wait, name="textual-input")  # (Textual's, which never wakes on Windows)
+    work = threading.Thread(target=lambda: (time.sleep(0.2), order.append("saved")), name="gm-turn")
+    keys.start()
+    work.start()
+    browser.finish(0)
+    assert order == ["saved"] and ended == [0] and keys.is_alive()  # waited for the turn, not for Textual's thread
+    stuck.set()
+
+    import quill.tui.app as app_mod
+
+    class Closed:  # (the game, closed at once)
+        update_on_exit, return_code = None, 0
+
+        def __call__(self, **k):
+            return self
+
+        def run(self):
+            pass
+    finished = []
+    monkeypatch.setattr(app_mod, "DungeonApp", Closed())
+    monkeypatch.setattr(browser, "finish", lambda code: finished.append(code))
+    monkeypatch.setattr(sys, "argv", ["quill", "--play"])
+    for windows, tab in ((False, True), (True, False), (True, True)):
+        monkeypatch.setattr(browser, "WINDOWS", windows)
+        monkeypatch.setattr(browser, "in_tab", lambda tab=tab: tab)
+        app_mod.main()
+    assert finished == [0]  # only in a tab on Windows

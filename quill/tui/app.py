@@ -1440,6 +1440,8 @@ def main() -> None:
     moved = move_old_saves()  # (saves used to be kept next to the code)
     app = DungeonApp(saves_moved=moved, settings_made=made)
     app.run()
+    if browser.in_tab() and browser.WINDOWS:
+        browser.finish(app.return_code or 0)  # (Textual's input thread would keep the tab's game open forever)
     if app.update_on_exit:  # the player chose "Update now": install it now that nothing is using the game's files
         updates.update_and_restart(app.update_on_exit)
 
