@@ -43,16 +43,20 @@ async def one_tab(url: str) -> str:
 def main() -> None:
     env = dict(os.environ, BROWSER="true" if os.name != "nt" else "echo", QUILL_UPDATE_CHECK="false")
     game = subprocess.Popen([str(program())], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
-    url = None
+    url, said_starting = None, False
     started = time.monotonic()
     while url is None and time.monotonic() - started < 60:
         line = game.stdout.readline()
         print(line, end="")
+        said_starting = said_starting or line.startswith("Starting Quill & Dice")
         found = re.search(r"http://127\.0\.0\.1:\d+", line)
         url = found.group() if found else None
     if not url:
         game.kill()
         sys.exit("The download didn't start its server.")
+    if not said_starting and sys.platform != "darwin":  # (the Mac app has nowhere to print it)
+        game.kill()
+        sys.exit("The download didn't say it was starting before the slow part.")
     screen = asyncio.run(one_tab(url))
     print(f"The tab got {len(screen)} characters of screen.")
     plain = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", " ", screen)  # (without the colour and cursor codes)
