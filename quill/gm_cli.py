@@ -47,9 +47,24 @@ CUT_OFF_NOTE = ("Your last reply was cut off by a connection problem after these
 TURN_TIMEOUT = 600  # seconds
 
 
-def _cli_path() -> str | None:
-    """Your `claude`, or the copy the SDK ships with when it isn't on PATH."""
+def _find_claude() -> str | None:
+    """Your `claude` command: on PATH, or where its installers put it. An app opened from the Mac's Finder (the
+    download) searches only a few system folders, not ~/.local/bin, where the Claude CLI usually is."""
     found = shutil.which("claude")
+    if found:
+        return found
+    name = "claude.exe" if os.name == "nt" else "claude"
+    home = Path.home()
+    for folder in (home / ".local" / "bin", home / ".claude" / "local", Path("/opt/homebrew/bin"),
+                   Path("/usr/local/bin")):
+        if (folder / name).is_file():
+            return str(folder / name)
+    return None
+
+
+def _cli_path() -> str | None:
+    """Your `claude`, or the copy the SDK ships with when it isn't installed."""
+    found = _find_claude()
     if found:
         return found
     try:
@@ -63,7 +78,7 @@ def _cli_path() -> str | None:
 def claude_installed() -> bool:
     """Whether the `claude` command itself is installed. Without it the game uses the SDK's built-in copy of Claude
     Code, which shares the same login, but the player has no `claude` to log in with."""
-    return shutil.which("claude") is not None
+    return _find_claude() is not None
 
 
 def log_in_steps() -> str:
