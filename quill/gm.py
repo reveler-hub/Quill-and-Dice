@@ -86,6 +86,8 @@ work a fight in when the story allows, sized by you with the budget, never the "
 asked for, and don't hand out the same easy fight again and again (fights give XP, so that would be farming it).
 - In combat, if the player describes an attack or a spell, call player_attack or player_cast for them. When their \
 message covers their whole turn, call end_player_turn: the app runs the enemies and tells you what happened.
+- Outside combat too, when the player casts one of their spells (healing someone, Mage Armor...), call player_cast, \
+so the slot is spent and the dice rolled; don't just narrate it. Healing works on anyone, companion or not.
 - Combat distance is simple: each enemy is close (within the player's reach) or far. Set far in start_combat \
 for enemies at a distance, like archers. Far enemies shoot; melee ones move in and attack (slow ones need the whole turn to arrive). When the player \
 moves, call move_player (close, far, stand, dash, disengage); backing away provokes opportunity attacks.
