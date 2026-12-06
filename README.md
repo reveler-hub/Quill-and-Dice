@@ -5,7 +5,7 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/reveler-hub/Quill-and-Dice/tests.yml?branch=main&label=tests)](https://github.com/reveler-hub/Quill-and-Dice/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/reveler-hub/Quill-and-Dice)](LICENSE)
 
-A single-player fantasy roleplaying game in your terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini or a Local model as the Game Master.
+A single-player fantasy roleplaying game in your browser or terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini or a Local model as the Game Master.
 
 For players aged 13 and up: the adventures include fantasy combat and danger.
 

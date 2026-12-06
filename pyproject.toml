@@ -3,7 +3,7 @@
 [project]
 name = "quill-and-dice"
 dynamic = ["version"]  # from quill/__init__.py: raise it there for each release
-description = "A single-player fantasy roleplaying game in your terminal, with Claude or Gemini as the Game Master."
+description = "A single-player fantasy roleplaying game in your browser or terminal, with Claude, Gemini or a local model as the Game Master."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"
