@@ -30,3 +30,26 @@ def test_help_combat_lists_the_shortcuts_with_the_same_note():
                 "/equip", "/feature", "/end", "/rest", "/check", "/save"):
         assert cmd in text, cmd
     assert shown("/help shortcuts") == text and shown("/help nonsense") == shown("/help")
+
+
+def test_rules_explains_a_skill_with_the_heros_own_bonus():
+    hero = premade()
+    state = GameState(hero)
+    text = "\n".join(Text.from_markup(e.text).plain for e in commands.handle(state, Dice(), "/rules insight").events)
+    assert text.startswith("💡 Insight (WIS skill): Reading people")
+    assert f"Yours: {'+' if hero.skill_bonus('insight') >= 0 else ''}{hero.skill_bonus('insight')} (WIS" in text
+    assert "/check insight" in text
+    assert shown("/rules religion").startswith("💡 Religion (INT skill): Knowing about gods")
+    assert shown("/rules sleight").startswith("💡 Sleight of Hand")
+    assert shown("/rules attack").startswith("💡 Attack:")  # (not Opportunity Attack; the glossary wins over skills)
+
+
+def test_rules_explains_an_ability_by_its_name_or_short_form():
+    assert shown("/rules wisdom").startswith("💡 Wisdom (WIS): Awareness") and "Yours: " in shown("/rules wisdom")
+    assert shown("/rules wis") == shown("/rules wisdom")
+
+
+def test_help_with_a_rules_topic_explains_it():
+    assert shown("/help insight") == shown("/rules insight")
+    assert shown("/help advantage") == shown("/rules advantage")
+    assert "Skills:" in shown("/rules") and "sleight of hand" in shown("/rules") and "wisdom" in shown("/rules")

@@ -22,6 +22,48 @@ SKILLS = {
     "sleight of hand": "DEX", "stealth": "DEX", "survival": "WIS",
 }
 
+# What each skill and ability is for, in plain words (/rules insight, /rules wisdom).
+SKILL_USES = {
+    "acrobatics": "Keeping your balance and footing: crossing a narrow ledge or icy floor, tumbling, flips, "
+                  "slipping out of a grapple.",
+    "animal handling": "Calming, steadying or reading an animal: soothing a spooked horse, guessing what a dog will "
+                       "do, coaxing a beast to let you pass.",
+    "arcana": "Knowing about magic: spells, magic items, strange symbols, other planes and magical creatures.",
+    "athletics": "Raw physical effort: climbing, jumping, swimming against a current, forcing a door, grappling.",
+    "deception": "Lying convincingly: a false story, a disguise that has to talk, a bluff, hiding what you're up to.",
+    "history": "Knowing the past: old kingdoms, wars, famous people, ruins, and the stories behind old things.",
+    "insight": "Reading people: is someone lying, scared, hiding something? What do they really want? It's about "
+               "the person in front of you, not the world.",
+    "intimidation": "Getting your way by threats or a frightening presence.",
+    "investigation": "Working things out from clues: searching a room for a hidden catch, finding the weak point of "
+                     "a trap, piecing together what happened here.",
+    "medicine": "Treating and judging wounds and illness: stopping bleeding, steadying someone who's dying, telling "
+                "what killed someone or what's wrong with them.",
+    "nature": "Knowing the natural world: plants, animals, weather, terrain, and what lives where.",
+    "perception": "Noticing things with your senses: spotting an ambush, hearing footsteps, catching a smell. "
+                  "Your passive Perception is what you notice without trying.",
+    "performance": "Entertaining an audience: music, dance, storytelling, acting.",
+    "persuasion": "Winning someone over honestly: friendly words, a fair deal, a good argument, good manners.",
+    "religion": "Knowing about gods and faiths: holy symbols, rites, prayers, temples and their orders, and the "
+                "undead and other unholy things.",
+    "sleight of hand": "Quick, careful hands: picking a pocket, palming an object, planting something on someone.",
+    "stealth": "Not being seen or heard: sneaking past guards, hiding, moving quietly.",
+    "survival": "Living off the land: following tracks, hunting, finding your way, finding shelter and water, "
+                "reading the weather.",
+}
+ABILITY_USES = {
+    "STR": "Physical power. Used for Athletics, most hand-to-hand attacks, and lifting or breaking things.",
+    "DEX": "Agility and quick reflexes. Used for Acrobatics, Sleight of Hand, Stealth, ranged and finesse attacks, "
+           "your AC in light armour, and initiative.",
+    "CON": "Toughness. Adds to your hit points, and to keeping concentration on a spell when you're hurt.",
+    "INT": "Memory and reasoning. Used for Arcana, History, Investigation, Nature and Religion, and a wizard's "
+           "spells.",
+    "WIS": "Awareness and good judgement. Used for Animal Handling, Insight, Medicine, Perception and Survival, and "
+           "a cleric's or ranger's spells.",
+    "CHA": "Force of personality. Used for Deception, Intimidation, Performance and Persuasion.",
+}
+
+
 # Total XP needed to reach each level (index 0 = level 1).
 XP_THRESHOLDS = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000,
                  85000, 100000, 120000, 140000, 165000, 195000, 225000,

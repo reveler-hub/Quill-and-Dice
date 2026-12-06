@@ -14,7 +14,7 @@ from .data import spells as S
 from .rules import titled
 from .events import Event, error, info
 from .state import GameState
-from .dice import Dice, DiceError
+from .dice import Dice, DiceError, signed
 
 
 @dataclass
@@ -161,6 +161,10 @@ def c_help(state, dice, arg):
     """/help: the everyday commands; /help combat: the optional shortcuts for fights, items and rests."""
     if arg.strip().lower() in ("combat", "fight", "fighting", "shortcuts"):
         return Outcome([Event("system", HELP_COMBAT)])
+    if arg.strip():  # (/help insight: a rules topic, if it is one)
+        explained = c_rules(state, dice, arg)
+        if explained.events and explained.events[0].kind != "error":
+            return explained
     return Outcome([Event("system", HELP)])
 
 
@@ -488,15 +492,38 @@ def c_rules(state, dice, arg):
     q = arg.lower().strip()
     if not q:
         topics = ", ".join(sorted(rules.GLOSSARY) + sorted(rules.CONDITIONS) + sorted(E.MASTERIES))
-        return Outcome([Event("system", f"[b]Rules topics:[/b] {topics}")])
+        skills = ", ".join(sorted(rules.SKILLS))
+        abilities = ", ".join(n.lower() for n in rules.ABILITY_NAMES.values())
+        return Outcome([Event("system", f"[b]Rules topics:[/b] {topics}\n[b]Skills:[/b] {skills}\n"
+                                        f"[b]Abilities:[/b] {abilities}")])
     if q in rules.CONDITIONS:
         return Outcome([Event("system", f"💡 [b]{titled(q)}[/b]: {rules.CONDITIONS[q]['desc']}")])
     if q in E.MASTERIES:
         return Outcome([Event("system", f"💡 [b]{titled(q)}[/b] (weapon mastery): {E.MASTERIES[q]}")])
-    hits = [k for k in rules.GLOSSARY if k == q or k.startswith(q) or q in k]
+    if explained := _skill_or_ability(state, q):
+        return Outcome([Event("system", explained)])
+    hits = sorted((k for k in rules.GLOSSARY if q in k), key=lambda k: (k != q, not k.startswith(q)))
     if hits:
         return Outcome([Event("system", f"💡 [b]{titled(hits[0])}[/b]: {rules.GLOSSARY[hits[0]]}")])
     return Outcome([error(f"No rules entry for '{arg}'. Ask the GM: they know everything else.")])
+
+
+def _skill_or_ability(state, q: str) -> str | None:
+    """/rules insight or /rules wisdom: what it's for, and the hero's own bonus."""
+    ch = state.character
+    ability = next((a for a, name in rules.ABILITY_NAMES.items() if q in (a.lower(), name.lower())), None)
+    if ability:
+        return (f"💡 [b]{rules.ABILITY_NAMES[ability]}[/b] ({ability}): {rules.ABILITY_USES[ability]} "
+                f"Yours: {ch.abilities[ability]} ({signed(ch.mod(ability))}).")
+    skill = q if q in rules.SKILLS else None
+    if not skill and len(q) >= 3 and not any(k.startswith(q) for k in rules.GLOSSARY):  # (/rules percep)
+        skill = next((k for k in rules.SKILLS if k.startswith(q)), None)
+    if not skill:
+        return None
+    parts = ", ".join(f"{n} {signed(v)}" for n, v in ch.skill_parts(skill))
+    return (f"💡 [b]{titled(skill)}[/b] ({rules.SKILLS[skill]} skill): {rules.SKILL_USES[skill]} "
+            f"Yours: {signed(ch.skill_bonus(skill))} ({parts}). The GM asks for it when the outcome is uncertain; "
+            f"/check {skill} rolls it yourself.")
 
 
 def c_settings(state, dice, arg):
