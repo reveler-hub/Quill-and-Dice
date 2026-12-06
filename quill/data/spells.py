@@ -78,9 +78,11 @@ SPELLS: dict[str, dict] = {
                       "desc": "A flash of light. Ranged spell attack, 4d6 radiant, and the next attack roll "
                               "against the target before the end of your next turn has advantage."},
     "cure wounds":   {"level": 1, "kind": "heal", "heal": "2d8", "upcast": "2d8", "time": "action",
-                      "school": "abjuration", "desc": "Touch heals 2d8 + your spellcasting modifier."},
+                      "school": "abjuration", "desc": "Touch heals 2d8 + your spellcasting modifier. Heals only you or a "
+                              "companion."},
     "healing word":  {"level": 1, "kind": "heal", "heal": "2d4", "upcast": "2d4", "time": "bonus",
-                      "school": "abjuration", "desc": "Bonus action. Heals 2d4 + your spellcasting modifier."},
+                      "school": "abjuration", "desc": "Bonus action. Heals 2d4 + your spellcasting modifier. Heals only you or "
+                              "a companion."},
     "hunter's mark": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "targeted": True, "minutes": 60,
                       "school": "divination",
                       "desc": "Bonus action. Mark a foe: your attack hits on it deal +1d6 force. Concentration. "
@@ -90,7 +92,7 @@ SPELLS: dict[str, dict] = {
                       "desc": "Add 1d4 to your attack rolls and saving throws. Concentration."},
     "shield of faith": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "minutes": 10,
                         "school": "abjuration",
-                        "desc": "Bonus action. +2 AC. Concentration."},
+                        "desc": "Bonus action. +2 AC for you. Concentration."},
     "inflict wounds": {"level": 1, "kind": "save", "save": "CON", "damage": "2d10", "upcast": "1d10",
                        "type": "necrotic", "half": True, "reach": True, "time": "action", "school": "necromancy",
                        "desc": "Touch a creature within reach: it makes a CON save, 2d10 necrotic, half on a success."},
