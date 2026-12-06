@@ -283,7 +283,8 @@ def test_your_turn_hints_are_things_to_say_not_slash_commands():
 
 def test_people_are_on_the_character_sheet_under_features(saves):
     s = GameState(premade("rogue"), location="Millbrook")
-    s.npcs = [st.NPC("Otto Brandt", "indifferent", "x"), st.NPC("Elsa Brandt of Millbrook Mill", "hostile", "y")]
+    s.npcs = [st.NPC("the boy's father", "friendly", "x"), st.NPC("Otto Brandt", "indifferent", "x"),
+              st.NPC("Elsa Brandt of Millbrook Mill", "hostile", "y")]
     s.save()
     app = DungeonApp()
 
@@ -292,6 +293,7 @@ def test_people_are_on_the_character_sheet_under_features(saves):
         assert "PEOPLE" in lines and lines.index("PEOPLE") > lines.index("FEATURES")
         people = lines[lines.index("PEOPLE") + 1:lines.index("PEOPLE") + 3]
         assert people[0].startswith("Elsa Brandt of M…") and "Hostile" in people[0] and "Otto" in people[1]
+        assert any(line.startswith("The boy's father") for line in lines)  # (a capital, as it starts the line)
         assert all(len(line) <= 29 for line in people)  # (fits the narrow left panel on one line)
         assert not [w for w in a.query_one(appmod.SidePanel).query(appmod.Static) if str(w.render()) == "PEOPLE"]
     run(app, [check(sheet_lines)])

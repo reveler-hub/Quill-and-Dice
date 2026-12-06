@@ -109,6 +109,11 @@ class NPC:
     attitude: str = "indifferent"  # friendly | indifferent | hostile
     why: str = ""  # the latest reason, in a few words ("you saved her brother")
 
+    @property
+    def shown(self) -> str:
+        """The name as it starts a line: "the miller's son" -> "The miller's son" (kept as the GM wrote it)."""
+        return self.name[:1].upper() + self.name[1:]
+
 
 @dataclass
 class GameState:

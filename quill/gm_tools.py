@@ -708,7 +708,7 @@ def _set_attitude(state, dice, a):
     del state.npcs[:-MAX_NPCS]
     shown = f"[b {_ATTITUDE_STYLE[attitude]}]{attitude.title()}[/]"
     reason = f" · {escape(why[:1].upper() + why[1:])}" if why else ""
-    who = escape(npc.name[:1].upper() + npc.name[1:])  # ("the miller's son" starts the line: The miller's son)
+    who = escape(npc.shown)
     if before == attitude:
         return [info(f"[dim]{who} is still {attitude.title()}{reason}[/dim]",
                      f"{npc.name} stays {attitude}")]
