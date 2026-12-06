@@ -126,7 +126,7 @@ TOOLS: list[dict] = [
                        "The app spends the slot and resolves everything.",
         "input_schema": {"type": "object", "properties": {
             "spell": {"type": "string"},
-            "targets": {"type": "array", "items": {"type": "string"}, "description": "Enemy names. Omit for self/heals. For guidance, the skill."},
+            "targets": {"type": "array", "items": {"type": "string"}, "description": "Enemy names. For a heal: who (a companion, or anyone in the story); omit to heal the player. For guidance, the skill."},
             "slot_level": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Only to upcast."},
         }, "required": ["spell"]},
     },

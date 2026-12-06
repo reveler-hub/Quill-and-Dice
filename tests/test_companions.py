@@ -159,3 +159,29 @@ def test_sneak_attack_works_with_a_companion_beside_the_target():
     combat.start_combat(s, d, [{"kind": "tough"}])
     text = " ".join(e.text for e in combat.player_attack(s, d, "tough"))
     assert "sneak attack" in text
+
+
+def test_a_healing_spell_works_on_someone_in_the_story_and_the_gm_tells_it():
+    s = GameState(premade("cleric"), location="Road")
+    d = Dice(Scripted([4, 4] * 5))
+    ch = s.character
+    ch.hp = ch.hp_max - 5
+    hp, slots = ch.hp, ch.slots_left(1)
+    out = commands.handle(s, d, "/cast cure wounds on the boy's father")
+    shown = [e.text for e in out.events]
+    assert not any(e.kind == "error" for e in out.events), shown
+    assert ch.hp == hp and ch.slots_left(1) == slots - 1 and out.narrate  # the slot is spent, the GM tells it
+    healed = next(e for e in out.events if "father is healed by" in e.text)
+    assert "the boy's father" in healed.text and "tell how it helps" in healed.gm
+    commands.handle(s, d, "/cast cure wounds")  # (on its own: still you)
+    assert ch.hp > hp
+
+
+def test_a_healing_spell_on_an_enemy_heals_it():
+    s = GameState(premade("cleric"), location="Road")
+    d = Dice(Scripted([20, 1] + [4] * 10))
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "close"}])
+    goblin = s.encounter.active_enemies()[0]
+    goblin.hp = 1
+    commands.handle(s, d, "/cast healing word on goblin")
+    assert goblin.hp > 1

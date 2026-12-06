@@ -78,11 +78,11 @@ SPELLS: dict[str, dict] = {
                       "desc": "A flash of light. Ranged spell attack, 4d6 radiant, and the next attack roll "
                               "against the target before the end of your next turn has advantage."},
     "cure wounds":   {"level": 1, "kind": "heal", "heal": "2d8", "upcast": "2d8", "time": "action",
-                      "school": "abjuration", "desc": "Touch heals 2d8 + your spellcasting modifier. Heals only you or a "
-                              "companion."},
+                      "school": "abjuration", "desc": "Touch heals 2d8 + your spellcasting modifier: you, a companion, or "
+                              "anyone in the story."},
     "healing word":  {"level": 1, "kind": "heal", "heal": "2d4", "upcast": "2d4", "time": "bonus",
-                      "school": "abjuration", "desc": "Bonus action. Heals 2d4 + your spellcasting modifier. Heals only you or "
-                              "a companion."},
+                      "school": "abjuration", "desc": "Bonus action. Heals 2d4 + your spellcasting modifier: you, a "
+                              "companion, or anyone in the story."},
     "hunter's mark": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "targeted": True, "minutes": 60,
                       "school": "divination",
                       "desc": "Bonus action. Mark a foe: your attack hits on it deal +1d6 force. Concentration. "

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from rich.markup import escape as escape_markup
+
 from . import actions, rules
 from .actions import d20_test, gm_notes, with_notes
 from .data import equipment as E
@@ -2401,14 +2403,13 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if t not in chosen:
                 chosen.append(t)
 
-    patient = None  # who a healing spell is for: an ally, or (None) the player
+    # Who a healing spell is for: (None) the player, a companion, an enemy in the fight, or (their name) someone
+    # in the story the game keeps no HP for, whose healing the GM tells.
+    patient: Combatant | Companion | str | None = None
     if kind == "heal" and targets and not sp.get("group"):
         q = targets[0].lower().strip()
-        if q not in ("me", "self", "myself") and not ch.name.lower().startswith(q):
-            patient = find_ally(state, q)
-            if not patient:
-                names = ", ".join(c.name for c in state.companions) or "none"
-                return [error(f"No companion called '{targets[0]}'. Companions: {names}.")]
+        if q and q not in ("me", "self", "myself", "you", "yourself") and not ch.name.lower().startswith(q):
+            patient = find_ally(state, q) or (enc.find(q) if enc else None) or " ".join(targets[0].split())[:60]
     cure = None
     if kind == "cure":
         curable = [c for c in sp["cures"] if c in ch.conditions]
@@ -2558,6 +2559,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             events += actions.heal_player(state, amount)
             for a in (enc.allies() if enc else [c for c in state.companions]):
                 events += heal_ally(state, a, amount)
+        elif isinstance(patient, str):
+            events.append(info(f"   [#9ece6a]💚 {escape_markup(patient)} is healed by {amount} HP.[/]",
+                               f"PC healed {patient} with {titled(key)}: {amount} HP (the app keeps no HP for them; "
+                               "tell how it helps)"))
         else:
             events += heal_ally(state, patient, amount) if patient else actions.heal_player(state, amount)
     elif kind == "buff":
