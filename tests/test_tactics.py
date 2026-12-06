@@ -127,6 +127,15 @@ def test_backing_away_provokes_and_disengage_prevents_it():
     assert s.character.hp == s.character.hp_max
 
 
+def test_already_out_of_reach_the_hero_can_still_move_about():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
+    gm, events = gm_tools.dispatch(s, d, "move_player", {"to": "far"})  # "I duck behind the pillar"
+    assert not gm.startswith("error") and "still out of every enemy's reach" in texts(events)
+    assert "opportunity attack" not in texts(events) and enemy(s).range == "far" and s.encounter.moves_left == 0
+    assert commands.handle(s, d, "/move away").events[0].kind == "error"  # (one move a turn, as before)
+
+
 def test_each_enemy_gets_one_reaction_per_round():
     s, d = game(20, 1)
     combat.start_combat(s, d, [{"kind": "goblin"}])

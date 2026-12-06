@@ -133,7 +133,8 @@ TOOLS: list[dict] = [
     {
         "name": "move_player",
         "description": "In combat, move the player: 'close' to step up to an enemy, 'far' to back away from "
-                       "everyone in reach (each may get an opportunity attack unless they Disengaged), 'stand' to get "
+                       "everyone in reach (each may get an opportunity attack unless they Disengaged), or to move "
+                       "somewhere else while already out of reach (behind a pillar, along a wall), 'stand' to get "
                        "up from prone. One move per turn. dash/disengage spend their action to move again or "
                        "retreat safely.",
         "input_schema": {"type": "object", "properties": {

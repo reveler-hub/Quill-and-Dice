@@ -1817,11 +1817,13 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
             events.append(info(f"🏃 You close in on {t.name}.", f"PC moves into reach of {t.name}"))
             events += _spirit_guardians(state, dice, t)
     elif to == "far":
-        if not enc.close_enemies():
-            return [error("No enemies are within reach. You're already at range.")]
-        events = _leave_reach(state, dice)
-        if ch.hp > 0:
-            events.append(info("🏃 You back away, out of reach.", "PC moves out of reach of all enemies"))
+        if not enc.close_enemies():  # moving about out of everyone's reach: behind a pillar, along a wall
+            events = [info("🏃 You move, still out of every enemy's reach.",
+                           "PC moves somewhere else out of reach (no change in range)")]
+        else:
+            events = _leave_reach(state, dice)
+            if ch.hp > 0:
+                events.append(info("🏃 You back away, out of reach.", "PC moves out of reach of all enemies"))
     else:
         return [error("Move where? Use close (up to an enemy), far (away from them) or stand.")]
     enc.moves_left -= 1
