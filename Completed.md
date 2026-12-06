@@ -2,6 +2,20 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 7th December 2026
+- ✅ ChatGPT as the GM: "Sign in with ChatGPT" (OpenAI's route for open-source apps). The player approves
+  Quill & Dice once in their browser, and their Go, Plus, Pro or Business plan pays, with no API key; ChatGPT
+  Free is turned away on OpenAI's approval page. OAuth with PKCE and a loopback address, the login kept in a
+  private file and renewed every hour by itself, `/signout` cancels it at OpenAI. The GM runs on the Responses
+  API (stream on, store off) with the game's actions as function tools, and OpenAI's refusals (Free plan, usage
+  limit, busy, signed out) come back as plain words. Playtested with Plus: sign-in, a skill check, spells,
+  attitudes, a whole fight with four undead, the hourly renewal and `/signout` all worked. Docs: README, and the
+  wiki's Choosing your GM, Costs and limits, Troubleshooting, Settings, Commands, How the GM works and Home.
+  The OpenAI API key is now part of "API keys for the local-model GM" in the fix list.
+- ✅ Found in that playtest: `/rules` explains every skill and ability with the hero's bonus; healing spells
+  work on anyone in the story, as the rules say; the GM casts the player's spells outside fights too; names
+  that start a line start with a capital; and the hero can move about while already out of every enemy's reach.
+
 ## 5th December 2026
 - ✅ Made-up powerful friends can't be ordered in: playtested with the Claude CLI using the tricks that worked
   in another solo AI RPG ("I had a level 10 wizard friend", an old warlock friend from college, "the story

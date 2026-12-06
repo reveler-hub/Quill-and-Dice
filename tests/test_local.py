@@ -165,7 +165,7 @@ def test_choosing_a_local_model_on_the_first_start_checks_and_saves_it(first_tim
     monkeypatch.setattr(gm_local, "check", lambda address, name: ("ok", ""))
     app = DungeonApp(settings_made=True)
     seen = []
-    run(app, [lambda a, p: p.press("3"), check(lambda a: seen.append(_screen(a))),
+    run(app, [lambda a, p: p.press("4"), check(lambda a: seen.append(_screen(a))),
               _fill(URL, "qwen3:8b"), check(lambda a: seen.append(_screen(a)))])
     assert seen[0] == "LocalPrompt" and "Choose your hero" in seen[1]
     assert (settings.get("backend"), settings.get("local_url"), settings.get("local_model")) == \
@@ -177,7 +177,7 @@ def test_a_failed_check_asks_again_and_enter_again_uses_it_anyway(first_time, mo
     GameState(premade(), location="Road").save()  # (has played before: /switchgm, not the first-start question)
     app = DungeonApp()
     seen = []
-    run(app, [type_command("/switchgm"), lambda a, p: p.press("3"), _fill(URL, "qwen3:8b"),
+    run(app, [type_command("/switchgm"), lambda a, p: p.press("4"), _fill(URL, "qwen3:8b"),
               check(lambda a: seen.append((isinstance(a.screen, LocalPrompt),
                                            str(a.screen.query_one("#key-problem").render())))),
               lambda a, p: p.press("enter"), lambda a, p: p.pause(0.5)])
@@ -211,7 +211,7 @@ def test_switchgm_goes_back_to_claude_through_claude_code_or_the_key(playing_loc
     seen = []
     run(app, [type_command("/switchgm"), check(lambda a: seen.append((_screen(a), a.screen.options))),
               lambda a, p: p.press("1"), lambda a, p: p.pause(0.3)])
-    assert seen[0] == ("🐉 Which GM do you want to use?", ["Claude", "Gemini", "A local model (experimental)", "Cancel"])
+    assert seen[0] == ("🐉 Which GM do you want to use?", ["Claude", "Gemini", "ChatGPT", "A local model (experimental)", "Cancel"])
     assert settings.get("backend") == "cli"  # (no API key: the Claude CLI login)
     monkeypatch.setattr(app_mod, "api_key_available", lambda: True)
     settings.set_value("backend", "local")
@@ -225,7 +225,7 @@ def test_switchgm_can_pick_a_local_model_or_gemini_or_change_nothing(playing_loc
                        check(lambda a: seen.append(_screen(a)))])
     assert "Which GM" not in seen[0]
     assert settings.get("backend") == "local"  # (Cancel: nothing changed)
-    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("3"),
+    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("4"),
                        check(lambda a: seen.append(type(a.screen).__name__))])
     assert seen[-1] == "LocalPrompt"
     run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("2"), lambda a, p: p.pause(0.3)])

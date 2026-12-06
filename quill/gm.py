@@ -328,7 +328,7 @@ class GameMaster:
                  model: str | None = None, effort: str | None = None):
         self.state = state
         self.dice = dice
-        self.model = model or settings.get("model") or DEFAULT_MODEL
+        self.model = model or claude_model() or DEFAULT_MODEL
         self.effort = effort or settings.get("effort") or DEFAULT_EFFORT
         if client is None and api_key_available():
             try:
@@ -640,7 +640,14 @@ def _project_venv() -> str | None:
 
 def offline_reason() -> str:
     """Why the GM can't be reached, and what to do about it, in plain words (for the offline notice)."""
-    from . import gm_cli
+    from . import chatgpt_login, gm_cli
+    if settings.get("backend") == "chatgpt":
+        if chatgpt_login.signed_in():
+            return ('the game is set to use ChatGPT (backend = "chatgpt"), but when you signed in, Quill & Dice '
+                    "wasn't allowed to use your ChatGPT plan. Sign in again with /switchgm (pick ChatGPT) and allow "
+                    "it, or pick another GM.")
+        return ('the game is set to use ChatGPT (backend = "chatgpt"), but you\'re not signed in. Sign in with '
+                "/switchgm (pick ChatGPT), or pick another GM.")
     if settings.get("backend") == "local":
         return ('the game is set to use a local model (backend = "local", experimental), but it isn\'t set up yet. '
                 "Set it up, or pick another GM, with /switchgm.")
@@ -668,6 +675,12 @@ def offline_reason() -> str:
     return "Claude couldn't be reached. Check your internet connection, then start the game again."
 
 
+def claude_model() -> str | None:
+    """The model setting, if it's for Claude: a gemini- or gpt- name is for those GMs, never sent to Claude."""
+    name = settings.get("model") or None
+    return None if name and name.startswith(("gemini", "gpt-")) else name
+
+
 def make_game_master(state: GameState, dice: Dice):
     """Pick the GM for this story, and how to reach it.
 
@@ -676,6 +689,8 @@ def make_game_master(state: GameState, dice: Dice):
     setting ("api", "cli" or "gemini") forces one. If the story has to move to the other connection, the GM there gets a recap of it
     all (carry_over), so it picks up where the story left off instead of starting over.
     """
+    from .gm_chatgpt import ChatGPTGameMaster
+    from .gm_chatgpt import configured as chatgpt_configured
     from .gm_cli import CLIGameMaster, cli_available
     from .gm_gemini import GeminiGameMaster
     from .gm_gemini import key_source as gemini_key
@@ -690,7 +705,11 @@ def make_game_master(state: GameState, dice: Dice):
         return logged_in[0]
 
     home = story_connection(state)
-    if backend == "local" or (not backend and home == "local" and local_configured()):
+    if backend == "chatgpt" or (not backend and home == "chatgpt" and chatgpt_configured()):
+        gm = ChatGPTGameMaster(state, dice)
+        if not gm.online:
+            return gm  # offline: offline_reason says to sign in with /switchgm
+    elif backend == "local" or (not backend and home == "local" and local_configured()):
         gm = LocalGameMaster(state, dice)
         if not gm.online:
             return gm  # offline: offline_reason says to set it up with /switchgm
@@ -715,8 +734,9 @@ def make_game_master(state: GameState, dice: Dice):
 
 
 def story_connection(state: GameState) -> str | None:
-    """Which connection holds the GM's memory of this story: "api", "cli", "gemini", "local", or None (new)."""
-    if state.gm_connection in ("api", "cli", "gemini", "local"):
+    """Which connection holds the GM's memory of this story: "api", "cli", "gemini", "local", "chatgpt", or None
+    (new)."""
+    if state.gm_connection in ("api", "cli", "gemini", "local", "chatgpt"):
         return state.gm_connection
     if state.gm_history and not state.gm_session_id:  # (saves from before gm_connection was kept)
         return "api"
@@ -741,6 +761,8 @@ def carry_over(state: GameState, gm) -> str | None:
         state.gemini_history = []
     if gm.backend != "local":
         state.local_history = []
+    if gm.backend != "chatgpt":
+        state.chatgpt_history = []
     state.gm_connection = gm.backend
     return home
 

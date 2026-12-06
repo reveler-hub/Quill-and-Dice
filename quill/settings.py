@@ -42,8 +42,9 @@ SETTINGS = {s.name: s for s in (
     Setting("model", str, "Which model tells the story. Default: claude-opus-5-5 with a Claude API key, Claude "
             "CLI's own default with your Claude CLI login, or gemini-4-hydrogen with Gemini (it moves down to "
             "smaller Gemini models when one is busy or used up). claude-sonnet-5-5 is cheaper and lighter on usage "
-            "limits. A Claude model name only applies to Claude, and a gemini- one "
-            "only to Gemini.", "claude-sonnet-5-5"),
+            "limits. A Claude model name only applies to Claude, a gemini- one "
+            "only to Gemini, and a gpt- one only to ChatGPT (which otherwise uses the first model OpenAI lists for "
+            "your plan).", "claude-sonnet-5-5"),
     Setting("effort", str, 'How much thought the GM puts into each reply: "low" (the default), "medium" or '
             '"high". More is slower and costs more.', "medium", ("low", "medium", "high", "xhigh", "max")),
     Setting("long_cache", bool, "With a Claude API key: keep Claude's cache of the story for an hour instead of 5 "
@@ -53,9 +54,10 @@ SETTINGS = {s.name: s for s in (
     Setting("language", str, "The language the GM tells the story in. Default: your computer's language. The "
             "game's own screens and /commands stay in English.", "Spanish"),
     Setting("backend", str, 'Which GM, and how the game reaches it: "api" (a Claude API key), "cli" (your Claude '
-            'CLI login), "gemini" (a Gemini API key) or "local" (a model on your own computer, experimental). '
+            'CLI login), "gemini" (a Gemini API key), "chatgpt" (your ChatGPT plan: sign in with /switchgm) or '
+            '"local" (a model on your own computer, experimental). '
             "Default: a Claude API key if there is one, otherwise the Claude CLI, otherwise a Gemini key.", "cli",
-            ("api", "cli", "gemini", "local")),
+            ("api", "cli", "gemini", "chatgpt", "local")),
     Setting("local_url", str, "Experimental, with backend = \"local\": the address of the program running your "
             "local model, ending in /v1. Ollama on this computer: http://localhost:11434/v1 (the default). On "
             "another computer at home, use its address, e.g. http://192.168.1.50:11434/v1. /switchgm sets it.",

@@ -32,6 +32,7 @@ from .gm import (
     DEFAULT_EFFORT,
     Narration,
     TurnResult,
+    claude_model,
     opening_prompt,
     plain_words,
     recap_block,
@@ -111,7 +112,7 @@ class CLIGameMaster:
     def __init__(self, state: GameState, dice: Dice, model: str | None = None, effort: str | None = None):
         self.state = state
         self.dice = dice
-        self.model = model or settings.get("model")  # None: whatever your Claude CLI uses
+        self.model = model or claude_model()  # None: whatever your Claude CLI uses
         self.effort = effort or settings.get("effort") or DEFAULT_EFFORT
         self.cli_path = _cli_path()
         self._client = None

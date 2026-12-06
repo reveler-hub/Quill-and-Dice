@@ -5,7 +5,7 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/reveler-hub/Quill-and-Dice/tests.yml?branch=main&label=tests)](https://github.com/reveler-hub/Quill-and-Dice/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/reveler-hub/Quill-and-Dice)](LICENSE)
 
-A single-player fantasy roleplaying game in your browser or terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini or a Local model as the Game Master.
+A single-player fantasy roleplaying game in your browser or terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini, ChatGPT or a Local model as the Game Master.
 
 For players aged 13 and up: the adventures include fantasy combat and danger.
 
@@ -154,6 +154,8 @@ The first time you start the game, it asks which GM you want. You can change it 
 - **Claude:** the strongest storyteller. Use your Claude plan through the Claude CLI (no key needed), or a Claude
   API key.
 - **Gemini:** a Gemini API key from Google AI Studio. A free key works, with tight daily limits.
+- **ChatGPT:** sign in with your ChatGPT account, and your Go, Plus, Pro or Business plan pays (ChatGPT Free can't
+  be used). For players 18 and over, under OpenAI's rules.
 - **A local model:** a model running on your own computer, or another one at home. Free and private.
 
 **[Choosing your GM](https://github.com/reveler-hub/Quill-and-Dice/wiki/Choosing-your-GM)** on the wiki has the
@@ -189,11 +191,11 @@ value, then restart the game. If something in the file is wrong, the game still 
 
 | Setting | Default | |
 |---|---|---|
-| `model` | Claude API: `claude-opus-5-5`; Claude CLI: your default; Gemini: `gemini-4-hydrogen` | a cheaper model, e.g. `"claude-sonnet-5-5"` or `"gemini-3.8-flash"` |
+| `model` | Claude API: `claude-opus-5-5`; Claude CLI: your default; Gemini: `gemini-4-hydrogen`; ChatGPT: the first model your plan lists | a cheaper model, e.g. `"claude-sonnet-5-5"` or `"gemini-3.8-flash"` |
 | `effort` | `"low"` | `"medium"` or `"high"` for more considered storytelling, at a higher price |
 | `long_cache` | `false` | `true` keeps Claude's cache for an hour instead of 5 minutes (Claude API key only): cheaper turns after long pauses, but each cache write costs 2x instead of 1.25x |
 | `language` | your computer's language | the language the GM tells the story in, e.g. `"Spanish"` |
-| `backend` | `"gemini"` or `"local"` if you picked them; otherwise a Claude API key if there is one, then the Claude CLI | `"gemini"`, `"local"`, or for Claude `"cli"` (Claude CLI) or `"api"` (a key) |
+| `backend` | `"gemini"`, `"chatgpt"` or `"local"` if you picked them; otherwise a Claude API key if there is one, then the Claude CLI | `"gemini"`, `"chatgpt"`, `"local"`, or for Claude `"cli"` (Claude CLI) or `"api"` (a key) |
 | `local_url`, `local_model` | `http://localhost:11434/v1`, none | where your local model runs and its name (experimental; `/local` sets both) |
 | `saves` | your own saves folder (see Playing) | any folder |
 | `update_check` | `true` | `false` stops the check for new versions |

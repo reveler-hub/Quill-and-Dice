@@ -1,8 +1,8 @@
 """Every test runs offline and away from your real saves.
 
-Without this, a developer with ANTHROPIC_API_KEY or GEMINI_API_KEY set (or logged in to the Claude CLI) would have
-some tests talk to the real Claude or Gemini, which costs money and makes results random, and a test that saves
-would write into saves/.
+Without this, a developer with ANTHROPIC_API_KEY or GEMINI_API_KEY set (or logged in to the Claude CLI, or signed in
+to ChatGPT) would have some tests talk to the real Claude, Gemini or ChatGPT, which costs money and makes results
+random, and a test that saves would write into saves/.
 """
 
 import pytest
@@ -49,6 +49,13 @@ def offline_and_scratch_saves(monkeypatch, tmp_path):
     def no_local(*args, **kwargs):
         raise RuntimeError("Tests must not reach a real local model: pass a fake post instead.")
     monkeypatch.setattr(gm_local, "_request", no_local)
+    from quill import chatgpt_login, gm_chatgpt
+
+    def no_openai(*args, **kwargs):
+        raise RuntimeError("Tests must not reach the real OpenAI or open a browser: pass fakes instead.")
+    for module, name in ((gm_chatgpt, "_open"), (chatgpt_login, "_form"), (chatgpt_login, "_discovery")):
+        monkeypatch.setattr(module, name, no_openai)
+    monkeypatch.setattr(chatgpt_login.webbrowser, "open", no_openai)
     from quill import updates
 
     def no_updating(*args, **kwargs):

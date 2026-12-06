@@ -46,7 +46,8 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/load[/]                  switch saved games
   [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
   [b #7aa2f7]/apikey[/]                connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
-  [b #7aa2f7]/switchgm[/]              change the GM: Claude, Gemini or a local model   [dim](the story carries on)[/dim]"""
+  [b #7aa2f7]/switchgm[/]              change the GM: Claude, Gemini, ChatGPT or a local model   [dim](the story carries on)[/dim]
+  [b #7aa2f7]/signout[/]               sign the game out of ChatGPT"""
 
 HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
 
@@ -561,6 +562,15 @@ def c_settings(state, dice, arg):
             key = (f"saved, ending …{saved[-4:]}  [dim](/apikey {kind} replaces it, /apikey {kind} forget removes "
                    "it)[/dim]")
         lines.append(f"  [b]{label:<13}[/b] {key}")
+    from . import chatgpt_login
+    who = chatgpt_login.account()
+    if chatgpt_login.signed_in():
+        chatgpt = (f"signed in{f' as {escape(who)}' if who else ''}"
+                   + ("" if chatgpt_login.plan_allowed() else ", but not allowed to use your plan")
+                   + "  [dim](/signout signs it out)[/dim]")
+    else:
+        chatgpt = "not signed in  [dim](/switchgm, then ChatGPT, signs in)[/dim]"
+    lines.append(f"  [b]{'chatgpt':<13}[/b] {chatgpt}")
     lines.append("[dim]To change a setting, edit the file (every setting is explained in it), then restart the "
                  "game.[/dim]")
     events = [Event("system", "\n".join(lines))]

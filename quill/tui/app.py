@@ -28,6 +28,7 @@ from .. import (
     __version__,
     actions,
     browser,
+    chatgpt_login,
     combat,
     commands,
     creation,
@@ -464,9 +465,19 @@ GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet a
                "itself does every roll and sum.\n\n"
                "Claude: uses your Claude CLI login, or a Claude API key.\n"
                "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n"
+               "ChatGPT: uses your ChatGPT plan (Go, Plus, Pro or Business): you sign in through your browser.\n"
                "A local model (experimental): a model running on your own computer, or another one at home, with "
                "Ollama, LM Studio or llama.cpp. Free, but how well it plays depends on the model.\n\n"
                "You can change this later with /switchgm.")
+
+CHATGPT_SIGN_IN = ("The game opens ChatGPT in your browser. Sign in there, and allow Quill & Dice to use your "
+                   "ChatGPT plan. The GM's turns then count toward your plan's usage limits, like using ChatGPT "
+                   "itself; no API key is needed.\n\n"
+                   "It needs a Go, Plus, Pro or Business plan. Free accounts can't be used.\n\n"
+                   "The game keeps the login on this computer only, and never sees your password. /signout signs "
+                   "it out.")
+CHATGPT_WELCOME = ("The GM's turns use your ChatGPT plan's included usage, like using ChatGPT itself. You can see "
+                   f"your usage, and set a limit for Quill & Dice, at {chatgpt_login.USAGE_PAGE}")
 
 GEMINI_KEY_TEXT = ("The GM needs Gemini to tell the story. Paste your Gemini API key below (you can make one in "
                    "Google AI Studio). It's kept in a private file that only your account can read, and only this "
@@ -654,6 +665,7 @@ class DungeonApp(App):
         self.update_on_exit: str | None = None  # "Update now": the version to install once the game has closed
         self._why_offline: str | None = None
         self._local_failed: tuple[str, str] | None = None  # the local model that just failed its check
+        self._chatgpt_waiting: threading.Event | None = None  # set to stop waiting for a ChatGPT sign-in
         self._gm_widget: Static | None = None
         self._gm_buf = ""
 
@@ -910,6 +922,9 @@ class DungeonApp(App):
                 self.notify("/local is part of /switchgm now: pick \"A local model\".", timeout=8)
             self.switch_gm()
             return
+        if word == "/signout":
+            self.sign_out_chatgpt()
+            return
         if word == "/apikey":
             words = [w.lower() for w in line.split()[1:]]
             kind = "gemini" if "gemini" in words else "claude" if "claude" in words else None
@@ -955,9 +970,9 @@ class DungeonApp(App):
         came = getattr(self.gm, "moved_from", None)
         if came:
             was = {"cli": "your Claude CLI login", "api": "a Claude API key", "gemini": "Gemini",
-                   "local": "a local model"}
+                   "local": "a local model", "chatgpt": "ChatGPT"}
             now = {"cli": "your Claude CLI login", "api": "your Claude API key", "gemini": "Gemini",
-                   "local": "your local model"}
+                   "local": "your local model", "chatgpt": "your ChatGPT plan"}
             self.notify(f"This story was played through {was[came]}, and carries on with {now[self.gm.backend]} "
                         "now. The GM has been given a recap of the story so far, to pick up where you left off.",
                         timeout=15)
@@ -1014,19 +1029,23 @@ class DungeonApp(App):
 
     # ── Which GM: Claude or Gemini ──────────────────────────────────────────
     def choose_gm(self, then: Callable[[], None]) -> None:
-        """The first start: Claude (its usual check follows), Gemini (the key) or a local model (its address). Then
-        carry on with then()."""
+        """The first start: Claude (its usual check follows), Gemini (the key), ChatGPT (signing in) or a local model
+        (its address). Then carry on with then()."""
         def picked(i: int | None) -> None:
             if i == 1:
                 self.use_gemini(then)
             elif i == 2:
                 self.settings_made = False  # (so no Claude key popup follows)
+                self.use_chatgpt(then)
+            elif i == 3:
+                self.settings_made = False
                 self.ask_local(then)
             else:
                 then()
 
         self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION,
-                                      ["Claude", "Gemini", "A local model (experimental)"], escape=False), picked)
+                                      ["Claude", "Gemini", "ChatGPT", "A local model (experimental)"],
+                                      escape=False), picked)
 
     def switch_gm(self) -> None:
         """/switchgm: the first start's question, any time. The story moves to the GM picked, with a recap."""
@@ -1036,10 +1055,13 @@ class DungeonApp(App):
             elif i == 1:
                 self.use_gemini()
             elif i == 2:
+                self.use_chatgpt()
+            elif i == 3:
                 self.ask_local()
 
         self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION,
-                                      ["Claude", "Gemini", "A local model (experimental)", "Cancel"]), picked)
+                                      ["Claude", "Gemini", "ChatGPT", "A local model (experimental)", "Cancel"]),
+                         picked)
 
     def use_claude(self) -> None:
         """Claude: through the API key if there is one, as a new story would, otherwise the Claude CLI login."""
@@ -1053,6 +1075,100 @@ class DungeonApp(App):
         if self.gm.online:
             how = "your Claude API key" if backend == "api" else "your Claude CLI login"
             self.notify(f"The GM is Claude now, through {how}.", timeout=10)
+
+    # ── ChatGPT: the player's plan, after signing in through their browser ──
+    # The login is never shown, logged in the story, saved in the game or sent to the GM (chatgpt_login).
+    def use_chatgpt(self, then: Callable[[], None] | None = None) -> None:
+        """ChatGPT: straight away if the game is signed in with the plan allowed, otherwise sign in first."""
+        if chatgpt_login.plan_allowed():
+            self._chatgpt_ready(then)
+            return
+
+        def answered(i: int | None) -> None:
+            if i == 0:
+                self._start_chatgpt_sign_in(then)
+            elif then:
+                then()
+
+        self.push_screen(ChoicePrompt("Sign in with ChatGPT", CHATGPT_SIGN_IN, ["Continue with ChatGPT", "Cancel"]),
+                         answered)
+
+    def _start_chatgpt_sign_in(self, then: Callable[[], None] | None) -> None:
+        if self._chatgpt_waiting:
+            self._chatgpt_waiting.set()  # (an earlier sign-in still waiting: stop it, this one replaces it)
+        self._chatgpt_waiting = threading.Event()
+        self.notify("Opening ChatGPT in your browser. Sign in there and allow Quill & Dice, then come back here.",
+                    timeout=20)
+        self._chatgpt_sign_in(self._chatgpt_waiting, then)
+
+    @work(thread=True, group="chatgpt-sign-in")
+    def _chatgpt_sign_in(self, cancelled: threading.Event, then: Callable[[], None] | None) -> None:
+        try:
+            chatgpt_login.sign_in(cancelled=cancelled)  # (off the UI thread: it waits for the browser)
+            problem = ""
+        except chatgpt_login.SignInError as e:
+            problem = str(e)
+        except Exception as e:  # noqa: BLE001 - never let the sign-in close the game
+            problem = f"Signing in didn't work ({type(e).__name__}). Try again."
+        if not cancelled.is_set():
+            self._to_screen(self._chatgpt_signed_in, problem, then)
+
+    def _chatgpt_signed_in(self, problem: str, then: Callable[[], None] | None) -> None:
+        self._chatgpt_waiting = None
+        if problem:
+            self.notify(escape(problem), severity="warning", timeout=15)
+        elif not chatgpt_login.plan_allowed():
+            self.notify("You're signed in, but Quill & Dice wasn't allowed to use your ChatGPT plan, so the GM can't "
+                        "use it. To allow it, pick ChatGPT in /switchgm again.", severity="warning", timeout=20)
+        else:
+            self._chatgpt_ready(then)
+            return
+        if then:
+            then()
+
+    def _chatgpt_ready(self, then: Callable[[], None] | None) -> None:
+        try:
+            settings.set_value("backend", "chatgpt")
+        except OSError as e:
+            self.notify(escape(f"Couldn't write the settings file ({e}), so ChatGPT is only used until you quit."),
+                        severity="warning", timeout=15)
+            os.environ["QUILL_BACKEND"] = "chatgpt"
+        self._reconnect_gm()
+        who = chatgpt_login.account()
+        if self.gm.online:
+            self.notify(escape("The GM is ChatGPT now, through your ChatGPT plan" + (f" ({who})." if who else ".")),
+                        timeout=12)
+        if not chatgpt_login.load().get("welcomed"):  # (shown once: the first time the plan is used)
+            chatgpt_login.mark_welcomed()
+            self.push_screen(ChoicePrompt("You're using your ChatGPT plan", CHATGPT_WELCOME, ["Got it"]),
+                             lambda _: then() if then else None)
+            return
+        if then:
+            then()
+
+    def sign_out_chatgpt(self) -> None:
+        """/signout: sign the game out of ChatGPT (revoked at OpenAI, then forgotten here)."""
+        if not chatgpt_login.signed_in():
+            self.notify("The game isn't signed in to ChatGPT.")
+            return
+        self.notify("Signing out of ChatGPT…", timeout=5)
+        self._chatgpt_sign_out()
+
+    @work(thread=True, group="chatgpt-sign-out")
+    def _chatgpt_sign_out(self) -> None:
+        who = chatgpt_login.account()
+        confirmed = chatgpt_login.sign_out()  # (off the UI thread: it asks OpenAI)
+        self._to_screen(self._chatgpt_signed_out, who, confirmed)
+
+    def _chatgpt_signed_out(self, who: str, confirmed: bool) -> None:
+        name = f" ({who})" if who else ""
+        if confirmed:
+            self.notify(escape(f"Signed out of ChatGPT{name}."), timeout=10)
+        else:
+            self.notify(escape(f"Signed out of ChatGPT{name} on this computer, but OpenAI didn't confirm it. To be "
+                               "sure, disconnect Quill & Dice in ChatGPT's settings."), severity="warning", timeout=20)
+        if getattr(self.gm, "backend", "") == "chatgpt":
+            self._reconnect_gm()
 
     # ── A local model (experimental) ────────────────────────────────────────
     def ask_local(self, then: Callable[[], None] | None = None, problem: str = "",
@@ -1450,8 +1566,8 @@ def needs_a_key() -> bool:
     """Whether an API key is the missing piece: the game's packages are there, but there's no key, and Claude
     Code can't be used (or the player chose the API)."""
     from .. import gm as gm_mod
-    if settings.get("backend") in ("gemini", "local"):
-        return False  # (Gemini asks for its own key; a local model needs none)
+    if settings.get("backend") in ("gemini", "local", "chatgpt"):
+        return False  # (Gemini asks for its own key; a local model and ChatGPT need none)
     if api_key_source() or not gm_mod._installed("anthropic") or settings.get("backend") == "cli":
         return False
     from ..gm_cli import cli_available
