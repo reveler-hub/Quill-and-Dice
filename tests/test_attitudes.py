@@ -18,7 +18,7 @@ def test_the_gm_records_an_attitude_and_changes_it_when_the_player_gives_reason(
     s, d = game()
     gm, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly",
                                                          "why": "you found her brother"})
-    assert "Mara[/b] feels" in texts(events) and "Friendly" in texts(events) and "you found her brother" in texts(events)
+    assert "Mara[/b] feels" in texts(events) and "Friendly" in texts(events) and "You found her brother" in texts(events)
     assert "friendly" in gm
     gm, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "mara", "attitude": "hostile",
                                                          "why": "you sold her map"})
@@ -111,3 +111,20 @@ def test_in_people_each_note_starts_with_a_capital_but_keeps_the_rest_as_written
 def test_the_gm_is_told_to_keep_attitudes_and_let_them_last():
     assert "set_attitude" in SYSTEM_PROMPT and "let it last" in SYSTEM_PROMPT and "npc" in SYSTEM_PROMPT
     assert any(t["name"] == "set_attitude" for t in gm_tools.TOOLS)
+
+
+def test_a_name_that_starts_the_line_starts_with_a_capital():
+    from rich.text import Text
+
+    def plain(events):
+        return "\n".join(Text.from_markup(e.text).plain for e in events)
+
+    s, d = game()
+    _, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "the miller's son", "attitude": "friendly",
+                                                         "why": "you brought his father safely home"})
+    shown = plain(events)
+    assert "The miller's son feels Friendly toward you · You brought his father safely home" in shown
+    _, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "the miller's son", "attitude": "friendly"})
+    assert "The miller's son is still Friendly" in plain(events)
+    assert "The miller's son  Friendly" in plain(commands.handle(s, d, "/people").events)
+    assert s.npcs[0].name == "the miller's son"  # (stored as the GM wrote it)
