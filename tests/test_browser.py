@@ -74,7 +74,7 @@ def test_in_a_tab_the_update_popup_gives_the_command_instead_of_update_now(saves
                                                                          monkeypatch):
     monkeypatch.setenv("TEXTUAL_DRIVER", "textual.drivers.web_driver:WebDriver")
     monkeypatch.setattr(updates, "how_installed", lambda: "uv")
-    github("0.2.0")
+    github("99.0.0")
     _game(saves)
     app = DungeonApp()
     seen = []
@@ -119,7 +119,7 @@ def test_the_download_opens_in_the_browser_and_each_tab_starts_the_game_with_pla
 def test_the_downloads_update_popup_points_to_the_download_page(saves, github, monkeypatch):  # noqa: F811
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.delenv("TEXTUAL_DRIVER", raising=False)
-    github("0.2.0")
+    github("99.0.0")
     _game(saves)
     app = DungeonApp()
     seen = []

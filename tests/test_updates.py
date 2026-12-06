@@ -40,7 +40,7 @@ def pretend_github(version: str | None) -> ThreadingHTTPServer:
 
 @pytest.fixture
 def github(monkeypatch):
-    """Start a pretend GitHub: github("0.2.0") says 0.2.0 is out, github(None) that nothing is. Checks are on."""
+    """Start a pretend GitHub: github("99.0.0") says 99.0.0 is out, github(None) that nothing is. Checks are on."""
     servers = []
 
     def start(version):
@@ -65,9 +65,9 @@ def test_versions_compare_as_numbers():
 
 
 def test_a_newer_release_is_found_and_an_equal_or_older_one_isnt(github):
-    github("0.2.0")
+    github("99.0.0")
     found = updates.newer_release()
-    assert found.version == "0.2.0" and found.url.endswith("/releases/tag/v0.2.0")
+    assert found.version == "99.0.0" and found.url.endswith("/releases/tag/v99.0.0")
     github(__version__)
     assert updates.newer_release() is None
     github("0.0.9")
@@ -77,7 +77,7 @@ def test_a_newer_release_is_found_and_an_equal_or_older_one_isnt(github):
 def test_no_release_no_answer_or_a_garbled_one_says_nothing(github, monkeypatch):
     github(None)  # GitHub's "Not Found" before the first release
     assert updates.newer_release() is None
-    server = github("0.2.0")
+    server = github("99.0.0")
     server.shutdown()
     server.server_close()  # nothing listening: like having no internet
     assert updates.newer_release() is None
@@ -96,15 +96,15 @@ def test_no_release_no_answer_or_a_garbled_one_says_nothing(github, monkeypatch)
 
 
 def test_not_now_holds_until_an_even_newer_version(github):
-    github("0.2.0")
-    updates.remember("0.2.0")
+    github("99.0.0")
+    updates.remember("99.0.0")
     assert updates.newer_release() is None
-    github("0.3.0")
-    assert updates.newer_release().version == "0.3.0"
+    github("99.1.0")
+    assert updates.newer_release().version == "99.1.0"
 
 
 def test_turned_off_it_never_asks(github, monkeypatch):
-    server = github("0.2.0")
+    server = github("99.0.0")
     asked = []
     monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: asked.append(a) or None)
     monkeypatch.setenv("QUILL_UPDATE_CHECK", "0")
@@ -140,7 +140,7 @@ def test_from_github_only_its_own_page_is_ever_opened(monkeypatch):
 def test_the_note_of_what_was_shown_is_never_taken_for_a_save(saves):  # noqa: F811
     from quill.tui.app import saved_games
     GameState(premade("wizard"), location="Tower").save()
-    updates.remember("0.2.0")
+    updates.remember("99.0.0")
     assert (saves / ".update-check").exists() and [p.name for p in saved_games()] == ["mira-thistlewick.json"]
 
 
@@ -169,7 +169,7 @@ def can_update(monkeypatch):
 
 def test_the_app_offers_the_update_and_keeps_it_out_of_the_game(saves, github, can_update,  # noqa: F811
                                                                  monkeypatch):
-    github("0.2.0")
+    github("99.0.0")
     opened = []
     monkeypatch.setattr(DungeonApp, "open_url", lambda self, url, **k: opened.append(url))
     _game(saves)
@@ -182,22 +182,22 @@ def test_the_app_offers_the_update_and_keeps_it_out_of_the_game(saves, github, c
               look, lambda a, p: p.press("3")])  # Not now
     title, options, body = seen[0]
     assert title == "🆕 Update available" and options == ["View changelog", "Update now", "Not now"]
-    assert "0.2.0 is out" in body and f"you have {__version__}" in body and "starts it again" in body
-    assert opened and opened[0].endswith("/releases/tag/v0.2.0")
+    assert "99.0.0 is out" in body and f"you have {__version__}" in body and "starts it again" in body
+    assert opened and opened[0].endswith("/releases/tag/v99.0.0")
     assert seen[1] == seen[0]  # (back after the changelog)
     after = json.loads((saves / "mira-thistlewick.json").read_text())
     for key in ("log", "gm_history", "story_summary", "pending_roll"):
         assert after[key] == before[key], key  # nothing about the update in the story, save or GM's history
-    assert not app.held_mechanics and updates.told_about() == "0.2.0" and app.update_on_exit is None
+    assert not app.held_mechanics and updates.told_about() == "99.0.0" and app.update_on_exit is None
 
 
 def test_update_now_closes_the_game_saved_and_installs_after(saves, github, can_update, monkeypatch):  # noqa: F811
-    github("0.2.0")
+    github("99.0.0")
     _game(saves)
     before = json.loads((saves / "mira-thistlewick.json").read_text())
     app = DungeonApp()
     run(app, [_wait_for_popup(app, None), lambda a, p: p.press("2")])  # Update now
-    assert app.update_on_exit == "0.2.0" and app.return_code == 0  # (closed normally)
+    assert app.update_on_exit == "99.0.0" and app.return_code == 0  # (closed normally)
     after = json.loads((saves / "mira-thistlewick.json").read_text())
     assert after["log"] == before["log"] and after["gm_history"] == before["gm_history"]
     assert updates.told_about() is None  # (if the update fails, the popup comes back next time)
@@ -215,14 +215,14 @@ def test_update_now_closes_the_game_saved_and_installs_after(saves, github, can_
         def run(self):
             pass
     monkeypatch.setattr(updates, "update_and_restart", lambda version: installed.append(version))
-    for update in (None, "0.2.0"):
+    for update in (None, "99.0.0"):
         monkeypatch.setattr(app_mod, "DungeonApp", Closed(update))
         app_mod.main()
-    assert installed == ["0.2.0"]  # only after Update now
+    assert installed == ["99.0.0"]  # only after Update now
 
 
 def test_where_the_game_cannot_update_itself_the_popup_says_how(saves, github, monkeypatch):  # noqa: F811
-    github("0.2.0")
+    github("99.0.0")
     monkeypatch.setattr(updates, "update_steps", lambda how=None: None)
     monkeypatch.setattr(updates, "how_installed", lambda: "uv")
     _game(saves)
@@ -268,25 +268,25 @@ def test_updating_runs_each_step_then_restarts_and_stops_at_a_failure(monkeypatc
     monkeypatch.setattr(updates, "how_installed", lambda: "git")
     monkeypatch.setattr(updates, "_restart", lambda: restarted.append(True))
     monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 0)
-    assert updates.update_and_restart("0.2.0") and ran == ["git", "pip"] and restarted == [True]
-    assert "Updating Quill & Dice to 0.2.0" in capsys.readouterr().out
+    assert updates.update_and_restart("99.0.0") and ran == ["git", "pip"] and restarted == [True]
+    assert "Updating Quill & Dice to 99.0.0" in capsys.readouterr().out
     ran.clear()
     restarted.clear()
     monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 1)  # git pull fails
-    assert not updates.update_and_restart("0.2.0") and ran == ["git"] and not restarted
+    assert not updates.update_and_restart("99.0.0") and ran == ["git"] and not restarted
     out = capsys.readouterr().out
     assert "didn't finish (git stopped with code 1)" in out and "Your game is saved" in out and "git pull" in out
 
     def missing(command, cwd):
         raise FileNotFoundError("no such program")
     monkeypatch.setattr(updates, "_run", missing)
-    assert not updates.update_and_restart("0.2.0") and "no such program" in capsys.readouterr().out
+    assert not updates.update_and_restart("99.0.0") and "no such program" in capsys.readouterr().out
     monkeypatch.setattr(updates, "update_steps", lambda how=None: None)
-    assert not updates.update_and_restart("0.2.0") and "can't update this copy" in capsys.readouterr().out
+    assert not updates.update_and_restart("99.0.0") and "can't update this copy" in capsys.readouterr().out
 
 
 def test_not_now_is_remembered_and_the_hourly_check_stays_quiet(saves, github, can_update):  # noqa: F811
-    github("0.2.0")
+    github("99.0.0")
     _game(saves)
     app = DungeonApp()
     shown = []
@@ -295,14 +295,14 @@ def test_not_now_is_remembered_and_the_hourly_check_stays_quiet(saves, github, c
         await pilot.pause(2.5)  # (longer than the popup's wait for a free screen)
     run(app, [_wait_for_popup(app, None), lambda a, p: p.press("escape"),  # Not now
               next_hourly_check, check(lambda a: shown.append(isinstance(a.screen, ChoicePrompt)))])
-    assert shown == [False] and updates.told_about() == "0.2.0"
+    assert shown == [False] and updates.told_about() == "99.0.0"
     assert all("update" not in e["text"].lower() for e in GameState.load(saves / "mira-thistlewick.json").log)
 
 
 def test_the_popup_waits_while_the_gm_talks_or_another_popup_is_open(saves):  # noqa: F811
     _game(saves)
     app = DungeonApp()
-    release = updates.Release("0.2.0", f"https://github.com/{updates.REPO}/releases/tag/v0.2.0")
+    release = updates.Release("99.0.0", f"https://github.com/{updates.REPO}/releases/tag/v99.0.0")
     seen = []
 
     async def busy_then_free(app, pilot):
@@ -350,18 +350,18 @@ def test_on_windows_a_uv_copy_updates_from_a_new_window_after_the_game_closes(tm
     monkeypatch.setattr(updates.os, "getpid", lambda: 4321)
     scripts = []
     monkeypatch.setattr(updates, "_hand_over", scripts.append)
-    assert updates.update_and_restart("0.2.0")
+    assert updates.update_and_restart("99.0.0")
     script = scripts[0]
     assert "Wait-Process -Id 4321" in script  # (it waits for this game to close first)
     assert "& 'C:\\Users\\o''brien\\.local\\bin\\uv.exe' tool upgrade quill-and-dice" in script  # (quoted)
     assert "for ($try = 1; $try -le 10" in script and "& quill" in script and "Read-Host" in script
-    assert "0.2.0" in script and "new window" in capsys.readouterr().out
-    assert "the new version" in updates.windows_script(["uv"], "0.2.0; Remove-Item", 1)  # (only a real version)
+    assert "99.0.0" in script and "new window" in capsys.readouterr().out
+    assert "the new version" in updates.windows_script(["uv"], "99.0.0; Remove-Item", 1)  # (only a real version)
 
     def cannot(script):
         raise OSError("powershell not found")
     monkeypatch.setattr(updates, "_hand_over", cannot)
-    assert not updates.update_and_restart("0.2.0")
+    assert not updates.update_and_restart("99.0.0")
     assert "uv tool upgrade quill-and-dice" in capsys.readouterr().out
 
 
@@ -380,7 +380,7 @@ def test_on_windows_a_git_copy_pulls_then_reinstalls_from_a_new_window(tmp_path,
     ran, scripts = [], []
     monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 0)
     monkeypatch.setattr(updates, "_hand_over", scripts.append)
-    assert updates.update_and_restart("0.2.0")
+    assert updates.update_and_restart("99.0.0")
     assert ran == ["git"]  # (git pull runs now: it replaces no running program)
     script = scripts[0]
     assert "Wait-Process -Id 4321" in script and "for ($try = 1; $try -le 10" in script
@@ -392,9 +392,9 @@ def test_on_windows_a_git_copy_pulls_then_reinstalls_from_a_new_window(tmp_path,
     ran.clear()
     scripts.clear()
     monkeypatch.setattr(updates, "_run", lambda command, cwd: ran.append(command[0]) or 1)  # git pull fails
-    assert not updates.update_and_restart("0.2.0") and ran == ["git"] and not scripts
+    assert not updates.update_and_restart("99.0.0") and ran == ["git"] and not scripts
     assert "didn't finish" in capsys.readouterr().out
 
     monkeypatch.setattr(updates, "_run", lambda command, cwd: 0)
     monkeypatch.setattr(updates, "update_steps", lambda how=None: [(["git", "pull", "--ff-only"], project)])
-    assert updates.update_and_restart("0.2.0") and not scripts  # (no virtual environment: nothing to reinstall)
+    assert updates.update_and_restart("99.0.0") and not scripts  # (no virtual environment: nothing to reinstall)
