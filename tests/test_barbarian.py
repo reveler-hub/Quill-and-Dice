@@ -219,3 +219,38 @@ def test_build_your_own_barbarian():
     assert ch.cls == "barbarian" and ch.subclass == "berserker" and ch.uses_left("rage") == 3
     assert {"nature", "survival", "athletics", "intimidation"} <= set(ch.skill_profs) and len(ch.skill_profs) == 5
     assert ch.armor is None and ch.ac == 10 + ch.mod("DEX") + ch.mod("CON") and ch.weapon == "greataxe"
+
+
+def test_a_rage_survives_saving_and_loading_mid_fight_but_not_after(tmp_path):
+    s = rook()
+    fight(s)
+    combat.take_action(s, Recording(), "rage")
+    back = GameState.load(s.save(tmp_path / "rook.json"))
+    assert back.character.raging and back.character.uses_left("rage") == 2
+    s.encounter = None
+    assert not GameState.load(s.save(tmp_path / "rook.json")).character.raging
+
+
+def test_the_app_shows_the_rage_and_says_reckless_attack_in_words():
+    import asyncio
+
+    from textual.app import App
+    from textual.widgets import Static
+
+    from quill.tui import app as appmod
+    s = rook()
+    fight(s)
+    combat.take_action(s, Recording(), "rage")
+
+    class Panels(App):
+        def compose(self):
+            yield appmod.CharacterSheet(s)
+            yield appmod.SidePanel(s)
+
+    async def rows():
+        app = Panels()
+        async with app.run_test(size=(150, 60)):
+            return " ".join(str(w.render()) for w in app.query(Static))
+
+    shown = asyncio.run(rows())
+    assert "Raging" in shown and "Before you attack" in shown and "I attack recklessly" in shown

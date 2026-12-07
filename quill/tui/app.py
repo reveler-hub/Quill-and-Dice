@@ -120,6 +120,8 @@ class CharacterSheet(VerticalScroll):
         hp = ProgressBar(total=c.hp_max, show_eta=False, show_percentage=False, id="hp-bar")
         hp.progress = c.hp
         yield hp
+        if c.raging:  # (up top: it changes every hit)
+            yield Static(f"🔥 [b #f7768e]Raging[/] [dim]+{c.rage_damage} damage[/dim]", classes="row")
 
         if c.xp_next:
             yield Static(f"[b]XP[/b]  {c.xp} / {c.xp_next}", classes="stat-label")
@@ -220,6 +222,10 @@ class SidePanel(VerticalScroll):
                 yield Static("YOUR TURN", classes="section-title turn-title")
                 yield Static("[dim]Say what you do, in your own words:[/dim]", classes="row")
                 options = dict(combat.turn_options(s))
+                if "Before attacking" in options:  # (free, so it's never shown as used)
+                    yield Static("[#e0af68]●[/] [b]Before you attack[/b]", classes="row")
+                    said = list(dict.fromkeys(_say(c) for c in options["Before attacking"]))
+                    yield Static("\n".join(fmt_say(t) for t in said), classes="turn-cmds")
                 for part in ("Action", "Bonus action", "Move"):
                     if part in options:
                         yield Static(f"[#9ece6a]●[/] [b]{part}[/b]", classes="row")
@@ -300,7 +306,8 @@ _SAY = [("/attack ", "I attack <enemy name>"), ("/offhand ", "I attack with my o
         ("/disengage", "I disengage (back off safely)"), ("/hide", "I hide"), ("/stand", "I stand up"),
         ("/feature spark ", "I use Divine Spark on <enemy name>"), ("/feature breath", "I use my breath weapon"),
         ("/feature second wind", "I use Second Wind"), ("/feature steady aim", "I use Steady Aim"),
-        ("/feature adrenaline rush", "I use Adrenaline Rush"), ("/feature jaunt", "I use Cloud's Jaunt")]
+        ("/feature adrenaline rush", "I use Adrenaline Rush"), ("/feature jaunt", "I use Cloud's Jaunt"),
+        ("/rage", "I rage"), ("/reckless", "I attack recklessly (Advantage, but enemies get it against me too)")]
 
 
 def _say(cmd: str) -> str:

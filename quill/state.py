@@ -396,10 +396,10 @@ class GameState:
         keep = []  # each buff needs its spell's timer (in a fight, Shield's one round needs none)
         for e in dict.fromkeys(c.effects):
             sp = S.SPELLS.get(e)
-            if e == "hidden" or (e == "shield spell" and self.encounter) or sp and (
+            if e == "hidden" or (e in ("shield spell", "rage") and self.encounter) or sp and (
                     e == c.concentration if sp.get("concentration") else not sp.get("minutes") or e in c.effect_until):
                 keep.append(e)
-        c.effects = keep
+        c.effects = [e for e in keep if e != "rage" or c.cls == "barbarian"]  # (Rage: only in a fight, for a barbarian)
         if not self.encounter:
             for e, until in list(c.effect_until.items()):
                 most = S.SPELLS.get(e, {}).get("minutes")
