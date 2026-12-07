@@ -291,7 +291,68 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
                                f"Fight XP capped at {cap} (was {xp}): twice the party's High budget"))
             xp = cap
         events += actions.gain_xp(state, xp, "combat")
+    q = state.quest_for(enc.quest)
+    if q and enc.enemies():
+        q.add_note(state.day, fight_story(state, enc, outcome))
     return aftermath + events + ended
+
+
+def _plural(word: str) -> str:
+    low = word.lower()
+    if low.endswith(("s", "x", "ch", "sh")):
+        return word + "es"
+    if low.endswith("y") and low[-2:-1] not in "aeiou":
+        return word[:-1] + "ies"
+    if low.endswith("f"):
+        return word[:-1] + "ves"
+    if low.endswith("man"):
+        return word[:-3] + "men"
+    return word + "s"
+
+
+def fight_story(state: GameState, enc, outcome: str) -> str:
+    """One sentence for the quest diary on how a fight went: "You fought Rowan and killed them.", "You fought a
+    bandit captain and 3 bandits: you killed 3, and 1 fled.", "You fought 2 wolves and ran away."."""
+    foes = enc.enemies()
+    groups: dict[str, list] = {}
+    for f in foes:
+        base = re.sub(r" \d+$", "", f.name)
+        generic = not f.person and base.lower() == (M.MONSTERS.get(f.kind, {}).get("name", f.kind) or "").lower()
+        groups.setdefault(base.lower() if generic else base, []).append(f)
+    named = []
+    for base, members in groups.items():
+        if len(members) > 1:
+            named.append(f"{len(members)} {_plural(base)}")
+        elif base.islower():
+            named.append(("an " if base[0] in "aeiou" else "a ") + base)
+        else:
+            named.append(base)
+    who = named[0] if len(named) == 1 else ", ".join(named[:-1]) + " and " + named[-1]
+    if len(foes) == 1:
+        npc = state.person(foes[0].person) if foes[0].person else None
+        if npc:
+            subj, _, obj = (npc.pronouns or "they/them").partition("/")
+        elif next(iter(groups)).islower():  # (a monster, not someone named)
+            subj, obj = "it", "it"
+        else:
+            subj, obj = "they", "them"
+    else:
+        subj, obj = "they", "them"
+    if outcome == "player_down":
+        return f"You fought {who} and lost."
+    if outcome == "player_fled":
+        return f"You fought {who} and ran away."
+    counts = {s: sum(f.status == s for f in foes) for s in ("dead", "fled", "surrendered", "active")}
+    if counts["dead"] == len(foes):
+        return f"You fought {who} and killed {obj if len(foes) == 1 else 'them all'}."
+    for status, word in (("fled", "fled"), ("surrendered", "surrendered")):
+        if counts[status] == len(foes):
+            return f"You fought {who}, and {subj} {word}."
+    parts = [f"you killed {counts['dead']}"] if counts["dead"] else []
+    parts += [f"{counts[s]} {s}" for s in ("fled", "surrendered") if counts[s]]
+    if counts["active"]:
+        parts.append(f"{counts['active']} still standing when it ended")
+    return f"You fought {who}: " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]) + "."
 
 
 def _check_end(state: GameState) -> list[Event]:

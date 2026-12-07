@@ -92,11 +92,21 @@ class Companion:
         return self.hp <= 0
 
 
+QUEST_NOTES = 30  # diary entries kept for each quest (the oldest go first)
+QUEST_NOTE_MAX = 200
+
+
 @dataclass
 class Quest:
     title: str
     status: str = "active"  # active | completed | failed
-    notes: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # the quest diary (/quests): "Day 3: Found chalk wards."
+
+    def add_note(self, day: int, text: str) -> None:
+        text = " ".join(str(text or "").split())[:QUEST_NOTE_MAX]
+        if text:
+            self.notes = (self.notes + [f"Day {day}: {text}"])[-QUEST_NOTES:]
+
 
 
 ATTITUDES = ("friendly", "indifferent", "hostile")  # (2024 rules: Indifferent is where everyone starts)
@@ -227,6 +237,13 @@ class GameState:
         return f" ({'; '.join(bits)})"
 
     # ── GM context ──────────────────────────────────────────────────────────
+    def quest_for(self, title: str = "") -> Quest | None:
+        """The quest with this title (any case); with no title, the only active quest, if there's just one."""
+        if title:
+            return next((q for q in self.quests if q.title.lower() == title.strip().lower()), None)
+        active = [q for q in self.quests if q.status == "active"]
+        return active[0] if len(active) == 1 else None
+
     def person(self, name: str) -> NPC | None:
         """The person on the People list by this name (any case, with or without "the"), or None."""
         want = re.sub(r"^the\s+", "", " ".join(str(name).split()).lower())

@@ -96,6 +96,10 @@ TOOLS: list[dict] = [
                          "description": "Whoever is caught unawares rolls initiative with disadvantage."},
             "cover": {"type": "boolean", "description": "True if the battlefield has places to hide (darkness, "
                                                         "brush, pillars...)."},
+            "quest": {"type": "string", "description": "Optional: the title of the quest this fight is part of. "
+                                                       "When it ends, the app writes how it went in that quest's "
+                                                       "diary. Left out, it goes in the only active quest, if "
+                                                       "there's just one."},
         }, "required": ["enemies"]},
     },
     {
@@ -621,6 +625,9 @@ def _start_combat(state, dice, a):
     enemies, people = _people_in_fight(state, a["enemies"])
     events = combat.start_combat(state, dice, enemies, a.get("surprise", "none"))
     if state.encounter and not any(e.kind == "error" for e in events):
+        q = state.quest_for(str(a.get("quest") or ""))
+        if q and not state.encounter.quest:
+            state.encounter.quest = q.title
         for npc in people:  # fighting the player: Hostile by itself (whether it's a betrayal is the GM's call)
             if npc.attitude != "hostile":
                 events += _set_attitude(state, dice, {"name": npc.name, "attitude": "hostile",
@@ -798,10 +805,6 @@ def _award_xp(state, dice, a):
     return events
 
 
-QUEST_NOTES = 30  # diary entries kept for each quest (the oldest go first)
-QUEST_NOTE_MAX = 200
-
-
 def _update_quest(state, dice, a):
     title = a["title"].strip()
     q = next((q for q in state.quests if q.title.lower() == title.lower()), None)
@@ -810,9 +813,7 @@ def _update_quest(state, dice, a):
         q = Quest(title)
         state.quests.append(q)
         events.append(info(f"📜 New quest: [b]{title}[/b]", f"Quest added: {title}"))
-    note = " ".join(str(a.get("note") or "").split())[:QUEST_NOTE_MAX]
-    if note:  # (a diary entry for /quests, dated by the game)
-        q.notes = (q.notes + [f"Day {state.day}: {note}"])[-QUEST_NOTES:]
+    q.add_note(state.day, a.get("note"))  # (a diary entry for /quests, dated by the game)
     status = a.get("status")
     if status and status != q.status:
         q.status = status

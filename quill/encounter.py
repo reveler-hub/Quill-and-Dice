@@ -110,6 +110,7 @@ class Encounter:
     spells_cast: list[str] = field(default_factory=list)
     thrown: list[str] = field(default_factory=list)  # thrown weapons to pick up after the fight
     ammo_used: dict[str, int] = field(default_factory=dict)  # arrows, bolts... shot this fight
+    quest: str = ""  # the quest this fight is part of (the GM's call): its diary gets how the fight ended
 
     def current(self) -> Combatant:
         return self.combatants[self.turn]

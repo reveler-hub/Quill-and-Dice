@@ -3,7 +3,8 @@ of each quest, written by the GM as things happen); the side panel's headings ar
 
 from rich.text import Text
 
-from quill import commands, gm, gm_tools
+from quill import combat, commands, gm, gm_tools
+from quill import state as st
 from quill.character import premade
 from quill.state import GameState, Quest
 from tests.test_tactics import Recording
@@ -50,11 +51,11 @@ def test_quests_is_a_diary_the_gm_writes_dated_by_the_game():
 
 def test_the_diary_keeps_short_notes_and_the_latest_ones():
     s = malric()
-    for i in range(gm_tools.QUEST_NOTES + 5):
+    for i in range(st.QUEST_NOTES + 5):
         gm_tools.dispatch(s, Recording(), "update_quest", {"title": "Bells", "note": f"Note {i} " + "x" * 300})
     notes = s.quests[0].notes
-    assert len(notes) == gm_tools.QUEST_NOTES and notes[-1].startswith(f"Day 1: Note {gm_tools.QUEST_NOTES + 4}")
-    assert all(len(n) <= len("Day 1: ") + gm_tools.QUEST_NOTE_MAX for n in notes)
+    assert len(notes) == st.QUEST_NOTES and notes[-1].startswith(f"Day 1: Note {st.QUEST_NOTES + 4}")
+    assert all(len(n) <= len("Day 1: ") + st.QUEST_NOTE_MAX for n in notes)
 
 
 def test_the_gm_is_told_to_keep_the_diary():
@@ -109,3 +110,37 @@ def test_features_uses_a_power_by_name():
 def test_spells_points_to_features():
     text = plain(commands.handle(GameState(premade("cleric"), location="x"), Recording(), "/spells").events)
     assert text.endswith("/features has special character based ones you can also use.")
+
+
+def test_how_a_fight_ends_goes_in_the_quest_diary():
+    s = malric()
+    s.quests.append(Quest("The Silent Bells"))
+    gm_tools.dispatch(s, Recording(), "meet_person", {"name": "Rowan", "pronouns": "they/them",
+                                                      "already_described": True})
+    d = Recording(20, 1)
+    gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "bandit", "name": "Rowan", "person": "Rowan"}]})
+    s.encounter.find("rowan").status = "dead"
+    combat.end_combat(s, "victory")
+    assert s.quests[0].notes[-1] == "Day 1: You fought Rowan and killed them."
+    combat.start_combat(s, Recording(20, 1, 1, 1), [{"kind": "bandit", "count": 3}])
+    s.encounter.find("bandit 1").status = "dead"
+    s.encounter.find("bandit 2").status = "fled"
+    combat.end_combat(s, "player_fled")
+    assert s.quests[0].notes[-1] == "Day 1: You fought 3 bandits and ran away."
+    combat.start_combat(s, Recording(20, 1, 1), [{"kind": "bandit"}, {"kind": "wolf"}])
+    s.encounter.find("bandit").status = "dead"
+    s.encounter.find("wolf").status = "fled"
+    combat.end_combat(s, "enemies_fled")
+    note = s.quests[0].notes[-1]  # (in turn order)
+    assert note.endswith(": you killed 1 and 1 fled.") and "a bandit" in note and "a wolf" in note
+
+
+def test_with_several_quests_the_gm_says_which_one_a_fight_is_for():
+    s = malric()
+    s.quests += [Quest("The Silent Bells"), Quest("Old Debts")]
+    combat.start_combat(s, Recording(20, 1), [{"kind": "wolf"}])
+    combat.end_combat(s, "player_down")
+    assert not s.quests[0].notes and not s.quests[1].notes  # (no way to tell which)
+    gm_tools.dispatch(s, Recording(20, 1), "start_combat", {"enemies": [{"kind": "wolf"}], "quest": "old debts"})
+    combat.end_combat(s, "player_down")
+    assert s.quests[1].notes == ["Day 1: You fought a wolf and lost."]
