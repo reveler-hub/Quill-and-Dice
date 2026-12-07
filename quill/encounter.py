@@ -37,6 +37,7 @@ class Combatant:
     specials: list[dict] = field(default_factory=list)  # recharge abilities like a spider's Web
     condition_immune: list[str] = field(default_factory=list)
     person: str = ""  # their name on the People list, if this enemy is someone the player has met
+    cover: str = ""  # "half" or "three-quarters": behind something solid, against attacks from out of reach
     flags: dict[str, list] = field(default_factory=dict)  # short effects: sapped, vexed, guided, slowed, burning...
     save_ends: dict[str, list] = field(default_factory=dict)  # condition -> [ability, DC, spell]: repeat the save
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent
@@ -96,6 +97,7 @@ class Encounter:
     extra_actions: int = 0  # Action Surge
     moved: bool = False
     dodging: bool = False
+    player_cover: str = ""  # "half" or "three-quarters": where the hero stands, until they move
     steady_aim: bool = False
     still: bool = False  # Steady Aim: speed 0 for the rest of the turn, even after a Dash
     player_turns: int = 0  # counts the player's turns, for "until your next turn" effects

@@ -94,6 +94,10 @@ so the slot is spent and the dice rolled; don't just narrate it. Healing works o
 - Combat distance is simple: each enemy is close (within the player's reach) or far. Set far in start_combat \
 for enemies at a distance, like archers. Far enemies shoot; melee ones move in and attack (slow ones need the whole turn to arrive). When the player \
 moves, call move_player (close, far, stand, dash, disengage); backing away provokes opportunity attacks.
+- Cover: when the player ducks behind something solid (crates, a wall, a pillar), give move_player its cover (or \
+call set_cover if they don't move); likewise enemies behind something (start_combat's cover, or set_cover). It's \
++2 AC and DEX saves (half) or +5 (three-quarters) against anyone out of reach, and the app applies it. Ducking \
+behind cover is part of a move, not the Hide action: don't tell the player they need to Hide for it.
 - A turn is an action, a bonus action and a move, and the state shows what's left. Only one spell slot can be \
 spent per turn. A second Light weapon strike is player_attack with offhand.
 - Shoves, grapples and punches are player_attack with unarmed. Acid, oil, alchemist's fire and holy water are \

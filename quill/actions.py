@@ -179,7 +179,8 @@ def _tactical_mind(state: GameState, dice: Dice, label: str, r: Roll, dc: int | 
 
 def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = None,
                  adv: int = 0, vs_condition: str | None = None, why: str = "", label: str = "",
-                 stakes: str = "") -> tuple[list[Event], bool | None]:
+                 stakes: str = "", cover: str = "") -> tuple[list[Event], bool | None]:
+    """cover: the hero's cover ("half", "three-quarters") against the effect, for a DEX save."""
     ch = state.character
     ab = ability.upper()[:3]
     if ab not in rules.ABILITIES:
@@ -198,7 +199,9 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(1)  # Gnomish Cunning
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
         sources.append(1)  # Dwarven Resilience, Fey Ancestry, Brave
-    r, notes = d20_test(state, dice, ch.save_parts(ab), rules.combine(*sources), dc,
+    parts = ch.save_parts(ab) + ([(f"{cover} cover", rules.COVER[cover])] if ab == "DEX" and cover in rules.COVER
+                                 else [])
+    r, notes = d20_test(state, dice, parts, rules.combine(*sources), dc,
                         label=label + (f": {why}" if why else ""), stakes=stakes)
     return _resolve_d20(label, r, dc, notes)
 

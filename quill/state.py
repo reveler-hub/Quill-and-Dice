@@ -267,7 +267,8 @@ class GameState:
         if self.encounter:
             enc = self.encounter
             def foe(e):
-                bits = [e.health_word()] + ([e.range] + e.conditions if e.active else [])
+                cover = [f"{e.cover} cover"] if e.cover and e.range == "far" else []
+                bits = [e.health_word()] + ([e.range] + cover + e.conditions if e.active else [])
                 return f"{e.name} ({', '.join(bits)})"
             foes = "; ".join(foe(e) for e in enc.enemies())
             if enc.is_player_turn:
@@ -277,6 +278,8 @@ class GameState:
                         + (", disengaged" if enc.disengaged else "") + ")")
             else:
                 turn = f"{enc.current().name}'s turn"
+            if enc.player_cover:
+                turn += f"; the player is in {enc.player_cover} cover"
             lines.append(f"COMBAT round {enc.round}, {turn}: {foes}")
         if self.companions:
             allies = {a.name: a for a in self.encounter.allies()} if self.encounter else {}

@@ -169,6 +169,17 @@ def combine(*sources: int) -> int:
 # fail_str_dex: it automatically fails STR and DEX saves
 # crit_near:   any hit from within 5 feet is a critical hit
 # speed0:      it can't move
+# Cover (2024): something solid between you and an attack. A bonus to AC and DEX saves against attacks and
+# effects from out of reach (someone who comes within reach has got round it). Total cover is the GM's: no line
+# of sight, no attack.
+COVER = {"half": 2, "three-quarters": 5}
+COVER_LEVELS = ["none", "half", "three-quarters"]
+
+
+def cover_label(level: str) -> str:
+    return f"{level} cover +{COVER[level]}" if level in COVER else ""
+
+
 CONDITIONS: dict[str, dict] = {
     "blinded": {"attack": -1, "attacked": 1,
                 "desc": "You can't see. Your attacks have disadvantage, and attacks against you have advantage."},
@@ -251,6 +262,7 @@ GLOSSARY = {
     "dodge": "Spend your action so attacks against you have disadvantage until your next turn, and you make DEX saves with advantage.",
     "hide": "Spend your action on a DC 15 Stealth check while out of sight. Succeed and you're Invisible: advantage on your attacks, disadvantage against you, until you attack or make noise.",
     "sneak attack": "Rogues deal extra damage once per turn when they hit with a finesse or ranged weapon and have advantage on the attack.",
+    "cover": "Something solid between you and an attacker. Half cover (crates, a low wall, a table) gives +2 AC and DEX saves; three-quarters cover (an arrow slit, a thick tree) gives +5. It only counts against enemies out of reach: one who walks up to you gets round it. Ducking behind cover is part of your move, not an action; say what you duck behind and the GM gives it. Enemies can have cover too.",
     "disengage": "Spend your action so that moving away this turn doesn't provoke opportunity attacks. Rogues (Cunning Action) and goblins can do it as a bonus action.",
     "dash": "Spend your action to move a second time this turn. Rogues can do it as a bonus action.",
     "shove": "An Unarmed Strike option that replaces one attack: the enemy makes a STR or DEX save (its choice) against 8 + your STR modifier + proficiency. If it fails, it's knocked prone.",

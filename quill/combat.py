@@ -138,6 +138,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
             name = display if count == 1 and existing == 0 else f"{display} {n}"
             m = make_monster(kind, name, f"{kind.replace(' ', '-')}-{n}", custom)
             m.range, m.person = rng, spec.get("person", "") if count == 1 else ""
+            m.cover = spec.get("cover", "") if rng == "far" and spec.get("cover") in rules.COVER else ""
             new.append(m)
 
     fighting = sum(1 for c in enc.enemies() if c.active) if joining else 0
@@ -686,9 +687,10 @@ def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: 
     near = t.range == "close"
     sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t), adv]
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
-    hit = r.natural == 20 or (r.natural != 1 and r.total >= t.ac)
+    ac, covered = _ac_against(t)
+    hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
     crit = hit and (r.natural == 20 or rules.auto_crit(t.conditions, near))
-    events = [Event("roll", f"🛡 [#9ece6a]{a.name}[/] → {t.name} · {atk['name']} · {r.detail()} vs AC {t.ac} · "
+    events = [Event("roll", f"🛡 [#9ece6a]{a.name}[/] → {t.name} · {atk['name']} · {r.detail()} vs AC {ac}{covered} · "
                             f"{CRIT if crit else HIT if hit else MISS}",
                     f"{a.name} attacks {t.name}: {'crit' if crit else 'hit' if hit else 'miss'}")]
     if not hit:
@@ -719,7 +721,7 @@ def _closing(m: Combatant, stood: bool) -> str | None:
 
 
 def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
-    m.range = "close"
+    m.range, m.cover = "close", ""  # (round any cover)
     if dashed:
         why = "slowed" if "slowed" in m.flags else "slow"
         return [Event("combat", f"[#f7768e]{m.name} dashes to reach you[/] [dim](too {why} to attack as well).[/dim]",
@@ -775,14 +777,18 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         sources.append(-1)
         why.append("you're dodging")
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
-    ac = ch.ac
+    shelter = player_cover(state, m)
+    cover = rules.COVER.get(shelter, 0)
+    if shelter:
+        why.append(f"you're behind {shelter} cover: +{cover} AC")
+    ac = ch.ac + cover
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
-    shield = _shield_spell(state, m, atk, r) if hit else []
-    hit = r.natural == 20 or (r.natural != 1 and r.total >= ch.ac)
+    shield = _shield_spell(state, m, atk, r, cover) if hit else []
+    hit = r.natural == 20 or (r.natural != 1 and r.total >= ch.ac + cover)
     crit = hit and (r.natural == 20 or rules.auto_crit(ch.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
-    shown = f"{ac} → {ch.ac} with Shield" if shield else f"{ch.ac}"
+    shown = f"{ac} → {ch.ac + cover} with Shield" if shield else f"{ac}"
     events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] · {atk['name']} · {r.detail()} vs your AC {shown} · {verdict}{note}",
                     f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")] + shield
     if not hit:
@@ -819,11 +825,11 @@ def _slot_spent_this_turn(enc) -> bool:
     return enc.is_player_turn and enc.slot_spell_cast
 
 
-def _shield_spell(state: GameState, m: Combatant, atk: dict, r) -> list[Event]:
+def _shield_spell(state: GameState, m: Combatant, atk: dict, r, cover: int = 0) -> list[Event]:
     """The Shield spell: when an attack would hit, a reaction for +5 AC (until your next turn) that turns it
     into a miss. Only offered when it would work: not on a natural 20."""
     ch, enc = state.character, state.encounter
-    if ("shield" not in ch.spells or enc.reaction_used or r.natural == 20 or r.total >= ch.ac + 5
+    if ("shield" not in ch.spells or enc.reaction_used or r.natural == 20 or r.total >= ch.ac + cover + 5
             or "shield spell" in ch.effects or ch.hp <= 0 or rules.cannot_act(ch.conditions)
             or (ch.armor and not ch.trained_for(ch.armor))):
         return []
@@ -831,8 +837,8 @@ def _shield_spell(state: GameState, m: Combatant, atk: dict, r) -> list[Event]:
     if not slot or _slot_spent_this_turn(enc):
         return []
     left = ch.slots_left(slot)
-    if actions.choose("🛡 Shield", f"{m.name}'s {atk['name']} rolled {r.total}: that hits your AC {ch.ac}.\n"
-                      f"Cast Shield with your reaction? +5 AC until the start of your next turn (AC {ch.ac + 5}), "
+    if actions.choose("🛡 Shield", f"{m.name}'s {atk['name']} rolled {r.total}: that hits your AC {ch.ac + cover}.\n"
+                      f"Cast Shield with your reaction? +5 AC until the start of your next turn (AC {ch.ac + cover + 5}), "
                       f"so this attack misses. It uses a level {slot} slot ({left} left).",
                       ["Cast Shield", "Take the hit"], default=1) != 0:
         return []
@@ -869,7 +875,7 @@ def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> l
     sp = S.SPELLS[key]
     dc = ch.species_spell_stats()[0] if key in ch.species_spells else ch.spell_dc
     dmg = dice.roll(_scaled(sp, ch.level, max(0, slot - 1)))
-    ev, ok = _monster_save(dice, m, "DEX", dc)
+    ev, ok = _monster_save(dice, m, "DEX", dc, cover=True)
     return [Event("info", f"   🔥 [#bb9af7]Hellish Rebuke![/] Flames engulf {m.name}.", f"PC casts Hellish Rebuke "
                                                                                        f"at {m.name}"),
             ev, Event("roll", f"   🎲 Fire · {dmg.detail()}" + (" (halved)" if ok else ""))] + \
@@ -945,7 +951,7 @@ def cloud_jaunt(state: GameState, dice: Dice, where: str | None = None) -> list[
             _clear_condition(e, "grappled")
     events = actions.release_grapple(state) if ch.grappled_by else []
     if t:
-        t.range = "close"
+        t.range, t.cover = "close", ""  # (round any cover)
         enc.last_target = t.id
         return events + [info(f"☁ Cloud's Jaunt: you vanish in a wisp of mist and reappear right beside {t.name}.",
                               f"PC teleports next to {t.name} (Cloud's Jaunt)")]
@@ -982,7 +988,8 @@ def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]],
 def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     sp["ready"] = False
     events = [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}![/]", f"{m.name} uses {sp['name']}")]
-    save_events, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=sp.get("condition"))
+    save_events, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=sp.get("condition"),
+                                           cover=player_cover(state, m))
     events += save_events
     if not ok and sp.get("condition"):
         ch = state.character
@@ -1505,15 +1512,16 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         why.append("steady aim")
     if ch.cls == "ranger" and ch.level >= 17 and ch.marked == t.id:
         sources.append(1)
-    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=t.ac, attack=True,
+    ac, covered = _ac_against(t)
+    r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=ac, attack=True,
                         label=f"Your {wname} attack on {t.name}" + (f" ({tag})" if tag else ""))
     crit = r.natural is not None and r.natural >= ch.crit_on
-    hit = crit or (r.natural != 1 and r.total >= t.ac)
+    hit = crit or (r.natural != 1 and r.total >= ac)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
     label = titled(wname) + (f" ({tag})" if tag else "") + (" (thrown)" if ranged and "ranged" not in props else "")
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
-    events = [Event("roll", with_notes(f"🎯 [b]{label}[/b] → {t.name} · {r.detail()} vs AC {t.ac} · {verdict}{note}", notes),
+    events = [Event("roll", with_notes(f"🎯 [b]{label}[/b] → {t.name} · {r.detail()} vs AC {ac}{covered} · {verdict}{note}", notes),
                     gm_notes(f"PC attacks {t.name} with {wname}{f' ({tag})' if tag else ''}: "
                              f"{'crit' if crit else 'hit' if hit else 'miss'}", notes))]
     events += _reveal(state)
@@ -1780,8 +1788,9 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
 
 # ── Moving around ───────────────────────────────────────────────────────────
 
-def move_player(state: GameState, dice: Dice, to: str, target: str | None = None) -> list[Event]:
-    """to: 'close' (move up to an enemy), 'far' (back off out of reach), or 'stand' (get up from prone)."""
+def move_player(state: GameState, dice: Dice, to: str, target: str | None = None, cover: str = "") -> list[Event]:
+    """to: 'close' (move up to an enemy), 'far' (back off out of reach), or 'stand' (get up from prone).
+    cover: what the place moved to gives ("half", "three-quarters"); moving leaves any cover behind."""
     enc, ch = state.encounter, state.character
     if not enc:
         return [error("You're not in combat. Just describe where you go.")]
@@ -1816,7 +1825,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
             return [error(f"{t.name} is already within reach.")]
         events = _leave_reach(state, dice)
         if ch.hp > 0:
-            t.range = "close"
+            t.range, t.cover = "close", ""  # (round any cover)
             enc.last_target = t.id
             events.append(info(f"🏃 You close in on {t.name}.", f"PC moves into reach of {t.name}"))
             events += _spirit_guardians(state, dice, t)
@@ -1832,7 +1841,46 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error("Move where? Use close (up to an enemy), far (away from them) or stand.")]
     enc.moves_left -= 1
     enc.moved = True
+    if ch.hp > 0:
+        events += _take_cover(state, cover if cover in rules.COVER else "")
     return events
+
+
+def _take_cover(state: GameState, level: str, where: str = "") -> list[Event]:
+    """The hero is behind cover of this level now ("" for none): shown when it changes."""
+    enc = state.encounter
+    before, enc.player_cover = enc.player_cover, level
+    if level == before:
+        return []
+    if not level:
+        return [info("[dim]You're out of cover.[/dim]", "PC has no cover now")]
+    spot = f" {where}" if where else ""
+    return [info(f"🛡 You're in {level} cover{spot}: +{rules.COVER[level]} AC and DEX saves against enemies out "
+                 "of reach.", f"PC has {level} cover{spot} (+{rules.COVER[level]} AC and DEX saves vs enemies "
+                 "out of reach)")]
+
+
+def set_cover(state: GameState, who: str, level: str, where: str = "") -> list[Event]:
+    """The GM's call: someone ducks behind something without moving, or their cover is gone (smashed, burnt)."""
+    enc = state.encounter
+    if not enc:
+        return [error("Cover only matters in a fight.")]
+    level = "" if level == "none" else level
+    if level and level not in rules.COVER:
+        return [error(f"Cover is none, half or three-quarters, not '{level}'.")]
+    if who.strip().lower() in ("player", "pc", "you", state.character.name.lower()):
+        return _take_cover(state, level, where)
+    t = _target(state, who)
+    if isinstance(t, Event):
+        return [t]
+    if level and t.range == "close":
+        return [error(f"{t.name} is within the player's reach, so cover doesn't help them: give it when they're "
+                      "out of reach.")]
+    t.cover = level
+    if not level:
+        return [info(f"[dim]{t.name} is out of cover.[/dim]", f"{t.name} has no cover now")]
+    return [info(f"🛡 {t.name} is in {level} cover" + (f" {where}" if where else "") + f": +{rules.COVER[level]} "
+                 "AC and DEX saves against you while they're out of reach.", f"{t.name} has {level} cover")]
 
 
 def _leave_reach(state: GameState, dice: Dice) -> list[Event]:
@@ -2007,7 +2055,7 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     events = [Event("roll", f"🐉 [b]Breath Weapon[/b] ({dtype}, {shape}) · {r.detail()} "
                             f"[dim](DEX save DC {dc})[/dim]", f"PC breathes {dtype} in {shape}")]
     for t in chosen:
-        ev, ok = _monster_save(dice, t, "DEX", dc)
+        ev, ok = _monster_save(dice, t, "DEX", dc, cover=True)
         events.append(ev)
         events += damage_monster(state, dice, t, {dtype: r.total // 2 if ok else r.total})
     return events + _reveal(state) + _check_end(state)
@@ -2105,16 +2153,37 @@ def _outlined(t: Combatant) -> int:
     return 1 if "outlined" in t.flags else 0
 
 
-def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int) -> tuple[Event, bool]:
+def enemy_cover(t: Combatant) -> str:
+    """The cover an enemy has from the hero: only from out of reach (walk up to them, and you're round it)."""
+    return t.cover if t.cover in rules.COVER and t.range == "far" else ""
+
+
+def player_cover(state: GameState, m: Combatant | None) -> str:
+    """The cover the hero has from this enemy: only from one out of reach."""
+    enc = state.encounter
+    level = enc.player_cover if enc else ""
+    return level if level in rules.COVER and (m is None or m.range == "far") else ""
+
+
+def _ac_against(t: Combatant) -> tuple[int, str]:
+    """An enemy's AC against the hero's attack, with cover, and a note for the roll line ("" if none)."""
+    cover = enemy_cover(t)
+    return t.ac + rules.COVER.get(cover, 0), f" ({rules.cover_label(cover)})" if cover else ""
+
+
+def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool = False) -> tuple[Event, bool]:
+    """cover: an effect from the hero's side that cover can block (a spell, a thrown flask, a breath)."""
     ab = ability.upper()[:3]
     if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
         return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False
     adv = rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0
-    r = dice.roll(f"1d20{signed(t.save_bonus(ab))}", adv)
+    shelter = enemy_cover(t) if cover and ab == "DEX" else ""
+    r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0))}", adv)
     ok = r.total >= dc
-    return Event("roll", f"   {t.name} {ab} save · {r.detail()} vs DC {dc} · "
+    note = f" [dim]({rules.cover_label(shelter)})[/dim]" if shelter else ""
+    return Event("roll", f"   {t.name} {ab} save · {r.detail()}{note} vs DC {dc} · "
                          f"{'[dim]saves[/dim]' if ok else '[b #9ece6a]fails[/]'}",
-                 f"{t.name} {'saves' if ok else 'fails save'}"), ok
+                 f"{t.name} {'saves' if ok else 'fails save'}" + (f" ({shelter} cover)" if shelter else "")), ok
 
 
 def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> list[Event]:
@@ -2138,7 +2207,7 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
     dc = 8 + ch.mod("DEX") + ch.prof
     events = [Event("info", f"🏺 You throw the {item.name} at {t.name} [dim](DEX save DC {dc})[/dim]",
                     f"PC throws {item.name} at {t.name}"), ]
-    ev, ok = _monster_save(dice, t, "DEX", dc)
+    ev, ok = _monster_save(dice, t, "DEX", dc, cover=True)
     events.append(ev)
     events += _reveal(state)
     if ok:
@@ -2245,11 +2314,12 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
             ab = (ability or ("STR" if near else "DEX")).upper()[:3]
             adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), ch.armor_penalty(ab),
                                 rules.attacked_effect(t.conditions, near), _outlined(t), -1 if not near and _threatened(state) else 0)
-            r, notes = d20_test(state, dice, [(ab, ch.mod(ab))], adv, target=t.ac, attack=True,
+            ac, covered = _ac_against(t)
+            r, notes = d20_test(state, dice, [(ab, ch.mod(ab))], adv, target=ac, attack=True,
                                 label=f"Improvised attack on {t.name}")
             crit = r.natural == 20
-            success = crit or (r.natural != 1 and r.total >= t.ac)
-            events.append(Event("roll", with_notes(f"🎯 Improvised attack → {t.name} · {r.detail()} vs AC {t.ac} · "
+            success = crit or (r.natural != 1 and r.total >= ac)
+            events.append(Event("roll", with_notes(f"🎯 Improvised attack → {t.name} · {r.detail()} vs AC {ac}{covered} · "
                                                    f"{CRIT if crit else HIT if success else MISS}", notes),
                                 gm_notes(f"{t.name}: {'crit' if crit else 'hit' if success else 'miss'}", notes)))
             if success and damage:
@@ -2257,7 +2327,7 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
                 events.append(Event("roll", f"   🎲 Damage · {d.detail()}"))
                 amount = d.total
         elif resolve == "save":
-            ev, saved = _monster_save(dice, t, save, dc)
+            ev, saved = _monster_save(dice, t, save, dc, cover=True)
             events.append(ev)
             success = not saved
             if saved:
@@ -2499,8 +2569,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         dmg = dice.roll(_scaled(sp, ch.level, extra_levels)) if sp.get("damage") else None
         if dmg:
             events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
-        for t in chosen:
-            ev, ok = _monster_save(dice, t, sp["save"], spell_dc)
+        for t in chosen:  # (Sacred Flame: "no benefit from Half Cover or Three-Quarters Cover")
+            ev, ok = _monster_save(dice, t, sp["save"], spell_dc, cover=key != "sacred flame")
             events.append(ev)
             if dmg:
                 amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
@@ -2597,7 +2667,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if not enc:
             events.append(info(f"   💨 {sp['desc']}", "PC teleports up to 30 feet"))
         elif leap:
-            leap.range = "close"
+            leap.range, leap.cover = "close", ""  # (round any cover)
             enc.last_target = leap.id
             events.append(info(f"   💨 You vanish and reappear right beside {leap.name}.",
                                f"PC teleports next to {leap.name}"))
@@ -2680,12 +2750,13 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         if flag in t.flags:
             del t.flags[flag]
             sources.append(1)
-    r, notes = d20_test(state, dice, attack_parts, rules.combine(*sources), target=t.ac, attack=True,
+    ac, covered = _ac_against(t)
+    r, notes = d20_test(state, dice, attack_parts, rules.combine(*sources), target=ac, attack=True,
                         label=f"Your {titled(key)} spell attack on {t.name}")
     crit = r.natural == 20
-    hit = crit or (r.natural != 1 and r.total >= t.ac)
+    hit = crit or (r.natural != 1 and r.total >= ac)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
-    events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {t.ac} · "
+    events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {ac}{covered} · "
                                            f"{CRIT if crit else HIT if hit else MISS}", notes),
                         gm_notes(f"spell attack {'crit' if crit else 'hit' if hit else 'miss'}", notes)))
     expr = _scaled(sp, ch.level, extra_levels)

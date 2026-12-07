@@ -177,6 +177,10 @@ class CharacterSheet(VerticalScroll):
             if c.hp == 0 and not c.death.dead:
                 yield Static(f"Death saves  [#9ece6a]{'●' * c.death.successes}{'○' * (3 - c.death.successes)}[/]  "
                              f"[#f7768e]{'●' * c.death.failures}{'○' * (3 - c.death.failures)}[/]", classes="row")
+        cover = s.encounter.player_cover if s.encounter else ""
+        if cover:  # (only against enemies out of reach)
+            yield Static(f"🛡 {cover.capitalize()} cover [dim]+{rules.COVER[cover]} AC vs enemies out of reach[/dim]",
+                         classes="row")
 
 
 class SidePanel(VerticalScroll):

@@ -81,6 +81,9 @@ TOOLS: list[dict] = [
                 "kind": {"type": "string"},
                 "count": {"type": "integer", "minimum": 1, "maximum": 12},
                 "name": {"type": "string", "description": "Optional display name: one you've given it in the story, or a title like 'the Goblin Boss'."},
+                "cover": {"type": "string", "enum": ["half", "three-quarters"],
+                          "description": "Optional, for far enemies behind something solid (archers behind a wall: "
+                                         "half; at arrow slits: three-quarters). Lost once they come within reach."},
                 "person": {"type": "string", "description": "If this enemy is someone on the People list, their name "
                                                             "there (count 1). They turn Hostile, and if they die "
                                                             "they're marked dead on the list."},
@@ -143,7 +146,26 @@ TOOLS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "to": {"type": "string", "enum": ["close", "far", "stand", "dash", "disengage"]},
             "target": {"type": "string", "description": "For close: the enemy to move up to."},
+            "cover": {"type": "string", "enum": ["half", "three-quarters"],
+                      "description": "Optional: the spot they move to is behind something solid. half: crates, a "
+                                     "low wall, a table, a tree. three-quarters: an arrow slit, a thick trunk, a "
+                                     "portcullis. +2 or +5 AC and DEX saves against enemies out of reach. Moving "
+                                     "again leaves it."},
         }, "required": ["to"]},
+    },
+    {
+        "name": "set_cover",
+        "description": "In combat, cover without moving: someone ducks behind something right where they are (the "
+                       "counter, an overturned table), or their cover is gone (smashed, burnt, they stood up from "
+                       "it). Cover counts only against enemies out of reach: anyone who comes within reach gets "
+                       "round it, and it ends by itself then. half: +2 AC and DEX saves, three-quarters: +5. "
+                       "Someone fully out of sight can't be targeted at all: narrate that, no tool.",
+        "input_schema": {"type": "object", "properties": {
+            "who": {"type": "string", "description": "\"player\", or an enemy's name."},
+            "cover": {"type": "string", "enum": ["none", "half", "three-quarters"]},
+            "where": {"type": "string", "description": "Optional, shown to the player, e.g. \"behind the "
+                                                       "counter\"."},
+        }, "required": ["who", "cover"]},
     },
     {
         "name": "player_action",
@@ -969,7 +991,11 @@ def _move_player(state, dice, a):
     to = a["to"]
     if to in ("dash", "disengage"):
         return combat.take_action(state, dice, to)
-    return combat.move_player(state, dice, to, a.get("target"))
+    return combat.move_player(state, dice, to, a.get("target"), a.get("cover") or "")
+
+
+def _set_cover(state, dice, a):
+    return combat.set_cover(state, a["who"], a["cover"], " ".join(str(a.get("where") or "").split()))
 
 
 def _affect_enemy(state, dice, a):
@@ -1009,6 +1035,6 @@ _HANDLERS = {
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
     "grant_inspiration": _grant_inspiration, "companion": _companion, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
-    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude, "meet_person": _meet_person,
+    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude, "meet_person": _meet_person, "set_cover": _set_cover,
     "teach_spell": _teach_spell,
 }
