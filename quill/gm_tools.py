@@ -134,6 +134,9 @@ TOOLS: list[dict] = [
             "spell": {"type": "string"},
             "targets": {"type": "array", "items": {"type": "string"}, "description": "Enemy names. For a heal: who (a companion, or anyone in the story); omit to heal the player. For guidance, the skill."},
             "slot_level": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Only to upcast."},
+            "metamagic": {"type": "array", "items": {"type": "string", "enum": [
+                "quickened", "empowered", "heightened", "distant", "subtle", "careful"]},
+                "description": "Sorcerer only, when the player asks for it (the app spends the sorcery points)."},
         }, "required": ["spell"]},
     },
     {
@@ -177,7 +180,8 @@ TOOLS: list[dict] = [
                        "before their first attack of the turn), divine_smite (paladin: call it before player_attack "
                        "when they say they smite; the next melee hit smites), lay_on_hands (paladin: target a "
                        "companion or none for the player; amount, or none to heal what's missing), sacred_weapon, "
-                       "divine_sense, "
+                       "divine_sense, innate_sorcery (sorcerer, a bonus action), slot_to_points and points_to_slot "
+                       "(sorcerer's Font of Magic: amount is the slot level), "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
                        "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
@@ -186,10 +190,12 @@ TOOLS: list[dict] = [
                                                   "action_surge", "steady_aim", "adrenaline_rush", "breath_weapon",
                                                   "divine_spark", "turn_undead", "preserve_life", "clouds_jaunt",
                                                   "rage", "reckless_attack", "divine_smite", "lay_on_hands",
-                                                  "sacred_weapon", "divine_sense"]},
+                                                  "sacred_weapon", "divine_sense", "innate_sorcery",
+                                                  "slot_to_points", "points_to_slot"]},
             "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for "
                                                         "divine_spark; companion for lay_on_hands."},
-            "amount": {"type": "integer", "description": "Optional: HP to restore with lay_on_hands."},
+            "amount": {"type": "integer", "description": "Optional: HP to restore with lay_on_hands; the slot level "
+                                                        "for slot_to_points and points_to_slot."},
         }, "required": ["action"]},
     },
     {
@@ -976,6 +982,10 @@ def _player_action(state, dice, a):
         return combat.lay_on_hands(state, dice, a.get("target"), a.get("amount"))
     if act in ("sacred weapon", "divine sense"):
         return combat.paladin_channel(state, act)
+    if act == "innate sorcery":
+        return combat.innate_sorcery(state)
+    if act in ("slot to points", "points to slot"):
+        return combat.font_of_magic(state, "slot" if act == "slot to points" else "points", int(a.get("amount") or 1))
     return combat.take_action(state, dice, act, gm=True)
 
 
@@ -1031,7 +1041,8 @@ def _equip_item(state, dice, a):
 
 
 def _player_cast(state, dice, a):
-    return combat.cast_spell(state, dice, a["spell"], a.get("targets"), a.get("slot_level"))
+    return combat.cast_spell(state, dice, a["spell"], a.get("targets"), a.get("slot_level"),
+                             metamagic=a.get("metamagic"))
 
 
 def _end_player_turn(state, dice, a):

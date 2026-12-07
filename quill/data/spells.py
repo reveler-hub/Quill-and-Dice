@@ -121,6 +121,15 @@ SPELLS: dict[str, dict] = {
                        "desc": "Reaction when a creature damages you: it makes a DEX save, 2d10 fire, half on a "
                                "success. The app offers it when you're hurt."},
     # Utility spells: the app spends the slot and keeps time; the GM narrates the effect.
+    "chromatic orb": {"level": 1, "kind": "attack", "damage": "3d8", "upcast": "1d8", "type": "fire",
+                      "types": ["acid", "cold", "fire", "lightning", "poison", "thunder"], "time": "action",
+                      "ranged": True, "school": "evocation",
+                      "desc": "A sphere of energy. Ranged spell attack, 3d8 damage of the type you choose: acid, "
+                              "cold, fire, lightning, poison or thunder (the app picks what hurts the target most)."},
+    "command":       {"level": 1, "kind": "save", "save": "WIS", "condition": "prone", "time": "action",
+                      "school": "enchantment",
+                      "desc": "A one-word command. The target makes a WIS save or obeys on its next turn: here, "
+                              "\"Grovel!\", so it falls Prone."},
     "divine smite":  {"level": 1, "kind": "smite", "time": "bonus", "damage": "2d8", "upcast": "1d8",
                       "type": "radiant", "school": "evocation",
                       "desc": "Bonus action, right after you hit with a melee weapon or an unarmed strike: +2d8 radiant "
@@ -244,8 +253,14 @@ CLASS_SPELLS = {
                "detect magic", "sanctuary",
                "aid", "spiritual weapon", "lesser restoration", "prayer of healing", "hold person", "silence",
                "spirit guardians", "mass healing word", "dispel magic"],
+    "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
+                 "prestidigitation", "dancing lights", "mending",
+                 "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
+                 "ray of sickness", "false life", "charm person", "detect magic", "fog cloud",
+                 "misty step", "scorching ray", "hold person", "invisibility", "shatter", "darkness",
+                 "fireball", "fly", "dispel magic"],
     "paladin": ["divine smite", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
-                "detect magic",
+                "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
                 "dispel magic"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",

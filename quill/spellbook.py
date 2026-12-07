@@ -20,12 +20,15 @@ PREPARED = {
     "cleric": [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
     "ranger": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
     "paladin": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
+    "sorcerer": [2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
 }
-CANTRIPS = {"wizard": (3, 4, 5), "cleric": (3, 4, 5)}  # at levels 1-3, 4-9, 10+
+CANTRIPS = {"wizard": (3, 4, 5), "cleric": (3, 4, 5), "sorcerer": (4, 5, 6)}  # at levels 1-3, 4-9, 10+
+SWAP_ON_LEVEL = ("sorcerer", "bard", "warlock")  # swap one spell on gaining a level, not after every long rest
 # Subclass spells (a Divine Domain, an Oath...): always prepared, on top of the limit, by class level
 DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: ["mass healing word"]},
           "devotion": {3: ["protection from evil and good", "shield of faith"], 5: ["aid", "zone of truth"],
-                       9: ["dispel magic"]}}
+                       9: ["dispel magic"]},
+          "draconic": {3: ["chromatic orb", "command"], 5: ["fly"]}}
 # Class spells that are always prepared (Paladin's Smite: Divine Smite from level 2)
 ALWAYS = {"paladin": {2: ["divine smite"]}}
 
@@ -133,7 +136,8 @@ BRIEF = {
     "dispel magic": "end a spell",
     "divine smite": "+2d8 radiant on a melee hit", "heroism": "no fear, temp HP each turn",
     "protection from evil and good": "fiends and undead attack you at disadvantage",
-    "zone of truth": "no one can lie in it",
+    "zone of truth": "no one can lie in it", "chromatic orb": "3d8 of the type that hurts most",
+    "command": "WIS save or it falls prone",
 }
 
 
@@ -249,6 +253,8 @@ def swap(state: GameState, old: str, new: str) -> list[Event]:
     if state.encounter:
         return [error("Not during a fight.")]
     if ch.spell_swaps <= 0:
+        if ch.cls in SWAP_ON_LEVEL:
+            return [error("You can swap one spell each time you gain a level (before your next fight).")]
         return [error("You change your prepared spells as you finish a long rest, before you move on or "
                       "get into a fight.")]
     a, b = S.find(old), S.find(new)

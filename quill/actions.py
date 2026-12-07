@@ -701,6 +701,11 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
             regained.append(f"{comp.name} comes round with 1 HP")
     if ch.cls == "wizard":
         events += _arcane_recovery(ch)
+    back = min(ch.level // 2, ch.used.get("sorcery points", 0))
+    if back and ch.uses_left("sorcerous restoration"):  # Sorcerer level 5: once a day
+        ch.spend_use("sorcerous restoration")
+        ch.used["sorcery points"] -= back
+        regained.append(f"{back} sorcery points (Sorcerous Restoration)")
     if ch.cls == "ranger" and ch.level >= 10 and ch.exhaustion:
         ch.exhaustion -= 1  # Tireless
         regained.append("one exhaustion level (Tireless)")
@@ -828,6 +833,7 @@ def long_rest(state: GameState) -> list[Event]:
     ch.temp_hp = 0
     ch.hit_dice = ch.level  # 2024: all spent Hit Point Dice come back
     ch.slots_used = [0] * 9
+    ch.made_slots = [0] * 9  # (Font of Magic's slots fade)
     drop_concentration(state)
     if ch.aid:
         end_aid(state)
@@ -836,7 +842,8 @@ def long_rest(state: GameState) -> list[Event]:
     ch.effect_until.clear()
     from . import spellbook  # (imported here: it imports this module)
     ch.spell_swaps = (spellbook.allowance(ch)[1] if ch.cls in ("cleric", "druid")
-                      else 1 if ch.cls in ("ranger", "paladin") else 0)
+                      else 1 if ch.cls in ("ranger", "paladin")
+                      else ch.spell_swaps if ch.cls in spellbook.SWAP_ON_LEVEL else 0)
     ch.death.reset()
     for c in ("unconscious",):
         if c in ch.conditions:
@@ -904,6 +911,8 @@ def level_up(state: GameState) -> list[Event]:
             notes.append(f"+{back} HP from your higher CON")
     gain = max(1, data["hp_per_level"] + ch.mod("CON") + ch.species_data.get("hp_per_level", 0)
                + (2 if ch.has_feat("tough") else 0))
+    if ch.cls == "sorcerer" and ch.level >= 3:  # Draconic Resilience: 3 at level 3, then 1 a level
+        gain += 3 if ch.level == 3 else 1
     ch.hp_max += gain
     ch.hp += gain
     ch.hit_dice += 1
@@ -928,6 +937,12 @@ def level_up(state: GameState) -> list[Event]:
         for skill in [s for s in ch.skill_profs if s not in ch.expertise][: 1 if ch.level == 2 else 2]:
             ch.expertise.append(skill)
     notes += C.features_at(ch.cls, ch.level)
+    while len(ch.metamagic) < ch.metamagic_count:
+        ch.metamagic.append(_pick_metamagic(ch))
+        notes.append(f"Metamagic: {titled(ch.metamagic[-1])}")
+    if ch.cls in ("sorcerer", "bard", "warlock"):
+        ch.spell_swaps = 1  # (they change one spell when they gain a level, not after each long rest)
+        notes.append("you can swap one spell for another (/swap old for new)")
     if C.spell_slots(ch.cls, ch.level) != C.spell_slots(ch.cls, ch.level - 1):
         notes.append("new spell slots")
     if ch.level in (5, 9, 13, 17):
@@ -941,6 +956,15 @@ def level_up(state: GameState) -> list[Event]:
     return [Event("levelup", f"[b #e0af68]⬆ LEVEL UP! You are now level {ch.level}[/] · {', '.join(notes)}",
                   f"PC reached level {ch.level}: {', '.join(notes)}")] + \
         (spellbook.learn(state) if ch.cls in S.CLASS_SPELLS else [])
+
+
+def _pick_metamagic(ch) -> str:
+    """Sorcerer: choose a new Metamagic option (the first not yet known, with no popup)."""
+    left = [m for m in C.METAMAGIC if m not in ch.metamagic]
+    i = choose("🔮 Metamagic", "Pick a way to bend your spells. Each costs sorcery points when you use it:\n" + "\n".join(
+        f"• {titled(m)} ({C.METAMAGIC[m][0]} point{'s' if C.METAMAGIC[m][0] > 1 else ''}): {C.METAMAGIC[m][1]}"
+        for m in left), [titled(m) for m in left], default=0)
+    return left[i]
 
 
 def eligible_feats(ch) -> list[str]:

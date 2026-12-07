@@ -151,7 +151,9 @@ class CharacterSheet(VerticalScroll):
         if res or c.heroic_inspiration or c.masteries or feats:
             yield Static("FEATURES", classes="section-title")
             for name, left, mx in res:
-                yield Static(f"{titled(name):<17}[b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]", classes="row")
+                uses = (f"[b #7aa2f7]{left}[/][dim]/{mx}[/dim]" if mx > 6  # (a pool: Lay on Hands, sorcery points)
+                        else f"[b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]")
+                yield Static(f"{titled(name):<17}{uses}", classes="row")
             if c.heroic_inspiration:
                 armed = " [dim](ready)[/dim]" if c.inspiration_armed else ""
                 yield Static(f"[#e0af68]✦ Heroic Inspiration[/]{armed}", classes="row")
@@ -309,6 +311,7 @@ _SAY = [("/attack ", "I attack <enemy name>"), ("/offhand ", "I attack with my o
         ("/feature adrenaline rush", "I use Adrenaline Rush"), ("/feature jaunt", "I use Cloud's Jaunt"),
         ("/rage", "I rage"), ("/feature lay on hands", "I use Lay on Hands (heals me or a companion)"),
         ("/feature sacred weapon", "I use Sacred Weapon (+CHA to hit for 10 minutes)"),
+        ("/feature innate sorcery", "I use Innate Sorcery (+1 spell DC, Advantage on spell attacks)"),
         ("/reckless", "I attack recklessly (Advantage, but enemies get it against me too)")]
 
 

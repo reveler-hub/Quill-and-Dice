@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from rich.markup import escape
 
 from . import actions, combat, journal, rules, settings, spellbook
+from .data import classes as C
 from .data import equipment as E
 from .data import spells as S
 from .rules import titled
@@ -75,6 +76,8 @@ HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "
   [b #7aa2f7]/reckless[/]              barbarian: Reckless Attack, before your first attack
   [b #7aa2f7]/smite[/]                 paladin: Divine Smite your next melee hit [dim](or wait: the app asks when you hit)[/dim]
   [b #7aa2f7]/feature lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
+  [b #7aa2f7]/cast quickened fire bolt at goblin[/]  sorcerer: Metamagic [dim](/feature lists yours)[/dim]
+  [b #7aa2f7]/font slot 1[/]  [b #7aa2f7]/font make 2[/]   sorcerer: a slot into sorcery points, or points into a slot
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice
   [b #7aa2f7]/rest long[/]             [dim](the GM says if it's safe)[/dim]
@@ -343,6 +346,8 @@ FEATURES = {
     "rage": ("rage", None), "reckless attack": ("reckless", None), "reckless": ("reckless", None),
     "lay on hands": ("lay on hands", None), "lay": ("lay on hands", None), "divine sense": ("paladin", "divine sense"),
     "sacred weapon": ("paladin", "sacred weapon"), "smite": ("smite", None), "divine smite": ("smite", None),
+    "innate sorcery": ("innate sorcery", None), "innate": ("innate sorcery", None),
+    "sorcery incarnate": ("innate sorcery", None),
 }
 
 
@@ -358,6 +363,8 @@ def c_feature(state, dice, arg):
             have.append("Reckless Attack (before your first attack)")
         if "divine smite" in ch.spells:
             have.append("Divine Smite (a bonus action after a melee hit: the app asks)")
+        have += [f"{titled(m)} ({C.METAMAGIC[m][0]} sorcery point{'s' if C.METAMAGIC[m][0] > 1 else ''}: "
+                 f"{C.METAMAGIC[m][1]})" for m in ch.metamagic]
         return Outcome([Event("system", "[b]Your features:[/b] " + (", ".join(have) or "none with limited uses"))])
     key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
     if not key:
@@ -379,6 +386,8 @@ def c_feature(state, dice, arg):
         return _combat_outcome(state, combat.paladin_channel(state, power))
     if kind == "smite":
         return c_smite(state, dice, rest or "")
+    if kind == "innate sorcery":
+        return _combat_outcome(state, combat.innate_sorcery(state))
     if kind == "breath":
         targets = [t.strip() for t in re.split(r",|\band\b", rest)] if rest else None
         events = combat.breath_weapon(state, dice, targets)
@@ -392,6 +401,13 @@ def c_feature(state, dice, arg):
 
 
 def c_cast(state, dice, arg):
+    metamagic = []  # "/cast quickened fire bolt at goblin", "/cast hold person on bandit heightened"
+    for word in ("quickened", "empowered", "heightened", "distant", "subtle", "careful"):
+        m = re.search(rf"\b{word}(\s+spell)?\b", arg, re.IGNORECASE)
+        if m:
+            metamagic.append(f"{word} spell")
+            arg = (arg[:m.start()] + arg[m.end():]).strip()
+    arg = " ".join(arg.split())
     slot = None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", arg)
     if m:
@@ -405,8 +421,25 @@ def c_cast(state, dice, arg):
         cut = next((i for i in range(len(words) - 1, 0, -1) if S.find(" ".join(words[:i]))), None)
         if cut:
             spell, targets = " ".join(words[:cut]), [" ".join(words[cut:])]
-    events = combat.cast_spell(state, dice, spell, [t for t in targets or [] if t] or None, slot)
+    events = combat.cast_spell(state, dice, spell, [t for t in targets or [] if t] or None, slot,
+                               metamagic=metamagic or None)
     return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
+
+
+def c_font(state, dice, arg):
+    """Sorcerer Font of Magic: /font slot 1 (a slot into points), /font make 2 (points into a slot)."""
+    words = arg.lower().split()
+    level = next((int(w) for w in words if w.isdigit()), None)
+    if not words or level is None or not ({"slot", "make", "points"} & set(words)):
+        ch = state.character
+        costs = ", ".join(f"level {lvl}: {cost} points" for lvl, (cost, need) in C.SLOT_COST.items()
+                          if ch.level >= need)
+        n = ch.uses_left("sorcery points")
+        return Outcome([Event("system", f"🔮 Font of Magic: {n} sorcery point{'' if n == 1 else 's'}. "
+                              "/font slot 1 turns a level 1 slot into a point (2 for a level 2 slot...); /font make 1 "
+                              f"turns points into a slot (a bonus action) — {costs or 'none yet'}.")])
+    mode = "points" if "make" in words or words[0] == "points" else "slot"
+    return _combat_outcome(state, combat.font_of_magic(state, mode, level))
 
 
 def c_use(state, dice, arg):
@@ -666,7 +699,7 @@ COMMANDS = {
     "spells": c_spells, "people": c_people, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
-    "reckless": c_reckless, "smite": c_smite,
+    "reckless": c_reckless, "smite": c_smite, "font": c_font,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "copy": c_copy, "settings": c_settings,
 }

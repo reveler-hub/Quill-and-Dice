@@ -56,6 +56,7 @@ class Character:
     copper: int = 0
     spells: list[str] = field(default_factory=list)
     slots_used: list[int] = field(default_factory=lambda: [0] * 9)
+    made_slots: list[int] = field(default_factory=lambda: [0] * 9)  # Font of Magic: extra slots until a long rest
     conditions: list[str] = field(default_factory=list)
     effects: list[str] = field(default_factory=list)
     concentration: str | None = None
@@ -80,6 +81,7 @@ class Character:
     feats: list[str] = field(default_factory=list)
     masteries: list[str] = field(default_factory=list)  # weapon kinds whose mastery you can use
     expertise: list[str] = field(default_factory=list)
+    metamagic: list[str] = field(default_factory=list)  # sorcerer: the Metamagic options they know
     heroic_inspiration: bool = False
     inspiration_armed: bool = False  # reroll the next failed d20 test with Heroic Inspiration
     exhaustion: int = 0
@@ -120,6 +122,8 @@ class Character:
             ac = (13 if "mage armor" in self.effects else 10) + dex
             if self.cls == "barbarian":  # Unarmored Defense (a shield still counts)
                 ac = max(ac, 10 + dex + self.mod("CON"))
+            if self.subclass == "draconic" and self.level >= 3:  # Draconic Resilience
+                ac = max(ac, 10 + dex + self.mod("CHA"))
         if "shield spell" in self.effects:
             ac += 5
         if self.shield and "shield" in self.armor_training:  # 2024: no AC from an untrained shield
@@ -246,7 +250,9 @@ class Character:
 
     @property
     def spell_dc(self) -> int:
-        return 8 + self.prof + self.mod(self.spell_ability) if self.spell_ability else 0
+        if not self.spell_ability:
+            return 0
+        return 8 + self.prof + self.mod(self.spell_ability) + (1 if "innate sorcery" in self.effects else 0)
 
     @property
     def spell_attack(self) -> int:
@@ -257,7 +263,7 @@ class Character:
         return C.spell_slots(self.cls, self.level)
 
     def slots_left(self, level: int) -> int:
-        return self.slots_max[level - 1] - self.slots_used[level - 1]
+        return self.slots_max[level - 1] + self.made_slots[level - 1] - self.slots_used[level - 1]
 
     @property
     def attacks_per_action(self) -> int:
@@ -298,7 +304,23 @@ class Character:
             out.append(sp["legacies"].get(self.lineage or "", ""))
         if self.raging:
             out += ["bludgeoning", "piercing", "slashing"]
+        if self.affinity:
+            out.append(self.affinity)
         return list(dict.fromkeys(r for r in out if r))
+
+    # ── Sorcerer ────────────────────────────────────────────────────────────
+    @property
+    def affinity(self) -> str:
+        """Draconic Sorcery (level 6) Elemental Affinity: a dragonborn's breath type, otherwise fire."""
+        if self.subclass != "draconic" or self.level < 6:
+            return ""
+        if self.species == "dragonborn":
+            return self.species_data["ancestries"].get(self.lineage or "", "") or "fire"
+        return "fire"
+
+    @property
+    def metamagic_count(self) -> int:
+        return C._by_level(C.METAMAGIC_COUNT, self.level, 0) if self.cls == "sorcerer" else 0
 
     # ── Barbarian ───────────────────────────────────────────────────────────
     @property
@@ -347,7 +369,8 @@ class Character:
         self.used[name] = self.used.get(name, 0) + 1
         return True
 
-    RESOURCE_NAMES = ("rage", "lay on hands", "divine smite (free)", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
+    RESOURCE_NAMES = ("rage", "lay on hands", "divine smite (free)", "sorcery points", "innate sorcery",
+                      "sorcerous restoration", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
                       "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
 
     def resources(self) -> list[tuple[str, int, int]]:
@@ -544,7 +567,11 @@ class Character:
         self.exhaustion = clamp(self.exhaustion, 0, 6)
         self.copper = clamp(self.copper, 0, 100 * rules.WEALTH_CAP[max(t for t in rules.WEALTH_CAP if t <= self.level)])
         slots = self.slots_max
-        self.slots_used = [clamp(u, 0, slots[i]) for i, u in enumerate((list(self.slots_used) + [0] * 9)[:9])]
+        made = (list(self.made_slots) + [0] * 9)[:9]  # Font of Magic: up to level 5, a few at most
+        self.made_slots = [clamp(int(n), 0, 4) if self.cls == "sorcerer" and i < 5 else 0 for i, n in enumerate(made)]
+        self.slots_used = [clamp(u, 0, slots[i] + self.made_slots[i])
+                           for i, u in enumerate((list(self.slots_used) + [0] * 9)[:9])]
+        self.metamagic = [m for m in dict.fromkeys(self.metamagic) if m in C.METAMAGIC][:self.metamagic_count]
         self.used = {k: max(0, int(v)) for k, v in self.used.items()}
         self.feats = self._allowed_feats()
         # skills: the class's picks, two from the background and one from the species (three more for Skilled)
@@ -647,6 +674,8 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
     con = rules.modifier(scores["CON"])
     per_level = data["hp_per_level"] + con + sp.get("hp_per_level", 0)
     hp = max(1, data["hit_die"] + con + sp.get("hp_per_level", 0) + (level - 1) * per_level)
+    if cls == "sorcerer" and level >= 3:
+        hp += level  # Draconic Resilience: +1 HP per sorcerer level
 
     skill_list = list(skills or data["skills"])
     for s in bg["skills"]:
@@ -688,6 +717,7 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         lineage=lineage, background=background, subclass=data.get("subclass") if level >= 3 else None,
         feats=feats, expertise=list(expertise if expertise is not None else data.get("expertise", [])),
         masteries=list(masteries or data.get("default_masteries", []))[:C.mastery_count(cls, level)],
+        metamagic=list(C.METAMAGIC)[:C._by_level(C.METAMAGIC_COUNT, level, 0)] if cls == "sorcerer" else [],
         heroic_inspiration=bool(sp.get("heroic_inspiration")),
     )
     if kit["armor"]:
@@ -788,6 +818,15 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
          "species": "human", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
          "abilities": {"STR": 15, "DEX": 10, "CON": 13, "INT": 8, "WIS": 12, "CHA": 14},
          "skills": ["athletics", "intimidation"], "species_skill": "perception"},
+    ),
+    "sorcerer": (
+        "Sorva Flamecrest",
+        ("Dragonborn sorcerer. Born with dragon magic in her blood: fire spells, bent and sped up with "
+         "Metamagic, and tougher than she looks."),
+        {"pronouns": "she/her",
+         "species": "dragonborn", "lineage": "red", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
+         "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 10, "WIS": 12, "CHA": 15},
+         "skills": ["arcana", "intimidation"]},
     ),
 }
 

@@ -160,15 +160,45 @@ CLASSES: dict[str, dict] = {
                      15: ["Devotion: Smite of Protection"], 16: ["Ability Score Improvement"], 18: ["Aura Expansion"],
                      19: ["Epic Boon"], 20: ["Devotion: Holy Nimbus"]},
     },
+    "sorcerer": {
+        "hit_die": 6, "hp_per_level": 4, "primary": "CHA", "saves": ["CON", "CHA"],
+        "weapons": ["simple"], "armor": [],
+        "spell_ability": "CHA", "caster": "full", "extra_attack": {},
+        "skill_choices": ["arcana", "deception", "insight", "intimidation", "persuasion", "religion"],
+        "skills": ["arcana", "intimidation"],
+        "masteries": {}, "subclass": "draconic",
+        "kit": {"armor": None, "shield": False, "weapon": "spear", "gold": 28,
+                "items": [("spear", 1), ("dagger", 2), ("arcane focus", 1)] + DUNGEONEERS_PACK},
+        "spells": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "magic missile", "shield"],
+        "features": {1: ["Spellcasting", "Innate Sorcery"], 2: ["Font of Magic", "Metamagic"],
+                     3: ["Draconic: Draconic Resilience, Draconic Spells"], 4: ["Ability Score Improvement"],
+                     5: ["Sorcerous Restoration"], 6: ["Draconic: Elemental Affinity"], 7: ["Sorcery Incarnate"],
+                     8: ["Ability Score Improvement"], 10: ["Metamagic"], 12: ["Ability Score Improvement"],
+                     14: ["Draconic: Dragon Wings"], 16: ["Ability Score Improvement"], 17: ["Metamagic"],
+                     18: ["Draconic: Dragon Companion"], 19: ["Epic Boon"], 20: ["Arcane Apotheosis"]},
+    },
 }
 
+# Sorcerer Metamagic: name -> (sorcery points, what it does). The app runs every one of these.
+METAMAGIC = {
+    "quickened spell": (2, "cast a spell that takes an action as a bonus action instead"),
+    "empowered spell": (1, "reroll up to your CHA modifier in low damage dice (can join another option)"),
+    "heightened spell": (2, "one target has Disadvantage on its first save against the spell"),
+    "distant spell": (1, "double a spell's range: touch spells reach 30 feet (cast them at enemies out of reach)"),
+    "subtle spell": (1, "cast without words or gestures: no one can tell, and you stay hidden"),
+    "careful spell": (1, "allies caught in a spell that forces a save succeed on it and take no damage"),
+}
+METAMAGIC_COUNT = {2: 2, 10: 4, 17: 6}
+# Font of Magic: a spell slot of each level costs (sorcery points, the sorcerer level needed to make one)
+SLOT_COST = {1: (2, 2), 2: (3, 3), 3: (5, 5), 4: (6, 7), 5: (7, 9)}
+
 # Class features that last a while, like a spell without one (minutes), so a save keeps them while they run
-TIMED_FEATURES = {"sacred weapon": 10}
+TIMED_FEATURES = {"sacred weapon": 10, "innate sorcery": 1}
 RAGE_DAMAGE = {1: 2, 9: 3, 16: 4}  # Barbarian: extra damage on Strength attacks while raging
 PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "survival")  # STR while raging (level 3)
 
 SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain",
-              "berserker": "Path of the Berserker", "devotion": "Oath of Devotion"}
+              "berserker": "Path of the Berserker", "devotion": "Oath of Devotion", "draconic": "Draconic Sorcery"}
 
 # Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {
@@ -230,6 +260,9 @@ RESOURCES = {
     "rage":           ({"barbarian": {1: 2, 3: 3, 6: 4, 12: 5, 17: 6}}, "short1"),
     "lay on hands":   ({"paladin": {lvl: 5 * lvl for lvl in range(1, 21)}}, "long"),  # a pool of HP
     "divine smite (free)": ({"paladin": {2: 1}}, "long"),  # Paladin's Smite: one Divine Smite without a slot
+    "sorcery points": ({"sorcerer": {lvl: lvl for lvl in range(2, 21)}}, "long"),
+    "innate sorcery": ({"sorcerer": {1: 2}}, "long"),
+    "sorcerous restoration": ({"sorcerer": {5: 1}}, "long"),  # once a day, a short rest brings back some points
 }
 
 

@@ -13,6 +13,7 @@ from rich.markup import escape as escape_markup
 
 from . import actions, rules
 from .actions import d20_test, gm_notes, with_notes
+from .data import classes as C
 from .data import equipment as E
 from .data import monsters as M
 from .data import spells as S
@@ -1157,11 +1158,30 @@ def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, in
             r2 = dice.roll(p["expr"], crit=crit, floor=p.get("floor", 0))
             extra = f" [dim](Savage Attacker: {r.total} or {r2.total})[/dim]"
             r = max(r, r2, key=lambda x: x.total)
+        if p.get("empower"):
+            p["empowered"], note = _empower(dice, r, p["empower"])
+            extra += note
         totals[p["type"]] = totals.get(p["type"], 0) + r.total
         label = f" [dim]({p['label']})[/dim]" if p.get("label") else ""
         flat = str(p["expr"]).isdigit()  # (a fixed bonus like Rage's +2: "2 slashing (rage)", not "2 = 2")
         shown.append(f"{r.total if flat else r.detail()} {p['type']}{label}{extra}")
     return totals, " + ".join(shown)
+
+
+def _empower(dice: Dice, r, budget: int) -> tuple[int, str]:
+    """Empowered Spell: reroll the low damage dice (half the die or less), lowest first, up to budget. Changes r."""
+    lows = sorted((v, gi, i) for gi, g in enumerate(r.groups) if g.sides > 1 and g.sign > 0
+                  for i, v in enumerate(g.kept) if v <= g.sides // 2)[:max(0, budget)]
+    if not lows:
+        return 0, ""
+    before, after = [], []
+    for v, gi, i in lows:
+        g = r.groups[gi]
+        g.kept[i] = dice.roll(f"1d{g.sides}").total
+        before.append(v)
+        after.append(g.kept[i])
+    return len(lows), (f" [dim](Empowered: rerolled {', '.join(map(str, before))} → "
+                       f"{', '.join(map(str, after))})[/dim]")
 
 
 # ── Player attacks ──────────────────────────────────────────────────────────
@@ -1371,6 +1391,9 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             bonus.append("/feature second wind")
         if ch.cls == "barbarian" and not ch.raging and ch.uses_left("rage"):
             bonus.append("/rage")
+        if ch.cls == "sorcerer" and "innate sorcery" not in ch.effects and (
+                ch.uses_left("innate sorcery") or ch.level >= 7 and ch.uses_left("sorcery points") >= 2):
+            bonus.append("/feature innate sorcery (+1 spell DC, Advantage on spell attacks)")
         if ch.cls == "paladin" and ch.uses_left("lay on hands") and (ch.hp < ch.hp_max or hurting):
             bonus.append("/feature lay on hands" + (f" {hurt}" if ch.hp >= ch.hp_max and hurt else ""))
         if cunning:
@@ -2417,12 +2440,14 @@ def _ac_against(t: Combatant) -> tuple[int, str]:
     return t.ac + rules.COVER.get(cover, 0), f" ({rules.cover_label(cover)})" if cover else ""
 
 
-def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool = False) -> tuple[Event, bool]:
-    """cover: an effect from the hero's side that cover can block (a spell, a thrown flask, a breath)."""
+def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool = False,
+                  adv: int = 0) -> tuple[Event, bool]:
+    """cover: an effect from the hero's side that cover can block (a spell, a thrown flask, a breath).
+    adv: -1 for Disadvantage (Heightened Spell)."""
     ab = ability.upper()[:3]
     if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
         return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False
-    adv = rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0
+    adv = rules.combine(adv, rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0)
     shelter = enemy_cover(t) if cover and ab == "DEX" else ""
     r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0))}", adv)
     ok = r.total >= dc
@@ -2613,8 +2638,9 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
 # ── Spells ──────────────────────────────────────────────────────────────────
 
 def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | None = None,
-               slot: int | None = None, scroll: str | None = None) -> list[Event]:
-    """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll."""
+               slot: int | None = None, scroll: str | None = None, metamagic: list[str] | None = None) -> list[Event]:
+    """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll. metamagic: a sorcerer's
+    options for this casting ("quickened spell"...)."""
     ch = state.character
     enc = state.encounter
     key = S.find(spell)
@@ -2629,13 +2655,27 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     if ch.armor and not ch.trained_for(ch.armor):
         return [error(f"You can't cast spells while wearing armor you're not trained with ({ch.armor}). "
                       f"Take it off first: /unequip armor.")]
-    sp = S.SPELLS[key]
+    sp = dict(S.SPELLS[key])  # (a copy: Metamagic and Elemental Affinity change it for this casting)
     if ch.raging:
         return [error("You can't cast spells while raging.")]
     if sp["kind"] == "reaction":
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if sp["kind"] == "smite":  # cast right after a hit: say so now, and the next melee hit smites
         return arm_smite(state, slot)
+    mm = _metamagic(state, key, sp, metamagic, bool(scroll))
+    if isinstance(mm, Event):
+        return [mm]
+    mm_cost = sum(C.METAMAGIC[m][0] for m in mm)
+    if "quickened spell" in mm:
+        sp["time"] = "bonus"
+    if "distant spell" in mm:
+        sp.pop("reach", None)
+        if sp.get("ranged") is False:
+            sp["ranged"] = "any"
+    if "empowered spell" in mm:
+        sp["empower"] = max(1, ch.mod("CHA"))
+    if ch.affinity and sp.get("type") == ch.affinity and sp.get("damage") and ch.mod("CHA") > 0:
+        sp["affinity"] = ch.mod("CHA")  # Elemental Affinity: + CHA to one damage roll
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
     guided = None  # the skill Guidance helps with
@@ -2767,6 +2807,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         ch.slots_used[slot - 1] += 1
         if enc:
             enc.slot_spell_cast = True
+    if mm_cost:
+        ch.used["sorcery points"] = ch.used.get("sorcery points", 0) + mm_cost
     if free == "scroll":
         ch.remove_item(scroll)
     elif free:
@@ -2795,9 +2837,15 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                  f" (level {slot} slot)" if slot else
                  " (free, from your lineage: once per long rest)" if free and free.endswith(" (free)") else
                  f" (free: {titled(free)})" if free else "")
-    events.insert(lead, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}.",
-                              f"PC casts {key}{slot_note}" + (f" at {', '.join(c.name for c in chosen)}" if chosen else "")))
-    if kind != "teleport":
+    mm_note = (f", {' and '.join(titled(m) for m in mm)} ({mm_cost} sorcery point{'s' if mm_cost > 1 else ''})"
+               if mm else "")
+    events.insert(lead, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}{mm_note}.",
+                              f"PC casts {key}{slot_note}{mm_note}" + (f" at {', '.join(c.name for c in chosen)}"
+                                                                      if chosen else "")
+                              + ("; Subtle Spell: no one can tell they cast it" if "subtle spell" in mm else "")
+                              + ("; Careful Spell: allies in it succeed on the save and take no damage"
+                                 if "careful spell" in mm else "")))
+    if kind != "teleport" and "subtle spell" not in mm:
         events += _reveal(state)
     if chosen:
         enc.last_target = chosen[0].id
@@ -2819,9 +2867,17 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     elif kind == "save":
         dmg = dice.roll(_scaled(sp, ch.level, extra_levels)) if sp.get("damage") else None
         if dmg:
-            events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}"))
+            _, note = _empower(dice, dmg, sp.get("empower", 0))
+            bonus = sp.pop("affinity", 0)
+            events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}{note}" + (
+                f" + {bonus} [dim](elemental affinity)[/dim] = {dmg.total + bonus}" if bonus else "")))
+            dmg.modifier += bonus
         for t in chosen:  # (Sacred Flame: "no benefit from Half Cover or Three-Quarters Cover")
-            ev, ok = _monster_save(dice, t, sp["save"], spell_dc, cover=key != "sacred flame")
+            heightened = "heightened spell" in mm and t is chosen[0]
+            ev, ok = _monster_save(dice, t, sp["save"], spell_dc, cover=key != "sacred flame",
+                                   adv=-1 if heightened else 0)
+            if heightened:
+                ev.text += " [dim](Heightened: disadvantage)[/dim]"
             events.append(ev)
             if dmg:
                 amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
@@ -2858,7 +2914,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     break
                 t = alive[0]
             r = dice.roll(sp["damage"])
-            events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}"))
+            n, note = _empower(dice, r, sp.get("empower", 0))
+            sp["empower"] = sp.get("empower", 0) - n
+            events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}{note}"))
             events += damage_monster(state, dice, t, {sp["type"]: r.total})
     elif kind == "heal":
         dice_expr = _scaled({"damage": sp["heal"], "upcast": sp.get("upcast")}, ch.level, extra_levels)
@@ -2996,7 +3054,8 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     near = t.range == "close"
     ranged = sp.get("ranged", True)
     sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t),
-               -1 if ranged is True and _threatened(state) else 0]
+               -1 if ranged is True and _threatened(state) else 0,
+               1 if "innate sorcery" in ch.effects and key in S.CLASS_SPELLS.get(ch.cls, []) else 0]
     for flag in ("vexed", "guided"):
         if flag in t.flags:
             del t.flags[flag]
@@ -3014,9 +3073,13 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     if sp.get("add_mod") and ch.spell_ability:
         expr += signed(ch.mod(ch.spell_ability))
     if hit:
-        parts = [{"expr": expr, "type": sp["type"]}]
+        dtype = _best_type(t, sp["types"], ch.affinity or sp["type"]) if sp.get("types") else sp["type"]
+        parts = [{"expr": expr, "type": dtype, "empower": sp.get("empower", 0)}]
+        if dtype == ch.affinity and sp.get("affinity"):
+            parts.append({"expr": str(sp.pop("affinity")), "type": dtype, "label": "elemental affinity"})
         parts += _on_hit_extras(state, t, {}, r, weapon=False)
         totals, detail = _roll_parts(dice, parts, crit)
+        sp["empower"] = sp.get("empower", 0) - parts[0].get("empowered", 0)
         events.append(Event("roll", f"   🎲 Damage · {detail}"))
         events += damage_monster(state, dice, t, totals, crit=crit)
         if sp.get("slow") and t.active:
@@ -3039,6 +3102,114 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         events.append(Event("roll", f"   🎲 Potent Cantrip: half damage on a miss · {d.detail()}"))
         events += damage_monster(state, dice, t, {sp["type"]: d.total // 2})
     return events
+
+
+def _best_type(t: Combatant, types: list[str], prefer: str) -> str:
+    """Chromatic Orb: the damage type that hurts this target most (vulnerable, then not resisted)."""
+    def hurt(kind: str) -> int:
+        return 3 if kind in t.vulnerable else 0 if kind in t.immune else 1 if kind in t.resist else 2
+    return max([prefer] + [k for k in types if k != prefer], key=hurt)
+
+
+def _metamagic(state: GameState, key: str, sp: dict, wanted: list[str] | None, scroll: bool) -> list[str] | Event:
+    """Check a sorcerer's Metamagic for this casting. Returns the options (full names), or an error."""
+    ch = state.character
+    out = []
+    for w in wanted or []:
+        q = " ".join(str(w).lower().replace("_", " ").split())
+        name = next((m for m in C.METAMAGIC if m == q or m.split()[0] == q.split()[0]), None)
+        if not name:
+            return error(f"Unknown Metamagic '{w}'. Options: {', '.join(titled(m) for m in C.METAMAGIC)}.")
+        if name not in out:
+            out.append(name)
+    if not out:
+        return []
+    if ch.cls != "sorcerer" or ch.level < 2:
+        return error("Metamagic is a sorcerer feature (level 2).")
+    if scroll:
+        return error("Metamagic works on spells you cast yourself, not on scrolls.")
+    unknown = [m for m in out if m not in ch.metamagic]
+    if unknown:
+        return error(f"You don't know {titled(unknown[0])}. Your Metamagic: "
+                     f"{', '.join(titled(m) for m in ch.metamagic) or 'none'}.")
+    cost = sum(C.METAMAGIC[m][0] for m in out)
+    if ch.uses_left("sorcery points") < cost:
+        return error(f"That needs {cost} sorcery points, and you have {ch.uses_left('sorcery points')}. A long rest "
+                     "restores them, or turn a spell slot into points (/font slot 1).")
+    most = 2 if "innate sorcery" in ch.effects and ch.level >= 7 else 1  # Sorcery Incarnate
+    if len([m for m in out if m != "empowered spell"]) > most:
+        return error("Only one Metamagic option per spell (Empowered Spell can join another)."
+                     + (" With Sorcery Incarnate, two while Innate Sorcery is active." if ch.level >= 7 else ""))
+    if "quickened spell" in out and sp["time"] != "action":
+        return error(f"Quickened Spell turns an action into a bonus action, and {titled(key)} isn't cast with an action.")
+    if "heightened spell" in out and sp["kind"] != "save":
+        return error(f"Heightened Spell needs a spell that forces a save, and {titled(key)} doesn't.")
+    if "empowered spell" in out and not sp.get("damage"):
+        return error(f"Empowered Spell rerolls damage dice, and {titled(key)} doesn't deal damage.")
+    return out
+
+
+def innate_sorcery(state: GameState) -> list[Event]:
+    """Sorcerer: a bonus action, for a minute: +1 to your spell save DC and Advantage on your spell attacks.
+    Twice per long rest; from level 7 (Sorcery Incarnate) 2 sorcery points start it when those are gone."""
+    ch = state.character
+    if ch.cls != "sorcerer":
+        return [error("Innate Sorcery is a sorcerer feature.")]
+    if "innate sorcery" in ch.effects:
+        return [error("Your Innate Sorcery is already active.")]
+    free = ch.uses_left("innate sorcery")
+    if not free and not (ch.level >= 7 and ch.uses_left("sorcery points") >= 2):
+        return [error("No Innate Sorcery left. A long rest brings it back.")]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    if free:
+        ch.spend_use("innate sorcery")
+    else:
+        ch.used["sorcery points"] = ch.used.get("sorcery points", 0) + 2
+    ch.effects.append("innate sorcery")
+    ch.effect_until["innate sorcery"] = state.clock + 1
+    paid = "" if free else " [dim](Sorcery Incarnate: 2 sorcery points)[/dim]"
+    return [info(f"🌟 [b]Innate Sorcery![/b]{paid} For a minute: your spell save DC is {ch.spell_dc} (+1) and your "
+                 "spell attacks have Advantage." + (" You can use two Metamagic options on a spell."
+                                                     if ch.level >= 7 else ""),
+                 f"PC unleashes Innate Sorcery: spell DC {ch.spell_dc}, advantage on spell attacks, for a minute")]
+
+
+def font_of_magic(state: GameState, mode: str, level: int) -> list[Event]:
+    """Sorcerer (level 2): turn a spell slot into sorcery points (no action), or points into a slot (a bonus
+    action; the slot fades at a long rest)."""
+    ch = state.character
+    if ch.cls != "sorcerer" or ch.level < 2:
+        return [error("Font of Magic is a sorcerer feature (level 2).")]
+    if mode == "slot":
+        if not 1 <= level <= 9 or ch.slots_left(level) <= 0:
+            return [error(f"You have no level {level} spell slot left to turn into points.")]
+        spent = ch.used.get("sorcery points", 0)
+        if spent <= 0:
+            return [error("Your sorcery points are already full.")]
+        gain = min(level, spent)
+        ch.slots_used[level - 1] += 1
+        ch.used["sorcery points"] = spent - gain
+        return [info(f"🔮 You turn a level {level} spell slot into {gain} sorcery point{'s' if gain > 1 else ''} "
+                     f"({ch.uses_left('sorcery points')} now).", f"PC turns a level {level} slot into {gain} sorcery "
+                     "points")]
+    if level not in C.SLOT_COST:
+        return [error("Font of Magic makes spell slots of level 1 to 5.")]
+    cost, need = C.SLOT_COST[level]
+    if ch.level < need:
+        return [error(f"Making a level {level} slot needs sorcerer level {need}.")]
+    if ch.uses_left("sorcery points") < cost:
+        return [error(f"A level {level} slot costs {cost} sorcery points, and you have "
+                      f"{ch.uses_left('sorcery points')}.")]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    ch.used["sorcery points"] = ch.used.get("sorcery points", 0) + cost
+    ch.made_slots[level - 1] += 1
+    return [info(f"🔮 You shape {cost} sorcery points into a level {level} spell slot (it fades at your next long "
+                 f"rest). {ch.uses_left('sorcery points')} points left.",
+                 f"PC makes a level {level} spell slot from {cost} sorcery points")]
 
 
 def _spirit_guardians(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
