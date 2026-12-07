@@ -3,6 +3,17 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 7th December 2026
+- ✅ Pronouns. The hero's are asked after naming them (she/her, he/him, they/them, or type your own, like
+  xe/xem), shown on the sheet, kept in the save, given to the GM, and changed with `/pronouns`; ready-made
+  heroes come with them, and an old save asks once ("Not now" asks again next time). The people the hero meets
+  keep theirs too (tip from the EH dev, whose GM mixed up "he" and "she"): the GM calls `meet_person` before
+  writing someone new and says whether it has described them already. If it has, their pronouns are kept; if
+  not, the game rolls (he 45%, she 45%, they 10%) so casts aren't all stereotypes. Creatures keep "it". They're
+  in the GM's state every turn and in `/people`. Playtested with ChatGPT: it picked "she" for an innkeeper it
+  hadn't described yet, which is why it now has to say.
+- ✅ One person, one entry: when the hero learns the name of someone met under a role, the GM renames them
+  (`was`) and they keep their place, attitude, reason and pronouns; two entries for one person can be joined.
+  Playtested with ChatGPT: "the innkeeper" became Hilde, still she/her.
 - ✅ ChatGPT as the GM: "Sign in with ChatGPT" (OpenAI's route for open-source apps). The player approves
   Quill & Dice once in their browser, and their Go, Plus, Pro or Business plan pays, with no API key; ChatGPT
   Free is turned away on OpenAI's approval page. OAuth with PKCE and a loopback address, the login kept in a

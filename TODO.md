@@ -8,10 +8,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-- **Genders or custom.** The hero has no gender or pronouns, so when characters talk *about* the hero ("she's
-  the one who…"), the GM guesses from the name. Ask when a hero is made (he, she, they, or type your own),
-  show it on the sheet, keep it in the save, and give it to the GM. Premade heroes need one too, and old saves
-  need a sensible default (ask once, or "they"). Another solo AI RPG asks for it.
 - **More hero classes.** Only 5 of the SRD 5.2.1's 12 classes are in (fighter, ranger, rogue, wizard, cleric).
   Missing: Barbarian, Bard, Druid, Monk, Paladin, Sorcerer, Warlock (other solo AI RPGs offer all 12). Each needs its
   features and one SRD subclass, a premade hero, a creation blurb, and (for casters) its spell list and slots;
