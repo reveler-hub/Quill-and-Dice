@@ -1,6 +1,8 @@
 """/help shows the everyday commands; the optional combat shortcuts are on /help combat. Both start by saying the
 player can just type what they do."""
 
+import re
+
 from rich.text import Text
 
 from quill import commands
@@ -26,10 +28,28 @@ def test_help_is_the_everyday_commands_and_points_to_the_combat_shortcuts():
 def test_help_combat_lists_the_shortcuts_with_the_same_note():
     text = shown("/help combat")
     assert text.startswith("Just type what you do.") and "in a fight too" in text and "optional" in text
-    for cmd in ("/attack", "/cast", "/shove", "/grapple", "/move", "/dodge", "/hide", "/use potion", "/throw",
+    for cmd in ("/attack", "/shove", "/grapple", "/move", "/dodge", "/hide", "/use potion", "/throw",
                 "/equip", "/features", "/end", "/rest", "/check", "/save"):
         assert cmd in text, cmd
     assert shown("/help shortcuts") == text and shown("/help nonsense") == shown("/help")
+
+
+def help_combat(cls):
+    return Text.from_markup(commands.help_combat(premade(cls))).plain
+
+
+def test_help_combat_only_shows_the_heros_own_powers():
+    fighter = help_combat("fighter")
+    assert "/features second wind" in fighter and "/cast" not in fighter  # (no spells)
+    for other in ("/rage", "/smite", "/flurry", "/inspire", "wild shape", "/font", "spark", "/land"):
+        assert other not in fighter, other
+    cleric = help_combat("cleric")
+    assert "/cast sacred flame at goblin" in cleric and cleric.count("/features spark goblin") == 1
+    assert "/features turn undead" in cleric and "/rage" not in cleric and "lay on hands" not in cleric
+    assert "/rage" in help_combat("barbarian") and "/flurry goblin" in help_combat("monk")
+    assert "/smite" in help_combat("paladin") and "/inspire mara" in help_combat("bard")
+    assert "/font slot 1" in help_combat("sorcerer") and "/land polar" in help_combat("druid")
+    assert re.search(r"/rest long +\(the GM says", fighter)
 
 
 def test_rules_explains_a_skill_with_the_heros_own_bonus():

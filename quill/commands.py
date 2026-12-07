@@ -60,42 +60,78 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/switchgm[/]              change the GM: Claude, Gemini, ChatGPT or a local model   [dim](the story carries on)[/dim]
   [b #7aa2f7]/signout[/]               sign the game out of ChatGPT"""
 
-HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
+_SHORTCUT = "  [b #7aa2f7]{}[/]"
+
+
+def help_combat(ch) -> str:
+    """/help combat: the shortcuts this hero can use. Another class's powers aren't listed."""
+    def line(cmd: str, what: str = "", more: str = "") -> str:
+        gap = " " * max(2, 28 - len(cmd))
+        return (_SHORTCUT.format(cmd) + gap + what + (("   " if what else "") + f"[dim]{more}[/dim]" if more else "")
+                ).rstrip()
+
+    lvl, cls = ch.level, ch.cls
+    weapon = titled(ch.weapon).lower() if ch.weapon else "dagger"
+    rows = [line("/attack goblin", "attack", f"(…with {weapon}; …offhand for the Light extra attack)"),
+            line("/shove goblin", "unarmed strike options"), line("/grapple goblin"), line("/punch goblin")]
+    hurts = [s for s in ch.spells if S.SPELLS.get(s, {}).get("damage")]
+    if ch.spells:
+        spell = min(hurts or ch.spells, key=lambda s: S.SPELLS.get(s, {}).get("level", 9))
+        target = "goblin" if spell in hurts else ""
+        rows.append(line(f"/cast {spell}" + (f" at {target}" if target else ""), "cast a spell",
+                         "(…level 2 to upcast)" if any(ch.slots_max) else ""))
+    rows += [line("/move goblin", "step up to an enemy"), line("/move away", "back off out of reach"),
+             line("/dash", "movement options"), line("/disengage"), line("/dodge"), line("/hide"), line("/stand"),
+             line("/escape"), line("/use potion"), line("/throw acid at goblin"), line(f"/equip {weapon}"),
+             line("/unequip shield")]
+    usable = [k for k in ("second wind", "action surge", "steady aim", "innate sorcery", "martial arts goblin",
+                          "patient defense", "stunning strike", "adrenaline rush", "breath")
+              if _can_use(ch, k)]  # (Divine Spark, Lay on Hands and Wild Shape have their own lines below)
+    rows.append(line("/features " + usable[0] if usable else "/features", "your class & species powers",
+                     "(/features on its own explains them all)"))
+    rows += [r for r, ok in (
+        (line("/rage", "Rage", "(bonus action)"), cls == "barbarian"),
+        (line("/reckless", "Reckless Attack, before your first attack"), cls == "barbarian" and lvl >= 2),
+        (line("/smite", "Divine Smite your next melee hit", "(or wait: the app asks when you hit)"),
+         "divine smite" in ch.spells),
+        (line("/features lay on hands", "heal yourself", "(…lay on hands Mara 5, …lay on hands poison)"),
+         cls == "paladin"),
+        (line("/features spark goblin", "Divine Spark: hurt a foe or heal someone", "(…spark Mara)"),
+         cls == "cleric" and lvl >= 2),
+        (line("/features turn undead", "Turn Undead: make undead flee"), cls == "cleric" and lvl >= 2),
+        (line("/cast quickened fire bolt at goblin", "Metamagic", "(/features lists yours)"), bool(ch.metamagic)),
+        (_SHORTCUT.format("/font slot 1") + "  " + _SHORTCUT.format("/font make 2").strip()
+         + "   a slot into sorcery points, or points into a slot", cls == "sorcerer" and lvl >= 2),
+        (line("/flurry goblin", "Flurry of Blows", "(a Focus Point: two unarmed strikes, bonus action)"),
+         cls == "monk" and lvl >= 2),
+        (line("/inspire mara", "Bardic Inspiration for a companion", "(bonus action)"), cls == "bard"),
+        (line("/features wild shape wolf", "become a beast", "(…wild shape end to change back)"),
+         cls == "druid" and lvl >= 2),
+        (line("/land polar", "choose your Circle's land after a long rest"), ch.subclass == "land"),
+    ) if ok]
+    rows += [line("/end", "end your turn", "(F2)"), line("/rest short 2", "short rest, spending 2 hit dice"),
+             line("/rest long", "", "(the GM says if it's safe)"),
+             line("/check stealth", "roll a check or save you weren't asked for", "(adv, dis, dc 15)"),
+             line("/save dex", "roll a check or save you weren't asked for", "(adv, dis, dc 15)")]
+    return (_JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
 
 [b]Combat shortcuts[/b]  (optional: they do the same thing straight away, cost no GM request, and work with the GM offline)
-  [b #7aa2f7]/attack goblin[/]         attack   [dim](…with shortsword; …offhand for the Light extra attack)[/dim]
-  [b #7aa2f7]/shove goblin[/]          unarmed strike options
-  [b #7aa2f7]/grapple goblin[/]
-  [b #7aa2f7]/punch goblin[/]
-  [b #7aa2f7]/cast fire bolt at goblin[/]  cast a spell   [dim](…level 2 to upcast)[/dim]
-  [b #7aa2f7]/move goblin[/]           step up to an enemy
-  [b #7aa2f7]/move away[/]             back off out of reach
-  [b #7aa2f7]/dash[/]                  movement options
-  [b #7aa2f7]/disengage[/]
-  [b #7aa2f7]/dodge[/]
-  [b #7aa2f7]/hide[/]
-  [b #7aa2f7]/stand[/]
-  [b #7aa2f7]/escape[/]
-  [b #7aa2f7]/use potion[/]
-  [b #7aa2f7]/throw acid at goblin[/]
-  [b #7aa2f7]/equip longsword[/]
-  [b #7aa2f7]/unequip shield[/]
-  [b #7aa2f7]/features second wind[/]   class & species powers   [dim](/features on its own explains them all)[/dim]
-  [b #7aa2f7]/rage[/]                  barbarian: Rage [dim](bonus action)[/dim]
-  [b #7aa2f7]/reckless[/]              barbarian: Reckless Attack, before your first attack
-  [b #7aa2f7]/smite[/]                 paladin: Divine Smite your next melee hit [dim](or wait: the app asks when you hit)[/dim]
-  [b #7aa2f7]/features lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
-  [b #7aa2f7]/cast quickened fire bolt at goblin[/]  sorcerer: Metamagic [dim](/features lists yours)[/dim]
-  [b #7aa2f7]/font slot 1[/]  [b #7aa2f7]/font make 2[/]   sorcerer: a slot into sorcery points, or points into a slot
-  [b #7aa2f7]/flurry goblin[/]          monk: Flurry of Blows [dim](a Focus Point: two unarmed strikes, bonus action)[/dim]
-  [b #7aa2f7]/inspire mara[/]           bard: Bardic Inspiration for a companion [dim](bonus action)[/dim]
-  [b #7aa2f7]/features wild shape wolf[/]  druid: become a beast [dim](…wild shape end to change back)[/dim]
-  [b #7aa2f7]/land polar[/]            Circle of the Land druid: choose your land after a long rest
-  [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
-  [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice
-  [b #7aa2f7]/rest long[/]             [dim](the GM says if it's safe)[/dim]
-  [b #7aa2f7]/check stealth[/]         roll a check or save you weren't asked for   [dim](adv, dis, dc 15)[/dim]
-  [b #7aa2f7]/save dex[/]              roll a check or save you weren't asked for   [dim](adv, dis, dc 15)[/dim]"""
+""" + "\n".join(rows))
+
+
+def _can_use(ch, power: str) -> bool:
+    """Whether /features <power> is one of this hero's (for the example in /help combat)."""
+    name = power.removesuffix(" goblin").removesuffix(" wolf")
+    owner = {"spark": "channel divinity", "turn undead": "channel divinity", "breath": "breath weapon"}.get(name, name)
+    if name == "martial arts":
+        return ch.cls == "monk"
+    if name in ("patient defense", "stunning strike"):
+        return ch.cls == "monk" and ch.level >= (2 if name == "patient defense" else 5)
+    if name == "steady aim":
+        return ch.cls == "rogue" and ch.level >= 3
+    if owner == "channel divinity" and ch.cls != "cleric":
+        return False
+    return bool(ch.resource_max(owner))
 
 
 def _adv_and_dc(words: list[str]) -> tuple[list[str], int, int | None]:
@@ -182,7 +218,7 @@ def handle(state: GameState, dice: Dice, line: str) -> Outcome:
 def c_help(state, dice, arg):
     """/help: the everyday commands; /help combat: the optional shortcuts for fights, items and rests."""
     if arg.strip().lower() in ("combat", "fight", "fighting", "shortcuts"):
-        return Outcome([Event("system", HELP_COMBAT)])
+        return Outcome([Event("system", help_combat(state.character))])
     if arg.strip():  # (/help insight: a rules topic, if it is one)
         explained = c_rules(state, dice, arg)
         if explained.events and explained.events[0].kind != "error":
