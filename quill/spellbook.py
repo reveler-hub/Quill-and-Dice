@@ -8,6 +8,7 @@ species, feat or Divine Domain don't count against the limits.
 from __future__ import annotations
 
 from . import actions
+from .data import classes as C
 from .data import equipment as E
 from .data import origins as O
 from .data import spells as S
@@ -21,8 +22,10 @@ PREPARED = {
     "ranger": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
     "paladin": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
     "sorcerer": [2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
+    "druid": [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
 }
-CANTRIPS = {"wizard": (3, 4, 5), "cleric": (3, 4, 5), "sorcerer": (4, 5, 6)}  # at levels 1-3, 4-9, 10+
+CANTRIPS = {"wizard": (3, 4, 5), "cleric": (3, 4, 5), "sorcerer": (4, 5, 6),
+            "druid": (2, 3, 4)}  # at levels 1-3, 4-9, 10+ (a Magician druid knows one more)
 SWAP_ON_LEVEL = ("sorcerer", "bard", "warlock")  # swap one spell on gaining a level, not after every long rest
 # Subclass spells (a Divine Domain, an Oath...): always prepared, on top of the limit, by class level
 DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: ["mass healing word"]},
@@ -30,12 +33,14 @@ DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: 
                        9: ["dispel magic"]},
           "draconic": {3: ["chromatic orb", "command"], 5: ["fly"]}}
 # Class spells that are always prepared (Paladin's Smite: Divine Smite from level 2)
-ALWAYS = {"paladin": {2: ["divine smite"]}}
+ALWAYS = {"paladin": {2: ["divine smite"]}, "druid": {1: ["speak with animals"]}}  # (Druidic)
 
 
 def _always(ch) -> list[str]:
     """This hero's always-prepared spells (subclass and class) at their level."""
     tables = [DOMAIN.get(ch.subclass or "", {}), ALWAYS.get(ch.cls, {})]
+    if ch.subclass == "land":  # Circle of the Land: the spells of the land chosen at the last long rest
+        tables.append(C.LAND_SPELLS.get(ch.land, {}))
     return [s for t in tables for lvl, spells in t.items() if ch.level >= lvl for s in spells if s in S.SPELLS]
 
 
@@ -62,6 +67,8 @@ def allowance(ch) -> tuple[int, int]:
     lvl = ch.level
     tiers = CANTRIPS.get(ch.cls)
     cantrips = tiers[0 if lvl < 4 else 1 if lvl < 10 else 2] if tiers else 0
+    if ch.cls == "druid" and C.CLASSES["druid"].get("primal_order") == "magician":
+        cantrips += 1
     if ch.cls == "wizard":
         return cantrips, 6 + 2 * (lvl - 1)
     return cantrips, PREPARED[ch.cls][lvl - 1] if ch.cls in PREPARED else 0
@@ -137,7 +144,8 @@ BRIEF = {
     "divine smite": "+2d8 radiant on a melee hit", "heroism": "no fear, temp HP each turn",
     "protection from evil and good": "fiends and undead attack you at disadvantage",
     "zone of truth": "no one can lie in it", "chromatic orb": "3d8 of the type that hurts most",
-    "command": "WIS save or it falls prone",
+    "command": "WIS save or it falls prone", "produce flame": "fire at range, 1d8",
+    "starry wisp": "radiant at range, 1d8, reveals the invisible",
 }
 
 

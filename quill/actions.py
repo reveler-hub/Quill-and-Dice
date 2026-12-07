@@ -288,7 +288,7 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                 for c in ("unconscious", "prone"):
                     if c not in ch.conditions:
                         ch.conditions.append(c)
-                events += end_rage(state, "as you fall")
+                events += end_rage(state, "as you fall") + end_wild_shape(state, "as you fall")
                 events.append(Event("combat", "[b #f7768e]💀 You drop to 0 HP and fall unconscious![/]",
                                     "PC drops to 0 HP, unconscious, making death saves" if state.encounter else
                                     "PC drops to 0 HP outside a fight, unconscious and dying: a companion can "
@@ -335,6 +335,18 @@ def end_rage(state: GameState, why: str = "") -> list[Event]:
         return []
     ch.effects.remove("rage")
     return [info(f"[#e0af68]Your Rage ends{' ' + why if why else ''}.[/]", f"PC's Rage ends{' ' + why if why else ''}")]
+
+
+def end_wild_shape(state: GameState, why: str = "") -> list[Event]:
+    """A druid's Wild Shape ends: back to their own form (nothing happens if they aren't shape-shifted)."""
+    ch = state.character
+    if "wild shape" not in ch.effects:
+        return []
+    beast = ch.form
+    ch.effects.remove("wild shape")
+    ch.effect_until.pop("wild shape", None)
+    return [info(f"[#9ece6a]🐾 You return to your own form{' ' + why if why else ''}.[/]",
+                 f"PC's Wild Shape ({beast}) ends{' ' + why if why else ''}")]
 
 
 def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
@@ -701,6 +713,8 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
             regained.append(f"{comp.name} comes round with 1 HP")
     if ch.cls == "wizard":
         events += _arcane_recovery(ch)
+    if ch.subclass == "land" and ch.level >= 6:
+        events += _arcane_recovery(ch, "natural recovery", "🌿 Natural Recovery")
     back = min(ch.level // 2, ch.used.get("sorcery points", 0))
     if back and ch.uses_left("sorcerous restoration"):  # Sorcerer level 5: once a day
         ch.spend_use("sorcerous restoration")
@@ -716,26 +730,27 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
     return events
 
 
-def _arcane_recovery(ch) -> list[Event]:
-    """Wizard: once per long rest, a short rest recovers slots totalling up to half your level (none above 5).
-    The player picks which slots, or saves it for a later short rest."""
+def _arcane_recovery(ch, name: str = "arcane recovery", title: str = "📖 Arcane Recovery") -> list[Event]:
+    """Wizard (and a Circle of the Land druid's Natural Recovery): once per long rest, a short rest recovers slots
+    totalling up to half your level (none above 5). The player picks which slots, or saves it for later."""
     budget = (ch.level + 1) // 2
     options = _recovery_options(ch, budget)
-    if not options or not ch.uses_left("arcane recovery"):
+    if not options or not ch.uses_left(name):
         return []
     spent = ", ".join(f"{n} level {lvl}" for lvl, n in enumerate(ch.slots_used[:5], 1) if n)
     labels = [" + ".join(f"a level {lvl} slot" for lvl in combo) for combo in options]
-    pick = choose("📖 Arcane Recovery",
+    feature = title.split(" ", 1)[1]
+    pick = choose(title,
                   f"Once a day, a short rest lets you recover spent spell slots worth up to {budget} level"
                   f"{'s' if budget > 1 else ''} in total. You've spent: {spent}.\n"
                   "Use it now, or save it for a later short rest today?",
                   labels + ["Save it for later"], default=0)
     if pick >= len(options):
-        return [info("[dim]📖 You save Arcane Recovery for a later short rest.[/dim]")]
-    ch.spend_use("arcane recovery")
+        return [info(f"[dim]{title.split(' ')[0]} You save {feature} for a later short rest.[/dim]")]
+    ch.spend_use(name)
     for lvl in options[pick]:
         ch.slots_used[lvl - 1] -= 1
-    return [info(f"📖 Arcane Recovery: you regain {labels[pick]}.", "PC used Arcane Recovery")]
+    return [info(f"{title}: you regain {labels[pick]}.", f"PC used {feature}")]
 
 
 def _recovery_options(ch, budget: int) -> list[tuple[int, ...]]:
@@ -864,6 +879,9 @@ def long_rest(state: GameState) -> list[Event]:
         notes.append("your companions are rested too")
     if ch.spell_swaps:
         notes.append("you can change your prepared spells now (/swap old for new), before you move on")
+    if ch.subclass == "land":
+        ch.land_free = True
+        notes.append(f"your land is still {ch.land} (/land to choose another: arid, polar, temperate or tropical)")
     if ch.species_data.get("heroic_inspiration") and not ch.heroic_inspiration:
         ch.heroic_inspiration = True
         notes.append("Heroic Inspiration (Resourceful)")
@@ -1086,7 +1104,7 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                                 f"[dim]{rules.CONDITIONS[c]['desc']}[/dim]{held}",
                         f"PC is now {c}{state.condition_note(c)}")]
         if rules.cannot_act([c]):
-            events += end_rage(state, "(you're incapacitated)")
+            events += end_rage(state, "(you're incapacitated)") + end_wild_shape(state, "(you're incapacitated)")
         if rules.cannot_act([c]) and ch.concentration:
             events += drop_concentration(state)  # Incapacitated ends Concentration
         return events

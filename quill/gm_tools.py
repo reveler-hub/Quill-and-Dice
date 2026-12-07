@@ -181,7 +181,9 @@ TOOLS: list[dict] = [
                        "when they say they smite; the next melee hit smites), lay_on_hands (paladin: target a "
                        "companion or none for the player; amount, or none to heal what's missing), sacred_weapon, "
                        "divine_sense, innate_sorcery (sorcerer, a bonus action), slot_to_points and points_to_slot "
-                       "(sorcerer's Font of Magic: amount is the slot level), "
+                       "(sorcerer's Font of Magic: amount is the slot level), wild_shape (druid, a bonus action: "
+                       "target is the beast, e.g. wolf; 'end' to change back), lands_aid (Circle of the Land druid: "
+                       "target the enemies, comma-separated; it heals the player), "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
                        "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
@@ -191,9 +193,10 @@ TOOLS: list[dict] = [
                                                   "divine_spark", "turn_undead", "preserve_life", "clouds_jaunt",
                                                   "rage", "reckless_attack", "divine_smite", "lay_on_hands",
                                                   "sacred_weapon", "divine_sense", "innate_sorcery",
-                                                  "slot_to_points", "points_to_slot"]},
+                                                  "slot_to_points", "points_to_slot", "wild_shape", "lands_aid"]},
             "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for "
-                                                        "divine_spark; companion for lay_on_hands."},
+                                                        "divine_spark; companion for lay_on_hands; the beast for "
+                                                        "wild_shape; enemies for lands_aid."},
             "amount": {"type": "integer", "description": "Optional: HP to restore with lay_on_hands; the slot level "
                                                         "for slot_to_points and points_to_slot."},
         }, "required": ["action"]},
@@ -984,6 +987,11 @@ def _player_action(state, dice, a):
         return combat.paladin_channel(state, act)
     if act == "innate sorcery":
         return combat.innate_sorcery(state)
+    if act == "wild shape":
+        return combat.wild_shape(state, dice, a.get("target") or None)
+    if act == "lands aid":
+        targets = [t.strip() for t in (a.get("target") or "").split(",") if t.strip()]
+        return combat.lands_aid(state, dice, targets or None)
     if act in ("slot to points", "points to slot"):
         return combat.font_of_magic(state, "slot" if act == "slot to points" else "points", int(a.get("amount") or 1))
     return combat.take_action(state, dice, act, gm=True)

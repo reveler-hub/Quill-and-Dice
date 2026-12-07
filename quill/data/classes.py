@@ -177,6 +177,61 @@ CLASSES: dict[str, dict] = {
                      14: ["Draconic: Dragon Wings"], 16: ["Ability Score Improvement"], 17: ["Metamagic"],
                      18: ["Draconic: Dragon Companion"], 19: ["Epic Boon"], 20: ["Arcane Apotheosis"]},
     },
+    "druid": {
+        "hit_die": 8, "hp_per_level": 5, "primary": "WIS", "saves": ["INT", "WIS"],
+        "weapons": ["simple"], "armor": ["light", "shield"],
+        "spell_ability": "WIS", "caster": "full", "extra_attack": {},
+        "skill_choices": ["arcana", "animal handling", "insight", "medicine", "nature", "perception", "religion",
+                          "survival"],
+        "skills": ["nature", "perception"],
+        "masteries": {}, "primal_order": "magician", "subclass": "land",
+        "kit": {"armor": "leather", "shield": True, "weapon": "quarterstaff", "gold": 9,
+                "items": [("sickle", 1), ("quarterstaff", 1), ("herbalism kit", 1)] + EXPLORERS_PACK},
+        "spells": ["druidcraft", "produce flame", "cure wounds", "faerie fire", "thunderwave", "healing word"],
+        "features": {1: ["Spellcasting", "Druidic", "Primal Order"], 2: ["Wild Shape", "Wild Companion"],
+                     3: ["Land: Circle of the Land Spells, Land's Aid"], 4: ["Ability Score Improvement"],
+                     5: ["Wild Resurgence"], 6: ["Land: Natural Recovery"], 7: ["Elemental Fury"],
+                     8: ["Ability Score Improvement"], 10: ["Land: Nature's Ward"], 12: ["Ability Score Improvement"],
+                     14: ["Land: Nature's Sanctuary"], 15: ["Improved Elemental Fury"],
+                     16: ["Ability Score Improvement"], 18: ["Beast Spells"], 19: ["Epic Boon"], 20: ["Archdruid"]},
+    },
+}
+
+# Druid Wild Shape forms (SRD 5.2.1 Beasts without a Fly Speed): the druid keeps their own HP, INT, WIS and CHA,
+# and takes the beast's AC, speed, STR, DEX and CON and attacks. attacks: one Attack action's worth (Multiattack).
+# prone: the largest size its hit knocks Prone; poison: extra poison dice on a hit.
+WILD_SHAPES = {
+    "wolf":         {"cr": 0.25, "ac": 12, "speed": 40, "abilities": (14, 15, 12), "traits": ["pack tactics"],
+                     "attacks": [{"name": "Bite", "bonus": 4, "damage": "1d6+2", "type": "piercing", "prone": "medium"}]},
+    "riding horse": {"cr": 0.25, "ac": 11, "speed": 60, "abilities": (16, 13, 12), "size": "large",
+                     "attacks": [{"name": "Hooves", "bonus": 5, "damage": "1d8+3", "type": "bludgeoning"}]},
+    "panther":      {"cr": 0.25, "ac": 13, "speed": 50, "abilities": (14, 16, 10),
+                     "attacks": [{"name": "Rend", "bonus": 5, "damage": "1d6+3", "type": "slashing"}]},
+    "giant wolf spider": {"cr": 0.25, "ac": 13, "speed": 40, "abilities": (12, 16, 13),
+                          "attacks": [{"name": "Bite", "bonus": 5, "damage": "1d4+3", "type": "piercing",
+                                       "poison": "2d4"}]},
+    "giant badger": {"cr": 0.25, "ac": 13, "speed": 30, "abilities": (13, 10, 17), "resist": ["poison"],
+                     "attacks": [{"name": "Bite", "bonus": 3, "damage": "2d4+1", "type": "piercing"}]},
+    "ape":          {"cr": 0.5, "ac": 12, "speed": 30, "abilities": (16, 14, 14),
+                     "attacks": [{"name": "Fist", "bonus": 5, "damage": "1d4+3", "type": "bludgeoning"}] * 2},
+    "black bear":   {"cr": 0.5, "ac": 11, "speed": 30, "abilities": (15, 12, 14),
+                     "attacks": [{"name": "Rend", "bonus": 4, "damage": "1d6+2", "type": "slashing"}] * 2},
+    "brown bear":   {"cr": 1, "ac": 11, "speed": 40, "abilities": (17, 12, 15), "size": "large",
+                     "attacks": [{"name": "Bite", "bonus": 5, "damage": "1d8+3", "type": "piercing"},
+                                 {"name": "Claw", "bonus": 5, "damage": "1d4+3", "type": "slashing", "prone": "large"}]},
+    "dire wolf":    {"cr": 1, "ac": 14, "speed": 50, "abilities": (17, 15, 15), "size": "large",
+                     "traits": ["pack tactics"],
+                     "attacks": [{"name": "Bite", "bonus": 5, "damage": "1d10+3", "type": "piercing", "prone": "large"}]},
+    "giant spider": {"cr": 1, "ac": 14, "speed": 30, "abilities": (14, 16, 12), "size": "large",
+                     "attacks": [{"name": "Bite", "bonus": 5, "damage": "1d8+3", "type": "piercing", "poison": "2d6"}]},
+}
+WILD_SHAPE_CR = {2: 0.25, 4: 0.5, 8: 1}  # the highest Challenge Rating a druid can become, by level
+# Circle of the Land spells by land type (SRD 5.2.1), by druid level: only the ones this app has are given
+LAND_SPELLS = {
+    "arid": {3: ["burning hands", "fire bolt"], 5: ["fireball"]},
+    "polar": {3: ["fog cloud", "hold person", "ray of frost"]},
+    "temperate": {3: ["misty step", "shocking grasp"]},
+    "tropical": {3: ["ray of sickness"]},
 }
 
 # Sorcerer Metamagic: name -> (sorcery points, what it does). The app runs every one of these.
@@ -193,12 +248,13 @@ METAMAGIC_COUNT = {2: 2, 10: 4, 17: 6}
 SLOT_COST = {1: (2, 2), 2: (3, 3), 3: (5, 5), 4: (6, 7), 5: (7, 9)}
 
 # Class features that last a while, like a spell without one (minutes), so a save keeps them while they run
-TIMED_FEATURES = {"sacred weapon": 10, "innate sorcery": 1}
+TIMED_FEATURES = {"sacred weapon": 10, "innate sorcery": 1, "wild shape": 10 * 60}
 RAGE_DAMAGE = {1: 2, 9: 3, 16: 4}  # Barbarian: extra damage on Strength attacks while raging
 PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "survival")  # STR while raging (level 3)
 
 SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain",
-              "berserker": "Path of the Berserker", "devotion": "Oath of Devotion", "draconic": "Draconic Sorcery"}
+              "berserker": "Path of the Berserker", "devotion": "Oath of Devotion", "draconic": "Draconic Sorcery",
+              "land": "Circle of the Land"}
 
 # Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {
@@ -263,6 +319,8 @@ RESOURCES = {
     "sorcery points": ({"sorcerer": {lvl: lvl for lvl in range(2, 21)}}, "long"),
     "innate sorcery": ({"sorcerer": {1: 2}}, "long"),
     "sorcerous restoration": ({"sorcerer": {5: 1}}, "long"),  # once a day, a short rest brings back some points
+    "wild shape":     ({"druid": {2: 2, 6: 3, 17: 4}}, "short1"),
+    "natural recovery": ({"druid": {6: 1}}, "long"),  # Circle of the Land: slots back on a short rest
 }
 
 

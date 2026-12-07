@@ -1251,6 +1251,8 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
         return [t]
     if unarmed:
         return unarmed_strike(state, dice, t, unarmed)
+    if ch.form:  # Wild Shape: the beast's own attacks
+        return _beast_attack(state, dice, t)
     if offhand:
         return _light_extra_attack(state, dice, t, weapon)
 
@@ -1365,12 +1367,14 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         if ch.grappled_by:
             action.append("/escape")
         throwable = next((i.name for i in ch.inventory if E.throwable(i.name)), None)
-        if throwable and target:
+        if throwable and target and not ch.form:
             action.append(f"/throw {throwable} at {name}")
         if ch.cls == "cleric" and ch.uses_left("channel divinity") and target:
             action.append(f"/feature spark {name}")
         if ch.species == "dragonborn" and ch.uses_left("breath weapon"):
             action.append("/feature breath")
+        if ch.subclass == "land" and ch.uses_left("wild shape") and foes and not ch.form:
+            action.append("/feature land's aid (2d6 necrotic around them, 2d6 healing)")
         action.append("/dodge")
         if not cunning:
             action += ["/dash", "/disengage"] + ([] if hide_problem(state) else ["/hide"])
@@ -1394,6 +1398,11 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         if ch.cls == "sorcerer" and "innate sorcery" not in ch.effects and (
                 ch.uses_left("innate sorcery") or ch.level >= 7 and ch.uses_left("sorcery points") >= 2):
             bonus.append("/feature innate sorcery (+1 spell DC, Advantage on spell attacks)")
+        if ch.cls == "druid" and ch.level >= 2:
+            if ch.form:
+                bonus.append("/feature wild shape end (back to your own form)")
+            elif ch.uses_left("wild shape"):
+                bonus.append("/feature wild shape (become a beast)")
         if ch.cls == "paladin" and ch.uses_left("lay on hands") and (ch.hp < ch.hp_max or hurting):
             bonus.append("/feature lay on hands" + (f" {hurt}" if ch.hp >= ch.hp_max and hurt else ""))
         if cunning:
@@ -1426,6 +1435,8 @@ def _castable(state: GameState, time: str) -> list[str]:
     """Spells with this casting time you could cast right now (a slot left, or a free use)."""
     ch, enc = state.character, state.encounter
     out = []
+    if ch.form and ch.level < 18:  # (no spells in Wild Shape)
+        return out
     for key in ch.spells:
         sp = S.SPELLS.get(key)
         if not sp or sp["time"] != time or (key == "hunter's mark" and ch.concentration == key) or sp["kind"] == "smite":
@@ -1787,6 +1798,183 @@ def paladin_channel(state: GameState, power: str) -> list[Event]:
     return [info("👁 [b]Divine Sense[/b]: for 10 minutes you sense any celestial, fiend or undead within 60 feet, "
                  "and places blessed or desecrated.", "PC uses Divine Sense: tell them where any celestials, fiends "
                  "or undead within 60 feet are (and consecrated or desecrated ground), for the next 10 minutes")]
+
+
+# ── Druid ───────────────────────────────────────────────────────────────────
+
+SIZES = ("tiny", "small", "medium", "large", "huge", "gargantuan")
+
+
+def wild_shape_forms(ch) -> list[str]:
+    """The beasts this druid can become: no flyers, and up to the Challenge Rating for their level."""
+    top = C._by_level(C.WILD_SHAPE_CR, ch.level, 0)
+    return [k for k, v in C.WILD_SHAPES.items() if v["cr"] <= top]
+
+
+def _form_label(key: str) -> str:
+    v = C.WILD_SHAPES[key]
+    attacks = " and ".join(dict.fromkeys(f"{a['name'].lower()} {a['damage']}" for a in v["attacks"]))
+    n = len(v["attacks"])
+    return f"{titled(key)}: AC {v['ac']}, speed {v['speed']}, {f'{n} attacks: ' if n > 1 else ''}{attacks}"
+
+
+def wild_shape(state: GameState, dice: Dice, form: str | None = None) -> list[Event]:
+    """Druid (level 2): a bonus action. Become a beast for hours (half your druid level), with temporary HP equal
+    to your druid level; your own HP, INT, WIS and CHA stay. 'end' returns to your own form (a bonus action)."""
+    ch, enc = state.character, state.encounter
+    if ch.cls != "druid" or ch.level < 2:
+        return [error("Wild Shape is a druid feature (level 2).")]
+    q = " ".join((form or "").lower().split())
+    if q in ("end", "stop", "leave", "off", "revert", "back", "human", "normal", "me", "myself"):
+        if "wild shape" not in ch.effects:
+            return [error("You're already in your own form.")]
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+        return actions.end_wild_shape(state)
+    forms = wild_shape_forms(ch)
+    if q:
+        key = next((k for k in C.WILD_SHAPES if k == q or k.startswith(q) or q in k), None)
+        if not key:
+            return [error(f"No beast form '{form}'. You can become: {', '.join(titled(f) for f in forms)}.")]
+        if key not in forms:
+            return [error(f"A {key} is too mighty for you yet (you can take forms up to Challenge Rating "
+                          f"{C._by_level(C.WILD_SHAPE_CR, ch.level, 0):g}). You can become: "
+                          f"{', '.join(titled(f) for f in forms)}.")]
+    else:
+        pick = actions.choose("🐾 Wild Shape", "Which beast do you become? You keep your own HP and gain "
+                              f"{ch.level} temporary HP; you take its body and attacks, but can't cast spells.",
+                              [_form_label(f) for f in forms] + ["Not now"], default=0)
+        if pick >= len(forms):
+            return [info("[dim]You stay in your own form.[/dim]")]
+        key = forms[pick]
+    events: list[Event] = []
+    if not ch.uses_left("wild shape"):
+        slot = next((lvl for lvl in range(1, 10) if ch.slots_left(lvl)), None)
+        if ch.level < 5 or not slot or (enc and enc.once.get("wild resurgence") == enc.turns_begun):
+            return [error("No Wild Shape left. A short rest brings one back.")]
+        ch.slots_used[slot - 1] += 1  # Wild Resurgence: a spell slot buys another use, once a turn
+        ch.used["wild shape"] -= 1
+        if enc:
+            enc.once_per_turn("wild resurgence")
+        events.append(info(f"🌿 Wild Resurgence: you spend a level {slot} spell slot for another Wild Shape.",
+                           f"PC spends a level {slot} slot on a use of Wild Shape"))
+    err = _spend(state, "bonus")
+    if err:
+        if events:  # (put the slot back)
+            ch.slots_used[slot - 1] -= 1
+            ch.used["wild shape"] += 1
+        return [error(err)]
+    ch.spend_use("wild shape")
+    ch.shape = key
+    if "wild shape" not in ch.effects:
+        ch.effects.append("wild shape")
+    hours = max(1, ch.level // 2)
+    ch.effect_until["wild shape"] = state.clock + 60 * hours
+    v = C.WILD_SHAPES[key]
+    events.append(info(f"🐾 [b #9ece6a]Wild Shape![/] You become a {key}: AC {ch.ac}, speed {ch.speed} ft. "
+                       f"[dim]({ch.uses_left('wild shape')} use{'s' if ch.uses_left('wild shape') != 1 else ''} left; "
+                       f"up to {hours} hour{'s' if hours > 1 else ''}; no spells in this form)[/dim]",
+                       f"PC uses Wild Shape and becomes a {key} (AC {ch.ac}, STR {v['abilities'][0]}, DEX "
+                       f"{v['abilities'][1]}, CON {v['abilities'][2]}, speed {ch.speed}); they keep their own HP, "
+                       "INT, WIS and CHA, and can't cast spells"))
+    events += actions.gain_temp_hp(state, ch.level, "Wild Shape")
+    return events
+
+
+def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
+    """An attack from the druid's beast form: its own attack bonus and damage (and Multiattack)."""
+    ch, enc = state.character, state.encounter
+    form = ch.form_data
+    if t.range == "far":
+        return [error(f"{t.name} is out of reach of your {ch.form} body. Move in first (/move {t.name.lower()}).")]
+    err = _spend(state, "attack")
+    if err:
+        return [error(err)]
+    attacks = form["attacks"]
+    atk = attacks[min(len(attacks) - 1, max(0, ch.attacks_per_action - 1 - enc.attacks_left))]
+    t, events = _redirect(state, t)
+    enc.last_target = t.id
+    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, True), _outlined(t)]
+    why = []
+    if "pack tactics" in form.get("traits", []) and enc.active_allies():
+        sources.append(1)
+        why.append("pack tactics")
+    for flag, label in (("vexed", "vex"), ("guided", "guiding bolt")):
+        if flag in t.flags:
+            del t.flags[flag]
+            sources.append(1)
+            why.append(label)
+    ac, covered = _ac_against(t)
+    r, notes = d20_test(state, dice, [(atk["name"], atk["bonus"])], rules.combine(*sources), target=ac, attack=True,
+                        label=f"Your {atk['name'].lower()} attack on {t.name}")
+    crit = r.natural == 20
+    hit = crit or (r.natural != 1 and r.total >= ac)
+    crit = crit or (hit and rules.auto_crit(t.conditions, True))
+    note = f" [dim]({', '.join(why)})[/dim]" if why else ""
+    events.append(Event("roll", with_notes(f"🐾 [b]{atk['name']}[/b] → {t.name} · {r.detail()} vs AC {ac}{covered} · "
+                                           f"{CRIT if crit else HIT if hit else MISS}{note}", notes),
+                        gm_notes(f"PC ({ch.form}) attacks {t.name} with its {atk['name'].lower()}: "
+                                 f"{'crit' if crit else 'hit' if hit else 'miss'}", notes)))
+    events += _reveal(state)
+    if not hit:
+        return events + _check_end(state)
+    parts = [{"expr": atk["damage"], "type": atk["type"]}]
+    if atk.get("poison"):
+        parts.append({"expr": atk["poison"], "type": "poison"})
+    parts += _on_hit_extras(state, t, {}, r, weapon=False)
+    totals, detail = _roll_parts(dice, parts, crit)
+    events.append(Event("roll", f"   🎲 Damage · {detail}"))
+    events += damage_monster(state, dice, t, totals, crit=crit)
+    big = atk.get("prone")
+    if big and t.active and SIZES.index(t.size if t.size in SIZES else "medium") <= SIZES.index(big) \
+            and _add_condition(t, "prone"):
+        events.append(Event("combat", f"   {t.name} is knocked Prone.", f"{t.name} is prone"))
+    return events + _check_end(state)
+
+
+def lands_aid(state: GameState, dice: Dice, targets: list[str] | None = None, heal: str | None = None) -> list[Event]:
+    """Circle of the Land (level 3): a Magic action and a use of Wild Shape. Flowers and thorns in a 10-foot sphere:
+    each enemy in it makes a CON save, 2d6 necrotic (half on a save), and one creature there regains 2d6 HP."""
+    ch, enc = state.character, state.encounter
+    if ch.subclass != "land":
+        return [error("Land's Aid is a Circle of the Land feature (druid level 3).")]
+    if not enc:
+        return [error("There's nothing to strike. (Outside a fight, the GM can narrate it.)")]
+    if not ch.uses_left("wild shape"):
+        return [error("Land's Aid takes a use of Wild Shape, and you have none left. A short rest brings one back.")]
+    if ch.form and ch.level < 18:
+        return [error("Land's Aid is magic: return to your own form first.")]
+    chosen = []
+    for q in targets or []:
+        t = _target(state, q)
+        if isinstance(t, Event):
+            return [t]
+        if t not in chosen:
+            chosen.append(t)
+    if not chosen:  # a 10-foot sphere: the enemies around the one in reach (or the nearest group)
+        pool = enc.close_enemies() or enc.far_enemies()
+        chosen = [e for e in pool if e.active][:3]
+    if not chosen:
+        return [error("There's nothing to target.")]
+    patient = find_ally(state, heal) if heal and heal.lower() not in ("me", "self", "myself") else None
+    err = _spend(state, "action", magic=True)
+    if err:
+        return [error(err)]
+    ch.spend_use("wild shape")
+    n = 2 + (ch.level >= 10) + (ch.level >= 14)
+    dmg = dice.roll(f"{n}d6")
+    events = [Event("info", f"🌸 [b]Land's Aid[/b] [dim](CON save DC {ch.spell_dc})[/dim]",
+                    f"PC uses Land's Aid on {', '.join(t.name for t in chosen)}"),
+              Event("roll", f"   🎲 Necrotic · {dmg.detail()}")]
+    for t in chosen:
+        ev, ok = _monster_save(dice, t, "CON", ch.spell_dc)
+        events.append(ev)
+        events += damage_monster(state, dice, t, {"necrotic": dmg.total // 2 if ok else dmg.total})
+    r = dice.roll(f"{n}d6")
+    events.append(Event("roll", f"   🌸 Healing · {r.detail()}"))
+    events += heal_ally(state, patient, r.total) if patient else actions.heal_player(state, r.total)
+    return events + _check_end(state)
 
 
 def _use_giant_ancestry(ch, t: Combatant) -> bool:
@@ -2460,6 +2648,8 @@ def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool =
 def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> list[Event]:
     """Acid, Alchemist's Fire, Holy Water or Oil: replaces one attack; the target makes a DEX save."""
     ch, enc = state.character, state.encounter
+    if ch.form:
+        return [error(f"A {ch.form} can't throw things. Return to your own form first (/feature wild shape end).")]
     item = ch.find_item(name)
     if not item:
         return [error(f"You don't have '{name}'.")]
@@ -2658,6 +2848,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     sp = dict(S.SPELLS[key])  # (a copy: Metamagic and Elemental Affinity change it for this casting)
     if ch.raging:
         return [error("You can't cast spells while raging.")]
+    if ch.form and ch.level < 18:
+        return [error(f"You can't cast spells as a {ch.form} (a spell you're concentrating on keeps going). Return "
+                      "to your own form first: /feature wild shape end, a bonus action.")]
     if sp["kind"] == "reaction":
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if sp["kind"] == "smite":  # cast right after a hit: say so now, and the next melee hit smites
@@ -2676,6 +2869,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         sp["empower"] = max(1, ch.mod("CHA"))
     if ch.affinity and sp.get("type") == ch.affinity and sp.get("damage") and ch.mod("CHA") > 0:
         sp["affinity"] = ch.mod("CHA")  # Elemental Affinity: + CHA to one damage roll
+    if (ch.cls == "druid" and ch.level >= 7 and sp["level"] == 0 and sp.get("damage") and ch.mod("WIS") > 0
+            and key in S.CLASS_SPELLS["druid"]):
+        sp["affinity"], sp["bonus_label"] = ch.mod("WIS"), "potent spellcasting"  # Elemental Fury: + WIS
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
     guided = None  # the skill Guidance helps with
@@ -2870,7 +3066,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             _, note = _empower(dice, dmg, sp.get("empower", 0))
             bonus = sp.pop("affinity", 0)
             events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}{note}" + (
-                f" + {bonus} [dim](elemental affinity)[/dim] = {dmg.total + bonus}" if bonus else "")))
+                f" + {bonus} [dim]({sp.get('bonus_label', 'elemental affinity')})[/dim] = {dmg.total + bonus}"
+                if bonus else "")))
             dmg.modifier += bonus
         for t in chosen:  # (Sacred Flame: "no benefit from Half Cover or Three-Quarters Cover")
             heightened = "heightened spell" in mm and t is chosen[0]
@@ -3075,8 +3272,9 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     if hit:
         dtype = _best_type(t, sp["types"], ch.affinity or sp["type"]) if sp.get("types") else sp["type"]
         parts = [{"expr": expr, "type": dtype, "empower": sp.get("empower", 0)}]
-        if dtype == ch.affinity and sp.get("affinity"):
-            parts.append({"expr": str(sp.pop("affinity")), "type": dtype, "label": "elemental affinity"})
+        if sp.get("affinity") and (dtype == ch.affinity or sp.get("bonus_label")):
+            parts.append({"expr": str(sp.pop("affinity")), "type": dtype,
+                          "label": sp.get("bonus_label", "elemental affinity")})
         parts += _on_hit_extras(state, t, {}, r, weapon=False)
         totals, detail = _roll_parts(dice, parts, crit)
         sp["empower"] = sp.get("empower", 0) - parts[0].get("empowered", 0)

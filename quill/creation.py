@@ -33,6 +33,7 @@ CLASS_BLURBS = {
     "barbarian": "a furious warrior who fights without armor. Rages to hit harder and shrug off blows.",
     "paladin": "a holy knight in heavy armor. Smites foes with radiant power and heals with a touch.",
     "sorcerer": "a born spellcaster with magic in the blood. Fewer spells, but bends them with Metamagic.",
+    "druid": "a nature priest who casts healing and wild magic, and can turn into a beast (a wolf, a bear...).",
 }
 SPECIES_BLURBS = {
     "dragonborn": "breathes fire (or acid, cold...) and resists that damage",

@@ -78,6 +78,8 @@ HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "
   [b #7aa2f7]/feature lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
   [b #7aa2f7]/cast quickened fire bolt at goblin[/]  sorcerer: Metamagic [dim](/feature lists yours)[/dim]
   [b #7aa2f7]/font slot 1[/]  [b #7aa2f7]/font make 2[/]   sorcerer: a slot into sorcery points, or points into a slot
+  [b #7aa2f7]/feature wild shape wolf[/]  druid: become a beast [dim](…wild shape end to change back)[/dim]
+  [b #7aa2f7]/land polar[/]            Circle of the Land druid: choose your land after a long rest
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice
   [b #7aa2f7]/rest long[/]             [dim](the GM says if it's safe)[/dim]
@@ -348,6 +350,8 @@ FEATURES = {
     "sacred weapon": ("paladin", "sacred weapon"), "smite": ("smite", None), "divine smite": ("smite", None),
     "innate sorcery": ("innate sorcery", None), "innate": ("innate sorcery", None),
     "sorcery incarnate": ("innate sorcery", None),
+    "wild shape": ("wild shape", None), "shape": ("wild shape", None), "land's aid": ("lands aid", None),
+    "lands aid": ("lands aid", None),
 }
 
 
@@ -361,6 +365,8 @@ def c_feature(state, dice, arg):
             have.append("Steady Aim (bonus action)")
         if ch.cls == "barbarian" and ch.level >= 2:
             have.append("Reckless Attack (before your first attack)")
+        if ch.cls == "druid" and ch.level >= 2:
+            have.append("Wild Shape forms: " + ", ".join(titled(f) for f in combat.wild_shape_forms(ch)))
         if "divine smite" in ch.spells:
             have.append("Divine Smite (a bonus action after a melee hit: the app asks)")
         have += [f"{titled(m)} ({C.METAMAGIC[m][0]} sorcery point{'s' if C.METAMAGIC[m][0] > 1 else ''}: "
@@ -369,7 +375,7 @@ def c_feature(state, dice, arg):
     key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
     if not key:
         return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, lay on hands, sacred weapon, divine "
-                              "sense, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
+                              "sense, wild shape, land's aid, innate sorcery, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
                               "undead or preserve life.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
@@ -388,6 +394,14 @@ def c_feature(state, dice, arg):
         return c_smite(state, dice, rest or "")
     if kind == "innate sorcery":
         return _combat_outcome(state, combat.innate_sorcery(state))
+    if kind == "wild shape":
+        return _combat_outcome(state, combat.wild_shape(state, dice, rest))
+    if kind == "lands aid":  # "/feature land's aid goblin, orc heal mara"
+        heal = None
+        if rest and re.search(r"\bheal\b", rest):
+            rest, heal = [p.strip() for p in re.split(r"\bheal\b", rest, maxsplit=1)]
+        targets = [t.strip() for t in re.split(r",|\band\b", rest) if t.strip()] if rest else None
+        return _combat_outcome(state, combat.lands_aid(state, dice, targets, heal or None))
     if kind == "breath":
         targets = [t.strip() for t in re.split(r",|\band\b", rest)] if rest else None
         events = combat.breath_weapon(state, dice, targets)
@@ -440,6 +454,36 @@ def c_font(state, dice, arg):
                               f"turns points into a slot (a bonus action) — {costs or 'none yet'}.")])
     mode = "points" if "make" in words or words[0] == "points" else "slot"
     return _combat_outcome(state, combat.font_of_magic(state, mode, level))
+
+
+def c_land(state, dice, arg):
+    """Circle of the Land: after a long rest, choose the land whose spells you have prepared."""
+    ch = state.character
+    if ch.subclass != "land":
+        return Outcome([error("Only a Circle of the Land druid chooses a land.")])
+    q = arg.lower().strip()
+    lands = ", ".join(C.LAND_SPELLS)
+    if not q:
+        spells = sorted({s for lvl, names in C.LAND_SPELLS[ch.land].items() if ch.level >= lvl for s in names})
+        return Outcome([Event("system", f"🌿 Your land is {ch.land}: {', '.join(titled(s) for s in spells)} always "
+                                        f"prepared. The lands: {lands}. "
+                              + ("You may choose another now: /land polar." if ch.land_free else
+                                 "You can choose another after your next long rest."))])
+    land = next((k for k in C.LAND_SPELLS if k.startswith(q)), None)
+    if not land:
+        return Outcome([error(f"No land called '{arg}'. Choose {lands}.")])
+    if land == ch.land:
+        return Outcome([Event("system", f"Your land is already {land}.")])
+    if not ch.land_free or state.encounter:
+        return Outcome([error("You choose your land when you finish a long rest.")])
+    from . import spellbook
+    old = set(spellbook.granted(ch))
+    ch.land, ch.land_free = land, False
+    ch.spells = [s for s in ch.spells if s not in old - set(spellbook.granted(ch))]
+    spellbook.add_domain_spells(ch)
+    spells = sorted({s for lvl, names in C.LAND_SPELLS[land].items() if ch.level >= lvl for s in names})
+    return Outcome([Event("info", f"🌿 You attune to {land} lands: {', '.join(titled(s) for s in spells)} now "
+                                  "always prepared.", f"PC's Circle of the Land is now {land}")])
 
 
 def c_use(state, dice, arg):
@@ -699,7 +743,7 @@ COMMANDS = {
     "spells": c_spells, "people": c_people, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
-    "reckless": c_reckless, "smite": c_smite, "font": c_font,
+    "reckless": c_reckless, "smite": c_smite, "font": c_font, "land": c_land,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "copy": c_copy, "settings": c_settings,
 }

@@ -139,7 +139,7 @@ class CharacterSheet(VerticalScroll):
             with Horizontal(classes="abilities"):
                 for ab in row:
                     star = "[#e0af68]•[/]" if ab in c.save_profs else " "
-                    yield Static(f"[dim]{ab}[/dim]{star}\n[b]{c.mod(ab):+d}[/b]\n[dim]{c.abilities[ab]}[/dim]",
+                    yield Static(f"[dim]{ab}[/dim]{star}\n[b]{c.mod(ab):+d}[/b]\n[dim]{c.score(ab)}[/dim]",
                                  classes="ability")
 
         yield Static("SKILLS", classes="section-title")
@@ -312,6 +312,9 @@ _SAY = [("/attack ", "I attack <enemy name>"), ("/offhand ", "I attack with my o
         ("/rage", "I rage"), ("/feature lay on hands", "I use Lay on Hands (heals me or a companion)"),
         ("/feature sacred weapon", "I use Sacred Weapon (+CHA to hit for 10 minutes)"),
         ("/feature innate sorcery", "I use Innate Sorcery (+1 spell DC, Advantage on spell attacks)"),
+        ("/feature wild shape end", "I change back to my own form"),
+        ("/feature wild shape", "I turn into a beast (Wild Shape)"),
+        ("/feature land's aid", "I use Land's Aid (thorns hurt enemies, flowers heal me)"),
         ("/reckless", "I attack recklessly (Advantage, but enemies get it against me too)")]
 
 

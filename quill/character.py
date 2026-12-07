@@ -82,6 +82,9 @@ class Character:
     masteries: list[str] = field(default_factory=list)  # weapon kinds whose mastery you can use
     expertise: list[str] = field(default_factory=list)
     metamagic: list[str] = field(default_factory=list)  # sorcerer: the Metamagic options they know
+    shape: str = ""  # druid: the beast form taken with Wild Shape (while the "wild shape" effect lasts)
+    land: str = "arid"  # druid, Circle of the Land: the land type chosen at the last long rest
+    land_free: bool = True  # (they may choose a new land: after a long rest, until they do)
     heroic_inspiration: bool = False
     inspiration_armed: bool = False  # reroll the next failed d20 test with Heroic Inspiration
     exhaustion: int = 0
@@ -92,7 +95,23 @@ class Character:
 
     # ── Derived stats ───────────────────────────────────────────────────────
     def mod(self, ability: str) -> int:
-        return rules.modifier(self.abilities[ability])
+        return rules.modifier(self.score(ability))
+
+    def score(self, ability: str) -> int:
+        """An ability score, from the beast's body for STR, DEX and CON while in Wild Shape."""
+        form = self.form_data
+        if form and ability in ("STR", "DEX", "CON"):
+            return form["abilities"][("STR", "DEX", "CON").index(ability)]
+        return self.abilities[ability]
+
+    @property
+    def form(self) -> str:
+        """The beast this druid has become with Wild Shape, or ''."""
+        return self.shape if self.shape in C.WILD_SHAPES and "wild shape" in self.effects else ""
+
+    @property
+    def form_data(self) -> dict | None:
+        return C.WILD_SHAPES.get(self.form) if self.form else None
 
     @property
     def prof(self) -> int:
@@ -111,6 +130,9 @@ class Character:
 
     @property
     def ac(self) -> int:
+        if self.form_data:  # Wild Shape: the beast's AC (spells like Shield of Faith still help)
+            return self.form_data["ac"] + (2 if "shield of faith" in self.effects else 0) + (
+                5 if "shield spell" in self.effects else 0)
         dex = self.mod("DEX")
         worn = E.armor(self.armor) if self.armor else None
         if worn:
@@ -213,6 +235,8 @@ class Character:
         parts = [(ab, self.mod(ab))]
         if skill in self.skill_profs:
             parts.append(("expertise", 2 * self.prof) if skill in self.expertise else ("proficiency", self.prof))
+        if skill in ("arcana", "nature") and self.cls == "druid" and C.CLASSES["druid"].get("primal_order") == "magician":
+            parts.append(("Magician", max(1, self.mod("WIS"))))
         return parts
 
     def skill_bonus(self, skill: str) -> int:
@@ -267,6 +291,8 @@ class Character:
 
     @property
     def attacks_per_action(self) -> int:
+        if self.form_data:  # a beast's Multiattack
+            return len(self.form_data["attacks"])
         return C.attacks_per_action(self.cls, self.level)
 
     @property
@@ -306,6 +332,8 @@ class Character:
             out += ["bludgeoning", "piercing", "slashing"]
         if self.affinity:
             out.append(self.affinity)
+        if self.form_data:
+            out += self.form_data.get("resist", [])
         return list(dict.fromkeys(r for r in out if r))
 
     # ── Sorcerer ────────────────────────────────────────────────────────────
@@ -370,7 +398,7 @@ class Character:
         return True
 
     RESOURCE_NAMES = ("rage", "lay on hands", "divine smite (free)", "sorcery points", "innate sorcery",
-                      "sorcerous restoration", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
+                      "sorcerous restoration", "wild shape", "natural recovery", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
                       "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
 
     def resources(self) -> list[tuple[str, int, int]]:
@@ -447,6 +475,8 @@ class Character:
         base = sp.get("lineages", {}).get(self.lineage or "", {}).get("speed", sp.get("speed", 30))
         need = E.STRENGTH_NEEDED.get(E.split_magic(self.armor)[0]) if self.armor else None
         heavy = bool(self.armor) and (E.armor(self.armor) or (0, ""))[1] == "heavy"
+        if self.form_data:
+            return self.form_data["speed"]
         if self.cls == "barbarian" and self.level >= 5 and not heavy:  # Fast Movement
             base += 10
         return base - 10 if need and self.abilities["STR"] < need else base
@@ -465,7 +495,7 @@ class Character:
         t = rules.titled
         them = f" ({self.pronouns})" if self.pronouns else ""
         lines = [f"{self.name}{them}: {self.summary_line}. Proficiency bonus {signed(self.prof)}."]
-        lines.append("Abilities: " + ", ".join(f"{ab} {self.abilities[ab]} ({signed(self.mod(ab))})"
+        lines.append("Abilities: " + ", ".join(f"{ab} {self.score(ab)} ({signed(self.mod(ab))})"
                                                for ab in rules.ABILITIES))
         lines.append("Saving throws: " + ", ".join(
             f"{ab} {signed(self.save_bonus(ab))}" + ("*" if ab in self.save_profs else "") for ab in rules.ABILITIES)
@@ -572,6 +602,9 @@ class Character:
         self.slots_used = [clamp(u, 0, slots[i] + self.made_slots[i])
                            for i, u in enumerate((list(self.slots_used) + [0] * 9)[:9])]
         self.metamagic = [m for m in dict.fromkeys(self.metamagic) if m in C.METAMAGIC][:self.metamagic_count]
+        self.shape = self.shape if self.shape in C.WILD_SHAPES and self.cls == "druid" else ""
+        self.land = self.land if self.land in C.LAND_SPELLS else "arid"
+        self.land_free = bool(self.land_free)
         self.used = {k: max(0, int(v)) for k, v in self.used.items()}
         self.feats = self._allowed_feats()
         # skills: the class's picks, two from the background and one from the species (three more for Skilled)
@@ -827,6 +860,15 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
          "species": "dragonborn", "lineage": "red", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
          "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 10, "WIS": 12, "CHA": 15},
          "skills": ["arcana", "intimidation"]},
+    ),
+    "druid": (
+        "Fen Thornwhistle",
+        ("Forest gnome druid. Talks to animals and turns into one (a wolf, a panther...), and casts nature magic "
+         "that heals, tangles and burns."),
+        {"pronouns": "he/him",
+         "species": "gnome", "lineage": "forest gnome", "background": "sage", "background_bonus": {"WIS": 2, "CON": 1},
+         "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 12, "WIS": 15, "CHA": 10},
+         "skills": ["nature", "perception"]},
     ),
 }
 

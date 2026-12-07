@@ -36,6 +36,14 @@ SPELLS: dict[str, dict] = {
                       "ranged": False, "school": "necromancy",
                       "desc": "A ghostly hand. Melee spell attack (the target must be within reach), 1d10 necrotic."},
     # Cantrips for flavour: the GM narrates them
+    "produce flame": {"level": 0, "kind": "attack", "damage": "1d8", "type": "fire", "time": "action", "ranged": True,
+                      "school": "conjuration",
+                      "desc": "A flame in your hand lights the way; hurl it at a creature within 60 feet: ranged "
+                              "spell attack, 1d8 fire."},
+    "starry wisp":   {"level": 0, "kind": "attack", "damage": "1d8", "type": "radiant", "time": "action",
+                      "ranged": True, "school": "evocation",
+                      "desc": "A mote of light. Ranged spell attack, 1d8 radiant, and until the end of your next "
+                              "turn the target glows and can't be Invisible."},
     "druidcraft":    {"level": 0, "kind": "utility", "time": "action", "school": "transmutation",
                       "desc": "Small nature magic: predict the weather, make a flower bloom, light or snuff a small "
                               "flame, or make a harmless sensory effect like falling leaves."},
@@ -259,6 +267,11 @@ CLASS_SPELLS = {
                  "ray of sickness", "false life", "charm person", "detect magic", "fog cloud",
                  "misty step", "scorching ray", "hold person", "invisibility", "shatter", "darkness",
                  "fireball", "fly", "dispel magic"],
+    "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
+              "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
+              "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
+              "hold person", "lesser restoration", "pass without trace", "aid",
+              "dispel magic"],
     "paladin": ["divine smite", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
