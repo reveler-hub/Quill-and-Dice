@@ -183,7 +183,20 @@ class Character:
     # The *_parts methods say where a bonus comes from, e.g. [("DEX", 3), ("expertise", 4)], so rolls can
     # show it; the matching bonus is just their sum.
     def save_parts(self, ability: str) -> list[tuple[str, int]]:
-        return [(ability, self.mod(ability))] + ([("proficiency", self.prof)] if ability in self.save_profs else [])
+        parts = [(ability, self.mod(ability))] + ([("proficiency", self.prof)] if ability in self.save_profs else [])
+        if self.aura:  # Aura of Protection
+            parts.append(("Aura of Protection", max(1, self.mod("CHA"))))
+        return parts
+
+    @property
+    def aura(self) -> bool:
+        """Paladin (level 6): an aura of protection, while conscious."""
+        return self.cls == "paladin" and self.level >= 6 and self.hp > 0 and "unconscious" not in self.conditions
+
+    def aura_wards(self, condition: str) -> bool:
+        """Paladin auras: Devotion (level 7) against Charmed, Courage (level 10) against Frightened."""
+        return self.aura and (condition == "charmed" and self.subclass == "devotion" and self.level >= 7
+                              or condition == "frightened" and self.level >= 10)
 
     def save_bonus(self, ability: str) -> int:
         return sum(v for _, v in self.save_parts(ability))
@@ -334,7 +347,7 @@ class Character:
         self.used[name] = self.used.get(name, 0) + 1
         return True
 
-    RESOURCE_NAMES = ("rage", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
+    RESOURCE_NAMES = ("rage", "lay on hands", "divine smite (free)", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
                       "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
 
     def resources(self) -> list[tuple[str, int, int]]:
@@ -766,6 +779,15 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
          "species": "orc", "background": "soldier", "background_bonus": {"STR": 2, "CON": 1},
          "abilities": {"STR": 15, "DEX": 14, "CON": 13, "INT": 8, "WIS": 12, "CHA": 10},
          "skills": ["perception", "survival"]},
+    ),
+    "paladin": (
+        "Corwin Ashford",
+        ("Human paladin. A knight in heavy armor with a shield: smites foes with holy light, heals with a touch, "
+         "and protects."),
+        {"pronouns": "he/him",
+         "species": "human", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
+         "abilities": {"STR": 15, "DEX": 10, "CON": 13, "INT": 8, "WIS": 12, "CHA": 14},
+         "skills": ["athletics", "intimidation"], "species_skill": "perception"},
     ),
 }
 

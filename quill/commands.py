@@ -73,6 +73,8 @@ HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "
   [b #7aa2f7]/feature second wind[/]   class & species powers   [dim](/feature on its own to list your powers)[/dim]
   [b #7aa2f7]/rage[/]                  barbarian: Rage [dim](bonus action)[/dim]
   [b #7aa2f7]/reckless[/]              barbarian: Reckless Attack, before your first attack
+  [b #7aa2f7]/smite[/]                 paladin: Divine Smite your next melee hit [dim](or wait: the app asks when you hit)[/dim]
+  [b #7aa2f7]/feature lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice
   [b #7aa2f7]/rest long[/]             [dim](the GM says if it's safe)[/dim]
@@ -309,6 +311,11 @@ def c_reckless(state, dice, arg):
     return _combat_outcome(state, combat.take_action(state, dice, "reckless"))
 
 
+def c_smite(state, dice, arg):
+    m = re.search(r"\d", arg)
+    return _combat_outcome(state, combat.arm_smite(state, int(m.group()) if m else None))
+
+
 def c_hide(state, dice, arg):
     return _combat_outcome(state, combat.take_action(state, dice, "hide"))
 
@@ -334,6 +341,8 @@ FEATURES = {
     "turn undead": ("channel", "turn undead"), "preserve life": ("channel", "preserve life"),
     "cloud's jaunt": ("jaunt", None), "clouds jaunt": ("jaunt", None), "jaunt": ("jaunt", None),
     "rage": ("rage", None), "reckless attack": ("reckless", None), "reckless": ("reckless", None),
+    "lay on hands": ("lay on hands", None), "lay": ("lay on hands", None), "divine sense": ("paladin", "divine sense"),
+    "sacred weapon": ("paladin", "sacred weapon"), "smite": ("smite", None), "divine smite": ("smite", None),
 }
 
 
@@ -347,15 +356,29 @@ def c_feature(state, dice, arg):
             have.append("Steady Aim (bonus action)")
         if ch.cls == "barbarian" and ch.level >= 2:
             have.append("Reckless Attack (before your first attack)")
+        if "divine smite" in ch.spells:
+            have.append("Divine Smite (a bonus action after a melee hit: the app asks)")
         return Outcome([Event("system", "[b]Your features:[/b] " + (", ".join(have) or "none with limited uses"))])
     key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
     if not key:
-        return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, second wind, action surge, steady "
-                              "aim, adrenaline rush, breath, spark, turn undead or preserve life.")])
+        return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, lay on hands, sacred weapon, divine "
+                              "sense, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
+                              "undead or preserve life.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
     if kind == "jaunt":
         return _combat_outcome(state, combat.cloud_jaunt(state, dice, rest))
+    if kind == "lay on hands":
+        words = (rest or "").split()
+        amount = next((int(w) for w in words if w.isdigit()), None)
+        if any(w.startswith("poison") for w in words):
+            amount = -1
+        who = " ".join(w for w in words if not w.isdigit() and not w.startswith("poison") and w not in ("on", "for"))
+        return _combat_outcome(state, combat.lay_on_hands(state, dice, who or None, amount))
+    if kind == "paladin":
+        return _combat_outcome(state, combat.paladin_channel(state, power))
+    if kind == "smite":
+        return c_smite(state, dice, rest or "")
     if kind == "breath":
         targets = [t.strip() for t in re.split(r",|\band\b", rest)] if rest else None
         events = combat.breath_weapon(state, dice, targets)
@@ -643,7 +666,7 @@ COMMANDS = {
     "spells": c_spells, "people": c_people, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
-    "reckless": c_reckless,
+    "reckless": c_reckless, "smite": c_smite,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "copy": c_copy, "settings": c_settings,
 }

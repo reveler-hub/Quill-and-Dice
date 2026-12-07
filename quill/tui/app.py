@@ -307,7 +307,9 @@ _SAY = [("/attack ", "I attack <enemy name>"), ("/offhand ", "I attack with my o
         ("/feature spark ", "I use Divine Spark on <enemy name>"), ("/feature breath", "I use my breath weapon"),
         ("/feature second wind", "I use Second Wind"), ("/feature steady aim", "I use Steady Aim"),
         ("/feature adrenaline rush", "I use Adrenaline Rush"), ("/feature jaunt", "I use Cloud's Jaunt"),
-        ("/rage", "I rage"), ("/reckless", "I attack recklessly (Advantage, but enemies get it against me too)")]
+        ("/rage", "I rage"), ("/feature lay on hands", "I use Lay on Hands (heals me or a companion)"),
+        ("/feature sacred weapon", "I use Sacred Weapon (+CHA to hit for 10 minutes)"),
+        ("/reckless", "I attack recklessly (Advantage, but enemies get it against me too)")]
 
 
 def _say(cmd: str) -> str:
@@ -780,24 +782,33 @@ class DungeonApp(App):
         self.query_one(Input).focus()
 
     # ── Choosing and switching games ────────────────────────────────────────
-    def new_game(self, first: bool = False) -> None:
-        """Pick one of the ready-made heroes, then name them."""
+    def new_game(self, first: bool = False, page: int = 0) -> None:
+        """Pick one of the ready-made heroes (six to a page), then name them."""
         if self.busy:
             self.notify("Wait for the GM to finish first.")
             return
-        order = list(PREMADES)
+        book = creation.pages(list(PREMADES))
+        order = book[page]
+        flip = creation.flip_label(page, len(book))
         body = "\n".join(f"{i}. {titled(cls)}: {PREMADES[cls][1]}" for i, cls in enumerate(order, 1))
         body += ("\n\nAll are level 3, with a healing potion." if first
                  else "\n\nYour current game stays saved: /load switches back to it.")
+        if page < len(book) - 1:
+            body += f"\nMore on the next page: {', '.join(titled(cls) for cls in book[page + 1])}."
         body += "\nOr build your own: choose species, background, scores and skills."
-        labels = [f"{titled(cls)}: {PREMADES[cls][0]}" for cls in order] + ["Build your own hero"]
+        labels = [f"{titled(cls)}: {PREMADES[cls][0]}" for cls in order] + ([flip] if flip else [])
+        labels.append("Build your own hero")
         labels.append(f"Cancel (start as {self.state.character.name})" if first else "Cancel")
+        build = len(labels) - 2
 
         def picked(i: int | None) -> None:
-            if i == len(order):
+            if flip and i == len(order):
+                self.new_game(first, (page + 1) % len(book))
+                return
+            if i == build:
                 self._build_hero(first)
                 return
-            if i is None or i > len(order):
+            if i is None or i > build:
                 if first:
                     self._start_placeholder()
                 return
@@ -808,7 +819,7 @@ class DungeonApp(App):
     def _name_hero(self, cls: str, first: bool, name: str | None = None) -> None:
         def named(chosen: str | None) -> None:
             if not chosen:
-                self.new_game(first)  # back to the list
+                self.new_game(first, next(n for n, p in enumerate(creation.pages(list(PREMADES))) if cls in p))
                 return
             state = GameState(premade(cls, chosen), location=START_LOCATION)
             if state.save_path().exists():

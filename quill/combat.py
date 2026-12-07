@@ -30,6 +30,8 @@ MISS = "[dim]MISS[/dim]"
 CRIT = "[b #e0af68]CRITICAL HIT![/]"
 
 _spend = actions.spend  # shared with item use and equipping
+# Protection from Evil and Good: creature types that attack you at Disadvantage
+PROTECTED_FROM = ("aberration", "celestial", "elemental", "fey", "fiend", "undead")
 
 
 # ── Starting & ending ───────────────────────────────────────────────────────
@@ -353,6 +355,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.extra_actions = 0
     enc.moved = enc.dodging = enc.steady_aim = enc.still = False
     enc.reckless = enc.exposed = enc.rage_fed = False
+    enc.smite = 0
     enc.spells_cast = []
     enc.player_turns += 1
     ch = state.character
@@ -362,7 +365,10 @@ def _begin_player_turn(state: GameState) -> list[Event]:
         for name, (kind, n) in list(m.flags.items()):
             if kind == "start" and n < enc.player_turns:
                 del m.flags[name]
-    return actions.expire_spells(state)
+    events = actions.expire_spells(state)
+    if "heroism" in ch.effects and ch.hp > 0 and ch.mod(ch.spell_ability or "CHA") > 0:
+        events += actions.gain_temp_hp(state, ch.mod(ch.spell_ability or "CHA"), "Heroism")
+    return events
 
 
 def end_turn(state: GameState, dice: Dice) -> list[Event]:
@@ -796,6 +802,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if enc.exposed:
         sources.append(1)
         why.append("you attacked recklessly")
+    if "protection from evil and good" in ch.effects and m.ctype in PROTECTED_FROM:
+        sources.append(-1)
+        why.append("protection from evil and good")
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     shelter = player_cover(state, m)
     cover = rules.COVER.get(shelter, 0)
@@ -1319,6 +1328,9 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
     first: list[str] = []  # (free, but only before the first attack)
     if ch.cls == "barbarian" and ch.level >= 2 and not enc.reckless and not enc.attack_action and close:
         first.append("/reckless (Advantage on your attacks, and on attacks against you)")
+    if (ch.subclass == "devotion" and ch.level >= 3 and "sacred weapon" not in ch.effects and close
+            and ch.uses_left("channel divinity") and (not enc.action_used or enc.attack_action)):
+        first.append("/feature sacred weapon (+" + str(max(1, ch.mod("CHA"))) + " to hit for 10 minutes)")
     action: list[str] = []
     if enc.attacks_left > 0:
         n = enc.attacks_left
@@ -1359,6 +1371,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             bonus.append("/feature second wind")
         if ch.cls == "barbarian" and not ch.raging and ch.uses_left("rage"):
             bonus.append("/rage")
+        if ch.cls == "paladin" and ch.uses_left("lay on hands") and (ch.hp < ch.hp_max or hurting):
+            bonus.append("/feature lay on hands" + (f" {hurt}" if ch.hp >= ch.hp_max and hurt else ""))
         if cunning:
             bonus += ["/dash", "/disengage"] + ([] if hide_problem(state) else ["/hide"])
             if ch.level >= 3 and not enc.moved:
@@ -1391,8 +1405,8 @@ def _castable(state: GameState, time: str) -> list[str]:
     out = []
     for key in ch.spells:
         sp = S.SPELLS.get(key)
-        if not sp or sp["time"] != time or (key == "hunter's mark" and ch.concentration == key):
-            continue
+        if not sp or sp["time"] != time or (key == "hunter's mark" and ch.concentration == key) or sp["kind"] == "smite":
+            continue  # (Divine Smite: the app asks when a melee attack hits)
         if sp["level"] == 0 or (key == "spiritual weapon" and ch.concentration == key):
             out.append(key)
             continue
@@ -1497,6 +1511,8 @@ def _weapon_parts(ch, wname: str, w: dict, ab: str) -> list[tuple[str, int]]:
         parts.append((f"+{w['magic']} weapon", w["magic"]))
     if "ranged" in w["props"] and ch.has_feat("archery"):
         parts.append(("Archery", 2))
+    if "sacred weapon" in ch.effects and "ranged" not in w["props"] and wname != "unarmed strike":
+        parts.append(("Sacred Weapon", max(1, ch.mod("CHA"))))
     return parts
 
 
@@ -1585,6 +1601,14 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
                 and enc.once_per_turn("frenzy")):  # Frenzy: the first Strength hit after Reckless Attack
             parts.append({"expr": f"{ch.rage_damage}d6", "type": w["type"], "label": "frenzy"})
     parts += _on_hit_extras(state, t, w, r, weapon=True)
+    if "sacred weapon" in ch.effects and not ranged and "ranged" not in props:  # radiant, if that hurts it more
+        for p in parts:
+            if p["type"] == w["type"] and w["type"] in t.resist + t.immune and "radiant" not in t.resist + t.immune:
+                p["type"] = "radiant"
+    smite, smite_events = _divine_smite(state, t, crit) if not ranged and "ranged" not in props else (None, [])
+    events += smite_events
+    if smite:
+        parts.append(smite)
     hp_before = t.hp
     totals, detail = _roll_parts(dice, parts, crit)
     events.append(Event("roll", f"   🎲 Damage · {detail}"))
@@ -1604,6 +1628,142 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
             events += _resolve_player_attack(state, dice, second, wname, False, add_mod=False, tag="cleave",
                                              cleave=False)
     return events
+
+
+# ── Paladin ─────────────────────────────────────────────────────────────────
+
+def smite_options(state: GameState) -> list[tuple[str, int]]:
+    """Ways to Divine Smite right now: (label, slot level), the free use first as slot 0. Empty if you can't."""
+    ch, enc = state.character, state.encounter
+    if "divine smite" not in ch.spells or not enc or not enc.is_player_turn or enc.bonus_used:
+        return []
+    out = [("free (Paladin's Smite, once per long rest)", 0)] if ch.uses_left("divine smite (free)") else []
+    if not enc.slot_spell_cast:
+        out += [(f"level {lvl} slot", lvl) for lvl in range(1, 6) if ch.slots_left(lvl)]
+    return out
+
+
+def arm_smite(state: GameState, slot: int | None = None) -> list[Event]:
+    """Say before attacking that your next melee hit this turn will smite (for the GM, or /smite)."""
+    ch, enc = state.character, state.encounter
+    if "divine smite" not in ch.spells:
+        return [error("You don't have Divine Smite prepared." if ch.cls == "paladin"
+                      else "Divine Smite is a paladin spell.")]
+    if not enc:
+        return [error("Divine Smite is cast when you hit something in a fight.")]
+    options = smite_options(state)
+    if not options:
+        why = ("It's not your turn." if not enc.is_player_turn else
+               "You've already used your bonus action this turn." if enc.bonus_used else
+               "You've already spent a spell slot this turn." if enc.slot_spell_cast and ch.slots_left(1) else
+               "You have no spell slots left. A long rest restores them.")
+        return [error(why)]
+    if slot and not any(lvl == slot for _, lvl in options):
+        return [error(f"You have no level {slot} slot to smite with.")]
+    enc.smite = slot if slot else options[0][1] or -1
+    how = (f"a level {slot} slot" if slot else "your free smite" if options[0][1] == 0 else f"a {options[0][0]}")
+    return [info(f"✨ Your next melee hit this turn will smite (using {how}).", f"PC will Divine Smite on their next "
+                 f"melee hit this turn ({how})")]
+
+
+def _divine_smite(state: GameState, t: Combatant, crit: bool) -> tuple[dict | None, list[Event]]:
+    """After a melee hit: smite if the player said so beforehand, or (in the app) ask. Returns the damage part."""
+    ch, enc = state.character, state.encounter
+    options = smite_options(state)
+    if not options:
+        return None, []
+    if enc.smite:
+        slot = 0 if enc.smite == -1 else enc.smite
+        if not any(lvl == slot for _, lvl in options):
+            slot = options[0][1]
+    else:
+        evil = " (+1d8: it's " + t.ctype + ")" if t.ctype in ("undead", "fiend") else ""
+        pick = actions.choose("✨ Divine Smite", f"You hit {t.name}{' — a critical hit, so the dice double' if crit else ''}. "
+                              f"Smite it for 2d8 more radiant damage{evil}? A higher slot adds 1d8 per level. It "
+                              "uses your bonus action.", [f"Smite: {label}" for label, _ in options] + ["Not now"],
+                              default=len(options))
+        if pick >= len(options):
+            return None, []
+        slot = options[pick][1]
+    enc.smite = 0
+    enc.bonus_used = True
+    if slot:
+        ch.slots_used[slot - 1] += 1
+        enc.slot_spell_cast = True
+    else:
+        ch.spend_use("divine smite (free)")
+    n = 2 + max(0, (slot or 1) - 1) + (1 if t.ctype in ("undead", "fiend") else 0)
+    used = f"level {slot} slot" if slot else "free"
+    return ({"expr": f"{n}d8", "type": "radiant", "label": "divine smite"},
+            [Event("combat", f"   ✨ [b #e0af68]Divine Smite![/] [dim]({used})[/dim]",
+                   f"PC casts Divine Smite ({used}) on {t.name}")])
+
+
+def lay_on_hands(state: GameState, dice: Dice, who: str | None = None, amount: int | None = None) -> list[Event]:
+    """Paladin: a bonus action. Heal yourself or a companion from a pool of 5 HP per level, or spend 5 to end
+    Poisoned ("poison" as the amount, or when you're poisoned and at full HP)."""
+    ch = state.character
+    if ch.cls != "paladin":
+        return [error("Lay on Hands is a paladin feature.")]
+    pool = ch.uses_left("lay on hands")
+    if not pool:
+        return [error("Your Lay on Hands pool is empty. A long rest refills it.")]
+    q = (who or "").lower().strip()
+    ally = find_ally(state, q) if q and q not in ("me", "self", "myself") and not ch.name.lower().startswith(q) else None
+    if q and not ally and q not in ("me", "self", "myself") and not ch.name.lower().startswith(q):
+        return [error(f"There's no companion called '{who}' here. Lay on Hands heals you or a companion.")]
+    hp, hp_max = (ally.hp, ally.hp_max) if ally else (ch.hp, ch.hp_max)
+    cure = not ally and "poisoned" in ch.conditions and (amount == -1 or (amount is None and hp >= hp_max))
+    if cure and pool < 5:
+        return [error("Ending Poisoned takes 5 points from the pool, and you have fewer left.")]
+    want = 5 if cure else min(pool, hp_max - hp) if amount is None else min(pool, max(1, amount))
+    if not cure and hp >= hp_max:
+        return [error(f"{ally.name} is already at full HP." if ally else "You're already at full HP.")]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    ch.used["lay on hands"] = ch.used.get("lay on hands", 0) + want
+    left = ch.uses_left("lay on hands")
+    head = Event("info", f"🙌 [b]Lay on Hands[/b] [dim]({want} from the pool, {left} left)[/dim]",
+                 f"PC uses Lay on Hands ({want} points, {left} left)")
+    if cure:
+        return [head] + actions.set_condition(state, "poisoned", False)
+    return [head] + (heal_ally(state, ally, want) if ally else actions.heal_player(state, want))
+
+
+def paladin_channel(state: GameState, power: str) -> list[Event]:
+    """Paladin Channel Divinity: Divine Sense (a bonus action) or, for the Oath of Devotion, Sacred Weapon (free,
+    with the Attack action)."""
+    ch, enc = state.character, state.encounter
+    if ch.cls != "paladin" or ch.level < 3:
+        return [error("Channel Divinity is a paladin feature from level 3.")]
+    if power == "sacred weapon" and ch.subclass != "devotion":
+        return [error("Sacred Weapon is an Oath of Devotion feature.")]
+    if not ch.uses_left("channel divinity"):
+        return [error("No Channel Divinity left. A short rest brings one back.")]
+    if power == "sacred weapon":
+        w = ch.weapon if ch.weapon and "ranged" not in _weapon_stats(ch.weapon)["props"] else None
+        if not w:
+            return [error("Sacred Weapon blesses a melee weapon you're holding. Equip one first.")]
+        if enc and not enc.is_player_turn:
+            return [error("It's not your turn.")]
+        if enc and enc.action_used and not enc.attack_action:
+            return [error("Sacred Weapon comes with the Attack action, and you've used your action on something else.")]
+        ch.spend_use("channel divinity")
+        if "sacred weapon" not in ch.effects:
+            ch.effects.append("sacred weapon")
+        ch.effect_until["sacred weapon"] = state.clock + 10
+        bonus = max(1, ch.mod("CHA"))
+        return [info(f"☀ [b]Sacred Weapon![/b] Your {w} shines with holy light: +{bonus} to hit with it for 10 "
+                     "minutes, and its hits can be radiant.", f"PC uses Sacred Weapon: +{bonus} to hit with their "
+                     f"{w} for 10 minutes; it sheds bright light 20 ft")]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    ch.spend_use("channel divinity")
+    return [info("👁 [b]Divine Sense[/b]: for 10 minutes you sense any celestial, fiend or undead within 60 feet, "
+                 "and places blessed or desecrated.", "PC uses Divine Sense: tell them where any celestials, fiends "
+                 "or undead within 60 feet are (and consecrated or desecrated ground), for the next 10 minutes")]
 
 
 def _use_giant_ancestry(ch, t: Combatant) -> bool:
@@ -1666,6 +1826,8 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
         parts.append({"expr": die, "type": "force", "label": "hunter's mark"})
     if not weapon:
         return parts
+    if ch.cls == "paladin" and ch.level >= 11 and t.range == "close" and "ranged" not in w["props"]:
+        parts.append({"expr": "1d8", "type": "radiant", "label": "radiant strikes"})
     if ch.subclass == "hunter" and t.hp < t.hp_max and enc.once_per_turn("colossus slayer"):
         parts.append({"expr": "1d8", "type": w["type"], "label": "colossus slayer"})
     finesse_or_ranged = "finesse" in w["props"] or "ranged" in w["props"]
@@ -2472,6 +2634,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error("You can't cast spells while raging.")]
     if sp["kind"] == "reaction":
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
+    if sp["kind"] == "smite":  # cast right after a hit: say so now, and the next melee hit smites
+        return arm_smite(state, slot)
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
     guided = None  # the skill Guidance helps with

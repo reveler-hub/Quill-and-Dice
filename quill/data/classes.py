@@ -140,13 +140,35 @@ CLASSES: dict[str, dict] = {
                      16: ["Ability Score Improvement"], 17: ["Improved Brutal Strike"], 18: ["Indomitable Might"],
                      19: ["Epic Boon"], 20: ["Primal Champion"]},
     },
+    "paladin": {
+        "hit_die": 10, "hp_per_level": 6, "primary": "STR", "saves": ["WIS", "CHA"],
+        "weapons": ["simple", "martial"], "armor": ["light", "medium", "heavy", "shield"],
+        "spell_ability": "CHA", "caster": "half", "extra_attack": {5: 2},
+        "skill_choices": ["athletics", "insight", "intimidation", "medicine", "persuasion", "religion"],
+        "skills": ["athletics", "persuasion"],
+        "masteries": {1: 2}, "default_masteries": ["longsword", "javelin"],
+        "fighting_style": "defense", "fighting_style_level": 2, "subclass": "devotion",
+        "kit": {"armor": "chain mail", "shield": True, "weapon": "longsword", "gold": 9,
+                "items": [("longsword", 1), ("javelin", 6), ("holy symbol", 1)] + PRIESTS_PACK},
+        "spells": [],
+        "features": {1: ["Lay on Hands", "Spellcasting", "Weapon Mastery"], 2: ["Fighting Style", "Paladin's Smite"],
+                     3: ["Channel Divinity: Divine Sense", "Devotion: Sacred Weapon, Oath Spells"],
+                     4: ["Ability Score Improvement"], 5: ["Extra Attack", "Faithful Steed"],
+                     6: ["Aura of Protection"], 7: ["Devotion: Aura of Devotion"], 8: ["Ability Score Improvement"],
+                     9: ["Abjure Foes"], 10: ["Aura of Courage"], 11: ["Radiant Strikes"],
+                     12: ["Ability Score Improvement"], 14: ["Restoring Touch"],
+                     15: ["Devotion: Smite of Protection"], 16: ["Ability Score Improvement"], 18: ["Aura Expansion"],
+                     19: ["Epic Boon"], 20: ["Devotion: Holy Nimbus"]},
+    },
 }
 
+# Class features that last a while, like a spell without one (minutes), so a save keeps them while they run
+TIMED_FEATURES = {"sacred weapon": 10}
 RAGE_DAMAGE = {1: 2, 9: 3, 16: 4}  # Barbarian: extra damage on Strength attacks while raging
 PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "survival")  # STR while raging (level 3)
 
 SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain",
-              "berserker": "Path of the Berserker"}
+              "berserker": "Path of the Berserker", "devotion": "Oath of Devotion"}
 
 # Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {
@@ -197,14 +219,17 @@ def _by_level(table: dict[int, int], level: int, default: int) -> int:
     return n
 
 
-# Uses per rest of class resources, by class level.
+# Uses per rest of class resources, by class level: {class: {level: uses}}, and how they come back ("short": all
+# on a short rest, "short1": one on a short rest and all on a long one, "long": all on a long rest).
 RESOURCES = {
-    "second wind":    ("fighter", {1: 2, 4: 3, 10: 4}, "short1"),  # regain 1 on a short rest, all on a long rest
-    "action surge":   ("fighter", {2: 1, 17: 2}, "short"),
-    "favored enemy":  ("ranger", {1: 2, 5: 3, 9: 4, 13: 5, 17: 6}, "long"),
-    "channel divinity": ("cleric", {2: 2, 6: 3, 18: 4}, "short1"),
-    "arcane recovery": ("wizard", {1: 1}, "long"),
-    "rage":           ("barbarian", {1: 2, 3: 3, 6: 4, 12: 5, 17: 6}, "short1"),
+    "second wind":    ({"fighter": {1: 2, 4: 3, 10: 4}}, "short1"),
+    "action surge":   ({"fighter": {2: 1, 17: 2}}, "short"),
+    "favored enemy":  ({"ranger": {1: 2, 5: 3, 9: 4, 13: 5, 17: 6}}, "long"),
+    "channel divinity": ({"cleric": {2: 2, 6: 3, 18: 4}, "paladin": {3: 2, 11: 3}}, "short1"),
+    "arcane recovery": ({"wizard": {1: 1}}, "long"),
+    "rage":           ({"barbarian": {1: 2, 3: 3, 6: 4, 12: 5, 17: 6}}, "short1"),
+    "lay on hands":   ({"paladin": {lvl: 5 * lvl for lvl in range(1, 21)}}, "long"),  # a pool of HP
+    "divine smite (free)": ({"paladin": {2: 1}}, "long"),  # Paladin's Smite: one Divine Smite without a slot
 }
 
 
@@ -213,5 +238,5 @@ def rage_damage(level: int) -> int:
 
 
 def resource_max(name: str, cls: str, level: int) -> int:
-    owner, table, _ = RESOURCES[name]
-    return _by_level(table, level, 0) if owner == cls else 0
+    owners, _ = RESOURCES[name]
+    return _by_level(owners[cls], level, 0) if cls in owners else 0

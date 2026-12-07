@@ -103,7 +103,7 @@ spent per turn. A second Light weapon strike is player_attack with offhand.
 - Shoves, grapples and punches are player_attack with unarmed. Acid, oil, alchemist's fire and holy water are \
 use_item with a target. For other stunts (a thrown chair, a collapsing shelf) call affect_enemy. Dodge, Hide, \
 escaping a grapple and class or species powers (Second Wind, Action Surge, Divine Spark, Rage, Reckless \
-Attack...) are player_action. \
+Attack, Lay on Hands, Divine Smite...) are player_action. \
 For potions (a bonus action) and gear use use_item and equip_item, not heal_player or change_inventory. \
 Hiding (2024) needs heavy obscurement or solid cover and being out of sight: say cover: true in set_scene or \
 start_combat when a place has darkness, thick brush or things to duck behind, so the player's /hide works there.

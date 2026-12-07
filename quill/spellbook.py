@@ -19,10 +19,21 @@ from .state import GameState
 PREPARED = {
     "cleric": [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
     "ranger": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
+    "paladin": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
 }
 CANTRIPS = {"wizard": (3, 4, 5), "cleric": (3, 4, 5)}  # at levels 1-3, 4-9, 10+
-# Life Domain spells: always prepared, on top of the limit
-DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: ["mass healing word"]}}
+# Subclass spells (a Divine Domain, an Oath...): always prepared, on top of the limit, by class level
+DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: ["mass healing word"]},
+          "devotion": {3: ["protection from evil and good", "shield of faith"], 5: ["aid", "zone of truth"],
+                       9: ["dispel magic"]}}
+# Class spells that are always prepared (Paladin's Smite: Divine Smite from level 2)
+ALWAYS = {"paladin": {2: ["divine smite"]}}
+
+
+def _always(ch) -> list[str]:
+    """This hero's always-prepared spells (subclass and class) at their level."""
+    tables = [DOMAIN.get(ch.subclass or "", {}), ALWAYS.get(ch.cls, {})]
+    return [s for t in tables for lvl, spells in t.items() if ch.level >= lvl for s in spells if s in S.SPELLS]
 
 
 def max_level(ch) -> int:
@@ -39,9 +50,7 @@ def granted(ch) -> set[str]:
             out |= set(g["cantrips"]) | {g["spell"]}
     out |= set(ch.species_spells)
     out |= set(ch.copied_spells)  # a wizard's copied spells are on top of the two a level
-    for lvl, spells in DOMAIN.get(ch.subclass or "", {}).items():
-        if ch.cls == "cleric" and ch.level >= lvl:
-            out |= set(spells)
+    out |= set(_always(ch))
     return out
 
 
@@ -76,11 +85,9 @@ def owed(ch) -> tuple[int, int]:
 
 
 def add_domain_spells(ch) -> list[str]:
-    """Give a cleric their Divine Domain spells for their level. Returns the new ones."""
-    new = []
-    for lvl, spells in DOMAIN.get(ch.subclass or "", {}).items():
-        if ch.cls == "cleric" and ch.level >= lvl:
-            new += [s for s in spells if s in S.SPELLS and s not in ch.spells]
+    """Give a hero their always-prepared spells for their level (a Divine Domain's, an Oath's, Divine Smite).
+    Returns the new ones."""
+    new = [s for s in dict.fromkeys(_always(ch)) if s not in ch.spells]
     ch.spells += new
     return new
 
@@ -124,6 +131,9 @@ BRIEF = {
     "fireball": "8d6 fire on enemies at range", "spirit guardians": "spirits hurt enemies near you",
     "mass healing word": "heal everyone, bonus action", "fly": "fly for 10 minutes",
     "dispel magic": "end a spell",
+    "divine smite": "+2d8 radiant on a melee hit", "heroism": "no fear, temp HP each turn",
+    "protection from evil and good": "fiends and undead attack you at disadvantage",
+    "zone of truth": "no one can lie in it",
 }
 
 
@@ -154,7 +164,7 @@ def learn(state: GameState) -> list[Event]:
     ch = state.character
     if ch.cls not in S.CLASS_SPELLS:
         return [error("Your class doesn't learn spells.")]
-    events = [info(f"📖 Your domain grants {', '.join(titled(s) for s in new)} (always prepared).",
+    events = [info(f"📖 You gain {', '.join(titled(s) for s in new)} (always prepared).",
                    f"PC gains domain spells {', '.join(new)}") for new in [add_domain_spells(ch)] if new]
     book = "spellbook" if ch.cls == "wizard" else "prepared spells"
     for cantrip in (True, False):
@@ -235,7 +245,7 @@ def swap(state: GameState, old: str, new: str) -> list[Event]:
     ch = state.character
     if ch.cls not in PREPARED:
         why = " Wizards add spells by copying them into their spellbook." if ch.cls == "wizard" else ""
-        return [error(f"Only clerics and rangers swap prepared spells.{why}")]
+        return [error(f"Only clerics, druids, paladins and rangers swap prepared spells after a long rest.{why}")]
     if state.encounter:
         return [error("Not during a fight.")]
     if ch.spell_swaps <= 0:

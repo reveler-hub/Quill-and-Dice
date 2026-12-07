@@ -121,6 +121,20 @@ SPELLS: dict[str, dict] = {
                        "desc": "Reaction when a creature damages you: it makes a DEX save, 2d10 fire, half on a "
                                "success. The app offers it when you're hurt."},
     # Utility spells: the app spends the slot and keeps time; the GM narrates the effect.
+    "divine smite":  {"level": 1, "kind": "smite", "time": "bonus", "damage": "2d8", "upcast": "1d8",
+                      "type": "radiant", "school": "evocation",
+                      "desc": "Bonus action, right after you hit with a melee weapon or an unarmed strike: +2d8 radiant "
+                              "damage (+1d8 per higher slot, and +1d8 against undead or fiends). The app asks when you "
+                              "hit; or say you smite before you attack."},
+    "heroism":       {"level": 1, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                      "school": "enchantment",
+                      "desc": "You can't be Frightened, and at the start of each of your turns you gain temporary HP "
+                              "equal to your spellcasting modifier. Concentration, 1 minute."},
+    "protection from evil and good": {"level": 1, "kind": "buff", "time": "action", "concentration": True,
+                                      "minutes": 10, "school": "abjuration",
+                                      "desc": "Aberrations, celestials, elementals, fey, fiends and undead have "
+                                              "Disadvantage on attacks against you, and can't charm, frighten or "
+                                              "possess you. Concentration, 10 minutes."},
     "detect magic":  {"level": 1, "kind": "utility", "time": "action", "ritual": True, "concentration": True,
                       "minutes": 10, "school": "divination",
                       "desc": "For 10 minutes you sense magic within 30 feet, and can see its aura and school."},
@@ -210,6 +224,9 @@ SPELLS: dict[str, dict] = {
                                   "modifier HP."},
     "fly":           {"level": 3, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
                       "school": "transmutation", "desc": "A creature you touch can fly (speed 60 feet) for 10 minutes."},
+    "zone of truth": {"level": 2, "kind": "utility", "time": "action", "minutes": 10, "school": "enchantment",
+                      "desc": "For 10 minutes, a creature in a 15-foot sphere must pass a CHA save or be unable to "
+                              "speak a deliberate lie there. You know whether each one passed."},
     "dispel magic":  {"level": 3, "kind": "utility", "time": "action", "school": "abjuration",
                       "desc": "End a spell on a creature, object or effect. Level 3 or lower ends at once; a higher "
                               "one needs a check (the GM asks for it)."},
@@ -227,6 +244,10 @@ CLASS_SPELLS = {
                "detect magic", "sanctuary",
                "aid", "spiritual weapon", "lesser restoration", "prayer of healing", "hold person", "silence",
                "spirit guardians", "mass healing word", "dispel magic"],
+    "paladin": ["divine smite", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
+                "detect magic",
+                "aid", "lesser restoration", "zone of truth",
+                "dispel magic"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence"],

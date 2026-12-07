@@ -374,6 +374,7 @@ class GameState:
         own numbers are checked in Character.sanitize): no spells from another class, no buff lasting longer
         than its spell does, and companions no stronger than one could join as."""
         from . import combat, spellbook  # (imported here: they import this module)
+        from .data import classes as C
         from .data import monsters as M
         from .data import spells as S
         c = self.character
@@ -396,13 +397,14 @@ class GameState:
         keep = []  # each buff needs its spell's timer (in a fight, Shield's one round needs none)
         for e in dict.fromkeys(c.effects):
             sp = S.SPELLS.get(e)
-            if e == "hidden" or (e in ("shield spell", "rage") and self.encounter) or sp and (
+            if e == "hidden" or (e in ("shield spell", "rage") and self.encounter) or (
+                    e in C.TIMED_FEATURES and e in c.effect_until) or sp and (
                     e == c.concentration if sp.get("concentration") else not sp.get("minutes") or e in c.effect_until):
                 keep.append(e)
         c.effects = [e for e in keep if e != "rage" or c.cls == "barbarian"]  # (Rage: only in a fight, for a barbarian)
         if not self.encounter:
             for e, until in list(c.effect_until.items()):
-                most = S.SPELLS.get(e, {}).get("minutes")
+                most = S.SPELLS.get(e, {}).get("minutes") or C.TIMED_FEATURES.get(e)
                 if e not in c.effects or not most:
                     del c.effect_until[e]
                 else:

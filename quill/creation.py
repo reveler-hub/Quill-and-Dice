@@ -31,6 +31,7 @@ CLASS_BLURBS = {
     "wizard": "a spellcaster with powerful magic but few hit points.",
     "cleric": "a divine caster in armor who heals and protects, and burns undead.",
     "barbarian": "a furious warrior who fights without armor. Rages to hit harder and shrug off blows.",
+    "paladin": "a holy knight in heavy armor. Smites foes with radiant power and heals with a touch.",
 }
 SPECIES_BLURBS = {
     "dragonborn": "breathes fire (or acid, cold...) and resists that damage",
@@ -71,14 +72,35 @@ def _pick(ask: Ask, title: str, body: str, options: list[str]) -> int | None:
 
 # ── Steps: each returns True to go on, False to go back ─────────────────────
 
+PER_PAGE = 6  # classes (and ready-made heroes) shown at a time: twelve don't fit on one screen
+
+
+def pages(order: list[str]) -> list[list[str]]:
+    return [order[i:i + PER_PAGE] for i in range(0, len(order), PER_PAGE)]
+
+
+def flip_label(page: int, count: int) -> str | None:
+    """The button that turns the page: 'More ▶' on the first pages, '◀ The first six' on the last."""
+    if count < 2:
+        return None
+    return "More ▶" if page < count - 1 else f"◀ The first {PER_PAGE}"
+
+
 def _class(c: dict, ask: Ask, _name: AskName) -> bool:
-    order = list(PREMADES)
-    body = "\n".join(f"{i}. {titled(cls)}: {CLASS_BLURBS[cls]}" for i, cls in enumerate(order, 1))
-    i = _pick(ask, "⚔ Build your hero: class", body, [titled(cls) for cls in order])
-    if i is None:
-        return False
-    c["cls"] = order[i]
-    return True
+    book = pages(list(PREMADES))
+    page = next((n for n, p in enumerate(book) if c.get("cls") in p), 0)
+    while True:
+        order = book[page]
+        flip = flip_label(page, len(book))
+        body = "\n".join(f"{i}. {titled(cls)}: {CLASS_BLURBS[cls]}" for i, cls in enumerate(order, 1))
+        i = _pick(ask, "⚔ Build your hero: class", body, [titled(cls) for cls in order] + ([flip] if flip else []))
+        if i is None:
+            return False
+        if i == len(order):
+            page = (page + 1) % len(book)
+            continue
+        c["cls"] = order[i]
+        return True
 
 
 def _species(c: dict, ask: Ask, _name: AskName) -> bool:

@@ -101,6 +101,7 @@ class Encounter:
     reckless: bool = False  # Reckless Attack this turn: Advantage on Strength attacks...
     exposed: bool = False  # ...and attacks against the hero have Advantage until their next turn
     rage_fed: bool = False  # the hero attacked or forced a save this turn, which keeps a Rage going
+    smite: int = 0  # Divine Smite said beforehand: the slot level for the next melee hit this turn (-1: the free one)
     steady_aim: bool = False
     still: bool = False  # Steady Aim: speed 0 for the rest of the turn, even after a Dash
     player_turns: int = 0  # counts the player's turns, for "until your next turn" effects

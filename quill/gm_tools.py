@@ -174,7 +174,10 @@ TOOLS: list[dict] = [
                        "grapple or web), and features: second_wind, action_surge, steady_aim, adrenaline_rush, "
                        "breath_weapon, divine_spark (radiant damage to an enemy, or healing for a companion; never the player), "
                        "turn_undead, preserve_life, rage (barbarian, a bonus action), reckless_attack (barbarian, "
-                       "before their first attack of the turn), "
+                       "before their first attack of the turn), divine_smite (paladin: call it before player_attack "
+                       "when they say they smite; the next melee hit smites), lay_on_hands (paladin: target a "
+                       "companion or none for the player; amount, or none to heal what's missing), sacred_weapon, "
+                       "divine_sense, "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
                        "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
@@ -182,8 +185,11 @@ TOOLS: list[dict] = [
             "action": {"type": "string", "enum": ["dodge", "hide", "escape", "dash", "disengage", "second_wind",
                                                   "action_surge", "steady_aim", "adrenaline_rush", "breath_weapon",
                                                   "divine_spark", "turn_undead", "preserve_life", "clouds_jaunt",
-                                                  "rage", "reckless_attack"]},
-            "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for divine_spark."},
+                                                  "rage", "reckless_attack", "divine_smite", "lay_on_hands",
+                                                  "sacred_weapon", "divine_sense"]},
+            "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for "
+                                                        "divine_spark; companion for lay_on_hands."},
+            "amount": {"type": "integer", "description": "Optional: HP to restore with lay_on_hands."},
         }, "required": ["action"]},
     },
     {
@@ -964,6 +970,12 @@ def _player_action(state, dice, a):
         return combat.cloud_jaunt(state, dice, a.get("target"))
     if act in ("turn undead", "preserve life"):
         return combat.channel_divinity(state, dice, act)
+    if act == "divine smite":
+        return combat.arm_smite(state)
+    if act == "lay on hands":
+        return combat.lay_on_hands(state, dice, a.get("target"), a.get("amount"))
+    if act in ("sacred weapon", "divine sense"):
+        return combat.paladin_channel(state, act)
     return combat.take_action(state, dice, act, gm=True)
 
 

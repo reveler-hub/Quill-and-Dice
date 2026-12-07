@@ -752,7 +752,7 @@ def _recovery_options(ch, budget: int) -> list[tuple[int, ...]]:
 def _refresh(ch, short: bool) -> list[str]:
     """Recharge class and species resources. Returns what came back."""
     back = []
-    for name, (_, _, recharge) in C.RESOURCES.items():
+    for name, (_, recharge) in C.RESOURCES.items():
         spent = ch.used.get(name, 0)
         if not spent:
             continue
@@ -835,7 +835,8 @@ def long_rest(state: GameState) -> list[Event]:
     ch.effects.clear()
     ch.effect_until.clear()
     from . import spellbook  # (imported here: it imports this module)
-    ch.spell_swaps = spellbook.allowance(ch)[1] if ch.cls == "cleric" else 1 if ch.cls == "ranger" else 0
+    ch.spell_swaps = (spellbook.allowance(ch)[1] if ch.cls in ("cleric", "druid")
+                      else 1 if ch.cls in ("ranger", "paladin") else 0)
     ch.death.reset()
     for c in ("unconscious",):
         if c in ch.conditions:
@@ -1034,6 +1035,11 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
     if active and c in ("charmed", "frightened") and mindless_rage(ch):
         return [info(f"[dim]Your rage keeps you from being {c} (Mindless Rage).[/dim]",
                      f"PC can't be {c} while raging (Mindless Rage)")]
+    if active and ch.aura_wards(c):
+        aura = "Aura of Devotion" if c == "charmed" else "Aura of Courage"
+        return [info(f"[dim]Your {aura} keeps you from being {c}.[/dim]", f"PC can't be {c} ({aura})")]
+    if active and c == "frightened" and "heroism" in ch.effects:
+        return [info("[dim]Heroism keeps you from being frightened.[/dim]", "PC can't be frightened (Heroism)")]
     if active:
         timer = {}
         if rounds:

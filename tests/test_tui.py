@@ -5,6 +5,7 @@ import signal
 
 import pytest
 from rich.text import Text
+from textual.widgets import Button
 
 import quill.state as st
 import quill.tui.app as appmod
@@ -61,7 +62,7 @@ def check(fn):
 
 
 def test_every_class_has_a_ready_made_hero():
-    assert set(PREMADES) == set(C.CLASSES) == {"fighter", "ranger", "rogue", "wizard", "cleric", "barbarian"}
+    assert set(PREMADES) == set(C.CLASSES)
     for cls in PREMADES:
         c = premade(cls)
         assert c.cls == cls and c.level == 3 and c.find_item("potion of healing") and c.hp > 0
@@ -111,7 +112,7 @@ def test_build_your_own_hero_in_the_app(saves):
     def note(app):
         titles.append(app.screen.title_text if isinstance(app.screen, ChoicePrompt) else type(app.screen).__name__)
 
-    steps = [keys("7")]                       # Build your own hero
+    steps = [keys("8")]                       # Build your own hero (after six heroes and "More ▶")
     for key in ["3",                          # Rogue
                 "7",                          # Human
                 "2",                          # Criminal
@@ -340,3 +341,14 @@ def test_an_old_save_asks_for_pronouns_once(saves):
     assert GameState.load(saves / "mira-thistlewick.json").character.pronouns == "he/him"
     app = DungeonApp()
     run(app, [check(lambda a: not isinstance(a.screen, ChoicePrompt))])  # never again
+
+
+def test_the_hero_list_has_pages_of_six(saves):
+    app = DungeonApp()
+    run(app, [check(lambda a: isinstance(a.screen, ChoicePrompt)),
+              keys("7"),  # More ▶
+              check(lambda a: "Paladin: Corwin Ashford" in [str(b.label).split("  (")[0] for b in a.screen.query(Button)]),
+              keys("1"),
+              check(lambda a: isinstance(a.screen, NamePrompt)),
+              name_hero("Corwin Ashford"), keys("2")])
+    assert app.state.character.cls == "paladin" and app.state.character.pronouns == "he/him"
