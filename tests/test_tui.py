@@ -356,3 +356,17 @@ def test_the_hero_list_has_pages_of_six(saves):
               check(lambda a: isinstance(a.screen, NamePrompt)),
               name_hero("Corwin Ashford"), keys("2")])
     assert app.state.character.cls == "paladin" and app.state.character.pronouns == "he/him"
+
+
+def test_a_feat_is_listed_once_under_features(saves):
+    s = GameState(premade("paladin"), location="Millbrook")  # Magic Initiate: its free spell is already a line
+    s.save()
+    app = DungeonApp()
+
+    def features(a):
+        lines = [str(w.render()) for w in a.query_one(appmod.CharacterSheet).query(appmod.Static)]
+        shown = lines[lines.index("/FEATURES") + 1:]
+        assert sum("Magic Initiate" in line for line in shown) == 1
+        assert "Skilled (feat)" in shown and "Defense (feat)" in shown
+        assert not any(line.startswith("Feats") for line in shown)
+    run(app, [check(features)])
