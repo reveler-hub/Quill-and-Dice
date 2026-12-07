@@ -14,6 +14,8 @@ BURGLARS_PACK = [("ball bearings", 1), ("crowbar", 1), ("hooded lantern", 1), ("
                  ("rations", 5), ("rope", 1), ("tinderbox", 1), ("waterskin", 1)]
 SCHOLARS_PACK = [("book", 1), ("ink", 1), ("ink pen", 1), ("lamp", 1), ("flask of oil", 10), ("parchment", 10),
                  ("tinderbox", 1)]
+ENTERTAINERS_PACK = [("bedroll", 1), ("costume", 2), ("candle", 5), ("rations", 5), ("waterskin", 1),
+                     ("disguise kit", 1), ("mirror", 1)]
 PRIESTS_PACK = [("blanket", 1), ("holy water", 1), ("lamp", 1), ("rations", 7), ("robe", 1), ("tinderbox", 1)]
 
 CLASSES: dict[str, dict] = {
@@ -177,6 +179,29 @@ CLASSES: dict[str, dict] = {
                      14: ["Draconic: Dragon Wings"], 16: ["Ability Score Improvement"], 17: ["Metamagic"],
                      18: ["Draconic: Dragon Companion"], 19: ["Epic Boon"], 20: ["Arcane Apotheosis"]},
     },
+    "bard": {
+        "hit_die": 8, "hp_per_level": 5, "primary": "CHA", "saves": ["DEX", "CHA"],
+        "weapons": ["simple"], "armor": ["light"],
+        "spell_ability": "CHA", "caster": "full", "extra_attack": {},
+        "skill_choices": ["acrobatics", "animal handling", "arcana", "athletics", "deception", "history", "insight",
+                          "intimidation", "investigation", "medicine", "nature", "perception", "performance",
+                          "persuasion", "religion", "sleight of hand", "stealth", "survival"],
+        "skills": ["performance", "persuasion", "deception"],
+        "expertise": ["performance", "persuasion"],  # (at level 2)
+        # College of Lore, level 3: three more skills (the first three of these the bard doesn't have)
+        "lore_skills": ["arcana", "history", "investigation", "insight", "nature", "medicine", "perception", "stealth"],
+        "masteries": {}, "subclass": "lore",
+        "kit": {"armor": "leather", "shield": False, "weapon": "dagger", "gold": 19,
+                "items": [("dagger", 2), ("lute", 1)] + ENTERTAINERS_PACK},
+        "spells": ["vicious mockery", "starry wisp", "dissonant whispers", "healing word", "hideous laughter",
+                   "faerie fire", "hold person", "invisibility"],
+        "features": {1: ["Bardic Inspiration", "Spellcasting"], 2: ["Expertise", "Jack of All Trades"],
+                     3: ["Lore: Bonus Proficiencies, Cutting Words"], 4: ["Ability Score Improvement"],
+                     5: ["Font of Inspiration"], 6: ["Lore: Magical Discoveries"], 7: ["Countercharm"],
+                     8: ["Ability Score Improvement"], 9: ["Expertise"], 10: ["Magical Secrets"],
+                     12: ["Ability Score Improvement"], 14: ["Lore: Peerless Skill"], 16: ["Ability Score Improvement"],
+                     18: ["Superior Inspiration"], 19: ["Epic Boon"], 20: ["Words of Creation"]},
+    },
     "druid": {
         "hit_die": 8, "hp_per_level": 5, "primary": "WIS", "saves": ["INT", "WIS"],
         "weapons": ["simple"], "armor": ["light", "shield"],
@@ -254,7 +279,7 @@ PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "surv
 
 SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain",
               "berserker": "Path of the Berserker", "devotion": "Oath of Devotion", "draconic": "Draconic Sorcery",
-              "land": "Circle of the Land"}
+              "land": "Circle of the Land", "lore": "College of Lore"}
 
 # Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {

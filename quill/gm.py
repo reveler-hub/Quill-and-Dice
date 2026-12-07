@@ -103,7 +103,7 @@ spent per turn. A second Light weapon strike is player_attack with offhand.
 - Shoves, grapples and punches are player_attack with unarmed. Acid, oil, alchemist's fire and holy water are \
 use_item with a target. For other stunts (a thrown chair, a collapsing shelf) call affect_enemy. Dodge, Hide, \
 escaping a grapple and class or species powers (Second Wind, Action Surge, Divine Spark, Rage, Reckless \
-Attack, Lay on Hands, Divine Smite, Innate Sorcery, Wild Shape...) are player_action; a sorcerer's Metamagic is \
+Attack, Lay on Hands, Divine Smite, Innate Sorcery, Wild Shape, Bardic Inspiration...) are player_action; a sorcerer's Metamagic is \
 player_cast's metamagic. In Wild Shape a druid fights with the beast's attacks through player_attack and can't \
 cast spells. \
 For potions (a bonus action) and gear use use_item and equip_item, not heal_player or change_inventory. \

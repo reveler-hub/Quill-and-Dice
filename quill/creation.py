@@ -33,6 +33,7 @@ CLASS_BLURBS = {
     "barbarian": "a furious warrior who fights without armor. Rages to hit harder and shrug off blows.",
     "paladin": "a holy knight in heavy armor. Smites foes with radiant power and heals with a touch.",
     "sorcerer": "a born spellcaster with magic in the blood. Fewer spells, but bends them with Metamagic.",
+    "bard": "a performer whose music is magic. Inspires friends, mocks foes, and is good at every skill.",
     "druid": "a nature priest who casts healing and wild magic, and can turn into a beast (a wolf, a bear...).",
 }
 SPECIES_BLURBS = {
@@ -248,7 +249,8 @@ def _skills(c: dict, ask: Ask, _name: AskName) -> bool:
         species_skill = pool[i]
         have.append(species_skill)
     expertise: list[str] = []
-    n_exp = 2 if c["cls"] == "rogue" else 1 if c["cls"] == "ranger" and c["level"] >= 2 else 0
+    n_exp = (2 if c["cls"] == "rogue" or c["cls"] == "bard" and c["level"] >= 2
+             else 1 if c["cls"] == "ranger" and c["level"] >= 2 else 0)
     for n in range(n_exp):
         options = [s for s in have if s not in expertise]
         i = _pick(ask, f"🎯 Expertise {n + 1} of {n_exp}",

@@ -713,10 +713,19 @@ def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: 
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     ac, covered = _ac_against(t)
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
+    comp = state.companion(a.name)
+    boost = None
+    if not hit and r.natural != 1 and comp and comp.inspired:  # Bardic Inspiration: added to a failed roll
+        boost = dice.roll(f"1d{comp.inspired}")
+        comp.inspired = 0
+        hit = r.total + boost.total >= ac
     crit = hit and (r.natural == 20 or rules.auto_crit(t.conditions, near))
-    events = [Event("roll", f"🛡 [#9ece6a]{a.name}[/] → {t.name} · {atk['name']} · {r.detail()} vs AC {ac}{covered} · "
+    shown = f"{r.detail()} + {boost.detail()} [dim](Bardic Inspiration)[/dim] = {r.total + boost.total}" if boost \
+        else r.detail()
+    events = [Event("roll", f"🛡 [#9ece6a]{a.name}[/] → {t.name} · {atk['name']} · {shown} vs AC {ac}{covered} · "
                             f"{CRIT if crit else HIT if hit else MISS}",
-                    f"{a.name} attacks {t.name}: {'crit' if crit else 'hit' if hit else 'miss'}")]
+                    f"{a.name} attacks {t.name}{' (with Bardic Inspiration)' if boost else ''}: "
+                    f"{'crit' if crit else 'hit' if hit else 'miss'}")]
     if not hit:
         return events
     totals: dict[str, int] = {}
@@ -815,12 +824,15 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
     shield = _shield_spell(state, m, atk, r, cover) if hit else []
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ch.ac + cover)
+    cut_on, cut, cutting = _cutting_words(state, dice, m, atk, r, ch.ac + cover) if hit else ("", 0, [])
+    if cut_on == "attack":
+        hit = r.total - cut >= ch.ac + cover
     crit = hit and (r.natural == 20 or rules.auto_crit(ch.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
     shown = f"{ac} → {ch.ac + cover} with Shield" if shield else f"{ac}"
     events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] · {atk['name']} · {r.detail()} vs your AC {shown} · {verdict}{note}",
-                    f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")] + shield
+                    f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")] + shield + cutting
     if not hit:
         return events
     parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
@@ -829,6 +841,14 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
     dealt = [(max(0, rr.total), kind) for rr, kind in rolled]
     detail = " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
+    if cut_on == "damage":  # Cutting Words off the damage roll
+        left, cut_dealt = cut, []
+        for amount, kind in dealt:
+            off = min(amount, left)
+            left -= off
+            cut_dealt.append((amount - off, kind))
+        dealt = cut_dealt
+        detail += f" − {cut} [dim](Cutting Words)[/dim] = {sum(a for a, _ in dealt)}"
     events.append(Event("roll", f"   💥 {detail}", f"PC takes {sum(a for a, _ in dealt)} damage"))
     if ch.cls == "rogue" and ch.level >= 5 and not enc.reaction_used and not rules.cannot_act(ch.conditions):
         enc.reaction_used = True  # Uncanny Dodge
@@ -878,6 +898,85 @@ def _shield_spell(state: GameState, m: Combatant, atk: dict, r, cover: int = 0) 
     ch.effects.append("shield spell")
     return [Event("info", f"   🛡 [#bb9af7]Shield![/] A barrier of force flares up: AC {ch.ac} until your next turn "
                           f"[dim](level {slot} slot)[/dim].", f"PC casts Shield (reaction, level {slot} slot): AC {ch.ac}")]
+
+
+def _cutting_words(state: GameState, dice: Dice, m: Combatant, atk: dict, r, ac: int) -> tuple[str, int, list[Event]]:
+    """College of Lore (level 3): when an attack hits you, a reaction and a Bardic Inspiration to roll the die and
+    take it off the attack roll (it may miss) or off the damage. Returns ('attack' | 'damage' | '', amount, events)."""
+    ch, enc = state.character, state.encounter
+    if (ch.subclass != "lore" or ch.level < 3 or enc.reaction_used or not ch.uses_left("bardic inspiration")
+            or ch.hp <= 0 or rules.cannot_act(ch.conditions)):
+        return "", 0, []
+    die = ch.inspiration_die
+    can_miss = r.natural != 20 and r.total - die < ac
+    over = r.total - ac + 1  # (what the die has to roll for it to miss)
+    options = ([f"Its attack roll (a {over} or more on the d{die} makes it miss)"] if can_miss else []) + [
+        f"Its damage (1d{die} less)", "Save it"]
+    pick = actions.choose("🗯 Cutting Words", f"{m.name}'s {atk['name']} rolled {r.total}: that hits your AC {ac}.\n"
+                          f"Use your reaction and a Bardic Inspiration ({ch.uses_left('bardic inspiration')} left) "
+                          f"to heckle it? Roll a d{die} and take it off...", options, default=len(options) - 1)
+    if pick >= len(options) - 1:
+        return "", 0, []
+    enc.reaction_used = True
+    ch.spend_use("bardic inspiration")
+    roll = dice.roll(f"1d{die}")
+    on = "attack" if can_miss and pick == 0 else "damage"
+    what = (f"its attack roll drops to {r.total - roll.total}" + (" — a miss!" if r.total - roll.total < ac else
+                                                                    ", still a hit") if on == "attack"
+            else f"{roll.total} off its damage")
+    return on, roll.total, [Event("info", f"   🗯 [#bb9af7]Cutting Words![/] A cutting jibe throws {m.name} off · "
+                                          f"{roll.detail()}: {what}.",
+                                  f"PC uses Cutting Words: -{roll.total} to {m.name}'s {on} roll")]
+
+
+def bardic_inspiration(state: GameState, dice: Dice, who: str | None = None) -> list[Event]:
+    """Bard (level 1): a bonus action to give someone else a Bardic Inspiration die, which they add to a d20 roll
+    that fails (a companion's attack; for anyone else, the GM decides). From level 5 a spell slot buys a use."""
+    ch = state.character
+    if ch.cls != "bard":
+        return [error("Bardic Inspiration is a bard feature.")]
+    q = (who or "").strip()
+    if q.lower() in ("me", "myself", "self"):
+        return [error("Bardic Inspiration is for someone else: a companion, or someone you're helping.")]
+    comp = state.companion(q) if q else (state.companions[0] if len(state.companions) == 1 else None)
+    if not comp and not q:
+        names = ", ".join(c.name for c in state.companions)
+        return [error("Inspire whom? " + (f"e.g. /feature bardic inspiration {state.companions[0].name.lower()} "
+                                          f"(your companions: {names})" if names else
+                                          "Name them, e.g. /feature bardic inspiration the guard. Bardic Inspiration "
+                                          "is for someone else, like a companion."))]
+    if comp and comp.inspired:
+        return [error(f"{comp.name} already has a Bardic Inspiration die.")]
+    if comp and comp.down:
+        return [error(f"{comp.name} is down: heal them first.")]
+    events: list[Event] = []
+    slot = None
+    if not ch.uses_left("bardic inspiration"):
+        slot = next((lvl for lvl in range(1, 10) if ch.slots_left(lvl)), None) if ch.level >= 5 else None
+        if not slot:
+            return [error("No Bardic Inspiration left. A long rest brings it back"
+                          + (" (a short rest too)." if ch.level >= 5 else "."))]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    if slot:  # Font of Inspiration
+        ch.slots_used[slot - 1] += 1
+        events.append(info(f"🎵 Font of Inspiration: a level {slot} spell slot becomes a Bardic Inspiration.",
+                           f"PC spends a level {slot} slot on Bardic Inspiration"))
+    else:
+        ch.spend_use("bardic inspiration")
+    die = ch.inspiration_die
+    name = comp.name if comp else q
+    if comp:
+        comp.inspired = die
+    left = ch.uses_left("bardic inspiration")
+    events.append(info(f"🎵 [b #bb9af7]Bardic Inspiration![/] {titled(name)} gains a d{die}: when they fail a roll, "
+                       f"they roll it and add it. [dim]({left} left)[/dim]",
+                       f"PC gives {name} a Bardic Inspiration d{die}: within the next hour, when they fail a D20 Test "
+                       f"(an attack, check or save), they add 1d{die}" + (" (the app adds it to their attacks)"
+                                                                          if comp else
+                                                                          ": you roll it for them when they fail")))
+    return events
 
 
 def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> list[Event]:
@@ -1398,6 +1497,11 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         if ch.cls == "sorcerer" and "innate sorcery" not in ch.effects and (
                 ch.uses_left("innate sorcery") or ch.level >= 7 and ch.uses_left("sorcery points") >= 2):
             bonus.append("/feature innate sorcery (+1 spell DC, Advantage on spell attacks)")
+        if ch.cls == "bard" and (ch.uses_left("bardic inspiration") or ch.level >= 5 and any(
+                ch.slots_left(lvl) for lvl in range(1, 10))):
+            friend = next((c for c in state.companions if not c.inspired and not c.down), None)
+            if friend:
+                bonus.append(f"/inspire {friend.name.lower()} (Bardic Inspiration: d{ch.inspiration_die})")
         if ch.cls == "druid" and ch.level >= 2:
             if ch.form:
                 bonus.append("/feature wild shape end (back to your own form)")
@@ -3092,15 +3196,26 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 if _add_condition(t, cond):
                     if sp.get("save_ends"):
                         t.save_ends[cond] = [sp["save"], spell_dc, key]
+                    if sp.get("also"):
+                        _add_condition(t, sp["also"])
+                        cond = f"{sp['also']} and {cond}"
                     events.append(Event("combat", f"   [#e0af68]{t.name} is {cond}.[/]" + (
                         " [dim](It repeats the save at the end of each of its turns.)[/dim]"
                         if sp.get("save_ends") else ""), f"{t.name} is {cond}"))
                 else:
                     events.append(Event("combat", f"   [dim]{t.name} can't be {cond}.[/dim]", f"{t.name} immune"))
+            if not ok and sp.get("sap") and t.active:
+                _flag(state, t, "sapped", "start")
+                events.append(Event("combat", f"   {t.name} is shaken: Disadvantage on its next attack.",
+                                    f"{t.name} has Disadvantage on its next attack"))
             if not ok and sp.get("push") and t.active and t.range == "close":
                 t.range = "far"
-                events.append(Event("combat", f"   {t.name} is blasted 10 feet away, out of your reach.",
-                                    f"{t.name} pushed away"))
+                if sp.get("flee"):
+                    t.reaction_used = True
+                events.append(Event("combat", f"   {t.name} " + ("flees from you in terror, out of your reach."
+                                                                  if sp.get("flee") else
+                                                                  "is blasted 10 feet away, out of your reach."),
+                                    f"{t.name} {'flees' if sp.get('flee') else 'pushed'} away"))
     elif kind == "auto":
         darts = sp["darts"] + extra_levels
         for i in range(darts):

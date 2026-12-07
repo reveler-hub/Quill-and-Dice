@@ -36,6 +36,20 @@ SPELLS: dict[str, dict] = {
                       "ranged": False, "school": "necromancy",
                       "desc": "A ghostly hand. Melee spell attack (the target must be within reach), 1d10 necrotic."},
     # Cantrips for flavour: the GM narrates them
+    "vicious mockery": {"level": 0, "kind": "save", "save": "WIS", "damage": "1d6", "type": "psychic", "sap": True,
+                        "time": "action", "school": "enchantment",
+                        "desc": "Magical insults at one creature within 60 feet: WIS save or 1d6 psychic, and "
+                                "Disadvantage on its next attack before the end of its next turn."},
+    "dissonant whispers": {"level": 1, "kind": "save", "save": "WIS", "damage": "3d6", "upcast": "1d6",
+                           "type": "psychic", "half": True, "push": True, "flee": True, "time": "action",
+                           "school": "enchantment",
+                           "desc": "A discordant melody in one creature's mind: WIS save, 3d6 psychic (half on a "
+                                   "success). On a failure it uses its reaction to flee from you."},
+    "hideous laughter": {"level": 1, "kind": "save", "save": "WIS", "type": "", "condition": "incapacitated",
+                         "also": "prone", "save_ends": True, "concentration": True, "minutes": 1, "time": "action",
+                         "school": "enchantment",
+                         "desc": "One creature within 30 feet makes a WIS save or falls Prone, Incapacitated with "
+                                 "laughter. It repeats the save at the end of each of its turns. Concentration."},
     "produce flame": {"level": 0, "kind": "attack", "damage": "1d8", "type": "fire", "time": "action", "ranged": True,
                       "school": "conjuration",
                       "desc": "A flame in your hand lights the way; hurl it at a creature within 60 feet: ranged "
@@ -267,6 +281,11 @@ CLASS_SPELLS = {
                  "ray of sickness", "false life", "charm person", "detect magic", "fog cloud",
                  "misty step", "scorching ray", "hold person", "invisibility", "shatter", "darkness",
                  "fireball", "fly", "dispel magic"],
+    "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
+             "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
+             "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
+             "hold person", "invisibility", "shatter", "silence", "lesser restoration", "aid", "zone of truth",
+             "dispel magic"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",

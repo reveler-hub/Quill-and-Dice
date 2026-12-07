@@ -85,6 +85,7 @@ class Companion:
     custom: dict | None = None  # stats for a creature not in the monster list
     aid: int = 0  # extra max HP from the Aid spell
     prayed: bool = False  # healed by Prayer of Healing since the last long rest
+    inspired: int = 0  # a Bardic Inspiration die from the hero (its size), until used or the next rest
 
     @property
     def down(self) -> bool:
@@ -427,6 +428,7 @@ class GameState:
             comp.hp_max = max(1, min(int(comp.hp_max), combat.make_monster(
                 comp.kind if comp.custom else M.find(comp.kind), comp.name, "c", comp.custom).hp_max + comp.aid))
             comp.hp = max(0, min(int(comp.hp), comp.hp_max))
+            comp.inspired = comp.inspired if comp.inspired in (6, 8, 10, 12) and c.cls == "bard" else 0
             comps.append(comp)
         self.companions = comps
 

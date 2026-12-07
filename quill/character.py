@@ -235,6 +235,8 @@ class Character:
         parts = [(ab, self.mod(ab))]
         if skill in self.skill_profs:
             parts.append(("expertise", 2 * self.prof) if skill in self.expertise else ("proficiency", self.prof))
+        elif self.cls == "bard" and self.level >= 2:  # Jack of All Trades
+            parts.append(("jack of all trades", self.prof // 2))
         if skill in ("arcana", "nature") and self.cls == "druid" and C.CLASSES["druid"].get("primal_order") == "magician":
             parts.append(("Magician", max(1, self.mod("WIS"))))
         return parts
@@ -373,6 +375,8 @@ class Character:
     def resource_max(self, name: str) -> int:
         if name in C.RESOURCES:
             return C.resource_max(name, self.cls, self.level)
+        if name == "bardic inspiration":
+            return max(1, self.mod("CHA")) if self.cls == "bard" else 0
         sp = self.species_data
         if name == "relentless endurance":
             return 1 if sp.get("relentless") else 0
@@ -397,7 +401,12 @@ class Character:
         self.used[name] = self.used.get(name, 0) + 1
         return True
 
-    RESOURCE_NAMES = ("rage", "lay on hands", "divine smite (free)", "sorcery points", "innate sorcery",
+    @property
+    def inspiration_die(self) -> int:
+        """The Bardic Inspiration die: a d6, a d8 at level 5, a d10 at 10 and a d12 at 15."""
+        return 6 if self.level < 5 else 8 if self.level < 10 else 10 if self.level < 15 else 12
+
+    RESOURCE_NAMES = ("bardic inspiration", "rage", "lay on hands", "divine smite (free)", "sorcery points", "innate sorcery",
                       "sorcerous restoration", "wild shape", "natural recovery", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
                       "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
 
@@ -608,7 +617,8 @@ class Character:
         self.used = {k: max(0, int(v)) for k, v in self.used.items()}
         self.feats = self._allowed_feats()
         # skills: the class's picks, two from the background and one from the species (three more for Skilled)
-        most = len(data["skills"]) + 2 + 1 + (3 if "skilled" in self.feats else 0)
+        most = len(data["skills"]) + 2 + 1 + (3 if "skilled" in self.feats else 0) + (
+            3 if data.get("lore_skills") and self.level >= 3 else 0)  # (College of Lore's Bonus Proficiencies)
         self.skill_profs = [sk for sk in dict.fromkeys(self.skill_profs) if sk in rules.SKILLS][:most]
         self.expertise = [sk for sk in dict.fromkeys(self.expertise) if sk in self.skill_profs][:self._expertise_count()]
         self.save_profs = self._allowed_saves()
@@ -654,6 +664,8 @@ class Character:
             return 2 + (2 if self.level >= 6 else 0)
         if self.cls == "ranger":
             return (1 if self.level >= 2 else 0) + (2 if self.level >= 9 else 0)
+        if self.cls == "bard":
+            return (2 if self.level >= 2 else 0) + (2 if self.level >= 9 else 0)
         return 0
 
     def _allowed_saves(self) -> list[str]:
@@ -716,12 +728,15 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
             skill_list.append(s)
     if level >= 3 and data.get("primal_knowledge"):  # Barbarian: one more skill at level 3
         skill_list += [s for s in data["primal_knowledge"] if s not in skill_list][:1]
+    lore = data.get("lore_skills") if level >= 3 else None  # College of Lore: three more at level 3
     if sp.get("keen_senses"):
         pick = species_skill or next((s for s in sp["keen_senses"] if s not in skill_list), sp["keen_senses"][0])
         if pick not in skill_list:
             skill_list.append(pick)
     elif sp.get("extra_skill") and species_skill and species_skill not in skill_list:
         skill_list.append(species_skill)
+    if lore:
+        skill_list += [s for s in lore if s not in skill_list][:3]
 
     weapons = list(data["weapons"])
     feats = [bg["feat"]]
@@ -753,6 +768,7 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         metamagic=list(C.METAMAGIC)[:C._by_level(C.METAMAGIC_COUNT, level, 0)] if cls == "sorcerer" else [],
         heroic_inspiration=bool(sp.get("heroic_inspiration")),
     )
+    ch.expertise = ch.expertise[:ch._expertise_count()]  # (a bard's comes at level 2)
     if kit["armor"]:
         ch.add_item(kit["armor"])
     if kit["shield"]:
@@ -860,6 +876,16 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
          "species": "dragonborn", "lineage": "red", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
          "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 10, "WIS": 12, "CHA": 15},
          "skills": ["arcana", "intimidation"]},
+    ),
+    "bard": (
+        "Wren Larkspur",
+        ("High elf bard. Inspires friends, mocks foes into missing, and knows a bit of everything; magic that "
+         "charms, heals and confounds."),
+        {"pronouns": "they/them",
+         "species": "elf", "lineage": "high elf", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
+         "abilities": {"STR": 8, "DEX": 14, "CON": 13, "INT": 10, "WIS": 12, "CHA": 15},
+         "skills": ["performance", "persuasion", "deception"], "species_skill": "perception",
+         "expertise": ["performance", "persuasion"]},
     ),
     "druid": (
         "Fen Thornwhistle",

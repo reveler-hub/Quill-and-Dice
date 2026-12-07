@@ -78,6 +78,7 @@ HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "
   [b #7aa2f7]/feature lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
   [b #7aa2f7]/cast quickened fire bolt at goblin[/]  sorcerer: Metamagic [dim](/feature lists yours)[/dim]
   [b #7aa2f7]/font slot 1[/]  [b #7aa2f7]/font make 2[/]   sorcerer: a slot into sorcery points, or points into a slot
+  [b #7aa2f7]/inspire mara[/]           bard: Bardic Inspiration for a companion [dim](bonus action)[/dim]
   [b #7aa2f7]/feature wild shape wolf[/]  druid: become a beast [dim](…wild shape end to change back)[/dim]
   [b #7aa2f7]/land polar[/]            Circle of the Land druid: choose your land after a long rest
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
@@ -334,6 +335,8 @@ def c_throw(state, dice, arg):
 
 
 def c_inspiration(state, dice, arg):
+    if state.character.cls == "bard" and arg.strip():  # "/inspire mara": Bardic Inspiration
+        return _combat_outcome(state, combat.bardic_inspiration(state, dice, arg))
     return Outcome(actions.arm_inspiration(state))
 
 
@@ -352,6 +355,7 @@ FEATURES = {
     "sorcery incarnate": ("innate sorcery", None),
     "wild shape": ("wild shape", None), "shape": ("wild shape", None), "land's aid": ("lands aid", None),
     "lands aid": ("lands aid", None),
+    "bardic inspiration": ("bardic", None), "inspire": ("bardic", None),
 }
 
 
@@ -365,6 +369,8 @@ def c_feature(state, dice, arg):
             have.append("Steady Aim (bonus action)")
         if ch.cls == "barbarian" and ch.level >= 2:
             have.append("Reckless Attack (before your first attack)")
+        if ch.subclass == "lore":
+            have.append(f"Cutting Words (a reaction when you're hit: the app asks; d{ch.inspiration_die})")
         if ch.cls == "druid" and ch.level >= 2:
             have.append("Wild Shape forms: " + ", ".join(titled(f) for f in combat.wild_shape_forms(ch)))
         if "divine smite" in ch.spells:
@@ -375,7 +381,7 @@ def c_feature(state, dice, arg):
     key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
     if not key:
         return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, lay on hands, sacred weapon, divine "
-                              "sense, wild shape, land's aid, innate sorcery, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
+                              "sense, wild shape, land's aid, innate sorcery, bardic inspiration, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
                               "undead or preserve life.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
@@ -394,6 +400,8 @@ def c_feature(state, dice, arg):
         return c_smite(state, dice, rest or "")
     if kind == "innate sorcery":
         return _combat_outcome(state, combat.innate_sorcery(state))
+    if kind == "bardic":
+        return _combat_outcome(state, combat.bardic_inspiration(state, dice, rest))
     if kind == "wild shape":
         return _combat_outcome(state, combat.wild_shape(state, dice, rest))
     if kind == "lands aid":  # "/feature land's aid goblin, orc heal mara"

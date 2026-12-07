@@ -209,7 +209,19 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
                                  else [])
     r, notes = d20_test(state, dice, parts, rules.combine(*sources), dc,
                         label=label + (f": {why}" if why else ""), stakes=stakes)
-    return _resolve_d20(label, r, dc, notes)
+    events, ok = _resolve_d20(label, r, dc, notes)
+    enc = state.encounter
+    if (ok is False and vs_condition in ("charmed", "frightened") and ch.cls == "bard" and ch.level >= 7
+            and not (enc and enc.reaction_used) and not rules.cannot_act(ch.conditions)
+            and choose("🎵 Countercharm", f"You failed the save against being {vs_condition}. Use your reaction to "
+                       "reroll it with Advantage?", ["Reroll with Advantage", "Keep the result"], default=0) == 0):
+        if enc:
+            enc.reaction_used = True
+        events.append(info("🎵 Countercharm! A few notes of power, and you try again.", "PC uses Countercharm"))
+        r, notes = d20_test(state, dice, parts, rules.combine(*sources, 1), dc, label=label, stakes=stakes)
+        more, ok = _resolve_d20(label, r, dc, notes)
+        events += more
+    return events, ok
 
 
 def _resolve_d20(label: str, r: Roll, dc: int | None, notes: list[str] | None = None,
@@ -708,6 +720,7 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
         events += heal_player(state, max(1, r.total))
     regained = _refresh(ch, short=True)
     for comp in state.companions:
+        comp.inspired = 0  # (Bardic Inspiration lasts an hour)
         if comp.down:  # an hour's rest brings a downed companion round
             comp.hp = 1
             regained.append(f"{comp.name} comes round with 1 HP")
@@ -783,6 +796,9 @@ def _refresh(ch, short: bool) -> list[str]:
         else:
             continue
         back.append(name)
+    if ch.used.get("bardic inspiration") and (not short or ch.level >= 5):  # (Font of Inspiration: short rests too)
+        ch.used["bardic inspiration"] = 0
+        back.append("bardic inspiration")
     for name in ("adrenaline rush",):
         if ch.used.get(name):
             ch.used[name] = 0
@@ -874,6 +890,7 @@ def long_rest(state: GameState) -> list[Event]:
     for comp in state.companions:
         comp.hp = comp.hp_max
         comp.prayed = False
+        comp.inspired = 0
     state.former_companions.clear()  # wherever they are, they've rested too
     if state.companions:
         notes.append("your companions are rested too")
@@ -951,9 +968,17 @@ def level_up(state: GameState) -> list[Event]:
         if extra:
             ch.skill_profs.append(extra)
             notes.append(f"Primal Knowledge: you're now proficient in {titled(extra)}")
-    if ch.cls == "rogue" and ch.level == 6 or ch.cls == "ranger" and ch.level in (2, 9):
-        for skill in [s for s in ch.skill_profs if s not in ch.expertise][: 1 if ch.level == 2 else 2]:
+    if ch.level == 3 and data.get("lore_skills"):  # College of Lore: Bonus Proficiencies
+        extra = [s for s in data["lore_skills"] if s not in ch.skill_profs][:3]
+        ch.skill_profs += extra
+        notes.append(f"Bonus Proficiencies: you're now proficient in {', '.join(titled(s) for s in extra)}")
+    if ch.cls == "rogue" and ch.level == 6 or ch.cls in ("ranger", "bard") and ch.level in (2, 9):
+        wanted = [s for s in data.get("expertise", []) if s in ch.skill_profs and s not in ch.expertise]
+        rest = [s for s in ch.skill_profs if s not in ch.expertise and s not in wanted]
+        for skill in (wanted + rest)[: 1 if ch.level == 2 and ch.cls == "ranger" else 2]:
             ch.expertise.append(skill)
+            if ch.cls == "bard":
+                notes.append(f"Expertise: {titled(skill)}")
     notes += C.features_at(ch.cls, ch.level)
     while len(ch.metamagic) < ch.metamagic_count:
         ch.metamagic.append(_pick_metamagic(ch))
