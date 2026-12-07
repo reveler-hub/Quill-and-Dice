@@ -796,6 +796,9 @@ def _refresh(ch, short: bool) -> list[str]:
         else:
             continue
         back.append(name)
+    if ch.used.get("wholeness of body") and not short:
+        ch.used["wholeness of body"] = 0
+        back.append("wholeness of body")
     if ch.used.get("bardic inspiration") and (not short or ch.level >= 5):  # (Font of Inspiration: short rests too)
         ch.used["bardic inspiration"] = 0
         back.append("bardic inspiration")

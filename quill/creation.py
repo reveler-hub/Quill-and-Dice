@@ -34,6 +34,7 @@ CLASS_BLURBS = {
     "paladin": "a holy knight in heavy armor. Smites foes with radiant power and heals with a touch.",
     "sorcerer": "a born spellcaster with magic in the blood. Fewer spells, but bends them with Metamagic.",
     "bard": "a performer whose music is magic. Inspires friends, mocks foes, and is good at every skill.",
+    "monk": "a martial artist who fights unarmored with fists and feet. Fast, hard to hit, strikes many times.",
     "druid": "a nature priest who casts healing and wild magic, and can turn into a beast (a wolf, a bear...).",
 }
 SPECIES_BLURBS = {

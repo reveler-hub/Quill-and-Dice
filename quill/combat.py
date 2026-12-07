@@ -171,6 +171,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
                                         dex_mod=ch.initiative, is_player=True))
         surprised = " [dim](surprised!)[/dim]" if surprise == "player_surprised" else ""
         events.append(Event("roll", with_notes(f"🎲 [b]Initiative[/b] · {r.detail()}{surprised}", notes)))
+        events += _uncanny_metabolism(state, dice)
     if not joining:
         for i, comp in enumerate(c for c in state.companions if not c.down):
             ally = _ally_combatant(comp, i + 1)
@@ -854,6 +855,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         enc.reaction_used = True  # Uncanny Dodge
         dealt = [(a // 2, kind) for a, kind in dealt]
         events.append(info("   🌀 Uncanny Dodge! You twist away and halve the damage.", "PC used Uncanny Dodge"))
+    events += _deflect_attacks(state, dice, m, atk, dealt)
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
     events += actions.damage_player(state, dice, dealt, crit=crit)
@@ -1442,6 +1444,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
     target = (close or foes or [None])[0]
     name = target.name.lower() if target else "<enemy>"
     cunning = ch.cls == "rogue" and ch.level >= 2
+    monk_moves = ch.cls == "monk" and ch.level >= 2 and ch.martial_arts and not enc.bonus_used  # (free, as bonus)
     hurting = [a for a in enc.allies() if a.hp < a.hp_max and a.status in ("active", "down")]
     hurt = min(hurting, key=lambda a: a.hp).name.lower() if hurting else None  # an ally who needs healing
     offhand = None
@@ -1454,6 +1457,9 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
     first: list[str] = []  # (free, but only before the first attack)
     if ch.cls == "barbarian" and ch.level >= 2 and not enc.reckless and not enc.attack_action and close:
         first.append("/reckless (Advantage on your attacks, and on attacks against you)")
+    if (ch.cls == "monk" and ch.level >= 5 and ch.martial_arts and ch.uses_left("focus points") and close
+            and enc.once.get("stunning strike") != enc.turns_begun and enc.once.get("stun armed") != enc.turns_begun):
+        first.append("/feature stunning strike (1 Focus Point: your next hit can stun)")
     if (ch.subclass == "devotion" and ch.level >= 3 and "sacred weapon" not in ch.effects and close
             and ch.uses_left("channel divinity") and (not enc.action_used or enc.attack_action)):
         first.append("/feature sacred weapon (+" + str(max(1, ch.mod("CHA"))) + " to hit for 10 minutes)")
@@ -1481,7 +1487,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             action.append("/feature land's aid (2d6 necrotic around them, 2d6 healing)")
         action.append("/dodge")
         if not cunning:
-            action += ["/dash", "/disengage"] + ([] if hide_problem(state) else ["/hide"])
+            action += ([] if monk_moves else ["/dash", "/disengage"]) + ([] if hide_problem(state) else ["/hide"])
     if offhand and offhand[1]:
         action.append(offhand[0])
 
@@ -1502,6 +1508,19 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         if ch.cls == "sorcerer" and "innate sorcery" not in ch.effects and (
                 ch.uses_left("innate sorcery") or ch.level >= 7 and ch.uses_left("sorcery points") >= 2):
             bonus.append("/feature innate sorcery (+1 spell DC, Advantage on spell attacks)")
+        if ch.cls == "monk" and ch.martial_arts:
+            focus = ch.uses_left("focus points")
+            if close:
+                bonus.append(f"/feature martial arts {name} (an unarmed strike, 1d{ch.ma_die})")
+                if focus:
+                    bonus.append(f"/flurry {name} (1 Focus Point: {3 if ch.level >= 10 else 2} unarmed strikes)")
+            if focus:
+                bonus += ["/feature patient defense (1 Focus Point: Dodge and Disengage)",
+                          "/feature step of the wind (1 Focus Point: Dash and Disengage)"]
+            if monk_moves:
+                bonus += ["/dash", "/disengage"]
+        if ch.uses_left("wholeness of body") and ch.hp < ch.hp_max:
+            bonus.append("/feature wholeness of body")
         if ch.cls == "bard" and (ch.uses_left("bardic inspiration") or ch.level >= 5 and any(
                 ch.slots_left(lvl) for lvl in range(1, 10))):
             friend = next((c for c in state.companions if not c.inspired and not c.down), None)
@@ -1666,14 +1685,18 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     w = _weapon_stats(wname)
     props = w["props"]
     near = t.range == "close"
+    martial = ch.martial_arts and ch.monk_weapon(wname)  # Martial Arts: DEX if better, and the Martial Arts die
     if "ranged" in props:
         ab = "DEX"
-    elif "finesse" in props:
+    elif "finesse" in props or martial:
         ab = "DEX" if ch.mod("DEX") >= ch.mod("STR") else "STR"
     else:
         ab = "STR"
     bonus = _weapon_parts(ch, wname, w, ab)
     sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t)]
+    if "reeling" in t.flags:  # (a Stunning Strike it shrugged off: the next attack has Advantage)
+        del t.flags["reeling"]
+        sources.append(1)
     why = []
     if ch.armor_penalty(ab):
         sources.append(-1)
@@ -1725,13 +1748,18 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
 
     dmg_mod = (mod if add_mod or mod < 0 else 0) + w["magic"]
     parts = []
-    if w["damage"] == "1":  # unarmed strike: 1 + STR
+    if w["damage"] == "1" and martial:  # a monk's unarmed strike: the Martial Arts die
+        kind = _best_type(t, ["bludgeoning", "force"], "bludgeoning") if ch.level >= 6 else w["type"]  # Empowered
+        parts.append({"expr": f"1d{ch.ma_die}{signed(mod) if mod else ''}", "type": kind})
+    elif w["damage"] == "1":  # unarmed strike: 1 + STR
         parts.append({"expr": f"1{signed(ch.mod('STR'))}", "type": w["type"]})
     else:
         die = w["damage"]
         two_handed = "two-handed" in props or (w["base"] in E.VERSATILE and not ch.shield and not enc.light_attacked)
         if w["base"] in E.VERSATILE and two_handed:
             die = E.VERSATILE[w["base"]]
+        if martial and die.startswith("1d") and int(die[2:]) < ch.ma_die:  # the Martial Arts die, if bigger
+            die = f"1d{ch.ma_die}"
         gwf = 3 if ch.has_feat("great weapon fighting") and two_handed and not ranged else 0
         savage = ch.has_feat("savage attacker") and enc.once_per_turn("savage attacker")
         parts.append({"expr": f"{die}{signed(dmg_mod) if dmg_mod else ''}", "type": w["type"], "floor": gwf,
@@ -1762,6 +1790,10 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         events += _apply_cunning_strike(state, dice, t, cunning)
     if t.active and mastery:
         events += _mastery(state, dice, t, wname, mastery, ab, dealt)
+    if t.active and tag == "flurry" and ch.subclass == "open hand":
+        events += _open_hand(state, dice, t)
+    if t.active and ch.cls == "monk" and ch.level >= 5 and ch.monk_weapon(wname):
+        events += _stunning_strike(state, dice, t)
     if dealt:
         events += _hills_tumble(state, t)
     if mastery == "cleave" and cleave and not ranged and enc.once_per_turn("cleave"):
@@ -1907,6 +1939,226 @@ def paladin_channel(state: GameState, power: str) -> list[Event]:
     return [info("👁 [b]Divine Sense[/b]: for 10 minutes you sense any celestial, fiend or undead within 60 feet, "
                  "and places blessed or desecrated.", "PC uses Divine Sense: tell them where any celestials, fiends "
                  "or undead within 60 feet are (and consecrated or desecrated ground), for the next 10 minutes")]
+
+
+# ── Monk ────────────────────────────────────────────────────────────────────
+
+def _uncanny_metabolism(state: GameState, dice: Dice) -> list[Event]:
+    """Monk (level 2): on rolling initiative, once per long rest, regain all Focus Points and heal (Martial Arts die
+    + monk level)."""
+    ch = state.character
+    spent = ch.resource_max("focus points") - ch.uses_left("focus points")
+    if (ch.cls != "monk" or ch.level < 2 or not ch.uses_left("uncanny metabolism") or ch.hp <= 0
+            or (not spent and ch.hp >= ch.hp_max)):
+        return []
+    if actions.choose("🌀 Uncanny Metabolism", f"Use Uncanny Metabolism? You get your {spent} spent Focus Point"
+                      f"{'' if spent == 1 else 's'} back and heal 1d{ch.ma_die} + {ch.level}. (Once a day.)",
+                      ["Use it", "Save it"], default=0) != 0:
+        return []
+    ch.spend_use("uncanny metabolism")
+    ch.used["focus points"] = 0
+    r = dice.roll(f"1d{ch.ma_die}+{ch.level}")
+    return [Event("roll", f"🌀 [b]Uncanny Metabolism[/b]: your Focus Points are back · {r.detail()} HP",
+                  "PC uses Uncanny Metabolism (Focus Points restored)")] + actions.heal_player(state, r.total)
+
+
+def _spend_focus(state: GameState, what: str, n: int = 1) -> str | None:
+    """Spend Focus Points (a monk, level 2+, without armor or a shield). Returns an error, or None."""
+    ch = state.character
+    if ch.cls != "monk" or ch.level < 2:
+        return f"{what} is a monk feature (level 2)."
+    if not ch.martial_arts:
+        return f"{what} only works without armor or a shield."
+    if ch.uses_left("focus points") < n:
+        return f"{what} needs {n} Focus Point{'s' if n > 1 else ''}, and you have {ch.uses_left('focus points')}. " \
+               "A short rest brings them all back."
+    return None
+
+
+def martial_strikes(state: GameState, dice: Dice, target: str | None = None, flurry: bool = False) -> list[Event]:
+    """Martial Arts: an Unarmed Strike as a bonus action. Flurry of Blows (1 Focus Point): two strikes (three from
+    level 10), and with the Open Hand, each hit can topple, push or addle."""
+    ch, enc = state.character, state.encounter
+    if ch.cls != "monk" or not ch.martial_arts:
+        return [error("Martial Arts is a monk's, without armor or a shield.")]
+    if not enc:
+        return [error("You're not in combat.")]
+    if flurry:
+        err = _spend_focus(state, "Flurry of Blows")
+        if err:
+            return [error(err)]
+    t = _target(state, target)
+    if isinstance(t, Event):
+        return [t]
+    if t.range == "far":
+        return [error(f"{t.name} is out of reach. Move in first (/move {t.name.lower()}).")]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    events: list[Event] = []
+    if flurry:
+        ch.spend_use("focus points")
+        left = ch.uses_left("focus points")
+        events.append(info(f"👊 [b]Flurry of Blows![/b] [dim]({left} Focus Point{'' if left == 1 else 's'} left)[/dim]",
+                           "PC uses Flurry of Blows"))
+    for _ in range((3 if ch.level >= 10 else 2) if flurry else 1):
+        if not t.active:
+            t = next((e for e in enc.close_enemies() if e.active), None)
+            if not t:
+                break
+        t, more = _redirect(state, t)
+        events += more
+        enc.last_target = t.id
+        events += _resolve_player_attack(state, dice, t, "unarmed strike", False, tag="flurry" if flurry else "")
+    return events + _check_end(state)
+
+
+def monk_technique(state: GameState, kind: str) -> list[Event]:
+    """Patient Defense (Disengage and Dodge) or Step of the Wind (Disengage and Dash) for 1 Focus Point, as a
+    bonus action. (Without a point, /disengage or /dash is the free version.)"""
+    ch, enc = state.character, state.encounter
+    what = {"patient defense": "Patient Defense", "step of the wind": "Step of the Wind"}[kind]
+    if not enc:
+        return [error("That only matters in combat.")]
+    err = _spend_focus(state, what) or _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    ch.spend_use("focus points")
+    enc.disengaged = True
+    if kind == "patient defense":
+        enc.dodging = True
+        how = "you Disengage and Dodge: attacks against you have Disadvantage until your next turn, and moving " \
+              "away won't provoke"
+    else:
+        enc.moves_left += 1
+        how = "you Disengage and Dash: you can move once more, and moving away won't provoke"
+    return [info(f"💨 [b]{what}![/b] As a bonus action, {how}. [dim]({ch.uses_left('focus points')} Focus Points "
+                 "left)[/dim]", f"PC uses {what}")]
+
+
+def wholeness_of_body(state: GameState, dice: Dice) -> list[Event]:
+    """Warrior of the Open Hand (level 6): a bonus action to heal (Martial Arts die + WIS)."""
+    ch, enc = state.character, state.encounter
+    if ch.subclass != "open hand" or ch.level < 6:
+        return [error("Wholeness of Body is a Warrior of the Open Hand feature (monk level 6).")]
+    if not ch.uses_left("wholeness of body"):
+        return [error("No Wholeness of Body left. A long rest brings it back.")]
+    if ch.hp >= ch.hp_max:
+        return [error("You're already at full HP.")]
+    if enc:
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+    ch.spend_use("wholeness of body")
+    r = dice.roll(f"1d{ch.ma_die}{signed(ch.mod('WIS'))}")
+    return [Event("roll", f"🌿 [b]Wholeness of Body[/b] · {r.detail()}", "PC uses Wholeness of Body")] + \
+        actions.heal_player(state, max(1, r.total))
+
+
+def _open_hand(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
+    """Open Hand Technique: a Flurry of Blows hit can topple (DEX save or Prone), push (STR save or 15 feet away)
+    or addle it (no opportunity attacks until its turn)."""
+    ch = state.character
+    dc = 8 + ch.mod("WIS") + ch.prof
+    options = [f"Topple: DEX save or it falls Prone (DC {dc})", f"Push: STR save or it's pushed out of reach (DC {dc})",
+               "Addle: it can't make opportunity attacks until its turn", "Nothing"]
+    pick = actions.choose("✋ Open Hand Technique", f"Your Flurry of Blows hit {t.name}. Add a technique?", options,
+                          default=0)
+    if pick == 3:
+        return []
+    if pick == 2:
+        t.reaction_used = True
+        return [Event("combat", f"   ✋ Addled: {t.name} can't make opportunity attacks until its turn.",
+                      f"{t.name} is addled (no opportunity attacks)")]
+    ev, ok = _monster_save(dice, t, "DEX" if pick == 0 else "STR", dc)
+    events = [ev]
+    if ok:
+        return events
+    if pick == 0 and _add_condition(t, "prone"):
+        events.append(Event("combat", f"   ✋ [#e0af68]{t.name} is knocked Prone.[/]", f"{t.name} is prone"))
+    elif pick == 1 and t.range == "close":
+        t.range = "far"
+        events.append(Event("combat", f"   ✋ {t.name} is thrown back 15 feet, out of your reach.", f"{t.name} pushed"))
+    return events
+
+
+def _stunning_strike(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
+    """Monk (level 5): once a turn, after a hit with a monk weapon or an unarmed strike, 1 Focus Point: CON save or
+    Stunned until the start of your next turn; on a success, its next attacker has Advantage."""
+    ch, enc = state.character, state.encounter
+    if (not enc.is_player_turn or enc.once.get("stunning strike") == enc.turns_begun or not ch.martial_arts
+            or not ch.uses_left("focus points") or "stunned" in t.conditions or "stunned" in t.condition_immune):
+        return []
+    dc = 8 + ch.mod("WIS") + ch.prof
+    left = ch.uses_left("focus points")
+    armed = enc.once.get("stun armed") == enc.turns_begun  # (/feature stunning strike, or the GM, beforehand)
+    if not armed and actions.choose("💫 Stunning Strike", f"You hit {t.name}. Spend a Focus Point ({left} left) on a Stunning "
+                      f"Strike? It makes a CON save (DC {dc}) or is Stunned until your next turn: it can't act, and "
+                      "attacks against it have Advantage.", ["Stunning Strike", "Not now"], default=1) != 0:
+        return []
+    enc.once_per_turn("stunning strike")
+    ch.spend_use("focus points")
+    ev, ok = _monster_save(dice, t, "CON", dc)
+    events = [Event("info", "   💫 [b]Stunning Strike![/b]", "PC uses Stunning Strike"), ev]
+    if ok:
+        _flag(state, t, "reeling", "start")
+        events.append(Event("combat", f"   {t.name} reels: the next attack against it has Advantage.",
+                            f"{t.name} shrugs off the stun (next attack against it has advantage)"))
+    elif _add_condition(t, "stunned", 1):
+        events.append(Event("combat", f"   [#e0af68]{t.name} is Stunned until your next turn![/]", f"{t.name} stunned"))
+        if _holding(state, t):
+            events += actions.release_grapple(state)
+    return events
+
+
+def arm_stunning_strike(state: GameState) -> list[Event]:
+    """Say beforehand that your next monk hit this turn is a Stunning Strike (the app otherwise asks after a hit)."""
+    ch, enc = state.character, state.encounter
+    if ch.cls != "monk" or ch.level < 5:
+        return [error("Stunning Strike is a monk feature (level 5).")]
+    if not enc or not enc.is_player_turn:
+        return [error("You can use Stunning Strike on your turn in a fight.")]
+    err = _spend_focus(state, "Stunning Strike")
+    if err:
+        return [error(err)]
+    if enc.once.get("stunning strike") == enc.turns_begun:
+        return [error("You've already used Stunning Strike this turn.")]
+    enc.once["stun armed"] = enc.turns_begun
+    return [info("💫 Your next hit this turn will be a Stunning Strike (1 Focus Point).",
+                 "PC readies a Stunning Strike: call player_attack; a hit uses it")]
+
+
+def _deflect_attacks(state: GameState, dice: Dice, m: Combatant, atk: dict, dealt: list) -> list[Event]:
+    """Monk (level 3): a reaction when a bludgeoning, piercing or slashing attack hits: 1d10 + DEX + monk level less
+    damage. If that brings it to 0, 1 Focus Point redirects it: 2 Martial Arts dice + DEX (DEX save)."""
+    ch, enc = state.character, state.encounter
+    kinds = {kind for _, kind in dealt}
+    if (ch.cls != "monk" or ch.level < 3 or enc.reaction_used or rules.cannot_act(ch.conditions) or ch.hp <= 0
+            or not kinds & {"bludgeoning", "piercing", "slashing"} or not sum(a for a, _ in dealt)):
+        return []
+    enc.reaction_used = True
+    r = dice.roll(f"1d10+{ch.mod('DEX') + ch.level}")
+    cut = r.total
+    for i, (a, kind) in enumerate(dealt):
+        take = min(a, cut)
+        dealt[i] = (a - take, kind)
+        cut -= take
+    events = [Event("roll", f"   🖐 [b]Deflect Attacks[/b] · {r.detail()} less damage", "PC uses Deflect Attacks")]
+    if sum(a for a, _ in dealt) or not ch.uses_left("focus points") or not m.active or not ch.martial_arts:
+        return events
+    dc = 8 + ch.mod("WIS") + ch.prof
+    if actions.choose("🖐 Deflect Attacks", f"You caught all of {m.name}'s {atk['name']}! Spend a Focus Point "
+                      f"({ch.uses_left('focus points')} left) to send it back? {m.name} makes a DEX save (DC {dc}) or "
+                      f"takes 2d{ch.ma_die}{signed(ch.mod('DEX'))}.", ["Send it back", "Not now"], default=1) != 0:
+        return events
+    ch.spend_use("focus points")
+    ev, ok = _monster_save(dice, m, "DEX", dc)
+    events.append(ev)
+    if not ok:
+        back = dice.roll(f"2d{ch.ma_die}{signed(ch.mod('DEX'))}")
+        events.append(Event("roll", f"   🖐 You send it back · {back.detail()} {atk['type']}"))
+        events += damage_monster(state, dice, m, {atk["type"]: max(0, back.total)})
+    return events
 
 
 # ── Druid ───────────────────────────────────────────────────────────────────
@@ -2453,12 +2705,15 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
     if not enc:
         return [error("That only matters in combat.")]
     cunning = ch.cls == "rogue" and ch.level >= 2 and not enc.bonus_used  # Cunning Action
+    focus = (ch.cls == "monk" and ch.level >= 2 and ch.martial_arts and not enc.bonus_used
+             and kind in ("dash", "disengage"))  # Step of the Wind and Patient Defense, without a Focus Point
 
     if kind in ("dash", "disengage", "hide"):
-        err = _spend(state, "bonus" if cunning else "action")
+        err = _spend(state, "bonus" if cunning or focus else "action")
         if err:
             return [error(err)]
-        how = " as a bonus action (Cunning Action)" if cunning else ""
+        how = " as a bonus action (Cunning Action)" if cunning else (
+            f" as a bonus action ({'Step of the Wind' if kind == 'dash' else 'Patient Defense'})" if focus else "")
         if kind == "dash":
             enc.moves_left += 1
             return [info(f"💨 You Dash{how}: you can move once more this turn.", "PC dashes")]

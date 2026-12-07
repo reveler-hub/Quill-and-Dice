@@ -184,7 +184,9 @@ TOOLS: list[dict] = [
                        "(sorcerer's Font of Magic: amount is the slot level), wild_shape (druid, a bonus action: "
                        "target is the beast, e.g. wolf; 'end' to change back), lands_aid (Circle of the Land druid: "
                        "target the enemies, comma-separated; it heals the player), bardic_inspiration (bard, a bonus "
-                       "action: target a companion or an NPC they're helping; never the player), "
+                       "action: target a companion or an NPC they're helping; never the player), martial_arts (monk: "
+                       "an unarmed strike as a bonus action), flurry_of_blows, patient_defense, step_of_the_wind, "
+                       "stunning_strike (monk: before player_attack; a hit uses it), wholeness_of_body, "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
                        "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
@@ -195,7 +197,9 @@ TOOLS: list[dict] = [
                                                   "rage", "reckless_attack", "divine_smite", "lay_on_hands",
                                                   "sacred_weapon", "divine_sense", "innate_sorcery",
                                                   "slot_to_points", "points_to_slot", "wild_shape", "lands_aid",
-                                                  "bardic_inspiration"]},
+                                                  "bardic_inspiration", "martial_arts", "flurry_of_blows",
+                                                  "patient_defense", "step_of_the_wind", "stunning_strike",
+                                                  "wholeness_of_body"]},
             "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for "
                                                         "divine_spark; companion for lay_on_hands; the beast for "
                                                         "wild_shape; enemies for lands_aid; who gets bardic_inspiration."},
@@ -989,6 +993,14 @@ def _player_action(state, dice, a):
         return combat.paladin_channel(state, act)
     if act == "innate sorcery":
         return combat.innate_sorcery(state)
+    if act in ("martial arts", "flurry of blows"):
+        return combat.martial_strikes(state, dice, a.get("target"), flurry=act == "flurry of blows")
+    if act in ("patient defense", "step of the wind"):
+        return combat.monk_technique(state, act)
+    if act == "stunning strike":
+        return combat.arm_stunning_strike(state)
+    if act == "wholeness of body":
+        return combat.wholeness_of_body(state, dice)
     if act == "bardic inspiration":
         return combat.bardic_inspiration(state, dice, a.get("target"))
     if act == "wild shape":

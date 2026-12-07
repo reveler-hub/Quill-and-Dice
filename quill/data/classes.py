@@ -202,6 +202,27 @@ CLASSES: dict[str, dict] = {
                      12: ["Ability Score Improvement"], 14: ["Lore: Peerless Skill"], 16: ["Ability Score Improvement"],
                      18: ["Superior Inspiration"], 19: ["Epic Boon"], 20: ["Words of Creation"]},
     },
+    "monk": {
+        "hit_die": 8, "hp_per_level": 5, "primary": "DEX", "saves": ["STR", "DEX"],
+        "weapons": ["simple", "martial-light"], "armor": [], "spell_ability": None, "caster": None,
+        "skill_choices": ["acrobatics", "athletics", "history", "insight", "religion", "stealth"],
+        "skills": ["acrobatics", "insight"],
+        "extra_attack": {5: 2}, "masteries": {}, "subclass": "open hand",
+        "kit": {"armor": None, "shield": False, "weapon": "spear", "gold": 11,
+                "items": [("spear", 1), ("dagger", 5), ("flute", 1)] + EXPLORERS_PACK},
+        "spells": [],
+        "features": {1: ["Martial Arts", "Unarmored Defense"],
+                     2: ["Monk's Focus (Flurry of Blows, Patient Defense, Step of the Wind)", "Unarmored Movement",
+                         "Uncanny Metabolism"],
+                     3: ["Deflect Attacks", "Open Hand: Open Hand Technique"], 4: ["Ability Score Improvement",
+                                                                                   "Slow Fall"],
+                     5: ["Extra Attack", "Stunning Strike"], 6: ["Empowered Strikes", "Open Hand: Wholeness of Body"],
+                     7: ["Evasion"], 8: ["Ability Score Improvement"], 9: ["Acrobatic Movement"],
+                     10: ["Heightened Focus", "Self-Restoration"], 11: ["Open Hand: Fleet Step"],
+                     12: ["Ability Score Improvement"], 13: ["Deflect Energy"], 14: ["Disciplined Survivor"],
+                     15: ["Perfect Focus"], 16: ["Ability Score Improvement"], 17: ["Open Hand: Quivering Palm"],
+                     18: ["Superior Defense"], 19: ["Epic Boon"], 20: ["Body and Mind"]},
+    },
     "druid": {
         "hit_die": 8, "hp_per_level": 5, "primary": "WIS", "saves": ["INT", "WIS"],
         "weapons": ["simple"], "armor": ["light", "shield"],
@@ -279,7 +300,7 @@ PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "surv
 
 SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain",
               "berserker": "Path of the Berserker", "devotion": "Oath of Devotion", "draconic": "Draconic Sorcery",
-              "land": "Circle of the Land", "lore": "College of Lore"}
+              "land": "Circle of the Land", "lore": "College of Lore", "open hand": "Warrior of the Open Hand"}
 
 # Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {
@@ -345,6 +366,8 @@ RESOURCES = {
     "innate sorcery": ({"sorcerer": {1: 2}}, "long"),
     "sorcerous restoration": ({"sorcerer": {5: 1}}, "long"),  # once a day, a short rest brings back some points
     "wild shape":     ({"druid": {2: 2, 6: 3, 17: 4}}, "short1"),
+    "focus points":   ({"monk": {lvl: lvl for lvl in range(2, 21)}}, "short"),
+    "uncanny metabolism": ({"monk": {2: 1}}, "long"),
     "natural recovery": ({"druid": {6: 1}}, "long"),  # Circle of the Land: slots back on a short rest
 }
 

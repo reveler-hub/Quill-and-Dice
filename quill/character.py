@@ -144,6 +144,8 @@ class Character:
             ac = (13 if "mage armor" in self.effects else 10) + dex
             if self.cls == "barbarian":  # Unarmored Defense (a shield still counts)
                 ac = max(ac, 10 + dex + self.mod("CON"))
+            if self.cls == "monk" and not self.shield:  # Unarmored Defense
+                ac = max(ac, 10 + dex + self.mod("WIS"))
             if self.subclass == "draconic" and self.level >= 3:  # Draconic Resilience
                 ac = max(ac, 10 + dex + self.mod("CHA"))
         if "shield spell" in self.effects:
@@ -315,8 +317,9 @@ class Character:
             return weapon in self.weapon_profs
         if data["base"] in self.weapon_profs or data["cat"] in self.weapon_profs:
             return True
-        return (data["cat"] == "martial" and "martial-finesse-or-light" in self.weapon_profs
-                and bool({"finesse", "light"} & set(data["props"])))
+        return data["cat"] == "martial" and (
+            "martial-finesse-or-light" in self.weapon_profs and bool({"finesse", "light"} & set(data["props"]))
+            or "martial-light" in self.weapon_profs and "light" in data["props"])
 
     def has_mastery(self, weapon: str) -> bool:
         data = E.weapon(weapon)
@@ -377,6 +380,8 @@ class Character:
             return C.resource_max(name, self.cls, self.level)
         if name == "bardic inspiration":
             return max(1, self.mod("CHA")) if self.cls == "bard" else 0
+        if name == "wholeness of body":
+            return max(1, self.mod("WIS")) if self.subclass == "open hand" and self.level >= 6 else 0
         sp = self.species_data
         if name == "relentless endurance":
             return 1 if sp.get("relentless") else 0
@@ -402,12 +407,30 @@ class Character:
         return True
 
     @property
+    def martial_arts(self) -> bool:
+        """A monk without armor or a shield: Martial Arts, Unarmored Movement and their focus techniques work."""
+        return self.cls == "monk" and not self.armor and not self.shield
+
+    @property
+    def ma_die(self) -> int:
+        """The Martial Arts die: a d6, a d8 at level 5, a d10 at 11 and a d12 at 17."""
+        return 6 if self.level < 5 else 8 if self.level < 11 else 10 if self.level < 17 else 12
+
+    def monk_weapon(self, wname: str) -> bool:
+        """An Unarmed Strike, a Simple melee weapon or a Martial melee weapon with the Light property."""
+        if wname == "unarmed strike":
+            return True
+        w = E.weapon(wname)
+        return bool(w) and "ranged" not in w["props"] and (w["cat"] == "simple" or "light" in w["props"])
+
+    @property
     def inspiration_die(self) -> int:
         """The Bardic Inspiration die: a d6, a d8 at level 5, a d10 at 10 and a d12 at 15."""
         return 6 if self.level < 5 else 8 if self.level < 10 else 10 if self.level < 15 else 12
 
     RESOURCE_NAMES = ("bardic inspiration", "rage", "lay on hands", "divine smite (free)", "sorcery points", "innate sorcery",
-                      "sorcerous restoration", "wild shape", "natural recovery", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
+                      "sorcerous restoration", "wild shape", "natural recovery", "focus points",
+                      "uncanny metabolism", "wholeness of body", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
                       "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
 
     def resources(self) -> list[tuple[str, int, int]]:
@@ -488,6 +511,9 @@ class Character:
             return self.form_data["speed"]
         if self.cls == "barbarian" and self.level >= 5 and not heavy:  # Fast Movement
             base += 10
+        if self.martial_arts and self.level >= 2:  # Unarmored Movement
+            base += 10 if self.level < 6 else 15 if self.level < 10 else 20 if self.level < 14 else 25 \
+                if self.level < 18 else 30
         return base - 10 if need and self.abilities["STR"] < need else base
 
     @property
@@ -886,6 +912,15 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
          "abilities": {"STR": 8, "DEX": 14, "CON": 13, "INT": 10, "WIS": 12, "CHA": 15},
          "skills": ["performance", "persuasion", "deception"], "species_skill": "perception",
          "expertise": ["performance", "persuasion"]},
+    ),
+    "monk": (
+        "Kestra Vane",
+        ("Human monk. Fights with fists and feet, fast and hard to pin down: a flurry of blows, a stunning strike, "
+         "and catching arrows out of the air."),
+        {"pronouns": "she/her",
+         "species": "human", "background": "criminal", "background_bonus": {"DEX": 2, "CON": 1},
+         "abilities": {"STR": 10, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 12},
+         "skills": ["acrobatics", "insight"], "species_skill": "perception"},
     ),
     "druid": (
         "Fen Thornwhistle",

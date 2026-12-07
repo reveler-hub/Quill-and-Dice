@@ -78,6 +78,7 @@ HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "
   [b #7aa2f7]/feature lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
   [b #7aa2f7]/cast quickened fire bolt at goblin[/]  sorcerer: Metamagic [dim](/feature lists yours)[/dim]
   [b #7aa2f7]/font slot 1[/]  [b #7aa2f7]/font make 2[/]   sorcerer: a slot into sorcery points, or points into a slot
+  [b #7aa2f7]/flurry goblin[/]          monk: Flurry of Blows [dim](a Focus Point: two unarmed strikes, bonus action)[/dim]
   [b #7aa2f7]/inspire mara[/]           bard: Bardic Inspiration for a companion [dim](bonus action)[/dim]
   [b #7aa2f7]/feature wild shape wolf[/]  druid: become a beast [dim](…wild shape end to change back)[/dim]
   [b #7aa2f7]/land polar[/]            Circle of the Land druid: choose your land after a long rest
@@ -356,6 +357,10 @@ FEATURES = {
     "wild shape": ("wild shape", None), "shape": ("wild shape", None), "land's aid": ("lands aid", None),
     "lands aid": ("lands aid", None),
     "bardic inspiration": ("bardic", None), "inspire": ("bardic", None),
+    "martial arts": ("martial arts", None), "flurry of blows": ("flurry", None), "flurry": ("flurry", None),
+    "patient defense": ("technique", "patient defense"), "step of the wind": ("technique", "step of the wind"),
+    "wholeness of body": ("wholeness", None), "wholeness": ("wholeness", None),
+    "stunning strike": ("stun", None), "stun": ("stun", None),
 }
 
 
@@ -369,6 +374,10 @@ def c_feature(state, dice, arg):
             have.append("Steady Aim (bonus action)")
         if ch.cls == "barbarian" and ch.level >= 2:
             have.append("Reckless Attack (before your first attack)")
+        if ch.cls == "monk":
+            have.append(f"Martial Arts (d{ch.ma_die}; an unarmed strike as a bonus action)")
+            if ch.level >= 3:
+                have.append("Deflect Attacks (automatic: your reaction when a weapon hits you)")
         if ch.subclass == "lore":
             have.append(f"Cutting Words (a reaction when you're hit: the app asks; d{ch.inspiration_die})")
         if ch.cls == "druid" and ch.level >= 2:
@@ -381,7 +390,8 @@ def c_feature(state, dice, arg):
     key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
     if not key:
         return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, lay on hands, sacred weapon, divine "
-                              "sense, wild shape, land's aid, innate sorcery, bardic inspiration, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
+                              "sense, wild shape, land's aid, innate sorcery, bardic inspiration, flurry, patient "
+                              "defense, step of the wind, stunning strike, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
                               "undead or preserve life.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
@@ -400,6 +410,14 @@ def c_feature(state, dice, arg):
         return c_smite(state, dice, rest or "")
     if kind == "innate sorcery":
         return _combat_outcome(state, combat.innate_sorcery(state))
+    if kind in ("martial arts", "flurry"):
+        return _combat_outcome(state, combat.martial_strikes(state, dice, rest, flurry=kind == "flurry"))
+    if kind == "technique":
+        return _combat_outcome(state, combat.monk_technique(state, power))
+    if kind == "wholeness":
+        return _combat_outcome(state, combat.wholeness_of_body(state, dice))
+    if kind == "stun":
+        return _combat_outcome(state, combat.arm_stunning_strike(state))
     if kind == "bardic":
         return _combat_outcome(state, combat.bardic_inspiration(state, dice, rest))
     if kind == "wild shape":
@@ -462,6 +480,11 @@ def c_font(state, dice, arg):
                               f"turns points into a slot (a bonus action) — {costs or 'none yet'}.")])
     mode = "points" if "make" in words or words[0] == "points" else "slot"
     return _combat_outcome(state, combat.font_of_magic(state, mode, level))
+
+
+def c_flurry(state, dice, arg):
+    """Monk: Flurry of Blows, two unarmed strikes for a Focus Point (a bonus action)."""
+    return _combat_outcome(state, combat.martial_strikes(state, dice, arg.strip() or None, flurry=True))
 
 
 def c_land(state, dice, arg):
@@ -751,7 +774,7 @@ COMMANDS = {
     "spells": c_spells, "people": c_people, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
-    "reckless": c_reckless, "smite": c_smite, "font": c_font, "land": c_land,
+    "reckless": c_reckless, "smite": c_smite, "font": c_font, "land": c_land, "flurry": c_flurry,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "copy": c_copy, "settings": c_settings,
 }
