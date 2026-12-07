@@ -665,6 +665,7 @@ def c_spells(state, dice, arg):
     note = spellbook.learn_note(ch) if ch.cls in S.CLASS_SPELLS else ""
     if note:
         lines.append(f"\n[#e0af68]📖 {note}[/]")
+    lines.append("\n[dim]/features has special character based ones you can also use.[/dim]")
     return Outcome([Event("system", "\n".join(lines))])
 
 

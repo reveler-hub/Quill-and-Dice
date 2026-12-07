@@ -104,3 +104,8 @@ def test_features_uses_a_power_by_name():
     s.character.slots_used[1] = 2
     events = commands.handle(s, Recording(), "/features magical cunning").events
     assert "Magical Cunning" in plain(events) and s.character.slots_left(2) == 1
+
+
+def test_spells_points_to_features():
+    text = plain(commands.handle(GameState(premade("cleric"), location="x"), Recording(), "/spells").events)
+    assert text.endswith("/features has special character based ones you can also use.")
