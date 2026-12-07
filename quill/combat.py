@@ -208,13 +208,14 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
     return events
 
 
-MARK_AWAY = "away"  # ch.marked when Hunter's Mark is on a creature that left the fight alive
+MARK_AWAY = "away"  # ch.marked when Hunter's Mark (or Hex) is on a creature that left the fight alive
+MARKS = {"hunter's mark": "force", "hex": "necrotic"}  # spells that mark one foe for extra damage on every hit
 
 
 def mark_can_move(state: GameState) -> bool:
     """Hunter's Mark moves to a new target for free only once the marked creature drops to 0 HP (2024)."""
     ch, enc = state.character, state.encounter
-    if ch.concentration != "hunter's mark" or ch.marked == MARK_AWAY:
+    if ch.concentration not in MARKS or ch.marked == MARK_AWAY:
         return False
     marked = enc.get(ch.marked) if enc and ch.marked else None
     return not ch.marked or marked is not None and marked.hp <= 0
@@ -1228,6 +1229,11 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     if m.hp == 0:
         m.status = "dead"
         events.append(Event("combat", f"[b #9ece6a]☠ {m.name} falls![/]", f"{m.name} is defeated"))
+        ch = state.character
+        enc = state.encounter
+        if (ch.subclass == "fiend" and ch.level >= 3 and ch.hp > 0 and not m.ally and enc
+                and (enc.is_player_turn or m.range == "close")):  # Dark One's Blessing
+            events += actions.gain_temp_hp(state, max(1, ch.mod("CHA") + ch.level), "Dark One's Blessing")
         npc = state.person(m.person) if m.person else None
         if npc:
             npc.dead = True
@@ -1247,8 +1253,9 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     events = []
     if _holding(state, m):
         events += actions.release_grapple(state)
-    if ch.marked == m.id and ch.concentration == "hunter's mark":
-        events.append(info("[dim]Your Hunter's Mark can move to a new target: /cast hunter's mark at <enemy> "
+    if ch.marked == m.id and ch.concentration in MARKS:
+        events.append(info(f"[dim]Your {titled(ch.concentration)} can move to a new target: /cast "
+                           f"{ch.concentration} at <enemy> "
                            "(a bonus action, no slot).[/dim]"))
     return events
 
@@ -1494,7 +1501,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
     bonus: list[str] = []
     if not enc.bonus_used:
         if ch.marked and target and mark_can_move(state):
-            bonus.append(f"/cast hunter's mark at {name} (move your mark, free)")
+            bonus.append(f"/cast {ch.concentration} at {name} (move it, free)")
         bonus += [_cast_hint(s, name, hurt) for s in _castable(state, "bonus")]
         bonus += [_scroll_hint(item, key, name, hurt) for item, key in _readable_scrolls(ch, "bonus")]
         if offhand and not offhand[1]:
@@ -1567,14 +1574,15 @@ def _castable(state: GameState, time: str) -> list[str]:
         return out
     for key in ch.spells:
         sp = S.SPELLS.get(key)
-        if not sp or sp["time"] != time or (key == "hunter's mark" and ch.concentration == key) or sp["kind"] == "smite":
+        if not sp or sp["time"] != time or (key in MARKS and ch.concentration == key) or sp["kind"] == "smite":
             continue  # (Divine Smite: the app asks when a melee attack hits)
         if sp["level"] == 0 or (key == "spiritual weapon" and ch.concentration == key):
             out.append(key)
             continue
         free = ((key == "hunter's mark" and ch.cls == "ranger" and ch.uses_left("favored enemy"))
                 or (key in ch.species_spells and ch.uses_left(f"{key} (free)"))
-                or (_initiate_spell(ch) == key and ch.uses_left("magic initiate")))
+                or (_initiate_spell(ch) == key and ch.uses_left("magic initiate"))
+                or any(C.INVOCATION_SPELLS.get(i) == key for i in ch.invocations))
         slot = not (enc and enc.slot_spell_cast) and any(ch.slots_left(lvl) for lvl in range(sp["level"], 10))
         if free or slot:
             out.append(key)
@@ -1939,6 +1947,29 @@ def paladin_channel(state: GameState, power: str) -> list[Event]:
     return [info("👁 [b]Divine Sense[/b]: for 10 minutes you sense any celestial, fiend or undead within 60 feet, "
                  "and places blessed or desecrated.", "PC uses Divine Sense: tell them where any celestials, fiends "
                  "or undead within 60 feet are (and consecrated or desecrated ground), for the next 10 minutes")]
+
+
+# ── Warlock ─────────────────────────────────────────────────────────────────
+
+def magical_cunning(state: GameState) -> list[Event]:
+    """Warlock (level 2): a 1-minute rite to get back half your Pact Magic slots (rounded up), once per long rest."""
+    ch = state.character
+    if ch.cls != "warlock" or ch.level < 2:
+        return [error("Magical Cunning is a warlock feature (level 2).")]
+    if state.encounter:
+        return [error("Magical Cunning is a rite that takes a minute: not in the middle of a fight.")]
+    if not ch.uses_left("magical cunning"):
+        return [error("You've used Magical Cunning today. A short rest brings all your Pact Magic slots back.")]
+    lvl = max(i + 1 for i, n in enumerate(ch.slots_max) if n)
+    spent = ch.slots_used[lvl - 1]
+    if not spent:
+        return [error("Your Pact Magic slots are all there already.")]
+    back = min(spent, (ch.slots_max[lvl - 1] + 1) // 2)
+    ch.spend_use("magical cunning")
+    ch.slots_used[lvl - 1] -= back
+    state.advance(1)
+    return [info(f"👁 [b]Magical Cunning[/b]: a minute's whispered rite, and {back} level {lvl} Pact Magic slot"
+                 f"{'s come' if back > 1 else ' comes'} back.", f"PC uses Magical Cunning: {back} slot(s) back")]
 
 
 # ── Monk ────────────────────────────────────────────────────────────────────
@@ -2393,9 +2424,9 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
     """Extra damage that rides on a hit: Hunter's Mark, Colossus Slayer, Sneak Attack, Giant Ancestry."""
     ch, enc = state.character, state.encounter
     parts = []
-    if ch.marked == t.id:
+    if ch.marked == t.id and ch.concentration in MARKS:
         die = "1d10" if ch.cls == "ranger" and ch.level >= 20 else "1d6"
-        parts.append({"expr": die, "type": "force", "label": "hunter's mark"})
+        parts.append({"expr": die, "type": MARKS[ch.concentration], "label": ch.concentration})
     if not weapon:
         return parts
     if ch.cls == "paladin" and ch.level >= 11 and t.range == "close" and "ranged" not in w["props"]:
@@ -3247,11 +3278,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if what != "skill":
             return [error(f"Pick a skill for {titled(key)}, e.g. /cast {key} stealth.")]
         targets = None
-    moving_mark = key == "hunter's mark" and mark_can_move(state)  # free, once its target has dropped (2024)
-    if key == "hunter's mark" and ch.concentration == key and not moving_mark:
+    moving_mark = key in MARKS and ch.concentration == key and mark_can_move(state)  # free once its target drops
+    if key in MARKS and ch.concentration == key and not moving_mark:
         marked = enc.get(ch.marked) if enc and ch.marked else None
         if marked and marked.active:
-            return [error(f"Your Hunter's Mark is still on {marked.name}. It can move to a new target once "
+            return [error(f"Your {titled(key)} is still on {marked.name}. It can move to a new target once "
                           f"{marked.name} drops.")]
         # its target got away alive: casting it again is a new casting, with a new slot
     again = key == "spiritual weapon" and ch.concentration == key  # the weapon attacks again: no slot
@@ -3279,6 +3310,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error(f"You've used your free casting of {titled(key)}. It comes back after a long rest.")]
     elif not slot and ch.uses_left("magic initiate") and _initiate_spell(ch) == key:
         slot, free = 0, "magic initiate"
+    elif not slot and any(C.INVOCATION_SPELLS.get(i) == key for i in ch.invocations):
+        slot, free = 0, next(i for i in ch.invocations if C.INVOCATION_SPELLS.get(i) == key)
     else:
         slot = slot or next((lvl for lvl in range(sp["level"], 10) if ch.slots_left(lvl) > 0), sp["level"])
         if slot < sp["level"]:
@@ -3414,6 +3447,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     potent = ch.subclass == "evoker" and ch.level >= 3 and sp["level"] == 0
     if kind == "attack":
         rays = sp.get("rays", 1) + (extra_levels if sp.get("rays") else 0)
+        if sp.get("beams"):  # Eldritch Blast: more beams, not more dice
+            rays = 1 + (ch.level >= 5) + (ch.level >= 11) + (ch.level >= 17)
+            if "agonizing blast" in ch.invocations:
+                sp["add_mod"] = True
         for i in range(rays):
             t = chosen[i % len(chosen)]
             if not t.active:
@@ -3422,7 +3459,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     break
                 t = alive[0]
             if rays > 1:
-                events.append(Event("combat", f"   [dim]Ray {i + 1} of {rays}[/dim]"))
+                events.append(Event("combat", f"   [dim]{'Beam' if sp.get('beams') else 'Ray'} {i + 1} of {rays}[/dim]"))
             events += _spell_attack(state, dice, key, sp, t, attack_parts, extra_levels, potent)
     elif kind == "save":
         dmg = dice.roll(_scaled(sp, ch.level, extra_levels)) if sp.get("damage") else None
@@ -3525,10 +3562,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         else:
             events += heal_ally(state, patient, amount) if patient else actions.heal_player(state, amount)
     elif kind == "buff":
-        if key == "hunter's mark":
+        if key in MARKS:
             t = chosen[0]
             ch.marked = t.id
-            events.append(info(f"   🎯 {t.name} is marked: +1d6 force damage whenever you hit it.", f"{t.name} marked"))
+            events.append(info(f"   🎯 {t.name} is {'cursed' if key == 'hex' else 'marked'}: +1d6 {MARKS[key]} damage "
+                               "whenever you hit it.", f"{t.name} {'hexed (Disadvantage on STR checks)' if key == 'hex' else 'marked'}"))
             if ch.subclass == "hunter" and ch.level >= 3:  # Hunter's Lore
                 lore = [f"{k}: {', '.join(v)}" for k, v in (("immune", t.immune), ("resists", t.resist),
                                                              ("vulnerable", t.vulnerable)) if v]
@@ -3589,6 +3627,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         events += actions.set_condition(state, cure, False)
     elif kind == "temphp":
         r = dice.roll(sp["heal"])
+        if free == "fiendish vigor":  # the highest number on the dice
+            r = dice.roll(re.sub(r"(\d+)d(\d+)", lambda g: str(int(g.group(1)) * int(g.group(2))), sp["heal"]))
         amount = r.total + sp.get("upcast", 0) * extra_levels
         events.append(Event("roll", f"   🎲 Temporary HP · {r.detail()}" + (f" +{amount - r.total}" if amount > r.total
                                                                            else "")))
@@ -3661,6 +3701,13 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
             _flag(state, t, "slowed", "start")
             events.append(Event("combat", f"   🐌 {t.name}'s speed drops by 10 feet until your next turn.",
                                 f"{t.name} slowed"))
+        if (sp.get("beams") and "repelling blast" in ch.invocations and t.active and t.range == "close"
+                and t.size not in ("huge", "gargantuan")):
+            t.range = "far"
+            events.append(Event("combat", f"   💨 Repelling Blast: {t.name} is thrown 10 feet back, out of your reach.",
+                                f"{t.name} pushed away"))
+            if _holding(state, t):
+                events += actions.release_grapple(state)
         if key == "shocking grasp" and t.active:
             t.reaction_used = True
             events.append(Event("combat", f"   ⚡ {t.name} can't make opportunity attacks until its turn.",
@@ -3817,7 +3864,7 @@ def _scaled(sp: dict, char_level: int, extra_levels: int) -> str:
     """Spell damage dice after cantrip scaling and upcasting."""
     m = re.fullmatch(r"(\d+)d(\d+)(.*)", sp["damage"])
     count, sides, rest = int(m.group(1)), int(m.group(2)), m.group(3)
-    if sp.get("level") == 0:
+    if sp.get("level") == 0 and not sp.get("beams"):
         count *= 1 + (char_level >= 5) + (char_level >= 11) + (char_level >= 17)
     if extra_levels and sp.get("upcast"):
         um = re.fullmatch(r"(\d+)d(\d+)", sp["upcast"])

@@ -361,6 +361,7 @@ FEATURES = {
     "patient defense": ("technique", "patient defense"), "step of the wind": ("technique", "step of the wind"),
     "wholeness of body": ("wholeness", None), "wholeness": ("wholeness", None),
     "stunning strike": ("stun", None), "stun": ("stun", None),
+    "magical cunning": ("cunning rite", None),
 }
 
 
@@ -374,6 +375,7 @@ def c_feature(state, dice, arg):
             have.append("Steady Aim (bonus action)")
         if ch.cls == "barbarian" and ch.level >= 2:
             have.append("Reckless Attack (before your first attack)")
+        have += [f"{titled(i)} ({C.INVOCATIONS[i][1]})" for i in ch.invocations]
         if ch.cls == "monk":
             have.append(f"Martial Arts (d{ch.ma_die}; an unarmed strike as a bonus action)")
             if ch.level >= 3:
@@ -391,7 +393,7 @@ def c_feature(state, dice, arg):
     if not key:
         return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, lay on hands, sacred weapon, divine "
                               "sense, wild shape, land's aid, innate sorcery, bardic inspiration, flurry, patient "
-                              "defense, step of the wind, stunning strike, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
+                              "defense, step of the wind, stunning strike, magical cunning, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
                               "undead or preserve life.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
@@ -418,6 +420,8 @@ def c_feature(state, dice, arg):
         return _combat_outcome(state, combat.wholeness_of_body(state, dice))
     if kind == "stun":
         return _combat_outcome(state, combat.arm_stunning_strike(state))
+    if kind == "cunning rite":
+        return _combat_outcome(state, combat.magical_cunning(state))
     if kind == "bardic":
         return _combat_outcome(state, combat.bardic_inspiration(state, dice, rest))
     if kind == "wild shape":

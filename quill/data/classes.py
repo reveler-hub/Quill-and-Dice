@@ -223,6 +223,25 @@ CLASSES: dict[str, dict] = {
                      15: ["Perfect Focus"], 16: ["Ability Score Improvement"], 17: ["Open Hand: Quivering Palm"],
                      18: ["Superior Defense"], 19: ["Epic Boon"], 20: ["Body and Mind"]},
     },
+    "warlock": {
+        "hit_die": 8, "hp_per_level": 5, "primary": "CHA", "saves": ["WIS", "CHA"],
+        "weapons": ["simple"], "armor": ["light"],
+        "spell_ability": "CHA", "caster": "pact", "extra_attack": {},
+        "skill_choices": ["arcana", "deception", "history", "intimidation", "investigation", "nature", "religion"],
+        "skills": ["deception", "intimidation"],
+        "masteries": {}, "subclass": "fiend",
+        "kit": {"armor": "leather", "shield": False, "weapon": "sickle", "gold": 15,
+                "items": [("sickle", 1), ("dagger", 2), ("arcane focus", 1)] + SCHOLARS_PACK},
+        "spells": ["eldritch blast", "prestidigitation", "hex", "charm person", "hold person", "misty step"],
+        "features": {1: ["Eldritch Invocations", "Pact Magic"], 2: ["Magical Cunning"],
+                     3: ["Fiend: Dark One's Blessing, Fiend Spells"], 4: ["Ability Score Improvement"],
+                     6: ["Fiend: Dark One's Own Luck"], 8: ["Ability Score Improvement"], 9: ["Contact Patron"],
+                     10: ["Fiend: Fiendish Resilience"], 11: ["Mystic Arcanum (level 6 spell)"],
+                     12: ["Ability Score Improvement"], 13: ["Mystic Arcanum (level 7 spell)"],
+                     14: ["Fiend: Hurl Through Hell"], 15: ["Mystic Arcanum (level 8 spell)"],
+                     16: ["Ability Score Improvement"], 17: ["Mystic Arcanum (level 9 spell)"], 19: ["Epic Boon"],
+                     20: ["Eldritch Master"]},
+    },
     "druid": {
         "hit_die": 8, "hp_per_level": 5, "primary": "WIS", "saves": ["INT", "WIS"],
         "weapons": ["simple"], "armor": ["light", "shield"],
@@ -280,6 +299,21 @@ LAND_SPELLS = {
     "tropical": {3: ["ray of sickness"]},
 }
 
+# Warlock Pact Magic, by level: (how many slots, their level). They all come back on a short rest.
+PACT_SLOTS = {1: (1, 1), 2: (2, 1), 3: (2, 2), 5: (2, 3), 7: (2, 4), 9: (2, 5), 11: (3, 5), 17: (4, 5)}
+# Eldritch Invocations this app plays: (warlock level needed, what it does). The defaults are the first ones a
+# warlock qualifies for, in this order.
+INVOCATIONS = {
+    "agonizing blast": (2, "Add your CHA modifier to Eldritch Blast's damage."),
+    "repelling blast": (2, "When Eldritch Blast hits a Large or smaller creature, push it 10 feet away."),
+    "fiendish vigor": (2, "Cast False Life on yourself without a spell slot, getting the most temporary HP."),
+    "eldritch mind": (1, "Advantage on CON saves to keep your Concentration."),
+    "armor of shadows": (1, "Cast Mage Armor on yourself without a spell slot."),
+    "devil's sight": (2, "See normally in darkness, even magical darkness, out to 120 feet."),
+}
+INVOCATION_COUNT = {1: 1, 2: 3, 5: 5, 7: 6, 9: 7, 12: 8, 15: 9, 18: 10}
+INVOCATION_SPELLS = {"armor of shadows": "mage armor", "fiendish vigor": "false life"}  # cast free, at will
+
 # Sorcerer Metamagic: name -> (sorcery points, what it does). The app runs every one of these.
 METAMAGIC = {
     "quickened spell": (2, "cast a spell that takes an action as a bonus action instead"),
@@ -300,7 +334,8 @@ PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "surv
 
 SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain",
               "berserker": "Path of the Berserker", "devotion": "Oath of Devotion", "draconic": "Draconic Sorcery",
-              "land": "Circle of the Land", "lore": "College of Lore", "open hand": "Warrior of the Open Hand"}
+              "land": "Circle of the Land", "lore": "College of Lore", "open hand": "Warrior of the Open Hand",
+              "fiend": "Fiend Patron"}
 
 # Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {
@@ -326,6 +361,9 @@ def spell_slots(cls: str, level: int) -> list[int]:
         slots = FULL_CASTER[level]
     elif caster == "half":  # 2024 half casters (Ranger, Paladin) have slots from level 1
         slots = FULL_CASTER[(level + 1) // 2]
+    elif caster == "pact":  # Warlock: a few slots, all of one level
+        n, lvl = _by_level(PACT_SLOTS, level, (0, 1))
+        slots = [0] * (lvl - 1) + [n]
     else:
         slots = []
     return (list(slots) + [0] * 9)[:9]
@@ -366,6 +404,7 @@ RESOURCES = {
     "innate sorcery": ({"sorcerer": {1: 2}}, "long"),
     "sorcerous restoration": ({"sorcerer": {5: 1}}, "long"),  # once a day, a short rest brings back some points
     "wild shape":     ({"druid": {2: 2, 6: 3, 17: 4}}, "short1"),
+    "magical cunning": ({"warlock": {2: 1}}, "long"),  # half the Pact Magic slots back, once a day
     "focus points":   ({"monk": {lvl: lvl for lvl in range(2, 21)}}, "short"),
     "uncanny metabolism": ({"monk": {2: 1}}, "long"),
     "natural recovery": ({"druid": {6: 1}}, "long"),  # Circle of the Land: slots back on a short rest

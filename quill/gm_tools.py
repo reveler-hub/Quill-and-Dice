@@ -187,6 +187,7 @@ TOOLS: list[dict] = [
                        "action: target a companion or an NPC they're helping; never the player), martial_arts (monk: "
                        "an unarmed strike as a bonus action), flurry_of_blows, patient_defense, step_of_the_wind, "
                        "stunning_strike (monk: before player_attack; a hit uses it), wholeness_of_body, "
+                       "magical_cunning (warlock, out of combat: half their Pact Magic slots back, once a day), "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
                        "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
@@ -199,7 +200,7 @@ TOOLS: list[dict] = [
                                                   "slot_to_points", "points_to_slot", "wild_shape", "lands_aid",
                                                   "bardic_inspiration", "martial_arts", "flurry_of_blows",
                                                   "patient_defense", "step_of_the_wind", "stunning_strike",
-                                                  "wholeness_of_body"]},
+                                                  "wholeness_of_body", "magical_cunning"]},
             "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for "
                                                         "divine_spark; companion for lay_on_hands; the beast for "
                                                         "wild_shape; enemies for lands_aid; who gets bardic_inspiration."},
@@ -1001,6 +1002,8 @@ def _player_action(state, dice, a):
         return combat.arm_stunning_strike(state)
     if act == "wholeness of body":
         return combat.wholeness_of_body(state, dice)
+    if act == "magical cunning":
+        return combat.magical_cunning(state)
     if act == "bardic inspiration":
         return combat.bardic_inspiration(state, dice, a.get("target"))
     if act == "wild shape":

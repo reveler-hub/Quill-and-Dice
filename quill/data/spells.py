@@ -36,6 +36,15 @@ SPELLS: dict[str, dict] = {
                       "ranged": False, "school": "necromancy",
                       "desc": "A ghostly hand. Melee spell attack (the target must be within reach), 1d10 necrotic."},
     # Cantrips for flavour: the GM narrates them
+    "eldritch blast": {"level": 0, "kind": "attack", "damage": "1d10", "type": "force", "beams": True, "ranged": True,
+                       "time": "action", "school": "evocation",
+                       "desc": "A beam of crackling energy: ranged spell attack, 1d10 force. More beams at levels 5 "
+                               "(two), 11 (three) and 17 (four), each its own attack, at one target or several."},
+    "hex":           {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "targeted": True,
+                      "minutes": 60, "school": "enchantment",
+                      "desc": "Bonus action. Curse a foe: your attack hits on it deal +1d6 necrotic, and it has "
+                              "Disadvantage on Strength checks. Concentration. If it drops, a bonus action moves "
+                              "the curse."},
     "vicious mockery": {"level": 0, "kind": "save", "save": "WIS", "damage": "1d6", "type": "psychic", "sap": True,
                         "time": "action", "school": "enchantment",
                         "desc": "Magical insults at one creature within 60 feet: WIS save or 1d6 psychic, and "
@@ -281,6 +290,11 @@ CLASS_SPELLS = {
                  "ray of sickness", "false life", "charm person", "detect magic", "fog cloud",
                  "misty step", "scorching ray", "hold person", "invisibility", "shatter", "darkness",
                  "fireball", "fly", "dispel magic"],
+    "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
+                "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
+                "detect magic", "speak with animals",
+                "hold person", "invisibility", "misty step", "darkness", "ray of enfeeblement",
+                "dispel magic", "fly"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",

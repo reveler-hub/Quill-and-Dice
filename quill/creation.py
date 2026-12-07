@@ -35,6 +35,7 @@ CLASS_BLURBS = {
     "sorcerer": "a born spellcaster with magic in the blood. Fewer spells, but bends them with Metamagic.",
     "bard": "a performer whose music is magic. Inspires friends, mocks foes, and is good at every skill.",
     "monk": "a martial artist who fights unarmored with fists and feet. Fast, hard to hit, strikes many times.",
+    "warlock": "a spellcaster with power from a pact. Few spell slots, back on a short rest, and a deadly blast.",
     "druid": "a nature priest who casts healing and wild magic, and can turn into a beast (a wolf, a bear...).",
 }
 SPECIES_BLURBS = {

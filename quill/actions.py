@@ -82,12 +82,22 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
         r = dice.roll(expr, adv)
         ch.heroic_inspiration = ch.inspiration_armed = False
         notes.append(f"{INSPIRED} (was {old})")
+    luck_left = ch.uses_left(LUCK)  # Fiend Patron (level 6): add 1d10 to a failed check or save
+    if (target is not None and not attack and not _passes(r, target, attack) and luck_left
+            and choose("😈 Dark One's Own Luck", f"{label}\nRolled {r.detail()} vs DC {target}\n"
+                       f"{stakes or 'If it stands, you fail.'}\nCall on your patron to add 1d10? "
+                       f"({luck_left} left today)", ["Add 1d10", "Let it stand"], default=1) == 0):
+        ch.spend_use(LUCK)
+        luck = dice.roll("1d10")
+        r.modifier += luck.total
+        notes.append(f"😈 Dark One's Own Luck +{luck.total}")
     if ch.exhaustion:
         notes.append(f"exhaustion −{2 * ch.exhaustion}")
     return r, notes
 
 
 INSPIRED = "✨ Heroic Inspiration: rerolled"
+LUCK = "dark one's own luck"
 
 
 def breakdown(parts: list[tuple[str, int]]) -> str:
@@ -326,7 +336,8 @@ def _concentration_check(state: GameState, dice: Dice, damage: int) -> list[Even
         return []  # Relentless Hunter
     dc = min(30, max(10, damage // 2))
     spell = titled(ch.concentration)
-    events, ok = saving_throw(state, dice, "CON", dc, adv=1 if ch.has_feat("war caster") else 0,
+    events, ok = saving_throw(state, dice, "CON", dc, adv=1 if ch.has_feat("war caster") or
+                              "eldritch mind" in ch.invocations else 0,
                               label="Concentration (CON save)",
                               why=f"you took {damage} damage while concentrating on {spell}",
                               stakes=f"If it stands, your {spell} ends.")
@@ -726,6 +737,9 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
             regained.append(f"{comp.name} comes round with 1 HP")
     if ch.cls == "wizard":
         events += _arcane_recovery(ch)
+    if ch.cls == "warlock" and any(ch.slots_used):  # Pact Magic: every slot back on a short rest
+        ch.slots_used = [0] * 9
+        regained.append("your Pact Magic spell slots")
     if ch.subclass == "land" and ch.level >= 6:
         events += _arcane_recovery(ch, "natural recovery", "🌿 Natural Recovery")
     back = min(ch.level // 2, ch.used.get("sorcery points", 0))
@@ -796,9 +810,10 @@ def _refresh(ch, short: bool) -> list[str]:
         else:
             continue
         back.append(name)
-    if ch.used.get("wholeness of body") and not short:
-        ch.used["wholeness of body"] = 0
-        back.append("wholeness of body")
+    for name in ("wholeness of body", "dark one's own luck"):
+        if ch.used.get(name) and not short:
+            ch.used[name] = 0
+            back.append(name)
     if ch.used.get("bardic inspiration") and (not short or ch.level >= 5):  # (Font of Inspiration: short rests too)
         ch.used["bardic inspiration"] = 0
         back.append("bardic inspiration")
@@ -986,6 +1001,12 @@ def level_up(state: GameState) -> list[Event]:
     while len(ch.metamagic) < ch.metamagic_count:
         ch.metamagic.append(_pick_metamagic(ch))
         notes.append(f"Metamagic: {titled(ch.metamagic[-1])}")
+    while len(ch.invocations) < ch.invocation_count:
+        pick = _pick_invocation(ch)
+        if not pick:
+            break
+        ch.invocations.append(pick)
+        notes.append(f"Eldritch Invocation: {titled(pick)}")
     if ch.cls in ("sorcerer", "bard", "warlock"):
         ch.spell_swaps = 1  # (they change one spell when they gain a level, not after each long rest)
         notes.append("you can swap one spell for another (/swap old for new)")
@@ -1002,6 +1023,16 @@ def level_up(state: GameState) -> list[Event]:
     return [Event("levelup", f"[b #e0af68]⬆ LEVEL UP! You are now level {ch.level}[/] · {', '.join(notes)}",
                   f"PC reached level {ch.level}: {', '.join(notes)}")] + \
         (spellbook.learn(state) if ch.cls in S.CLASS_SPELLS else [])
+
+
+def _pick_invocation(ch) -> str | None:
+    """A new Eldritch Invocation: the player chooses (the first open one when nobody can be asked)."""
+    options = [i for i, (need, _) in C.INVOCATIONS.items() if need <= ch.level and i not in ch.invocations]
+    if not options:
+        return None
+    pick = choose("👁 Eldritch Invocation", "You learn a new Eldritch Invocation. Which one?",
+                  [f"{titled(i)}: {C.INVOCATIONS[i][1]}" for i in options], default=0)
+    return options[pick if pick is not None and 0 <= pick < len(options) else 0]
 
 
 def _pick_metamagic(ch) -> str:

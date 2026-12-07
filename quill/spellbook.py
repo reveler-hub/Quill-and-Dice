@@ -22,18 +22,20 @@ PREPARED = {
     "ranger": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
     "paladin": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15],
     "sorcerer": [2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
+    "warlock": [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
     "bard": [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
     "druid": [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
 }
 CANTRIPS = {"wizard": (3, 4, 5), "cleric": (3, 4, 5), "sorcerer": (4, 5, 6),
-            "druid": (2, 3, 4), "bard": (2, 3, 4)}  # at levels 1-3, 4-9, 10+ (a Magician druid knows one more)
+            "druid": (2, 3, 4), "bard": (2, 3, 4), "warlock": (2, 3, 4)}  # at levels 1-3, 4-9, 10+ (a Magician druid knows one more)
 SWAP_ON_LEVEL = ("sorcerer", "bard", "warlock")  # swap one spell on gaining a level, not after every long rest
 # Subclass spells (a Divine Domain, an Oath...): always prepared, on top of the limit, by class level
 DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: ["mass healing word"]},
           "devotion": {3: ["protection from evil and good", "shield of faith"], 5: ["aid", "zone of truth"],
                        9: ["dispel magic"]},
           "draconic": {3: ["chromatic orb", "command"], 5: ["fly"]},
-          "lore": {6: ["shield", "guiding bolt"]}}  # (College of Lore's Magical Discoveries: two from other lists)
+          "lore": {6: ["shield", "guiding bolt"]},
+          "fiend": {3: ["burning hands", "command", "scorching ray"], 5: ["fireball"]}}  # (College of Lore's Magical Discoveries: two from other lists)
 # Class spells that are always prepared (Paladin's Smite: Divine Smite from level 2)
 ALWAYS = {"paladin": {2: ["divine smite"]}, "druid": {1: ["speak with animals"]}}  # (Druidic)
 
@@ -43,6 +45,7 @@ def _always(ch) -> list[str]:
     tables = [DOMAIN.get(ch.subclass or "", {}), ALWAYS.get(ch.cls, {})]
     if ch.subclass == "land":  # Circle of the Land: the spells of the land chosen at the last long rest
         tables.append(C.LAND_SPELLS.get(ch.land, {}))
+    tables.append({1: [C.INVOCATION_SPELLS[i] for i in ch.invocations if i in C.INVOCATION_SPELLS]})
     return [s for t in tables for lvl, spells in t.items() if ch.level >= lvl for s in spells if s in S.SPELLS]
 
 
@@ -149,7 +152,8 @@ BRIEF = {
     "command": "WIS save or it falls prone", "produce flame": "fire at range, 1d8",
     "starry wisp": "radiant at range, 1d8, reveals the invisible",
     "vicious mockery": "WIS save or 1d6 psychic and Disadvantage on its next attack",
-    "dissonant whispers": "WIS save, 3d6 psychic, and it flees", "hideous laughter": "WIS save or Prone and helpless",
+    "dissonant whispers": "WIS save, 3d6 psychic, and it flees",
+    "eldritch blast": "force beams at range, 1d10 each", "hex": "+1d6 necrotic on hits against one foe", "hideous laughter": "WIS save or Prone and helpless",
 }
 
 

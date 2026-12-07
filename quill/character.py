@@ -82,6 +82,7 @@ class Character:
     masteries: list[str] = field(default_factory=list)  # weapon kinds whose mastery you can use
     expertise: list[str] = field(default_factory=list)
     metamagic: list[str] = field(default_factory=list)  # sorcerer: the Metamagic options they know
+    invocations: list[str] = field(default_factory=list)  # warlock: their Eldritch Invocations
     shape: str = ""  # druid: the beast form taken with Wild Shape (while the "wild shape" effect lasts)
     land: str = "arid"  # druid, Circle of the Land: the land type chosen at the last long rest
     land_free: bool = True  # (they may choose a new land: after a long rest, until they do)
@@ -380,6 +381,8 @@ class Character:
             return C.resource_max(name, self.cls, self.level)
         if name == "bardic inspiration":
             return max(1, self.mod("CHA")) if self.cls == "bard" else 0
+        if name == "dark one's own luck":
+            return max(1, self.mod("CHA")) if self.subclass == "fiend" and self.level >= 6 else 0
         if name == "wholeness of body":
             return max(1, self.mod("WIS")) if self.subclass == "open hand" and self.level >= 6 else 0
         sp = self.species_data
@@ -407,6 +410,10 @@ class Character:
         return True
 
     @property
+    def invocation_count(self) -> int:
+        return C._by_level(C.INVOCATION_COUNT, self.level, 0) if self.cls == "warlock" else 0
+
+    @property
     def martial_arts(self) -> bool:
         """A monk without armor or a shield: Martial Arts, Unarmored Movement and their focus techniques work."""
         return self.cls == "monk" and not self.armor and not self.shield
@@ -430,7 +437,7 @@ class Character:
 
     RESOURCE_NAMES = ("bardic inspiration", "rage", "lay on hands", "divine smite (free)", "sorcery points", "innate sorcery",
                       "sorcerous restoration", "wild shape", "natural recovery", "focus points",
-                      "uncanny metabolism", "wholeness of body", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
+                      "uncanny metabolism", "wholeness of body", "magical cunning", "dark one's own luck", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
                       "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
 
     def resources(self) -> list[tuple[str, int, int]]:
@@ -519,7 +526,8 @@ class Character:
     @property
     def darkvision(self) -> int:
         sp = self.species_data
-        return sp.get("lineages", {}).get(self.lineage or "", {}).get("darkvision", sp.get("darkvision", 0))
+        seen = sp.get("lineages", {}).get(self.lineage or "", {}).get("darkvision", sp.get("darkvision", 0))
+        return max(seen, 120) if "devil's sight" in self.invocations else seen
 
     def passive(self, skill: str) -> int:
         return 10 + self.skill_bonus(skill)
@@ -637,6 +645,8 @@ class Character:
         self.slots_used = [clamp(u, 0, slots[i] + self.made_slots[i])
                            for i, u in enumerate((list(self.slots_used) + [0] * 9)[:9])]
         self.metamagic = [m for m in dict.fromkeys(self.metamagic) if m in C.METAMAGIC][:self.metamagic_count]
+        self.invocations = [i for i in dict.fromkeys(self.invocations) if i in C.INVOCATIONS
+                            and self.cls == "warlock" and C.INVOCATIONS[i][0] <= self.level][:self.invocation_count]
         self.shape = self.shape if self.shape in C.WILD_SHAPES and self.cls == "druid" else ""
         self.land = self.land if self.land in C.LAND_SPELLS else "arid"
         self.land_free = bool(self.land_free)
@@ -792,6 +802,8 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         feats=feats, expertise=list(expertise if expertise is not None else data.get("expertise", [])),
         masteries=list(masteries or data.get("default_masteries", []))[:C.mastery_count(cls, level)],
         metamagic=list(C.METAMAGIC)[:C._by_level(C.METAMAGIC_COUNT, level, 0)] if cls == "sorcerer" else [],
+        invocations=[i for i, (need, _) in C.INVOCATIONS.items() if need <= level][
+            :C._by_level(C.INVOCATION_COUNT, level, 0)] if cls == "warlock" else [],
         heroic_inspiration=bool(sp.get("heroic_inspiration")),
     )
     ch.expertise = ch.expertise[:ch._expertise_count()]  # (a bard's comes at level 2)
@@ -921,6 +933,16 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
          "species": "human", "background": "criminal", "background_bonus": {"DEX": 2, "CON": 1},
          "abilities": {"STR": 10, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 12},
          "skills": ["acrobatics", "insight"], "species_skill": "perception"},
+    ),
+    "warlock": (
+        "Malric Ashgrave",
+        ("Tiefling warlock with a fiend for a patron. Blasts foes with crackling eldritch beams, curses them with "
+         "Hex, and grows tougher with every kill."),
+        {"pronouns": "he/him",
+         "species": "tiefling", "lineage": "infernal", "background": "acolyte",
+         "background_bonus": {"CHA": 2, "WIS": 1},
+         "abilities": {"STR": 8, "DEX": 14, "CON": 13, "INT": 12, "WIS": 10, "CHA": 15},
+         "skills": ["deception", "intimidation"]},
     ),
     "druid": (
         "Fen Thornwhistle",
