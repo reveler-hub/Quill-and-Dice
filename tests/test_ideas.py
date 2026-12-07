@@ -62,7 +62,7 @@ def test_inventory_skills_and_features():
     assert "● Deception        +5  CHA" in text and "  Athletics        -1  STR" in text
     assert "● Insight          +2  WIS  passive 12" in text and "  Perception       +0  WIS  passive 10" in text
     assert "Investigation    +1  INT  passive 11" in text and "Stealth          +2  DEX  passive" not in text
-    assert "Passive (10 + bonus): what you notice without rolling" in text
+    assert "Passive: your score for noticing things without rolling" in text and "10 +" not in text
     assert plain(commands.handle(s, d, "/features").events) == plain(commands.handle(s, d, "/feature").events)
     s.pending_roll = {"kind": "check", "stat": "perception", "dc": 12}
     assert "inventory" in plain(commands.handle(s, d, "/inventory").events)  # (allowed while a roll waits)
