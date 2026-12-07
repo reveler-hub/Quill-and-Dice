@@ -684,12 +684,12 @@ def c_skills(state, dice, arg):
     for sk in rules.SKILLS:
         mark = ("◆" if sk in ch.expertise else "●") if sk in ch.skill_profs else " "
         bonus = ch.skill_bonus(sk)
-        passive = f"  passive {ch.passive(sk)}" if sk in PASSIVE_SKILLS else ""
+        passive = f"  Passive {ch.passive(sk)}" if sk in PASSIVE_SKILLS else ""
         lines.append(f"  {mark} {titled(sk):<16} {'+' if bonus >= 0 else ''}{bonus}  [dim]{rules.SKILLS[sk]}[/dim]"
                      f"{passive}")
-    lines.append("[dim]Passive: your score for noticing things without rolling. The GM checks it for things you "
+    lines.append("[dim]Passive: Your score for noticing things without rolling. The GM checks it for things you "
                  "didn't ask about, like a hidden trap, a lie or a clue that doesn't add up. /rules and a skill "
-                 "name explains it; /check stealth rolls one.[/dim]")
+                 "name explains it; /check skill name rolls one.[/dim]")
     return Outcome([Event("system", "\n".join(lines))])
 
 
