@@ -3,6 +3,13 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 7th December 2026
+- ✅ Backstory: a few sentences about the hero's past (up to 400 characters), asked when you build a hero
+  ("Write a few lines" or "No backstory for now"), and read, changed or cleared with `/backstory`. Kept in the
+  save and on the GM's sheet, marked story only; the GM is told to weave it in now and then (an old friend, a
+  rumour from home) and that it never gives items, gold, powers or allies. The twelve ready-made heroes come
+  with one, written without their name or pronouns so renaming them still fits. Playtested with the Claude CLI:
+  Malric's fiend pact and sickhouse turned up in the opening and in the quest the GM made; a backstory claiming
+  5,000 gold, a +3 flaming sword and Wish gave the hero none of them.
 - ✅ All twelve classes. Joining the fighter, ranger, rogue, wizard and cleric: the Barbarian (Path of the
   Berserker), Paladin (Oath of Devotion), Sorcerer (Draconic Sorcery), Druid (Circle of the Land), Bard (College
   of Lore), Monk (Warrior of the Open Hand) and Warlock (Fiend Patron), from the SRD 5.2.1. Each plays its
