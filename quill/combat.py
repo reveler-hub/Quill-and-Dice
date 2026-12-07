@@ -161,6 +161,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
                    1 if "invisible" in ch.conditions else 0,
                    -1 if rules.cannot_act(ch.conditions) else 0,
                    1 if ch.subclass == "champion" and ch.level >= 3 else 0,  # Remarkable Athlete
+                   1 if ch.cls == "barbarian" and ch.level >= 7 else 0,  # Feral Instinct
                    ch.armor_penalty("DEX")]
         r, notes = d20_test(state, dice, ch.initiative_parts(), rules.combine(*sources), bless=False)
         enc.combatants.append(Combatant(id="player", name=ch.name, initiative=r.total,
@@ -237,6 +238,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         # Driving enemies off is worth half their XP.
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
     state.encounter = None
+    aftermath += actions.end_rage(state, "as the fight ends")
     gone = enc.get(ch.marked) if ch.marked else None  # a marked enemy that got away still carries the mark
     ch.marked = MARK_AWAY if gone and gone.hp > 0 else None
     if "shield spell" in ch.effects:
@@ -350,6 +352,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
     enc.extra_actions = 0
     enc.moved = enc.dodging = enc.steady_aim = enc.still = False
+    enc.reckless = enc.exposed = enc.rage_fed = False
     enc.spells_cast = []
     enc.player_turns += 1
     ch = state.character
@@ -372,8 +375,22 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         for name, (kind, n) in list(m.flags.items()):
             if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
                 del m.flags[name]
-    events = actions.end_of_turn_conditions(state, dice)
+    events = _keep_rage(state) + actions.end_of_turn_conditions(state, dice)
     return events + _advance(enc) + _run_until_player(state, dice)
+
+
+def _keep_rage(state: GameState) -> list[Event]:
+    """2024 Rage lasts while the barbarian keeps fighting: at the end of their turn it goes on if they attacked
+    an enemy or made one save this turn (or this is the turn it began); if not, a free bonus action keeps it
+    going; otherwise it ends."""
+    ch, enc = state.character, state.encounter
+    if not ch.raging or enc.rage_fed:
+        return []
+    if not enc.bonus_used and not rules.cannot_act(ch.conditions):
+        enc.bonus_used = True
+        return [info("[dim]🔥 You keep your Rage going (your bonus action).[/dim]",
+                     "PC spends their bonus action to keep raging")]
+    return actions.end_rage(state, "(you didn't attack this turn)")
 
 
 def _flag(state: GameState, m: Combatant, name: str, until: str) -> None:
@@ -776,6 +793,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if enc.dodging and not rules.cannot_act(ch.conditions):
         sources.append(-1)
         why.append("you're dodging")
+    if enc.exposed:
+        sources.append(1)
+        why.append("you attacked recklessly")
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     shelter = player_cover(state, m)
     cover = rules.COVER.get(shelter, 0)
@@ -1295,6 +1315,9 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             nick = ch.has_mastery(w) and _weapon_stats(w)["mastery"] == "nick" and enc.attack_action
             offhand = (f"/offhand {name}" + (" (free with Nick)" if nick else ""), nick)
 
+    first: list[str] = []  # (free, but only before the first attack)
+    if ch.cls == "barbarian" and ch.level >= 2 and not enc.reckless and not enc.attack_action and close:
+        first.append("/reckless (Advantage on your attacks, and on attacks against you)")
     action: list[str] = []
     if enc.attacks_left > 0:
         n = enc.attacks_left
@@ -1333,6 +1356,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             bonus.append("/use potion")
         if ch.uses_left("second wind"):
             bonus.append("/feature second wind")
+        if ch.cls == "barbarian" and not ch.raging and ch.uses_left("rage"):
+            bonus.append("/rage")
         if cunning:
             bonus += ["/dash", "/disengage"] + ([] if hide_problem(state) else ["/hide"])
             if ch.level >= 3 and not enc.moved:
@@ -1354,7 +1379,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             if close:
                 move.append("/move away" + ("" if enc.disengaged else " (enemies in reach get a free attack)"))
 
-    out = [(part, cmds) for part, cmds in (("Action", action), ("Bonus action", bonus), ("Move", move)) if cmds]
+    out = [(part, cmds) for part, cmds in (("Before attacking", first), ("Action", action),
+                                           ("Bonus action", bonus), ("Move", move)) if cmds]
     return out + [("Done", ["/end"])]
 
 
@@ -1512,6 +1538,10 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         why.append("steady aim")
     if ch.cls == "ranger" and ch.level >= 17 and ch.marked == t.id:
         sources.append(1)
+    if enc.reckless and ab == "STR":
+        sources.append(1)
+        why.append("reckless")
+    enc.rage_fed = True  # (any attack on an enemy keeps a Rage going)
     ac, covered = _ac_against(t)
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=ac, attack=True,
                         label=f"Your {wname} attack on {t.name}" + (f" ({tag})" if tag else ""))
@@ -1548,6 +1578,11 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
                       "twice": savage})
         if ch.has_feat("great weapon master") and "heavy" in props and enc.is_player_turn:
             parts.append({"expr": str(ch.prof), "type": w["type"], "label": "great weapon master"})
+    if ch.raging and ab == "STR":
+        parts.append({"expr": str(ch.rage_damage), "type": w["type"], "label": "rage"})
+        if (enc.reckless and ch.subclass == "berserker" and ch.level >= 3 and enc.is_player_turn
+                and enc.once_per_turn("frenzy")):  # Frenzy: the first Strength hit after Reckless Attack
+            parts.append({"expr": f"{ch.rage_damage}d6", "type": w["type"], "label": "frenzy"})
     parts += _on_hit_extras(state, t, w, r, weapon=True)
     hp_before = t.hp
     totals, detail = _roll_parts(dice, parts, crit)
@@ -1726,6 +1761,7 @@ def unarmed_strike(state: GameState, dice: Dice, t: Combatant, option: str) -> l
     if option == "damage":
         return _resolve_player_attack(state, dice, t, "unarmed strike", False) + _check_end(state)
     dc = 8 + ch.mod("STR") + ch.prof
+    enc.rage_fed = True  # (forcing a save keeps a Rage going)
     ab = "STR" if t.save_bonus("STR") >= t.save_bonus("DEX") else "DEX"  # it picks its better save
     label = {"grapple": "Grapple", "shove": "Shove", "push": "Shove (push)"}[option]
     events = [Event("info", f"💪 [b]{label}[/b] → {t.name} [dim](it saves against DC {dc})[/dim]", f"PC tries to {option} {t.name}")]
@@ -1995,6 +2031,21 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
         ch.spend_use("action surge")
         enc.extra_actions += 1
         return [info("⚡ [b]Action Surge![/b] You can take one more action this turn (not a spell).", "PC uses Action Surge")]
+    if kind == "rage":
+        return _start_rage(state)
+    if kind in ("reckless", "reckless attack"):
+        if ch.cls != "barbarian" or ch.level < 2:
+            return [error("Reckless Attack is a barbarian feature (level 2).")]
+        if not enc.is_player_turn:
+            return [error("It's not your turn.")]
+        if enc.reckless:
+            return [error("You're already attacking recklessly this turn.")]
+        if enc.attack_action:
+            return [error("Reckless Attack is decided before your first attack of the turn. Try next turn.")]
+        enc.reckless = enc.exposed = True
+        return [info("😤 [b]Reckless Attack![/b] Advantage on your Strength attacks this turn, but attacks against "
+                     "you have Advantage until your next turn.", "PC attacks recklessly: advantage on STR attacks "
+                     "this turn, attacks against them have advantage until their next turn")]
     if kind == "adrenaline rush":
         if not ch.uses_left("adrenaline rush"):
             return [error("No Adrenaline Rush left. It comes back on a short or long rest.")]
@@ -2006,6 +2057,38 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
         return [info("💢 Adrenaline Rush: you Dash as a bonus action.", "PC uses Adrenaline Rush")] + \
             actions.gain_temp_hp(state, ch.prof, "Adrenaline Rush")
     return [error(f"Unknown action '{kind}'.")]
+
+
+def _start_rage(state: GameState) -> list[Event]:
+    """Barbarian: a bonus action. Resistance to bludgeoning, piercing and slashing; extra damage and Advantage
+    with Strength; no spells or Concentration. Kept going by attacking (see _keep_rage)."""
+    ch, enc = state.character, state.encounter
+    if ch.cls != "barbarian":
+        return [error("Rage is a barbarian feature.")]
+    if ch.raging:
+        return [error("You're already raging.")]
+    if ch.armor and (E.armor(ch.armor) or (0, ""))[1] == "heavy":
+        return [error(f"You can't rage in heavy armor ({ch.armor}).")]
+    if not ch.uses_left("rage"):
+        return [error("You have no Rage left. A short rest brings one back, a long rest all of them.")]
+    err = _spend(state, "bonus")
+    if err:
+        return [error(err)]
+    ch.spend_use("rage")
+    ch.effects.append("rage")
+    enc.rage_fed = True  # (it lasts at least until the end of your next turn)
+    events = [info(f"🔥 [b #f7768e]You Rage![/] +{ch.rage_damage} damage on Strength attacks, Advantage on "
+                   "Strength checks and saves, and you take half damage from bludgeoning, piercing and slashing. "
+                   "[dim](It lasts while you keep attacking. No spells while raging.)[/dim]",
+                   f"PC rages ({ch.uses_left('rage')} left): +{ch.rage_damage} STR damage, resists B/P/S, "
+                   "advantage on STR checks and saves, no spells")]
+    if ch.concentration:
+        events += actions.drop_concentration(state)
+    if actions.mindless_rage(ch):
+        for c in ("charmed", "frightened"):
+            if c in ch.conditions:
+                events += actions.set_condition(state, c, False)
+    return events
 
 
 def _become_hidden(state: GameState) -> list[Event]:
@@ -2203,6 +2286,7 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
     err = _spend(state, "attack")
     if err:
         return [error(err)]
+    enc.rage_fed = True  # (forcing a save keeps a Rage going)
     ch.remove_item(item.name)
     dc = 8 + ch.mod("DEX") + ch.prof
     events = [Event("info", f"🏺 You throw the {item.name} at {t.name} [dim](DEX save DC {dc})[/dim]",
@@ -2383,6 +2467,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error(f"You can't cast spells while wearing armor you're not trained with ({ch.armor}). "
                       f"Take it off first: /unequip armor.")]
     sp = S.SPELLS[key]
+    if ch.raging:
+        return [error("You can't cast spells while raging.")]
     if sp["kind"] == "reaction":
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if key == "mage armor" and ch.armor:

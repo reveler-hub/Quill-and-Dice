@@ -9,6 +9,7 @@ from rich.text import Text
 import quill.state as st
 import quill.tui.app as appmod
 from quill.character import PREMADES, premade
+from quill.data import classes as C
 from quill.gm import GameMaster
 from quill.state import GameState
 from quill.tui.app import ChoicePrompt, DungeonApp, NamePrompt
@@ -60,7 +61,7 @@ def check(fn):
 
 
 def test_every_class_has_a_ready_made_hero():
-    assert set(PREMADES) == {"fighter", "ranger", "rogue", "wizard", "cleric"}
+    assert set(PREMADES) == set(C.CLASSES) == {"fighter", "ranger", "rogue", "wizard", "cleric", "barbarian"}
     for cls in PREMADES:
         c = premade(cls)
         assert c.cls == cls and c.level == 3 and c.find_item("potion of healing") and c.hp > 0
@@ -110,7 +111,7 @@ def test_build_your_own_hero_in_the_app(saves):
     def note(app):
         titles.append(app.screen.title_text if isinstance(app.screen, ChoicePrompt) else type(app.screen).__name__)
 
-    steps = [keys("6")]                       # Build your own hero
+    steps = [keys("7")]                       # Build your own hero
     for key in ["3",                          # Rogue
                 "7",                          # Human
                 "2",                          # Criminal

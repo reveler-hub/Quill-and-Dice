@@ -119,9 +119,34 @@ CLASSES: dict[str, dict] = {
                      16: ["Ability Score Improvement"], 17: ["Life Domain: Supreme Healing"],
                      19: ["Epic Boon"], 20: ["Greater Divine Intervention"]},
     },
+    "barbarian": {
+        "hit_die": 12, "hp_per_level": 7, "primary": "STR", "saves": ["STR", "CON"],
+        "weapons": ["simple", "martial"], "armor": ["light", "medium", "shield"],
+        "spell_ability": None, "caster": None, "extra_attack": {5: 2},
+        "skill_choices": ["animal handling", "athletics", "intimidation", "nature", "perception", "survival"],
+        "skills": ["athletics", "perception"],
+        "primal_knowledge": ["perception", "survival", "animal handling", "athletics", "intimidation", "nature"],
+        "masteries": {1: 2, 4: 3, 10: 4}, "default_masteries": ["greataxe", "handaxe"], "subclass": "berserker",
+        "kit": {"armor": None, "shield": False, "weapon": "greataxe", "gold": 15,
+                "items": [("greataxe", 1), ("handaxe", 4)] + EXPLORERS_PACK},
+        "spells": [],
+        "features": {1: ["Rage", "Unarmored Defense", "Weapon Mastery"], 2: ["Danger Sense", "Reckless Attack"],
+                     3: ["Berserker: Frenzy", "Primal Knowledge"], 4: ["Ability Score Improvement"],
+                     5: ["Extra Attack", "Fast Movement"], 6: ["Berserker: Mindless Rage"],
+                     7: ["Feral Instinct", "Instinctive Pounce"], 8: ["Ability Score Improvement"],
+                     9: ["Brutal Strike"], 10: ["Berserker: Retaliation"], 11: ["Relentless Rage"],
+                     12: ["Ability Score Improvement"], 13: ["Improved Brutal Strike"],
+                     14: ["Berserker: Intimidating Presence"], 15: ["Persistent Rage"],
+                     16: ["Ability Score Improvement"], 17: ["Improved Brutal Strike"], 18: ["Indomitable Might"],
+                     19: ["Epic Boon"], 20: ["Primal Champion"]},
+    },
 }
 
-SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain"}
+RAGE_DAMAGE = {1: 2, 9: 3, 16: 4}  # Barbarian: extra damage on Strength attacks while raging
+PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "survival")  # STR while raging (level 3)
+
+SUBCLASSES = {"champion": "Champion", "hunter": "Hunter", "thief": "Thief", "evoker": "Evoker", "life": "Life Domain",
+              "berserker": "Path of the Berserker"}
 
 # Full-caster spell slots by class level (slots per spell level 1..9).
 FULL_CASTER = {
@@ -179,7 +204,12 @@ RESOURCES = {
     "favored enemy":  ("ranger", {1: 2, 5: 3, 9: 4, 13: 5, 17: 6}, "long"),
     "channel divinity": ("cleric", {2: 2, 6: 3, 18: 4}, "short1"),
     "arcane recovery": ("wizard", {1: 1}, "long"),
+    "rage":           ("barbarian", {1: 2, 3: 3, 6: 4, 12: 5, 17: 6}, "short1"),
 }
+
+
+def rage_damage(level: int) -> int:
+    return _by_level(RAGE_DAMAGE, level, 0)
 
 
 def resource_max(name: str, cls: str, level: int) -> int:

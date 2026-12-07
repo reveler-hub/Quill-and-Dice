@@ -144,6 +144,8 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         bonus = bonus + [("Pass without Trace", 10)]
     if key == "athletics" and ch.subclass == "champion" and ch.level >= 3:
         sources.append(1)  # Remarkable Athlete
+    if ch.raging and bonus[0][0] == "STR":
+        sources.append(1)  # Rage: Advantage on Strength checks
     label = rules.stat_label(kind, key)
     guided = kind == "skill" and ch.guidance == key and ch.concentration == "guidance"
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
@@ -195,6 +197,10 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(rules.condition_effect(ch.conditions, "dex_save"))
         if state.encounter and state.encounter.dodging:
             sources.append(1)
+        if ch.danger_sense:
+            sources.append(1)  # Danger Sense
+    if ab == "STR" and ch.raging:
+        sources.append(1)  # Rage: Advantage on Strength saves
     if ab in sp.get("save_adv", []):
         sources.append(1)  # Gnomish Cunning
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
@@ -282,6 +288,7 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                 for c in ("unconscious", "prone"):
                     if c not in ch.conditions:
                         ch.conditions.append(c)
+                events += end_rage(state, "as you fall")
                 events.append(Event("combat", "[b #f7768e]💀 You drop to 0 HP and fall unconscious![/]",
                                     "PC drops to 0 HP, unconscious, making death saves" if state.encounter else
                                     "PC drops to 0 HP outside a fight, unconscious and dying: a companion can "
@@ -314,6 +321,20 @@ def _concentration_check(state: GameState, dice: Dice, damage: int) -> list[Even
     if not ok:
         events += drop_concentration(state)
     return events
+
+
+def mindless_rage(ch) -> bool:
+    """Path of the Berserker (level 6): can't be charmed or frightened while raging."""
+    return ch.raging and ch.subclass == "berserker" and ch.level >= 6
+
+
+def end_rage(state: GameState, why: str = "") -> list[Event]:
+    """The Barbarian's Rage ends (nothing happens if they aren't raging)."""
+    ch = state.character
+    if not ch.raging:
+        return []
+    ch.effects.remove("rage")
+    return [info(f"[#e0af68]Your Rage ends{' ' + why if why else ''}.[/]", f"PC's Rage ends{' ' + why if why else ''}")]
 
 
 def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
@@ -897,6 +918,11 @@ def level_up(state: GameState) -> list[Event]:
         if not extra:
             break
         ch.masteries.append(extra)
+    if ch.level == 3 and data.get("primal_knowledge"):  # Barbarian: one more skill
+        extra = next((s for s in data["primal_knowledge"] if s not in ch.skill_profs), None)
+        if extra:
+            ch.skill_profs.append(extra)
+            notes.append(f"Primal Knowledge: you're now proficient in {titled(extra)}")
     if ch.cls == "rogue" and ch.level == 6 or ch.cls == "ranger" and ch.level in (2, 9):
         for skill in [s for s in ch.skill_profs if s not in ch.expertise][: 1 if ch.level == 2 else 2]:
             ch.expertise.append(skill)
@@ -1005,6 +1031,9 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
         return [error(f"Unknown condition '{condition}'.")]
     if c == "exhaustion":
         return _exhaustion(state, 1 if active else -1)
+    if active and c in ("charmed", "frightened") and mindless_rage(ch):
+        return [info(f"[dim]Your rage keeps you from being {c} (Mindless Rage).[/dim]",
+                     f"PC can't be {c} while raging (Mindless Rage)")]
     if active:
         timer = {}
         if rounds:
@@ -1026,6 +1055,8 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
         events = [Event("info", f"[#e0af68]⚠ You are {c}{state.condition_note(c)}.[/] "
                                 f"[dim]{rules.CONDITIONS[c]['desc']}[/dim]{held}",
                         f"PC is now {c}{state.condition_note(c)}")]
+        if rules.cannot_act([c]):
+            events += end_rage(state, "(you're incapacitated)")
         if rules.cannot_act([c]) and ch.concentration:
             events += drop_concentration(state)  # Incapacitated ends Concentration
         return events

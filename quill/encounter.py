@@ -98,6 +98,9 @@ class Encounter:
     moved: bool = False
     dodging: bool = False
     player_cover: str = ""  # "half" or "three-quarters": where the hero stands, until they move
+    reckless: bool = False  # Reckless Attack this turn: Advantage on Strength attacks...
+    exposed: bool = False  # ...and attacks against the hero have Advantage until their next turn
+    rage_fed: bool = False  # the hero attacked or forced a save this turn, which keeps a Rage going
     steady_aim: bool = False
     still: bool = False  # Steady Aim: speed 0 for the rest of the turn, even after a Dash
     player_turns: int = 0  # counts the player's turns, for "until your next turn" effects

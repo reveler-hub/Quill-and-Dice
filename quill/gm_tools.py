@@ -173,14 +173,16 @@ TOOLS: list[dict] = [
                        "or behind solid cover and out of every enemy's sight), escape (break a "
                        "grapple or web), and features: second_wind, action_surge, steady_aim, adrenaline_rush, "
                        "breath_weapon, divine_spark (radiant damage to an enemy, or healing for a companion; never the player), "
-                       "turn_undead, preserve_life, "
+                       "turn_undead, preserve_life, rage (barbarian, a bonus action), reckless_attack (barbarian, "
+                       "before their first attack of the turn), "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
                        "away without opportunity attacks). "
                        "The app checks uses, spends the right action and rolls everything.",
         "input_schema": {"type": "object", "properties": {
             "action": {"type": "string", "enum": ["dodge", "hide", "escape", "dash", "disengage", "second_wind",
                                                   "action_surge", "steady_aim", "adrenaline_rush", "breath_weapon",
-                                                  "divine_spark", "turn_undead", "preserve_life", "clouds_jaunt"]},
+                                                  "divine_spark", "turn_undead", "preserve_life", "clouds_jaunt",
+                                                  "rage", "reckless_attack"]},
             "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for divine_spark."},
         }, "required": ["action"]},
     },

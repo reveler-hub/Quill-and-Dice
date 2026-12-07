@@ -30,6 +30,7 @@ CLASS_BLURBS = {
     "rogue": "a sneaky expert at skills who strikes for big damage with Sneak Attack.",
     "wizard": "a spellcaster with powerful magic but few hit points.",
     "cleric": "a divine caster in armor who heals and protects, and burns undead.",
+    "barbarian": "a furious warrior who fights without armor. Rages to hit harder and shrug off blows.",
 }
 SPECIES_BLURBS = {
     "dragonborn": "breathes fire (or acid, cold...) and resists that damage",

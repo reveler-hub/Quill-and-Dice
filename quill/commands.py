@@ -71,6 +71,8 @@ HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "
   [b #7aa2f7]/equip longsword[/]
   [b #7aa2f7]/unequip shield[/]
   [b #7aa2f7]/feature second wind[/]   class & species powers   [dim](/feature on its own to list your powers)[/dim]
+  [b #7aa2f7]/rage[/]                  barbarian: Rage [dim](bonus action)[/dim]
+  [b #7aa2f7]/reckless[/]              barbarian: Reckless Attack, before your first attack
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice
   [b #7aa2f7]/rest long[/]             [dim](the GM says if it's safe)[/dim]
@@ -299,6 +301,14 @@ def c_dodge(state, dice, arg):
     return _combat_outcome(state, combat.take_action(state, dice, "dodge"))
 
 
+def c_rage(state, dice, arg):
+    return _combat_outcome(state, combat.take_action(state, dice, "rage"))
+
+
+def c_reckless(state, dice, arg):
+    return _combat_outcome(state, combat.take_action(state, dice, "reckless"))
+
+
 def c_hide(state, dice, arg):
     return _combat_outcome(state, combat.take_action(state, dice, "hide"))
 
@@ -323,6 +333,7 @@ FEATURES = {
     "divine spark": ("channel", "spark heal"), "spark": ("channel", "spark heal"),
     "turn undead": ("channel", "turn undead"), "preserve life": ("channel", "preserve life"),
     "cloud's jaunt": ("jaunt", None), "clouds jaunt": ("jaunt", None), "jaunt": ("jaunt", None),
+    "rage": ("rage", None), "reckless attack": ("reckless", None), "reckless": ("reckless", None),
 }
 
 
@@ -334,11 +345,13 @@ def c_feature(state, dice, arg):
         have = [f"{titled(n)} {left}/{mx}" for n, left, mx in ch.resources()]
         if ch.cls == "rogue" and ch.level >= 3:
             have.append("Steady Aim (bonus action)")
+        if ch.cls == "barbarian" and ch.level >= 2:
+            have.append("Reckless Attack (before your first attack)")
         return Outcome([Event("system", "[b]Your features:[/b] " + (", ".join(have) or "none with limited uses"))])
     key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
     if not key:
-        return Outcome([error(f"Unknown feature '{arg}'. Try second wind, action surge, steady aim, "
-                              "adrenaline rush, breath, spark, turn undead or preserve life.")])
+        return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, second wind, action surge, steady "
+                              "aim, adrenaline rush, breath, spark, turn undead or preserve life.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
     if kind == "jaunt":
@@ -629,7 +642,8 @@ COMMANDS = {
     "cast": c_cast, "use": c_use, "equip": c_equip, "end": c_end, "rest": c_rest,
     "spells": c_spells, "people": c_people, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
-    "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge,
+    "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
+    "reckless": c_reckless,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "copy": c_copy, "settings": c_settings,
 }

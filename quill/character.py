@@ -118,6 +118,8 @@ class Character:
                 ac += 1
         else:
             ac = (13 if "mage armor" in self.effects else 10) + dex
+            if self.cls == "barbarian":  # Unarmored Defense (a shield still counts)
+                ac = max(ac, 10 + dex + self.mod("CON"))
         if "shield spell" in self.effects:
             ac += 5
         if self.shield and "shield" in self.armor_training:  # 2024: no AC from an untrained shield
@@ -188,6 +190,9 @@ class Character:
 
     def skill_parts(self, skill: str) -> list[tuple[str, int]]:
         ab = rules.SKILLS[skill]
+        if (self.raging and self.level >= 3 and skill in C.PRIMAL_KNOWLEDGE  # Primal Knowledge: STR instead
+                and self.mod("STR") > self.mod(ab)):
+            ab = "STR"
         parts = [(ab, self.mod(ab))]
         if skill in self.skill_profs:
             parts.append(("expertise", 2 * self.prof) if skill in self.expertise else ("proficiency", self.prof))
@@ -278,7 +283,24 @@ class Character:
             out.append(sp["ancestries"].get(self.lineage or "", ""))
         if self.species == "tiefling":  # Fiendish Legacy
             out.append(sp["legacies"].get(self.lineage or "", ""))
-        return [r for r in out if r]
+        if self.raging:
+            out += ["bludgeoning", "piercing", "slashing"]
+        return list(dict.fromkeys(r for r in out if r))
+
+    # ── Barbarian ───────────────────────────────────────────────────────────
+    @property
+    def raging(self) -> bool:
+        return "rage" in self.effects
+
+    @property
+    def rage_damage(self) -> int:
+        """Extra damage on Strength attacks while raging: +2, +3 at level 9, +4 at level 16."""
+        return C.rage_damage(self.level) if self.cls == "barbarian" else 0
+
+    @property
+    def danger_sense(self) -> bool:
+        """Barbarian (level 2): Advantage on DEX saves, unless incapacitated."""
+        return self.cls == "barbarian" and self.level >= 2 and not rules.cannot_act(self.conditions)
 
     @property
     def xp_next(self) -> int | None:
@@ -312,7 +334,7 @@ class Character:
         self.used[name] = self.used.get(name, 0) + 1
         return True
 
-    RESOURCE_NAMES = ("second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
+    RESOURCE_NAMES = ("rage", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
                       "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
 
     def resources(self) -> list[tuple[str, int, int]]:
@@ -388,6 +410,9 @@ class Character:
         sp = self.species_data
         base = sp.get("lineages", {}).get(self.lineage or "", {}).get("speed", sp.get("speed", 30))
         need = E.STRENGTH_NEEDED.get(E.split_magic(self.armor)[0]) if self.armor else None
+        heavy = bool(self.armor) and (E.armor(self.armor) or (0, ""))[1] == "heavy"
+        if self.cls == "barbarian" and self.level >= 5 and not heavy:  # Fast Movement
+            base += 10
         return base - 10 if need and self.abilities["STR"] < need else base
 
     @property
@@ -614,6 +639,8 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
     for s in bg["skills"]:
         if s not in skill_list:
             skill_list.append(s)
+    if level >= 3 and data.get("primal_knowledge"):  # Barbarian: one more skill at level 3
+        skill_list += [s for s in data["primal_knowledge"] if s not in skill_list][:1]
     if sp.get("keen_senses"):
         pick = species_skill or next((s for s in sp["keen_senses"] if s not in skill_list), sp["keen_senses"][0])
         if pick not in skill_list:
@@ -731,6 +758,14 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         {"pronouns": "she/her",
          "species": "dwarf", "background": "acolyte", "background_bonus": {"WIS": 2, "CHA": 1},
          "abilities": {"STR": 13, "DEX": 10, "CON": 14, "INT": 8, "WIS": 15, "CHA": 12}},
+    ),
+    "barbarian": (
+        "Rook Embertusk",
+        "Orc barbarian. Fights without armor and Rages to hit harder and shrug off blows. Hard to put down.",
+        {"pronouns": "they/them",
+         "species": "orc", "background": "soldier", "background_bonus": {"STR": 2, "CON": 1},
+         "abilities": {"STR": 15, "DEX": 14, "CON": 13, "INT": 8, "WIS": 12, "CHA": 10},
+         "skills": ["perception", "survival"]},
     ),
 }
 
