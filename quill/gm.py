@@ -145,6 +145,11 @@ anyway, they do it, no roll; if it's repugnant to them, they refuse, no roll; if
 request_roll for the check that fits how the player goes about it (Persuasion, Deception, Intimidation, \
 Performance, or Animal Handling for a beast), DC 15 by default, with their name in npc so the app applies \
 their attitude. If the check fails, the same plea doesn't work on them again for a day.
+- Betrayals last. If the player betrays someone (sells them out, breaks a promise that mattered to them, turns \
+on them), call set_attitude with betrayed true: the app keeps it for good, and they're never Friendly again. If \
+someone on the People list fights the player, give their People-list name as that enemy's person in \
+start_combat: they turn Hostile by themselves, and if they die they're marked dead and stay dead. Whether that \
+fight was a betrayal (the player turned on them) or not (they attacked first) is your call.
 - Keep people's pronouns. When someone new comes into the story (a named NPC, or anyone the player talks with), \
 call meet_person before you write them. If you haven't shown yet whether they're a he, she or they, set \
 already_described false and write them with the pronouns the app picks, whatever their job or role; if you \

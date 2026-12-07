@@ -164,7 +164,8 @@ class CharacterSheet(VerticalScroll):
             yield Static("PEOPLE", classes="section-title")
             for n in reversed(s.npcs[-PEOPLE_SHOWN:]):
                 style = {"friendly": "#9ece6a", "indifferent": "dim", "hostile": "#f7768e"}[n.attitude]
-                yield Static(f"{escape(_short(n.shown, 17))} [{style}]{n.attitude.title()}[/]", classes="row")
+                how = "[dim]Dead[/dim]" if n.dead else f"[{style}]{n.attitude.title()}[/]" + (" 💔" if n.betrayed else "")
+                yield Static(f"{escape(_short(n.shown, 17))} {how}", classes="row")
             if len(s.npcs) > PEOPLE_SHOWN:
                 yield Static(f"[dim]…and {len(s.npcs) - PEOPLE_SHOWN} more (/people)[/dim]", classes="row")
 

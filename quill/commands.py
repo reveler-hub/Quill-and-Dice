@@ -460,7 +460,11 @@ def c_people(state, dice, arg):
     lines = ["[b]People[/b]  [dim](Friendly: Advantage when you try to sway them · Hostile: Disadvantage)[/dim]"]
     for n in reversed(state.npcs):
         them = f" [dim]({escape(n.pronouns)})[/dim]" if n.pronouns else ""
-        lines.append(f"  [b]{escape(n.shown)}[/b]{them}  [{style[n.attitude]}]{n.attitude.title()}[/]")
+        if n.dead:
+            how = "[dim]☠ Dead[/dim]"
+        else:
+            how = f"[{style[n.attitude]}]{n.attitude.title()}[/]" + ("  [#f7768e]💔 Betrayed[/]" if n.betrayed else "")
+        lines.append(f"  [b]{escape(n.shown)}[/b]{them}  {how}")
         if n.why:
             lines.append(f"    [dim]{escape(n.why[:1].upper() + n.why[1:])}[/dim]")  # (on a line of its own)
     return Outcome([Event("system", "\n".join(lines))])

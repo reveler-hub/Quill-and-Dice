@@ -36,6 +36,7 @@ class Combatant:
     traits: list[str] = field(default_factory=list)  # pack tactics, undead fortitude, rampage...
     specials: list[dict] = field(default_factory=list)  # recharge abilities like a spider's Web
     condition_immune: list[str] = field(default_factory=list)
+    person: str = ""  # their name on the People list, if this enemy is someone the player has met
     flags: dict[str, list] = field(default_factory=dict)  # short effects: sapped, vexed, guided, slowed, burning...
     save_ends: dict[str, list] = field(default_factory=dict)  # condition -> [ability, DC, spell]: repeat the save
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent

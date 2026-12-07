@@ -137,7 +137,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
             n = existing + i + 1
             name = display if count == 1 and existing == 0 else f"{display} {n}"
             m = make_monster(kind, name, f"{kind.replace(' ', '-')}-{n}", custom)
-            m.range = rng
+            m.range, m.person = rng, spec.get("person", "") if count == 1 else ""
             new.append(m)
 
     fighting = sum(1 for c in enc.enemies() if c.active) if joining else 0
@@ -1090,6 +1090,10 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     if m.hp == 0:
         m.status = "dead"
         events.append(Event("combat", f"[b #9ece6a]☠ {m.name} falls![/]", f"{m.name} is defeated"))
+        npc = state.person(m.person) if m.person else None
+        if npc:
+            npc.dead = True
+            events.append(info("", f"{npc.name} is dead, and marked so on the People list"))
         events += _monster_gone(state, m)
     return events
 

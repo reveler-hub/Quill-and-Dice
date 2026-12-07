@@ -81,6 +81,9 @@ TOOLS: list[dict] = [
                 "kind": {"type": "string"},
                 "count": {"type": "integer", "minimum": 1, "maximum": 12},
                 "name": {"type": "string", "description": "Optional display name: one you've given it in the story, or a title like 'the Goblin Boss'."},
+                "person": {"type": "string", "description": "If this enemy is someone on the People list, their name "
+                                                            "there (count 1). They turn Hostile, and if they die "
+                                                            "they're marked dead on the list."},
                 "range": {"type": "string", "enum": ["close", "far"],
                           "description": "close (default): within reach of the player. far: at a distance, "
                                          "e.g. archers on a ridge. Far enemies shoot if they can."},
@@ -316,6 +319,9 @@ TOOLS: list[dict] = [
             "was": {"type": "string", "description": "Optional: the name they're on the People list under now, "
                                                      "if the player has just learned their real name, e.g. \"the "
                                                      "innkeeper\"."},
+            "betrayed": {"type": "boolean", "description": "True if the player has betrayed them: sold them out, "
+                                                          "broken a promise that mattered, turned on them. The app "
+                                                          "keeps it for good: they're never Friendly again."},
         }, "required": ["name", "attitude", "why"]},
     },
     {
@@ -544,13 +550,44 @@ def _start_combat(state, dice, a):
     if "cover" in a:
         state.cover = bool(a["cover"])
     budget, who = state.fight_budget()  # before the fight: companions who join are counted
-    events = combat.start_combat(state, dice, a["enemies"], a.get("surprise", "none"))
+    enemies, people = _people_in_fight(state, a["enemies"])
+    events = combat.start_combat(state, dice, enemies, a.get("surprise", "none"))
     if state.encounter and not any(e.kind == "error" for e in events):
+        for npc in people:  # fighting the player: Hostile by itself (whether it's a betrayal is the GM's call)
+            if npc.attitude != "hostile":
+                events += _set_attitude(state, dice, {"name": npc.name, "attitude": "hostile",
+                                                      "why": "you fought them"})
         xp = sum(e.xp for e in state.encounter.enemies() if e.status == "active")
         low, moderate, high = budget
         events.append(Event("info", "", f"Fight difficulty: {rules.fight_difficulty(xp, budget)} ({xp} XP of "
                                         f"enemies; budget for a {who}: Low {low}, Moderate {moderate}, High {high})"))
     return events
+
+
+def _people_in_fight(state, enemies: list) -> tuple[list[dict], list]:
+    """The enemies with anyone from the People list linked by name (their person, or an enemy named like them),
+    and those people. Raises ValueError for someone not on the list, dead, or in a group."""
+    linked, people = [], []
+    for spec in enemies:
+        if not isinstance(spec, dict):
+            linked.append(spec)
+            continue
+        asked = " ".join(str(spec.get("person") or "").split())
+        npc = _npc(state, asked or spec.get("name") or "")
+        if asked and not npc:
+            known = ", ".join(n.name for n in state.npcs) or "nobody yet"
+            raise ValueError(f"nobody on the People list is called {asked!r} (they are: {known}); leave person out "
+                             "for an enemy the player hasn't met")
+        one = int(spec.get("count", 1) or 1) <= 1
+        if npc and asked and npc.dead:
+            raise ValueError(f"{npc.name} is dead: they can't fight")
+        if npc and asked and not one:
+            raise ValueError(f"{npc.name} is one person: give them count 1, and any others as their own enemies")
+        if npc and one and not npc.dead:  # (an enemy only named like someone is linked too, if it can be them)
+            spec = {**spec, "person": npc.name, "name": spec.get("name") or npc.shown}
+            people.append(npc)
+        linked.append(spec)
+    return linked, people
 
 
 def _enemy_status(state, dice, a):
@@ -720,8 +757,7 @@ _ATTITUDE_STYLE = {"friendly": "#9ece6a", "indifferent": "#a9b1d6", "hostile": "
 
 def _npc(state, name: str):
     """The NPC the game knows by this name (any case, with or without "the"), or None."""
-    want = re.sub(r"^the\s+", "", name.strip().lower())
-    return next((n for n in state.npcs if re.sub(r"^the\s+", "", n.name.lower()) == want), None) if want else None
+    return state.person(name)
 
 
 def _set_attitude(state, dice, a):
@@ -731,6 +767,12 @@ def _set_attitude(state, dice, a):
     if attitude not in _ATTITUDE_STYLE:
         raise ValueError(f"attitude should be friendly, indifferent or hostile, not {attitude!r}")
     given = _pronouns(a.get("pronouns"))
+    known = _npc(state, a.get("was") or "") or _npc(state, name)
+    if known and known.dead:
+        raise ValueError(f"{known.name} is dead (killed in a fight with the player)")
+    if known and known.betrayed and attitude == "friendly":
+        raise ValueError(f"{known.name} was betrayed by the player and is never Friendly again: indifferent at "
+                         "most")
     events = _rename(state, name, a.get("was"))
     npc = _npc(state, name)
     before = npc.attitude if npc else None
@@ -740,6 +782,10 @@ def _set_attitude(state, dice, a):
         npc = NPC(name)
     npc.attitude, npc.why = attitude, why or npc.why
     npc.pronouns = given or npc.pronouns
+    if a.get("betrayed") is True and not npc.betrayed:
+        npc.betrayed = True
+        events.append(info(f"💔 [b]{escape(npc.shown)}[/b] will never trust you again.",
+                           f"{npc.name} is marked betrayed: never Friendly again"))
     state.npcs.append(npc)  # (the latest change last)
     _forget_extra_people(state)
     shown = f"[b {_ATTITUDE_STYLE[attitude]}]{attitude.title()}[/]"
@@ -795,7 +841,7 @@ def _rename(state, name: str, was) -> list:
     old.name = name
     return [info(f"🤝 [b]{escape(was[:1].upper() + was[1:])}[/b]'s name is [b]{escape(old.shown)}[/b].",
                  f"{was} is {name} on the People list now"
-                 + (f" ({old.pronouns}, {old.attitude})" if old.pronouns else f" ({old.attitude})"))]
+                 + (f" ({old.pronouns}, {old.standing})" if old.pronouns else f" ({old.standing})"))]
 
 
 def _meet_person(state, dice, a):
@@ -813,14 +859,14 @@ def _meet_person(state, dice, a):
         if not npc.pronouns:
             events.append(info("", f"{npc.name} has no pronouns kept yet: call meet_person again with the ones "
                                    "you've used for them"))
-        return events or [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.attitude}")]
+        return events or [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.standing}")]
     npc = _npc(state, name)
     if npc:
         if given:
             npc.pronouns = given
             return [info("", f"{npc.name} is already on the People list; their pronouns are {given} now")]
         if npc.pronouns:
-            return [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.attitude}")]
+            return [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.standing}")]
         raise ValueError(f"{npc.name} is already on the People list, with no pronouns kept: give the ones you've "
                          "used for them")
     chose = given

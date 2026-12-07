@@ -109,6 +109,13 @@ class NPC:
     attitude: str = "indifferent"  # friendly | indifferent | hostile
     why: str = ""  # the latest reason, in a few words ("you saved her brother")
     pronouns: str = ""  # "she/her", "it/its"...: given by the GM, or rolled by the game (meet_person); "" if unknown
+    betrayed: bool = False  # the player betrayed them (the GM's call, set_attitude): never Friendly again
+    dead: bool = False  # killed in a fight with the player (they were the enemy's person): they stay dead
+
+    @property
+    def standing(self) -> str:
+        """How they stand with the player, for the GM: "hostile, betrayed", "friendly", "dead"."""
+        return "dead" if self.dead else self.attitude + (", betrayed" if self.betrayed else "")
 
     @property
     def shown(self) -> str:
@@ -219,6 +226,11 @@ class GameState:
         return f" ({'; '.join(bits)})"
 
     # ── GM context ──────────────────────────────────────────────────────────
+    def person(self, name: str) -> NPC | None:
+        """The person on the People list by this name (any case, with or without "the"), or None."""
+        want = re.sub(r"^the\s+", "", " ".join(str(name).split()).lower())
+        return next((n for n in self.npcs if re.sub(r"^the\s+", "", n.name.lower()) == want), None) if want else None
+
     def summary_for_gm(self) -> str:
         """A few compact lines of what changes from turn to turn. The rest is in Character.gm_sheet()."""
         c = self.character
@@ -278,7 +290,7 @@ class GameState:
             lines.append("Quests: " + "; ".join(active))
         if self.npcs:
             lines.append("People (their pronouns, and attitude toward the player): " + "; ".join(
-                f"{n.name}" + (f" ({n.pronouns})" if n.pronouns else "") + f": {n.attitude}"
+                f"{n.name}" + (f" ({n.pronouns})" if n.pronouns else "") + f": {n.standing}"
                 + (f" ({n.why})" if n.why else "") for n in self.npcs))
         gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")
