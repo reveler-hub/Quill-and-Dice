@@ -47,8 +47,10 @@ NAMESPACE = "game"
 TOOLS = [{"type": "namespace", "name": NAMESPACE,
           "description": "The game's own actions: rolls, fights, loot, quests and everything else that changes the "
                          "game. The game does every roll and sum, and checks every action.",
+          # strict off: optional fields stay optional. On (OpenAI's default here), the model fills every field, and
+          # picks something from every list: a Persuasion check came with "prone if it fails" (Dec 2026)
           "tools": [{"type": "function", "name": t["name"], "description": t.get("description", ""),
-                     "parameters": t["input_schema"]} for t in gm_tools.TOOLS]}]
+                     "parameters": t["input_schema"], "strict": False} for t in gm_tools.TOOLS]}]
 OPTIONAL = ("include", "reasoning")  # extras that can be dropped if OpenAI refuses them on this route
 
 

@@ -128,3 +128,14 @@ def test_a_name_that_starts_the_line_starts_with_a_capital():
     assert "The miller's son is still Friendly" in plain(events)
     assert "The miller's son  Friendly" in plain(commands.handle(s, d, "/people").events)
     assert s.npcs[0].name == "the miller's son"  # (stored as the GM wrote it)
+
+
+def test_a_failed_plea_never_hurts_or_knocks_the_hero_down():
+    s = GameState(premade("cleric"))
+    gm, _ = gm_tools.dispatch(s, Dice(), "request_roll", {
+        "kind": "check", "stat": "persuasion", "dc": 15, "reason": "credit", "npc": "Rowan",
+        "on_fail": {"damage": "", "damage_type": "", "condition": "prone", "rounds": 0, "minutes": 0}})
+    assert gm.startswith("error") and "Leave on_fail out" in gm and s.pending_roll is None
+    gm, _ = gm_tools.dispatch(s, Dice(), "request_roll", {"kind": "check", "stat": "athletics", "dc": 12,
+                                                         "reason": "climb", "on_fail": {"condition": "prone"}})
+    assert not gm.startswith("error") and s.pending_roll["on_fail"] == {"condition": "prone"}

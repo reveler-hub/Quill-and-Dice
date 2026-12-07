@@ -521,6 +521,9 @@ def _request_roll(state, dice, a):
         swayed = f"{npc.name} is {npc.attitude.title()}: " + ("Advantage" if adv > 0 else "Disadvantage"
                                                                    if adv < 0 else "it cancels out")
     fail = a.get("on_fail")
+    if fail and kind == "check" and stat in INFLUENCE_SKILLS and (fail.get("damage") or fail.get("condition")):
+        raise ValueError(f"a failed {stat.title()} check only means they aren't swayed: it doesn't hurt the player "
+                         "or give them a condition. Leave on_fail out")
     if fail and fail.get("damage"):
         parse_dice(str(fail["damage"]))  # bad dice are an error now, not a crash when the roll fails
     old = state.pending_roll

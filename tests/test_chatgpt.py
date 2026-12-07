@@ -446,3 +446,10 @@ def test_a_code_refused_twice_says_what_openai_said_and_keeps_the_games_id():
     with pytest.raises(chatgpt_login.SignInError, match="invalid_grant: Invalid authorization code"):
         chatgpt_login.sign_in(open_page=Browser(), wait=10, form=refuse)
     assert chatgpt_login.load()["client_id"] == "oaiapp_quill" and not chatgpt_login.signed_in()
+
+
+def test_optional_fields_stay_optional_for_chatgpt():
+    """With strict on (OpenAI's default), ChatGPT filled every field and picked "prone" for a Persuasion check."""
+    from quill import gm_chatgpt
+    tools = gm_chatgpt.TOOLS[0]["tools"]
+    assert tools and all(t["strict"] is False for t in tools)
