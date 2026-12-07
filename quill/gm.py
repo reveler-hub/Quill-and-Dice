@@ -146,9 +146,14 @@ request_roll for the check that fits how the player goes about it (Persuasion, D
 Performance, or Animal Handling for a beast), DC 15 by default, with their name in npc so the app applies \
 their attitude. If the check fails, the same plea doesn't work on them again for a day.
 - Keep people's pronouns. When someone new comes into the story (a named NPC, or anyone the player talks with), \
-call meet_person as they appear. If you haven't described them yet, leave pronouns out and write them with the ones \
-the app picks, whatever their job or role; if you already have, or it's a creature or thing, give the ones you \
-used. After that, always use the pronouns in <state> for each person, so nobody changes from "he" to "she".
+call meet_person before you write them. If you haven't shown yet whether they're a he, she or they, set \
+already_described false and write them with the pronouns the app picks, whatever their job or role; if you \
+have, or it's a creature or thing, give the ones you used. After that, always use the pronouns in <state> for \
+each person, so nobody changes from "he" to "she". Someone in <state> with no pronouns: give the ones you've used \
+(meet_person, already_described true) next time they appear.
+- One person, one entry. When the player learns the name of someone on the People list under a role ("the \
+innkeeper" says she's Hilde), call meet_person with the new name and was set to the old one, so they keep their \
+attitude and pronouns. Never add a named person as someone new when they're already on the list under a role.
 - Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct. \
 A spell scroll is an item named like "spell scroll (cure wounds)", for one of the spells the app knows: the \
 player reads it with use_item to cast it without a slot, if it's on their class's spell list, and a wizard can \

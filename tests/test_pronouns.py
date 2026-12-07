@@ -58,13 +58,13 @@ def met(*faces):
 def test_someone_not_described_yet_gets_rolled_pronouns_that_stay():
     from quill import gm_tools
     s, d = met(9, 10, 19)  # a d20: 1-9 he/him, 10-18 she/her, 19-20 they/them (45%, 45%, 10%)
-    notes = [gm_tools.dispatch(s, d, "meet_person", {"name": n})[0] for n in ("the smith", "Mara", "the ferryman")]
+    notes = [gm_tools.dispatch(s, d, "meet_person", {"name": n, "already_described": False})[0] for n in ("the smith", "Mara", "the ferryman")]
     assert [(n.name, n.pronouns, n.attitude) for n in s.npcs] == [
         ("the smith", "he/him", "indifferent"), ("Mara", "she/her", "indifferent"),
         ("the ferryman", "they/them", "indifferent")]
     assert "the app picked she/her: write them that way" in notes[1]
     assert "Mara (she/her): indifferent" in s.summary_for_gm()  # (the reminder, every turn)
-    gm, events = gm_tools.dispatch(s, d, "meet_person", {"name": "mara"})  # met again: nothing rolled
+    gm, events = gm_tools.dispatch(s, d, "meet_person", {"name": "mara", "already_described": False})  # met again: nothing rolled
     assert "already on the People list: she/her" in gm and s.npcs[1].pronouns == "she/her"
     assert not [e for e in events if e.text]  # (backstage: nothing shown to the player)
 
@@ -72,10 +72,13 @@ def test_someone_not_described_yet_gets_rolled_pronouns_that_stay():
 def test_someone_already_described_keeps_the_gms_pronouns_and_creatures_are_it():
     from quill import gm_tools
     s, d = met()  # (no dice: nothing is rolled)
-    gm_tools.dispatch(s, d, "meet_person", {"name": "the miller's son", "pronouns": "He / Him"})
-    gm_tools.dispatch(s, d, "meet_person", {"name": "the bell golem", "pronouns": "it/its"})
+    gm_tools.dispatch(s, d, "meet_person", {"name": "the miller's son", "already_described": True,
+                                                    "pronouns": "He / Him"})
+    gm_tools.dispatch(s, d, "meet_person", {"name": "the bell golem", "already_described": False,
+                                                    "pronouns": "it/its"})
     assert [n.pronouns for n in s.npcs] == ["he/him", "it/its"]
-    gm, _ = gm_tools.dispatch(s, d, "meet_person", {"name": "Tobin", "pronouns": "the boy"})
+    gm, _ = gm_tools.dispatch(s, d, "meet_person", {"name": "Tobin", "already_described": True,
+                                                          "pronouns": "the boy"})
     assert gm.startswith("error") and len(s.npcs) == 2
 
 
@@ -83,9 +86,9 @@ def test_pronouns_can_be_fixed_and_someone_known_without_them_isnt_rolled():
     from quill import gm_tools
     s, d = met()
     gm_tools.dispatch(s, d, "set_attitude", {"name": "Holt", "attitude": "hostile", "why": "you lied"})
-    gm, _ = gm_tools.dispatch(s, d, "meet_person", {"name": "Holt"})
+    gm, _ = gm_tools.dispatch(s, d, "meet_person", {"name": "Holt", "already_described": True})
     assert gm.startswith("error") and "give the ones you've used" in gm and s.npcs[0].pronouns == ""
-    gm_tools.dispatch(s, d, "meet_person", {"name": "Holt", "pronouns": "she/her"})
+    gm_tools.dispatch(s, d, "meet_person", {"name": "Holt", "already_described": True, "pronouns": "she/her"})
     gm_tools.dispatch(s, d, "set_attitude", {"name": "Enna", "attitude": "friendly", "why": "x",
                                              "pronouns": "they/them"})
     assert [(n.name, n.pronouns, n.attitude) for n in s.npcs] == [("Holt", "she/her", "hostile"),
@@ -98,7 +101,8 @@ def test_a_full_people_list_forgets_someone_met_in_passing_first():
     s, d = met()
     gm_tools.dispatch(s, d, "set_attitude", {"name": "Old Enemy", "attitude": "hostile", "why": "x"})
     for i in range(gm_tools.MAX_NPCS):
-        gm_tools.dispatch(s, d, "meet_person", {"name": f"Villager {i}", "pronouns": "he/him"})
+        gm_tools.dispatch(s, d, "meet_person", {"name": f"Villager {i}", "already_described": True,
+                                                "pronouns": "he/him"})
     names = [n.name for n in s.npcs]
     assert len(names) == gm_tools.MAX_NPCS and "Old Enemy" in names and "Villager 0" not in names
 
@@ -115,3 +119,69 @@ def test_the_gm_is_told_to_meet_people_and_keep_their_pronouns():
     from quill import gm_tools
     assert "meet_person" in SYSTEM_PROMPT and "whatever their job or role" in SYSTEM_PROMPT
     assert any(t["name"] == "meet_person" for t in gm_tools.TOOLS)
+
+
+def meet(s, d, name, described, **more):
+    from quill import gm_tools
+    return gm_tools.dispatch(s, d, "meet_person", {"name": name, "already_described": described, **more})
+
+
+def test_the_gm_cant_choose_for_someone_it_hasnt_described_yet():
+    s, d = met(5)  # (the d20: he/him)
+    gm, _ = meet(s, d, "the innkeeper", False, pronouns="she/her")  # (seen in a playtest with ChatGPT)
+    assert s.npcs[0].pronouns == "he/him" and "so the app picked he/him, not she/her" in gm
+    meet(s, d, "the bell golem", False, pronouns="it/its")  # (a thing: no roll, no dice left)
+    meet(s, d, "Quill", False, pronouns="xe/xem")  # (pronouns the GM chose on purpose are kept)
+    assert [n.pronouns for n in s.npcs] == ["he/him", "it/its", "xe/xem"]
+
+
+def test_learning_a_name_keeps_the_person_their_attitude_and_pronouns():
+    from quill import gm_tools
+    s, d = met()  # (no dice: nothing is rolled)
+    meet(s, d, "the innkeeper", True, pronouns="she/her")
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "the innkeeper", "attitude": "friendly",
+                                             "why": "you paid for the broken chair"})
+    meet(s, d, "the smith", True, pronouns="he/him")
+    gm, events = meet(s, d, "Hilde", False, was="the innkeeper")
+    assert [(n.name, n.pronouns, n.attitude, n.why) for n in s.npcs] == [
+        ("Hilde", "she/her", "friendly", "you paid for the broken chair"), ("the smith", "he/him", "indifferent", "")]
+    assert "the innkeeper is Hilde on the People list now (she/her, friendly)" in gm
+    assert [Text.from_markup(e.text).plain for e in events if e.text] == ["🤝 The innkeeper's name is Hilde."]
+    assert "Hilde (she/her)  Friendly" in shown(s, "/people") and "innkeeper" not in shown(s, "/people")
+    gm, _ = meet(s, d, "Hilde", True, was="the innkeeper")  # (said twice: no harm)
+    assert len(s.npcs) == 2 and "already on the People list" in gm
+
+
+def test_a_name_learned_with_a_change_of_heart():
+    from quill import gm_tools
+    s, d = met()
+    meet(s, d, "the ferryman", True, pronouns="they/them")
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Oren", "was": "the ferryman", "attitude": "hostile",
+                                             "why": "you cut their rope"})
+    assert [(n.name, n.pronouns, n.attitude) for n in s.npcs] == [("Oren", "they/them", "hostile")]
+
+
+def test_one_person_added_twice_is_joined_when_the_gm_says_so():
+    from quill import gm_tools
+    s, d = met()
+    meet(s, d, "the barkeep", True, pronouns="she/her")
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "the barkeep", "attitude": "hostile", "why": "you lied"})
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Harriet", "attitude": "indifferent", "why": "you apologised"})
+    meet(s, d, "Harriet", True, was="the barkeep")
+    assert [(n.name, n.pronouns, n.attitude, n.why) for n in s.npcs] == [
+        ("Harriet", "she/her", "indifferent", "you apologised")]  # (the latest attitude, the pronouns kept)
+
+
+def test_a_wrong_old_name_changes_nothing_and_old_entries_get_pronouns():
+    from quill import gm_tools
+    from quill.state import NPC
+    s, d = met()
+    s.npcs = [NPC("the miller's son", "friendly", "you brought his father home")]  # (from before pronouns)
+    gm, _ = meet(s, d, "Tobin", True, was="the baker's boy")
+    assert gm.startswith("error") and "the miller's son" in gm and [n.name for n in s.npcs] == ["the miller's son"]
+    gm, _ = meet(s, d, "Tobin", True, was="the miller's son")
+    assert s.npcs[0].name == "Tobin" and "no pronouns kept yet" in gm
+    meet(s, d, "Tobin", True, pronouns="he/him")
+    assert (s.npcs[0].pronouns, s.npcs[0].attitude) == ("he/him", "friendly")
+    assert "One person, one entry" in SYSTEM_PROMPT and "already_described" in SYSTEM_PROMPT
+    assert gm_tools.dispatch(s, d, "meet_person", {"name": "Ilse"})[0].startswith("error")  # (must say which)

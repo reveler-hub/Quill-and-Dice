@@ -313,22 +313,35 @@ TOOLS: list[dict] = [
                                                      "saved her brother\"."},
             "pronouns": {"type": "string", "description": "Optional: their pronouns, if they aren't in the state "
                                                           "yet, e.g. \"she/her\"."},
+            "was": {"type": "string", "description": "Optional: the name they're on the People list under now, "
+                                                     "if the player has just learned their real name, e.g. \"the "
+                                                     "innkeeper\"."},
         }, "required": ["name", "attitude", "why"]},
     },
     {
         "name": "meet_person",
         "description": "Someone new comes into the story: a named NPC, or anyone the player talks to more than in "
-                       "passing. Call it when they first appear. If you haven't described them yet, leave pronouns "
-                       "out: the app picks them (he/him, she/her or they/them), and you write them that way. If "
-                       "you've already described them (\"a boy\", \"his da\"), or it's a creature or thing, give "
-                       "the pronouns you used (it/its for a beast or a golem). The app keeps them on the People "
-                       "list (Indifferent until set_attitude) and in the state every turn, so they stay the same.",
+                       "passing. Call it BEFORE you write them. If your story so far hasn't shown whether they're a "
+                       "he, she or they, set already_described false: the app picks (he/him, she/her or they/them, "
+                       "whatever their job), and you write them that way. If it has (\"a boy\", \"his da\", "
+                       "\"she\"), set it true and give the pronouns you used; for a creature or thing give it/its. "
+                       "When the player learns the name of someone on the People list under a role (\"the "
+                       "innkeeper\" is Hilde), call it with the new name and was: they keep their place, attitude "
+                       "and pronouns. The app keeps people on the People list (Indifferent until set_attitude) and "
+                       "in the state every turn, so they stay the same.",
         "input_schema": {"type": "object", "properties": {
             "name": {"type": "string", "description": "As the player knows them, e.g. \"Mara\" or \"the "
                                                       "innkeeper\"."},
-            "pronouns": {"type": "string", "description": "e.g. she/her, he/him, they/them or it/its. Leave out "
-                                                          "for someone not described yet, and the app picks."},
-        }, "required": ["name"]},
+            "already_described": {"type": "boolean", "description": "Has your story so far already shown their "
+                                                                    "gender or pronouns? false for someone you "
+                                                                    "haven't written about yet."},
+            "pronouns": {"type": "string", "description": "e.g. she/her, he/him, they/them or it/its: the ones "
+                                                          "you've already used. Leave out when already_described "
+                                                          "is false (except it/its for a creature or thing)."},
+            "was": {"type": "string", "description": "Optional: the name they're on the People list under now, "
+                                                     "when the player learns their real name, e.g. \"the "
+                                                     "innkeeper\"."},
+        }, "required": ["name", "already_described"]},
     },
     {
         "name": "rest",
@@ -701,6 +714,7 @@ def _update_quest(state, dice, a):
 INFLUENCE_SKILLS = {"persuasion", "deception", "intimidation", "performance", "animal handling"}
 MAX_NPCS = 40  # (past that, the oldest Indifferent person is forgotten first, then the oldest change)
 ROLLED_PRONOUNS = (("he/him", 9), ("she/her", 18), ("they/them", 20))  # a d20 up to each: 45%, 45%, 10%
+ROLLED = {p for p, _ in ROLLED_PRONOUNS}  # (anything else the GM gives, like it/its or xe/xem, is kept)
 _ATTITUDE_STYLE = {"friendly": "#9ece6a", "indifferent": "#a9b1d6", "hostile": "#f7768e"}
 
 
@@ -716,6 +730,8 @@ def _set_attitude(state, dice, a):
         raise ValueError("name is empty")
     if attitude not in _ATTITUDE_STYLE:
         raise ValueError(f"attitude should be friendly, indifferent or hostile, not {attitude!r}")
+    given = _pronouns(a.get("pronouns"))
+    events = _rename(state, name, a.get("was"))
     npc = _npc(state, name)
     before = npc.attitude if npc else None
     if npc:
@@ -723,18 +739,18 @@ def _set_attitude(state, dice, a):
     else:
         npc = NPC(name)
     npc.attitude, npc.why = attitude, why or npc.why
-    npc.pronouns = _pronouns(a.get("pronouns")) or npc.pronouns
+    npc.pronouns = given or npc.pronouns
     state.npcs.append(npc)  # (the latest change last)
     _forget_extra_people(state)
     shown = f"[b {_ATTITUDE_STYLE[attitude]}]{attitude.title()}[/]"
     reason = f" · {escape(why[:1].upper() + why[1:])}" if why else ""
     who = escape(npc.shown)
     if before == attitude:
-        return [info(f"[dim]{who} is still {attitude.title()}{reason}[/dim]",
-                     f"{npc.name} stays {attitude}")]
+        return events + [info(f"[dim]{who} is still {attitude.title()}{reason}[/dim]",
+                              f"{npc.name} stays {attitude}")]
     verb = "now feels" if before else "feels"
-    return [info(f"🤝 [b]{who}[/b] {verb} {shown} toward you{reason}",
-                 f"{npc.name} is {attitude} toward the player now" + (f" (was {before})" if before else ""))]
+    return events + [info(f"🤝 [b]{who}[/b] {verb} {shown} toward you{reason}",
+                          f"{npc.name} is {attitude} toward the player now" + (f" (was {before})" if before else ""))]
 
 
 def _pronouns(given) -> str:
@@ -756,11 +772,48 @@ def _forget_extra_people(state) -> None:
         state.npcs.remove(passing)
 
 
+def _rename(state, name: str, was) -> list:
+    """The person on the People list as `was` is called `name` from now on, keeping their place, attitude, reason
+    and pronouns. If both names are on the list (the GM added the name before saying who it was), the two are
+    joined: the latest attitude wins, and anything missing is filled from the other. [] if there's no `was`."""
+    was = " ".join(str(was or "").split())
+    if not was or _npc(state, was) is _npc(state, name) is not None:
+        return []
+    old = _npc(state, was)
+    if not old and _npc(state, name):
+        return []  # (renamed already)
+    if not old:
+        known = ", ".join(n.name for n in state.npcs) or "nobody yet"
+        raise ValueError(f"nobody on the People list is called {was!r} (they are: {known}); leave was out for "
+                         "someone new")
+    other = _npc(state, name)
+    if other:
+        first, last = sorted((old, other), key=state.npcs.index)  # (the latest change last)
+        last.why, last.pronouns = last.why or first.why, last.pronouns or first.pronouns
+        state.npcs.remove(first)
+        old = last
+    old.name = name
+    return [info(f"🤝 [b]{escape(was[:1].upper() + was[1:])}[/b]'s name is [b]{escape(old.shown)}[/b].",
+                 f"{was} is {name} on the People list now"
+                 + (f" ({old.pronouns}, {old.attitude})" if old.pronouns else f" ({old.attitude})"))]
+
+
 def _meet_person(state, dice, a):
     name = " ".join(a["name"].split())
     if not name:
         raise ValueError("name is empty")
     given = _pronouns(a.get("pronouns"))
+    if not isinstance(a.get("already_described"), bool):
+        raise TypeError("already_described is missing: true if your story has already shown whether they're a "
+                         "he, she or they, false if not")
+    if a.get("was"):
+        events = _rename(state, name, a["was"])
+        npc = _npc(state, name)
+        npc.pronouns = given or npc.pronouns
+        if not npc.pronouns:
+            events.append(info("", f"{npc.name} has no pronouns kept yet: call meet_person again with the ones "
+                                   "you've used for them"))
+        return events or [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.attitude}")]
     npc = _npc(state, name)
     if npc:
         if given:
@@ -770,14 +823,20 @@ def _meet_person(state, dice, a):
             return [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.attitude}")]
         raise ValueError(f"{npc.name} is already on the People list, with no pronouns kept: give the ones you've "
                          "used for them")
-    rolled = not given
+    chose = given
+    rolled = not given or (a.get("already_described") is False and given in ROLLED)
     if rolled:
         face = dice.roll("1d20").total
         given = next(p for p, top in ROLLED_PRONOUNS if face <= top)
     state.npcs.append(NPC(name, "indifferent", "", given))
     _forget_extra_people(state)
-    how = (f"the app picked {given}: write them that way from their first line" if rolled
-           else f"kept as {given}")
+    if not rolled:
+        how = f"kept as {given}"
+    elif chose and chose != given:
+        how = (f"you hadn't described them yet, so the app picked {given}, not {chose}: write them as {given} from "
+               "their first line")
+    else:
+        how = f"the app picked {given}: write them that way from their first line"
     return [info("", f"{name} is on the People list, Indifferent; {how}")]
 
 
