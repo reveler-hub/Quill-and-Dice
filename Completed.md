@@ -3,6 +3,13 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 7th December 2026
+- ✅ Ideas, when asked: `/ideas` has the GM suggest two or three things the hero could do now (a new
+  `suggest_ideas` tool), shown under the story as plain sentences to say, change or ignore. It works in fights
+  too, with ideas for the turn. Nothing else happens: no story, no time passing, and a fight turn's results
+  keep waiting for the end of the turn. The bar under the story now lists `/ideas /help /rules /rest short or
+  long /people /inventory`, and in a fight `/ideas /help combat /spells /rules /skills /features`. New:
+  `/inventory`, `/skills` and `/features`. Mocked up first (the user picked ideas under the story, on demand).
+  Playtested with the Claude CLI: three ideas that fit the tavern, three for a brawl, and nothing changed.
 - ✅ Backstory: a few sentences about the hero's past (up to 400 characters), asked when you build a hero
   ("Write a few lines" or "No backstory for now"), and read, changed or cleared with `/backstory`. Kept in the
   save and on the GM's sheet, marked story only; the GM is told to weave it in now and then (an old friend, a
