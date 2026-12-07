@@ -1,22 +1,25 @@
 """Build your own hero, one question at a time (2024 fifth edition rules).
 
-The questions go through two callbacks, so the same steps run in the TUI (as popups) and in tests (as a
-script): ask(title, body, options) returns the chosen index (or None to give up), and ask_name(default)
-returns a name (or None). Every question ends with "◀ Back", which returns to the step before.
+The questions go through callbacks, so the same steps run in the TUI (as popups) and in tests (as a
+script): ask(title, body, options) returns the chosen index (or None to give up), ask_name(default) returns a
+name (or None), and ask_pronouns(name), if given, returns pronouns the player typed (or None). Every question
+ends with "◀ Back", which returns to the step before.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
 from . import rules
-from .character import PREMADES, Character, build_character
+from .character import PREMADES, PRONOUNS, Character, build_character, clean_pronouns
 from .data import classes as C
 from .data import origins as O
 from .rules import titled
 
 Ask = Callable[[str, str, list[str]], "int | None"]
 AskName = Callable[[str], "str | None"]
+AskPronouns = Callable[[str], "str | None"]
 
 BACK = "◀ Back"
 ARRAY = [15, 14, 13, 12, 10, 8]  # the 2024 standard array
@@ -48,9 +51,10 @@ BREATH = {"acid": ["black", "copper"], "lightning": ["blue", "bronze"], "fire": 
           "poison": ["green"], "cold": ["silver", "white"]}
 
 
-def build_your_own(ask: Ask, ask_name: AskName) -> Character | None:
+def build_your_own(ask: Ask, ask_name: AskName, ask_pronouns: AskPronouns | None = None) -> Character | None:
     """Walk through making a character. Returns it, or None if the player backs out of the first step."""
-    steps = [_class, _species, _background, _level, _scores, _bonus, _skills, _gear, _name, _confirm]
+    steps = [_class, _species, _background, _level, _scores, _bonus, _skills, _gear, _name,
+             partial(_pronouns, ask_pronouns=ask_pronouns), _confirm]
     choices: dict = {}
     i = 0
     while 0 <= i < len(steps):
@@ -252,14 +256,40 @@ def _name(c: dict, ask: Ask, ask_name: AskName) -> bool:
     return True
 
 
+def pronoun_question(name: str) -> tuple[str, str, list[str]]:
+    """The question (title, body, options) asked when a hero is made: the choices, then "Type your own"."""
+    body = (f"How should people in the story refer to {name}? The GM uses this whenever someone talks about your "
+            "hero. You can change it later with /pronouns.")
+    return "🗣 Pronouns", body, [p.capitalize() for p in PRONOUNS] + ["Type your own"]
+
+
+def _pronouns(c: dict, ask: Ask, _name: AskName, ask_pronouns: AskPronouns | None = None) -> bool:
+    title, body, options = pronoun_question(c["name"])
+    if not ask_pronouns:
+        options = options[:len(PRONOUNS)]
+    while True:
+        i = _pick(ask, title, body, options)
+        if i is None:
+            return False
+        if i < len(PRONOUNS):
+            c["pronouns"] = PRONOUNS[i]
+            return True
+        own = clean_pronouns(ask_pronouns(c["name"]) or "") if ask_pronouns else ""
+        if own:
+            c["pronouns"] = own
+            return True
+
+
 def _confirm(c: dict, ask: Ask, _name: AskName) -> bool:
     ch = build_character(c["name"], c["species"], c["cls"], c["abilities"], level=c["level"],
                          background=c["background"], background_bonus=c["bonus"], lineage=c["lineage"],
                          skills=c["skills"], species_skill=c["species_skill"], expertise=c["expertise"],
                          background_gear=c["background_gear"])
+    ch.pronouns = c.get("pronouns", "")
     scores = ", ".join(f"{ab} {ch.abilities[ab]} ({'+' if ch.mod(ab) >= 0 else ''}{ch.mod(ab)})"
                        for ab in rules.ABILITIES)
-    body = (f"{ch.name}: {ch.summary_line}\nHP {ch.hp}, AC {ch.ac}, speed {ch.speed} ft\n{scores}\n"
+    them = f" ({ch.pronouns})" if ch.pronouns else ""
+    body = (f"{ch.name}{them}: {ch.summary_line}\nHP {ch.hp}, AC {ch.ac}, speed {ch.speed} ft\n{scores}\n"
             f"Skills: {', '.join(titled(s) for s in ch.skill_profs)}"
             + (f" (expertise: {', '.join(titled(s) for s in ch.expertise)})" if ch.expertise else "")
             + (f"\nSpells: {', '.join(titled(s) for s in ch.spells)}" if ch.spells else ""))

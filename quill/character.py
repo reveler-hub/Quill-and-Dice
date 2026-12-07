@@ -76,6 +76,7 @@ class Character:
     lineage: str | None = None  # elven lineage, dragon ancestry, fiendish legacy, giant ancestry...
     background: str | None = None
     subclass: str | None = None
+    pronouns: str = ""  # "she/her", "he/him", "they/them" or the player's own; "" in saves from before it was asked
     feats: list[str] = field(default_factory=list)
     masteries: list[str] = field(default_factory=list)  # weapon kinds whose mastery you can use
     expertise: list[str] = field(default_factory=list)
@@ -401,7 +402,8 @@ class Character:
         """The parts of the character sheet that rarely change, for the GM to judge scenes by."""
         sp = self.species_data
         t = rules.titled
-        lines = [f"{self.name}: {self.summary_line}. Proficiency bonus {signed(self.prof)}."]
+        them = f" ({self.pronouns})" if self.pronouns else ""
+        lines = [f"{self.name}{them}: {self.summary_line}. Proficiency bonus {signed(self.prof)}."]
         lines.append("Abilities: " + ", ".join(f"{ab} {self.abilities[ab]} ({signed(self.mod(ab))})"
                                                for ab in rules.ABILITIES))
         lines.append("Saving throws: " + ", ".join(
@@ -476,6 +478,7 @@ class Character:
         def clamp(v, lo, hi):
             return max(lo, min(hi, int(v)))
         self.name = " ".join(str(self.name).split())[:rules.NAME_MAX].strip() or "Hero"
+        self.pronouns = clean_pronouns(self.pronouns) if self.pronouns else ""
         self.level = clamp(self.level, 1, 20)
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
         self.xp = max(0, int(self.xp)) if self.level >= 19 else clamp(self.xp, 0, rules.XP_THRESHOLDS[self.level + 1] - 1)
@@ -675,19 +678,35 @@ def _improve(scores: dict[str, int], ability: str) -> None:
 # Ready-to-play level 3 heroes, one per class: (name, one-line pitch, build_character arguments). Each uses the
 # 2024 standard array (15, 14, 13, 12, 10, 8) before the background's +2/+1, and took the background's 50 GP
 # instead of its gear to buy a Potion of Healing.
+PRONOUNS = ("she/her", "he/him", "they/them")  # the choices offered; players can also type their own
+PRONOUN_WORD_MAX = 15
+
+
+def clean_pronouns(text: str) -> str:
+    """The player's own pronouns tidied up: " Xe / Xem " -> "xe/xem". "" if it isn't a few short words split by
+    slashes (letters, with ' or - inside), so a stray sentence or markup can't end up on the sheet."""
+    parts = [" ".join(p.split()).lower() for p in str(text).split("/")]
+    ok = 1 <= len(parts) <= 4 and all(
+        p and len(p) <= PRONOUN_WORD_MAX and p[0].isalpha() and all(c.isalpha() or c in "'-" for c in p)
+        for p in parts)
+    return "/".join(parts) if ok else ""
+
+
 PREMADES: dict[str, tuple[str, str, dict]] = {
     "fighter": (
         "Brakka Stonehide",
         ("Goliath fighter. A tough front-line warrior with a greatsword who shrugs off blows. "
          "The easiest to play."),
-        {"species": "goliath", "lineage": "stone", "background": "soldier", "background_bonus": {"STR": 2, "CON": 1},
+        {"pronouns": "he/him",
+         "species": "goliath", "lineage": "stone", "background": "soldier", "background_bonus": {"STR": 2, "CON": 1},
          "abilities": {"STR": 15, "DEX": 13, "CON": 14, "INT": 8, "WIS": 12, "CHA": 10}},
     ),
     "ranger": (
         "Thalia Brightwind",
         ("Wood elf ranger. An archer and tracker: deadly at range, quiet in the woods, with a little "
          "nature magic."),
-        {"species": "elf", "lineage": "wood elf", "background": "soldier", "background_bonus": {"DEX": 2, "CON": 1},
+        {"pronouns": "she/her",
+         "species": "elf", "lineage": "wood elf", "background": "soldier", "background_bonus": {"DEX": 2, "CON": 1},
          "abilities": {"STR": 12, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 10},
          "skills": ["perception", "stealth", "survival"], "species_skill": "insight", "expertise": ["stealth"],
          "masteries": ["scimitar", "shortsword"], "fighting_style": "archery"},
@@ -695,19 +714,22 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
     "rogue": (
         "Pip Underbough",
         "Halfling rogue. Quick and sneaky: big Sneak Attack damage, the best at skills, and hard to pin down.",
-        {"species": "halfling", "background": "criminal", "background_bonus": {"DEX": 2, "CON": 1},
+        {"pronouns": "he/him",
+         "species": "halfling", "background": "criminal", "background_bonus": {"DEX": 2, "CON": 1},
          "abilities": {"STR": 8, "DEX": 15, "CON": 14, "INT": 12, "WIS": 13, "CHA": 10}},
     ),
     "wizard": (
         "Mira Thistlewick",
         "Gnome wizard. Powerful spells (fire, force and thunder) but fragile: stay back and think ahead.",
-        {"species": "gnome", "lineage": "rock gnome", "background": "sage", "background_bonus": {"INT": 2, "CON": 1},
+        {"pronouns": "she/her",
+         "species": "gnome", "lineage": "rock gnome", "background": "sage", "background_bonus": {"INT": 2, "CON": 1},
          "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 15, "WIS": 12, "CHA": 10}},
     ),
     "cleric": (
         "Tamsin Ironvow",
         "Dwarf cleric. A sturdy healer in armor with a shield: heals, protects, and burns undead.",
-        {"species": "dwarf", "background": "acolyte", "background_bonus": {"WIS": 2, "CHA": 1},
+        {"pronouns": "she/her",
+         "species": "dwarf", "background": "acolyte", "background_bonus": {"WIS": 2, "CHA": 1},
          "abilities": {"STR": 13, "DEX": 10, "CON": 14, "INT": 8, "WIS": 15, "CHA": 12}},
     ),
 }
@@ -718,5 +740,8 @@ def premade(cls: str = "ranger", name: str | None = None) -> Character:
     a Wood Elf Hunter ranger who fights with a longbow (Archery) or a scimitar and shortsword together."""
     default_name, _, kw = PREMADES[cls]
     kw = dict(kw)
-    return build_character(name or default_name, kw.pop("species"), cls, kw.pop("abilities"), level=3,
-                           background_gear=False, buy=[("potion of healing", 50)], **kw)
+    pronouns = kw.pop("pronouns")
+    ch = build_character(name or default_name, kw.pop("species"), cls, kw.pop("abilities"), level=3,
+                         background_gear=False, buy=[("potion of healing", 50)], **kw)
+    ch.pronouns = pronouns  # (the player is asked when they name the hero, so this is only the starting choice)
+    return ch

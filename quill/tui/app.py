@@ -38,7 +38,7 @@ from .. import (
     spellbook,
     updates,
 )
-from ..character import PREMADES, premade
+from ..character import PREMADES, PRONOUNS, clean_pronouns, premade
 from ..data import equipment as E
 from ..data import spells as S
 from ..dice import Dice
@@ -111,6 +111,8 @@ class CharacterSheet(VerticalScroll):
     def compose(self) -> ComposeResult:
         c = self.state.character
         yield Static(f"[b]{escape(c.name)}[/b]", classes="char-name")
+        if c.pronouns:
+            yield Static(escape(c.pronouns), classes="muted")
         yield Static(escape(c.summary_line), classes="muted")
 
         temp = f" [#7dcfff]+{c.temp_hp} temp[/]" if c.temp_hp else ""
@@ -461,6 +463,36 @@ class NamePrompt(ModalScreen[str | None]):
             self.dismiss(None)
 
 
+class PronounPrompt(ModalScreen[str | None]):
+    """Type the hero's own pronouns (xe/xem). Enter goes on, Esc goes back to the choices."""
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.hero = name
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="choice"):
+            yield Static(f"[b #e0af68]Type {escape(self.hero)}'s pronouns[/]")
+            yield Input(placeholder="e.g. xe/xem", id="pronouns", max_length=60)
+            yield Static("[dim]Words split by /, like xe/xem or ze/hir · Enter to go on · Esc to go back[/dim]")
+
+    def on_mount(self) -> None:
+        self.query_one("#pronouns", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        chosen = clean_pronouns(event.value)
+        if chosen:
+            self.dismiss(chosen)
+        elif event.value.strip():
+            self.app.notify("Pronouns are a few words split by /, like xe/xem or ze/hir.", severity="warning")
+
+    def on_key(self, event) -> None:
+        if event.key == "escape":
+            event.stop()
+            self.dismiss(None)
+
+
 GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet and decides what happens. The game "
                "itself does every roll and sum.\n\n"
                "Claude: uses your Claude CLI login, or a Claude API key.\n"
@@ -712,6 +744,10 @@ class DungeonApp(App):
                 self.new_game(first=True)
             return
         self._show_story()
+        self._ensure_pronouns(self._open_story)
+
+    def _open_story(self) -> None:
+        """A new story's first scene, once the GM is there."""
         if self.gm.online and not self.gm.started:
             self.ask_gm(None, opening=True)
 
@@ -768,14 +804,23 @@ class DungeonApp(App):
                             "another name.", severity="warning", timeout=8)
                 self._name_hero(cls, first, chosen)
                 return
-            self.switch_game(state)
+
+            def with_pronouns(pronouns: str | None) -> None:
+                if not pronouns:
+                    self._name_hero(cls, first, chosen)  # back to the name
+                    return
+                state.character.pronouns = pronouns
+                self.switch_game(state)
+
+            self.choose_pronouns(chosen, with_pronouns)
 
         self.push_screen(NamePrompt(name or PREMADES[cls][0], titled(cls)), named)
 
     @work(thread=True, exclusive=True, group="create")
     def _build_hero(self, first: bool) -> None:
         """Build-your-own runs off the UI thread, so each question can wait for its answer."""
-        ch = creation.build_your_own(self.ask_choice, self._ask_new_name)
+        ch = creation.build_your_own(self.ask_choice, self._ask_new_name,
+                                     lambda name: self._ask(PronounPrompt(name), None))
         if ch is None:
             self.call_from_thread(self.new_game, first)  # backed out: to the list of heroes
             return
@@ -790,6 +835,40 @@ class DungeonApp(App):
             self.call_from_thread(self.notify, f"There's already a saved game for {name}. Pick another name, "
                                   "or use /load to continue it.", severity="warning", timeout=8)
             default = name
+
+    def choose_pronouns(self, name: str, done: Callable[[str | None], None], intro: str = "",
+                        back: str = creation.BACK) -> None:
+        """Ask how people should refer to the hero (or let them type their own), then done(pronouns), or
+        done(None) if they go back."""
+        title, body, options = creation.pronoun_question(name)
+
+        def picked(i: int | None) -> None:
+            if i is not None and i < len(PRONOUNS):
+                done(PRONOUNS[i])
+            elif i == len(PRONOUNS):
+                self.push_screen(PronounPrompt(name), lambda own: done(own) if own else
+                                 self.choose_pronouns(name, done, intro, back))
+            else:
+                done(None)
+
+        self.push_screen(ChoicePrompt(title, intro + body, options + [back]), picked)
+
+    def _ensure_pronouns(self, then: Callable[[], None]) -> None:
+        """A hero saved before pronouns were asked: ask once (Not now asks again next time), then carry on."""
+        ch = self.state.character
+        if ch.pronouns:
+            then()
+            return
+
+        def done(pronouns: str | None) -> None:
+            if pronouns:
+                ch.pronouns = pronouns
+                self.state.save()
+                self.refresh_panels()
+            then()
+
+        self.choose_pronouns(ch.name, done, intro="The game now asks for your hero's pronouns, so the GM gets them "
+                             "right. ", back="Not now")
 
     def _start_placeholder(self) -> None:
         self.placeholder = False
@@ -844,8 +923,7 @@ class DungeonApp(App):
         self.query_one(SidePanel).state = state
         state.save()
         self._show_story()
-        if self.gm.online and not self.gm.started:
-            self.ask_gm(None, opening=True)
+        self._ensure_pronouns(self._open_story)
 
     def on_unmount(self) -> None:
         if actions.ask_reroll == self.ask_reroll:

@@ -73,8 +73,11 @@ def test_first_launch_asks_for_a_hero_and_saves_only_the_chosen_one(saves):
         keys("3"),
         check(lambda a: isinstance(a.screen, NamePrompt)),
         name_hero("Nim Quickfingers"),
+        check(lambda a: a.screen.title_text == "🗣 Pronouns"),
+        keys("3"),  # They/them
     ])
     assert app.state.character.name == "Nim Quickfingers" and app.state.character.cls == "rogue"
+    assert app.state.character.pronouns == "they/them"
     assert sorted(p.name for p in saves.glob("*.json")) == ["nim-quickfingers.json"]
 
 
@@ -94,7 +97,7 @@ def test_new_game_never_overwrites_an_existing_save(saves):
 def test_load_switches_between_saved_games(saves):
     GameState(premade("wizard"), location="Tower").save()
     app = DungeonApp()  # opens the most recent save: the wizard
-    run(app, [type_command("/newgame"), keys("1"), name_hero("Brakka Stonehide"),
+    run(app, [type_command("/newgame"), keys("1"), name_hero("Brakka Stonehide"), keys("2"),
               check(lambda a: a.state.character.cls == "fighter"),
               type_command("/load"), keys("2")])
     assert app.state.character.name == "Mira Thistlewick" and app.state.location == "Tower"
@@ -119,12 +122,13 @@ def test_build_your_own_hero_in_the_app(saves):
                 "1", "1",                     # two expertise picks
                 "2"]:                         # 50 GP
         steps += [check(note), keys(key)]
-    steps += [check(note), name_hero("Wren Ashdown"), check(note), keys("1")]  # name, then Start
+    steps += [check(note), name_hero("Wren Ashdown"), check(note), keys("1"),  # name, She/her
+              check(note), keys("1")]  # then Start
     app = DungeonApp()
     run(app, steps)
-    assert titles[0] == "⚔ Build your hero: class" and titles[-1] == "✅ Your hero"
+    assert titles[0] == "⚔ Build your hero: class" and titles[-2:] == ["🗣 Pronouns", "✅ Your hero"]
     ch = app.state.character
-    assert ch.name == "Wren Ashdown" and ch.cls == "rogue" and ch.species == "human" and len(ch.expertise) == 2
+    assert ch.name == "Wren Ashdown" and ch.pronouns == "she/her" and ch.cls == "rogue" and ch.species == "human" and len(ch.expertise) == 2
     assert sorted(p.name for p in saves.glob("*.json")) == ["wren-ashdown.json"]
 
 
@@ -297,3 +301,41 @@ def test_people_are_on_the_character_sheet_under_features(saves):
         assert all(len(line) <= 29 for line in people)  # (fits the narrow left panel on one line)
         assert not [w for w in a.query_one(appmod.SidePanel).query(appmod.Static) if str(w.render()) == "PEOPLE"]
     run(app, [check(sheet_lines)])
+
+
+def test_typing_your_own_pronouns_and_going_back_to_the_name(saves):
+    def typed(text):
+        async def step(app, pilot):
+            app.screen.query_one("#pronouns").value = text
+            await pilot.press("enter")
+        return step
+
+    def sheet_shows(a):
+        sheet = [str(w.render()) for w in a.query_one(appmod.CharacterSheet).query(appmod.Static)]
+        assert sheet[:2] == ["Ash Vale", "xe/xem"]
+
+    app = DungeonApp()
+    run(app, [keys("5"), name_hero("Ash Vale"), keys("5"),  # Back: to the name again
+              check(lambda a: isinstance(a.screen, NamePrompt)), name_hero("Ash Vale"),
+              keys("4"), check(lambda a: isinstance(a.screen, appmod.PronounPrompt)),
+              typed("I am a wizard"), check(lambda a: isinstance(a.screen, appmod.PronounPrompt)),  # refused
+              typed("Xe / Xem"), check(sheet_shows)])
+    ch = app.state.character
+    assert (ch.name, ch.cls, ch.pronouns) == ("Ash Vale", "cleric", "xe/xem")
+    assert "Ash Vale (xe/xem):" in ch.gm_sheet()
+
+
+def test_an_old_save_asks_for_pronouns_once(saves):
+    s = GameState(premade("wizard"), location="Tower")
+    s.character.pronouns = ""  # (saved before pronouns were asked)
+    s.save()
+    app = DungeonApp()
+    run(app, [check(lambda a: a.screen.title_text == "🗣 Pronouns"
+                    and "now asks for your hero's pronouns" in Text.from_markup(a.screen.body).plain),
+              keys("5")])  # Not now
+    assert app.state.character.pronouns == ""
+    app = DungeonApp()
+    run(app, [check(lambda a: a.screen.title_text == "🗣 Pronouns"), keys("2")])  # asked again: He/him
+    assert GameState.load(saves / "mira-thistlewick.json").character.pronouns == "he/him"
+    app = DungeonApp()
+    run(app, [check(lambda a: not isinstance(a.screen, ChoicePrompt))])  # never again

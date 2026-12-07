@@ -40,6 +40,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
   [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
   [b #7aa2f7]/people[/]                how the people you've met feel about you, and why
+  [b #7aa2f7]/pronouns she/her[/]      your hero's pronouns (or your own, like xe/xem)
   [b #7aa2f7]/inspiration[/]           spend Heroic Inspiration by itself on your next failed roll
   [b #7aa2f7]/help combat[/]           shortcuts for fights, items and rests
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)
@@ -464,6 +465,21 @@ def c_people(state, dice, arg):
     return Outcome([Event("system", "\n".join(lines))])
 
 
+def c_pronouns(state, dice, arg):
+    """/pronouns: what they are; /pronouns she/her (or the player's own, like xe/xem): change them."""
+    from .character import clean_pronouns
+    ch = state.character
+    if not arg.strip():
+        now = f"are {ch.pronouns}" if ch.pronouns else "aren't set yet"
+        return Outcome([info(f"{escape(ch.name)}'s pronouns {now}. To change them: /pronouns she/her, "
+                             "/pronouns he/him, /pronouns they/them, or your own, like /pronouns xe/xem.")])
+    chosen = clean_pronouns(arg)
+    if not chosen:
+        return Outcome([error("Pronouns are a few words split by /, like she/her, they/them or xe/xem.")])
+    ch.pronouns = chosen
+    return Outcome([info(f"{escape(ch.name)}'s pronouns are {chosen} now. The GM uses them from here on.")])
+
+
 def c_learn(state, dice, arg):
     if state.encounter:
         return Outcome([error("Not during a fight.")])
@@ -610,10 +626,11 @@ COMMANDS = {
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
-    "learn": c_learn, "swap": c_swap, "copy": c_copy, "settings": c_settings,
+    "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "copy": c_copy, "settings": c_settings,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "rules", "inspiration", "settings"}
+WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "rules", "inspiration",
+                 "settings"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
