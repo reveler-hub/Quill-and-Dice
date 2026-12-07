@@ -105,8 +105,8 @@ use_item with a target. For other stunts (a thrown chair, a collapsing shelf) ca
 escaping a grapple and class or species powers (Second Wind, Action Surge, Divine Spark, Rage, Reckless \
 Attack, Lay on Hands, Divine Smite, Innate Sorcery, Wild Shape, Bardic Inspiration, Flurry of Blows...) are \
 player_action; a sorcerer's Metamagic is player_cast's metamagic. In Wild Shape a druid fights with the \
-beast's attacks through player_attack and can't cast spells. A level 7+ monk has Evasion: when a DEX save would \
-halve damage, they take none on a success and half on a failure. \
+beast's attacks through player_attack and can't cast spells. A level 7+ monk or rogue has Evasion: when a DEX \
+save would halve damage, they take none on a success and half on a failure. \
 For potions (a bonus action) and gear use use_item and equip_item, not heal_player or change_inventory. \
 Hiding (2024) needs heavy obscurement or solid cover and being out of sight: say cover: true in set_scene or \
 start_combat when a place has darkness, thick brush or things to duck behind, so the player's /hide works there.
