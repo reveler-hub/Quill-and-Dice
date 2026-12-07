@@ -46,3 +46,72 @@ def test_slash_pronouns_shows_and_changes_them():
     s.character.pronouns = ""
     assert "aren't set yet" in shown(s, "/pronouns")
     assert "/pronouns she/her" in shown(s, "/help")
+
+
+# ── The people the hero meets ─────────────────────────────────────────────────
+
+def met(*faces):
+    from tests.test_engine import Scripted
+    return GameState(premade("rogue"), location="Millbrook"), Dice(Scripted(list(faces)))
+
+
+def test_someone_not_described_yet_gets_rolled_pronouns_that_stay():
+    from quill import gm_tools
+    s, d = met(9, 10, 19)  # a d20: 1-9 he/him, 10-18 she/her, 19-20 they/them (45%, 45%, 10%)
+    notes = [gm_tools.dispatch(s, d, "meet_person", {"name": n})[0] for n in ("the smith", "Mara", "the ferryman")]
+    assert [(n.name, n.pronouns, n.attitude) for n in s.npcs] == [
+        ("the smith", "he/him", "indifferent"), ("Mara", "she/her", "indifferent"),
+        ("the ferryman", "they/them", "indifferent")]
+    assert "the app picked she/her: write them that way" in notes[1]
+    assert "Mara (she/her): indifferent" in s.summary_for_gm()  # (the reminder, every turn)
+    gm, events = gm_tools.dispatch(s, d, "meet_person", {"name": "mara"})  # met again: nothing rolled
+    assert "already on the People list: she/her" in gm and s.npcs[1].pronouns == "she/her"
+    assert not [e for e in events if e.text]  # (backstage: nothing shown to the player)
+
+
+def test_someone_already_described_keeps_the_gms_pronouns_and_creatures_are_it():
+    from quill import gm_tools
+    s, d = met()  # (no dice: nothing is rolled)
+    gm_tools.dispatch(s, d, "meet_person", {"name": "the miller's son", "pronouns": "He / Him"})
+    gm_tools.dispatch(s, d, "meet_person", {"name": "the bell golem", "pronouns": "it/its"})
+    assert [n.pronouns for n in s.npcs] == ["he/him", "it/its"]
+    gm, _ = gm_tools.dispatch(s, d, "meet_person", {"name": "Tobin", "pronouns": "the boy"})
+    assert gm.startswith("error") and len(s.npcs) == 2
+
+
+def test_pronouns_can_be_fixed_and_someone_known_without_them_isnt_rolled():
+    from quill import gm_tools
+    s, d = met()
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Holt", "attitude": "hostile", "why": "you lied"})
+    gm, _ = gm_tools.dispatch(s, d, "meet_person", {"name": "Holt"})
+    assert gm.startswith("error") and "give the ones you've used" in gm and s.npcs[0].pronouns == ""
+    gm_tools.dispatch(s, d, "meet_person", {"name": "Holt", "pronouns": "she/her"})
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Enna", "attitude": "friendly", "why": "x",
+                                             "pronouns": "they/them"})
+    assert [(n.name, n.pronouns, n.attitude) for n in s.npcs] == [("Holt", "she/her", "hostile"),
+                                                                 ("Enna", "they/them", "friendly")]
+    assert "Holt (she/her)  Hostile" in shown(s, "/people")
+
+
+def test_a_full_people_list_forgets_someone_met_in_passing_first():
+    from quill import gm_tools
+    s, d = met()
+    gm_tools.dispatch(s, d, "set_attitude", {"name": "Old Enemy", "attitude": "hostile", "why": "x"})
+    for i in range(gm_tools.MAX_NPCS):
+        gm_tools.dispatch(s, d, "meet_person", {"name": f"Villager {i}", "pronouns": "he/him"})
+    names = [n.name for n in s.npcs]
+    assert len(names) == gm_tools.MAX_NPCS and "Old Enemy" in names and "Villager 0" not in names
+
+
+def test_peoples_pronouns_are_saved_and_a_hand_edited_one_is_cleaned(tmp_path):
+    from quill.state import NPC
+    s = GameState(premade("rogue"))
+    s.npcs = [NPC("Mara", "friendly", "x", "she/her"), NPC("Odd", "hostile", "y", "[b]big[/b]")]
+    back = GameState.load(s.save(tmp_path / "pip.json"))
+    assert [(n.name, n.pronouns) for n in back.npcs] == [("Mara", "she/her"), ("Odd", "")]
+
+
+def test_the_gm_is_told_to_meet_people_and_keep_their_pronouns():
+    from quill import gm_tools
+    assert "meet_person" in SYSTEM_PROMPT and "whatever their job or role" in SYSTEM_PROMPT
+    assert any(t["name"] == "meet_person" for t in gm_tools.TOOLS)

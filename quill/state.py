@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import settings
-from .character import Character
+from .character import Character, clean_pronouns
 from .encounter import Encounter
 
 
@@ -108,11 +108,18 @@ class NPC:
     name: str
     attitude: str = "indifferent"  # friendly | indifferent | hostile
     why: str = ""  # the latest reason, in a few words ("you saved her brother")
+    pronouns: str = ""  # "she/her", "it/its"...: given by the GM, or rolled by the game (meet_person); "" if unknown
 
     @property
     def shown(self) -> str:
         """The name as it starts a line: "the miller's son" -> "The miller's son" (kept as the GM wrote it)."""
         return self.name[:1].upper() + self.name[1:]
+
+
+def _tidy(npc: NPC) -> NPC:
+    """A person from a save, with hand-edited pronouns cleaned up (or dropped)."""
+    npc.pronouns = clean_pronouns(npc.pronouns) if npc.pronouns else ""
+    return npc
 
 
 @dataclass
@@ -270,8 +277,9 @@ class GameState:
         if active:
             lines.append("Quests: " + "; ".join(active))
         if self.npcs:
-            lines.append("People (their attitude toward the player): " + "; ".join(
-                f"{n.name}: {n.attitude}" + (f" ({n.why})" if n.why else "") for n in self.npcs))
+            lines.append("People (their pronouns, and attitude toward the player): " + "; ".join(
+                f"{n.name}" + (f" ({n.pronouns})" if n.pronouns else "") + f": {n.attitude}"
+                + (f" ({n.why})" if n.why else "") for n in self.npcs))
         gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")
         slots = ", ".join(f"L{i + 1} {c.slots_left(i + 1)}/{m}" for i, m in enumerate(c.slots_max) if m)
@@ -309,7 +317,7 @@ class GameState:
             character=Character.from_dict(d["character"]),
             encounter=Encounter.from_dict(d["encounter"]) if d.get("encounter") else None,
             quests=fit_each(Quest, d.get("quests", [])),
-            npcs=[n for n in fit_each(NPC, d.get("npcs", [])) if n.attitude in ATTITUDES],
+            npcs=[_tidy(n) for n in fit_each(NPC, d.get("npcs", [])) if n.attitude in ATTITUDES],
             companions=fit_each(Companion, d.get("companions", [])),
             location=d.get("location", "Unknown"), day=d.get("day", 1),
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),

@@ -24,7 +24,7 @@ def test_the_gm_records_an_attitude_and_changes_it_when_the_player_gives_reason(
                                                          "why": "you sold her map"})
     assert "now feels" in texts(events) and "Hostile" in texts(events) and "was friendly" in gm
     assert [(n.name, n.attitude, n.why) for n in s.npcs] == [("Mara", "hostile", "you sold her map")]
-    assert "People (their attitude toward the player): Mara: hostile (you sold her map)" in s.summary_for_gm()
+    assert "People (their pronouns, and attitude toward the player): Mara: hostile (you sold her map)" in s.summary_for_gm()
 
 
 def test_the_same_attitude_again_just_updates_the_reason_and_the_latest_change_comes_last():

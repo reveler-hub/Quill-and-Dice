@@ -311,7 +311,24 @@ TOOLS: list[dict] = [
             "attitude": {"type": "string", "enum": ["friendly", "indifferent", "hostile"]},
             "why": {"type": "string", "description": "The reason in a few words, shown to the player, e.g. \"you "
                                                      "saved her brother\"."},
+            "pronouns": {"type": "string", "description": "Optional: their pronouns, if they aren't in the state "
+                                                          "yet, e.g. \"she/her\"."},
         }, "required": ["name", "attitude", "why"]},
+    },
+    {
+        "name": "meet_person",
+        "description": "Someone new comes into the story: a named NPC, or anyone the player talks to more than in "
+                       "passing. Call it when they first appear. If you haven't described them yet, leave pronouns "
+                       "out: the app picks them (he/him, she/her or they/them), and you write them that way. If "
+                       "you've already described them (\"a boy\", \"his da\"), or it's a creature or thing, give "
+                       "the pronouns you used (it/its for a beast or a golem). The app keeps them on the People "
+                       "list (Indifferent until set_attitude) and in the state every turn, so they stay the same.",
+        "input_schema": {"type": "object", "properties": {
+            "name": {"type": "string", "description": "As the player knows them, e.g. \"Mara\" or \"the "
+                                                      "innkeeper\"."},
+            "pronouns": {"type": "string", "description": "e.g. she/her, he/him, they/them or it/its. Leave out "
+                                                          "for someone not described yet, and the app picks."},
+        }, "required": ["name"]},
     },
     {
         "name": "rest",
@@ -682,7 +699,8 @@ def _update_quest(state, dice, a):
 
 
 INFLUENCE_SKILLS = {"persuasion", "deception", "intimidation", "performance", "animal handling"}
-MAX_NPCS = 40  # (the oldest change is forgotten first)
+MAX_NPCS = 40  # (past that, the oldest Indifferent person is forgotten first, then the oldest change)
+ROLLED_PRONOUNS = (("he/him", 9), ("she/her", 18), ("they/them", 20))  # a d20 up to each: 45%, 45%, 10%
 _ATTITUDE_STYLE = {"friendly": "#9ece6a", "indifferent": "#a9b1d6", "hostile": "#f7768e"}
 
 
@@ -705,8 +723,9 @@ def _set_attitude(state, dice, a):
     else:
         npc = NPC(name)
     npc.attitude, npc.why = attitude, why or npc.why
+    npc.pronouns = _pronouns(a.get("pronouns")) or npc.pronouns
     state.npcs.append(npc)  # (the latest change last)
-    del state.npcs[:-MAX_NPCS]
+    _forget_extra_people(state)
     shown = f"[b {_ATTITUDE_STYLE[attitude]}]{attitude.title()}[/]"
     reason = f" · {escape(why[:1].upper() + why[1:])}" if why else ""
     who = escape(npc.shown)
@@ -716,6 +735,50 @@ def _set_attitude(state, dice, a):
     verb = "now feels" if before else "feels"
     return [info(f"🤝 [b]{who}[/b] {verb} {shown} toward you{reason}",
                  f"{npc.name} is {attitude} toward the player now" + (f" (was {before})" if before else ""))]
+
+
+def _pronouns(given) -> str:
+    """Pronouns the GM gave, tidied ("" if none). Raises ValueError for something that isn't pronouns."""
+    from .character import clean_pronouns
+    if not given or not str(given).strip():
+        return ""
+    tidied = clean_pronouns(given)
+    if not tidied:
+        raise ValueError(f"pronouns should be like she/her, he/him, they/them or it/its, not {given!r}")
+    return tidied
+
+
+def _forget_extra_people(state) -> None:
+    """Keep the People list to MAX_NPCS: forget the oldest Indifferent person first (someone met in passing),
+    so the ones who feel something about the player are kept longest."""
+    while len(state.npcs) > MAX_NPCS:
+        passing = next((n for n in state.npcs if n.attitude == "indifferent"), state.npcs[0])
+        state.npcs.remove(passing)
+
+
+def _meet_person(state, dice, a):
+    name = " ".join(a["name"].split())
+    if not name:
+        raise ValueError("name is empty")
+    given = _pronouns(a.get("pronouns"))
+    npc = _npc(state, name)
+    if npc:
+        if given:
+            npc.pronouns = given
+            return [info("", f"{npc.name} is already on the People list; their pronouns are {given} now")]
+        if npc.pronouns:
+            return [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.attitude}")]
+        raise ValueError(f"{npc.name} is already on the People list, with no pronouns kept: give the ones you've "
+                         "used for them")
+    rolled = not given
+    if rolled:
+        face = dice.roll("1d20").total
+        given = next(p for p, top in ROLLED_PRONOUNS if face <= top)
+    state.npcs.append(NPC(name, "indifferent", "", given))
+    _forget_extra_people(state)
+    how = (f"the app picked {given}: write them that way from their first line" if rolled
+           else f"kept as {given}")
+    return [info("", f"{name} is on the People list, Indifferent; {how}")]
 
 
 def _teach_spell(state, dice, a):
@@ -838,6 +901,6 @@ _HANDLERS = {
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
     "grant_inspiration": _grant_inspiration, "companion": _companion, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
-    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude,
+    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude, "meet_person": _meet_person,
     "teach_spell": _teach_spell,
 }

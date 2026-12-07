@@ -145,6 +145,10 @@ anyway, they do it, no roll; if it's repugnant to them, they refuse, no roll; if
 request_roll for the check that fits how the player goes about it (Persuasion, Deception, Intimidation, \
 Performance, or Animal Handling for a beast), DC 15 by default, with their name in npc so the app applies \
 their attitude. If the check fails, the same plea doesn't work on them again for a day.
+- Keep people's pronouns. When someone new comes into the story (a named NPC, or anyone the player talks with), \
+call meet_person as they appear. If you haven't described them yet, leave pronouns out and write them with the ones \
+the app picks, whatever their job or role; if you already have, or it's a creature or thing, give the ones you \
+used. After that, always use the pronouns in <state> for each person, so nobody changes from "he" to "she".
 - Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct. \
 A spell scroll is an item named like "spell scroll (cure wounds)", for one of the spells the app knows: the \
 player reads it with use_item to cast it without a slot, if it's on their class's spell list, and a wizard can \
