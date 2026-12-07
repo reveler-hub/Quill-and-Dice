@@ -60,9 +60,9 @@ def test_inventory_skills_and_features():
     assert "Potion of Healing   Drink for 2d4+2 HP (a bonus action, /use it)" in text
     assert "Flask of Oil ×10    Throw it at a foe" in text
     text = plain(commands.handle(s, d, "/skills").events)
-    assert "● Deception        +5  CHA" in text and "  Athletics        -1  STR" in text
-    assert "● Insight          +2  WIS  Passive 12" in text and "  Perception       +0  WIS  Passive 10" in text
-    assert "Investigation    +1  INT  Passive 11" in text and "Stealth          +2  DEX  Passive" not in text
+    assert "● Deception        +5" in text and "  Athletics        -1" in text
+    assert "● Insight          +2  Passive 12" in text and "  Perception       +0  Passive 10" in text
+    assert "Investigation    +1  Passive 11" in text and "Stealth          +2  Passive" not in text
     assert "Passive: Your score for noticing things without rolling" in text and "/check skill name rolls one" in text and "10 +" not in text
     assert plain(commands.handle(s, d, "/features").events) == plain(commands.handle(s, d, "/feature").events)
     s.pending_roll = {"kind": "check", "stat": "perception", "dc": 12}

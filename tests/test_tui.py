@@ -300,12 +300,12 @@ def test_people_are_on_the_character_sheet_under_features(saves):
 
     def sheet_lines(a):
         lines = [str(w.render()) for w in a.query_one(appmod.CharacterSheet).query(appmod.Static)]
-        assert "PEOPLE" in lines and lines.index("PEOPLE") > lines.index("FEATURES")
-        people = lines[lines.index("PEOPLE") + 1:lines.index("PEOPLE") + 3]
+        assert "/PEOPLE" in lines and lines.index("/PEOPLE") > lines.index("/FEATURES")
+        people = lines[lines.index("/PEOPLE") + 1:lines.index("/PEOPLE") + 3]
         assert people[0].startswith("Elsa Brandt of M…") and "Hostile" in people[0] and "Otto" in people[1]
         assert any(line.startswith("The boy's father") for line in lines)  # (a capital, as it starts the line)
         assert all(len(line) <= 29 for line in people)  # (fits the narrow left panel on one line)
-        assert not [w for w in a.query_one(appmod.SidePanel).query(appmod.Static) if str(w.render()) == "PEOPLE"]
+        assert not [w for w in a.query_one(appmod.SidePanel).query(appmod.Static) if str(w.render()) == "/PEOPLE"]
     run(app, [check(sheet_lines)])
 
 

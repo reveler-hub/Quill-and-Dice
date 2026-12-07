@@ -41,7 +41,9 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/ideas[/]                 stuck? the GM suggests a few things you could do now
   [b #7aa2f7]/spells[/]                your spells and slots
   [b #7aa2f7]/inventory[/]             what you carry and what each thing is for, and your money
+  [b #7aa2f7]/abilities[/]             your six abilities, what each is for, and how the numbers work
   [b #7aa2f7]/skills[/]                your skills and their bonuses
+  [b #7aa2f7]/quests[/]                your quests, with a short diary of what's happened on each
   [b #7aa2f7]/features[/]              your class and species powers, and how many uses are left
   [b #7aa2f7]/learn[/]                 pick spells you're owed after levelling up
   [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
@@ -685,11 +687,77 @@ def c_skills(state, dice, arg):
         mark = ("◆" if sk in ch.expertise else "●") if sk in ch.skill_profs else " "
         bonus = ch.skill_bonus(sk)
         passive = f"  Passive {ch.passive(sk)}" if sk in PASSIVE_SKILLS else ""
-        lines.append(f"  {mark} {titled(sk):<16} {'+' if bonus >= 0 else ''}{bonus}  [dim]{rules.SKILLS[sk]}[/dim]"
-                     f"{passive}")
+        lines.append(f"  {mark} {titled(sk):<16} {'+' if bonus >= 0 else ''}{bonus}{passive}")
     lines.append("[dim]Passive: Your score for noticing things without rolling. The GM checks it for things you "
                  "didn't ask about, like a hidden trap, a lie or a clue that doesn't add up. /rules and a skill "
-                 "name explains it; /check skill name rolls one.[/dim]")
+                 "name explains it; /check skill name rolls one. /abilities shows which ability each skill uses.[/dim]")
+    return Outcome([Event("system", "\n".join(lines))])
+
+
+ABILITY_USES = {  # what each ability is for, in plain words
+    "STR": "muscle: lifting, pushing, climbing, swimming, and hitting with most melee weapons",
+    "DEX": "speed and balance: dodging, sneaking, bows and light blades, going first in a fight, and AC in light "
+           "armor",
+    "CON": "toughness: your HP, shrugging off poison, and keeping your focus on a spell when you're hit",
+    "INT": "knowledge and reasoning: remembering lore, working out clues; wizards cast spells with it",
+    "WIS": "awareness and good sense: noticing things, reading people, finding your way; clerics, druids and "
+           "rangers cast spells with it",
+    "CHA": "force of personality: talking people round, lying, performing; bards, paladins, sorcerers and warlocks "
+           "cast spells with it",
+}
+
+
+def c_abilities(state, dice, arg):
+    """/abilities: the six abilities, what each is for and which skills use it, and how a score becomes a bonus."""
+    ch = state.character
+    lines = [(f"💪 [b]{escape(ch.name)}'s abilities[/b]  [dim](the big number is what you add to a d20; the small "
+              "one is the score it comes from)[/dim]")]
+    for ab in rules.ABILITIES:
+        skills = [titled(sk) for sk, a in rules.SKILLS.items() if a == ab]
+        save = f"Save {signed(ch.save_bonus(ab))}" + (" [#e0af68]•[/]" if ab in ch.save_profs else "  ")
+        cast = "  [#bb9af7]your spellcasting ability[/]" if ab == ch.spell_ability else ""
+        lines.append(f"  [b]{ab}  {signed(ch.mod(ab)):>2}[/b]  [dim]score[/dim] {ch.score(ab):>2}   {save}  "
+                     f"{rules.ABILITY_NAMES[ab]}{cast}")
+        lines.append(f"      [dim]{ABILITY_USES[ab][0].upper() + ABILITY_USES[ab][1:]}."
+                     + (f" Skills: {', '.join(skills)}." if skills else "") + "[/dim]")
+    best = max(rules.ABILITIES, key=ch.score)
+    lines += [
+        "",
+        "[b]How they work[/b]",
+        "  The big number is the one you use: whenever a roll uses an ability, you roll a d20 and add it.",
+        ("  The small number, the score, is where it comes from. 10 or 11 gives +0. Every 2 points above that adds "
+         "1 (12-13 is +1, 14-15 is +2, 16-17 is +3), and every 2 below takes 1 off (8-9 is -1)."),
+        (f"  So your {rules.ABILITY_NAMES[best]} score of {ch.score(best)} gives {signed(ch.mod(best))}. A score "
+         "only goes up at certain levels (level 4 is the first), so it's the bonus you'll watch."),
+        ("  [b]Save[/b] is your saving throw: a roll to resist something done to you, like poison, a spell or a "
+         f"trap. The ones marked [#e0af68]•[/] also add your proficiency bonus ({signed(ch.prof)}): your class "
+         "trained you in them."),
+    ]
+    return Outcome([Event("system", "\n".join(lines))])
+
+
+QUEST_ICONS = {"active": ("◆", "b"), "completed": ("✅", "dim"), "failed": ("❌", "dim")}
+
+
+def c_quests(state, dice, arg):
+    """/quests: each quest with a short diary of what has happened and what was found on it."""
+    if not state.quests:
+        return Outcome([info("No quests yet. The GM hands you one when the story gives you a reason to go "
+                             "somewhere or find something.")])
+    lines = ["📜 [b]Quests[/b]  [dim](a diary of each one: what has happened and what you've found)[/dim]"]
+    order = sorted(state.quests, key=lambda q: q.status != "active")  # (the ones still going first)
+    for q in order:
+        icon, style = QUEST_ICONS.get(q.status, QUEST_ICONS["active"])
+        status = "" if q.status == "active" else f" [dim]({q.status})[/dim]"
+        lines.append(f"\n{icon} [{style}]{escape(q.title)}[/{style}]{status}")
+        for note in q.notes:
+            day, sep, text = note.partition(": ")
+            if sep and day.startswith("Day ") and day[4:].isdigit():
+                lines.append(f"   [#7aa2f7]{day}[/]  {escape(text)}")
+            else:
+                lines.append(f"   {escape(note)}")
+        if not q.notes:
+            lines.append("   [dim]Nothing written yet.[/dim]")
     return Outcome([Event("system", "\n".join(lines))])
 
 
@@ -864,13 +932,15 @@ COMMANDS = {
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
     "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
+    "abilities": c_abilities, "quests": c_quests,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
 WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "inventory",
-                 "skills", "rules", "inspiration",
+                 "skills", "abilities", "quests", "rules", "inspiration",
                  "settings"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "features": "feature",
-           "inv": "inventory", "i": "inventory", "idea": "ideas", "skill": "skills", "e": "end", "rule": "rules",
+           "inv": "inventory", "i": "inventory", "idea": "ideas", "skill": "skills",
+           "ability": "abilities", "stats": "abilities", "quest": "quests", "diary": "quests", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
            "prepare": "swap"}

@@ -141,7 +141,7 @@ class CharacterSheet(VerticalScroll):
                                ("PROF", f"+{c.prof}"), ("HD", f"{c.hit_dice}/{c.level}")]:
                 yield Static(f"[dim]{label}[/dim]\n[b]{val}[/b]", classes="badge")
 
-        yield Static("ABILITIES", classes="section-title")
+        yield Static("/ABILITIES", classes="section-title")
         for row in (rules.ABILITIES[:3], rules.ABILITIES[3:]):
             with Horizontal(classes="abilities"):
                 for ab in row:
@@ -149,14 +149,14 @@ class CharacterSheet(VerticalScroll):
                     yield Static(f"[dim]{ab}[/dim]{star}\n[b]{c.mod(ab):+d}[/b]\n[dim]{c.score(ab)}[/dim]",
                                  classes="ability")
 
-        yield Static("SKILLS", classes="section-title")
+        yield Static("/SKILLS", classes="section-title")
         for skill in c.skill_profs:
             yield Static(f"[#e0af68]•[/] {titled(skill):<16} [b]{c.skill_bonus(skill):+d}[/b]", classes="row")
 
         feats = [titled(f) for f in c.feats]
         res = c.resources()
         if res or c.heroic_inspiration or c.masteries or feats:
-            yield Static("FEATURES", classes="section-title")
+            yield Static("/FEATURES", classes="section-title")
             for name, left, mx in res:
                 uses = (f"[b #7aa2f7]{left}[/][dim]/{mx}[/dim]" if mx > 6  # (a pool: Lay on Hands, sorcery points)
                         else f"[b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]")
@@ -172,7 +172,7 @@ class CharacterSheet(VerticalScroll):
 
         s = self.state
         if s.npcs:  # how the people in the story feel about you: the latest changes first
-            yield Static("PEOPLE", classes="section-title")
+            yield Static("/PEOPLE", classes="section-title")
             for n in reversed(s.npcs[-PEOPLE_SHOWN:]):
                 style = {"friendly": "#9ece6a", "indifferent": "dim", "hostile": "#f7768e"}[n.attitude]
                 how = "[dim]Dead[/dim]" if n.dead else f"[{style}]{n.attitude.title()}[/]" + (" 💔" if n.betrayed else "")
@@ -251,7 +251,7 @@ class SidePanel(VerticalScroll):
                 yield Static(f"🛡 [#9ece6a]{escape(_short(comp.name, 18))}[/] {hp}", classes="row")
 
         if any(c.slots_max) or c.spells:
-            yield Static("SPELLS", classes="section-title")
+            yield Static("/SPELLS", classes="section-title")
             for lvl, mx in enumerate(c.slots_max, 1):
                 if mx:
                     left = c.slots_left(lvl)
@@ -261,7 +261,7 @@ class SidePanel(VerticalScroll):
                 yield Static(f"[#bb9af7]◎ {titled(c.concentration)}[/] [dim](concentrating"
                              f"{', ' + left if left else ''})[/dim]", classes="row")
 
-        yield Static("INVENTORY", classes="section-title")
+        yield Static("/INVENTORY", classes="section-title")
         for item in c.inventory:
             kind = E.kind_of(item.name)
             equipped = item.name in (c.weapon, c.armor) or (item.name == "shield" and c.shield)
@@ -271,7 +271,7 @@ class SidePanel(VerticalScroll):
         yield Static(f"[dim]💰 {c.gold_str}[/dim]", classes="row")
 
         if s.quests:
-            yield Static("QUESTS", classes="section-title")
+            yield Static("/QUESTS", classes="section-title")
             for q in s.quests:
                 icon, style = {"active": ("◆", "b"), "completed": ("✓", "dim"), "failed": ("✗", "dim")}[q.status]
                 yield Static(f"[{style}]{icon} {escape(q.title)}[/{style}]", classes="row")

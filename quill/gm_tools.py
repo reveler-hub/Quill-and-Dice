@@ -339,10 +339,14 @@ TOOLS: list[dict] = [
     },
     {
         "name": "update_quest",
-        "description": "Add a quest, add a note to one, or mark it completed/failed.",
+        "description": "Add a quest, add a note to one, or mark it completed/failed. The notes are the player's "
+                       "quest diary (/quests): when something important happens on a quest or the player finds "
+                       "something for it (a clue, a name, a place, an item), add a note in one short sentence. "
+                       "Write only what the player saw or learned, never a secret they haven't found.",
         "input_schema": {"type": "object", "properties": {
             "title": {"type": "string"}, "status": {"type": "string", "enum": ["active", "completed", "failed"]},
-            "note": {"type": "string"},
+            "note": {"type": "string", "description": "One short sentence for the diary, like \"Found chalk wards "
+                                                      "on the doors; the priests won't open the gate.\""},
         }, "required": ["title"]},
     },
     {
@@ -794,6 +798,10 @@ def _award_xp(state, dice, a):
     return events
 
 
+QUEST_NOTES = 30  # diary entries kept for each quest (the oldest go first)
+QUEST_NOTE_MAX = 200
+
+
 def _update_quest(state, dice, a):
     title = a["title"].strip()
     q = next((q for q in state.quests if q.title.lower() == title.lower()), None)
@@ -802,8 +810,9 @@ def _update_quest(state, dice, a):
         q = Quest(title)
         state.quests.append(q)
         events.append(info(f"📜 New quest: [b]{title}[/b]", f"Quest added: {title}"))
-    if a.get("note"):
-        q.notes.append(a["note"])
+    note = " ".join(str(a.get("note") or "").split())[:QUEST_NOTE_MAX]
+    if note:  # (a diary entry for /quests, dated by the game)
+        q.notes = (q.notes + [f"Day {state.day}: {note}"])[-QUEST_NOTES:]
     status = a.get("status")
     if status and status != q.status:
         q.status = status
