@@ -351,14 +351,13 @@ def fmt_say(text: str) -> str:
     return f"  {out}" + (f" [dim]({escape(note)}[/dim]" if note else "")
 
 
-def turn_summary(options: dict[str, list[str]]) -> str:
-    """The bar under the story on the player's turn: 'Your turn: attack, cast a spell or move. Say what you do.'"""
-    cmds = [c for part in ("Action", "Bonus action", "Move") for c in options.get(part, [])]
-    bits = [word for word, prefix in (("attack", "/attack"), ("cast a spell", "/cast"), ("move", "/move"))
-            if any(c.startswith(prefix) for c in cmds)]
-    ideas = (", ".join(bits[:-1]) + " or " + bits[-1]) if len(bits) > 1 else "".join(bits)
-    return (f"[b]Your turn:[/b] {ideas}. Say what you do." if ideas else "[b]Your turn.[/b] Say what you do.") + \
-        "  [dim](ideas on the right)[/dim]"
+QUICK = ["/ideas", "/help", "/rules", "/rest short[/] [dim]or[/dim] [b #7aa2f7]long", "/people", "/inventory"]
+QUICK_COMBAT = ["/ideas", "/help combat", "/spells", "/rules", "/skills", "/features"]
+
+
+def quick_bar(in_combat: bool) -> str:
+    """The bar under the story: a few handy commands, a different few in a fight."""
+    return "Quick: " + "  ".join(f"[b #7aa2f7]{c}[/]" for c in (QUICK_COMBAT if in_combat else QUICK))
 
 
 def low_hp_tip(c) -> str:
@@ -766,6 +765,7 @@ class DungeonApp(App):
         self._chatgpt_waiting: threading.Event | None = None  # set to stop waiting for a ChatGPT sign-in
         self._gm_widget: Static | None = None
         self._gm_buf = ""
+        self.quiet_turn = False  # True while the GM answers /ideas
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="topbar"):
@@ -1114,7 +1114,9 @@ class DungeonApp(App):
         self.show_events(outcome.events)
         self.state.save()
         self.refresh_panels()
-        if outcome.narrate and self.gm.online:
+        if outcome.ask_gm and self.gm.online:  # (/ideas: apart from the story, so a turn's held mechanics wait)
+            self.ask_gm(outcome.ask_gm, keep_held=True)
+        elif outcome.narrate and self.gm.online:
             self.held_mechanics += [e.gm for e in outcome.events if e.gm]
             if not outcome.batch:
                 self.ask_gm(None)
@@ -1501,8 +1503,9 @@ class DungeonApp(App):
         self.push_screen(ChoicePrompt("🆕 Update available", body, options), answered)
 
     # ── Talking to the GM ───────────────────────────────────────────────────
-    def ask_gm(self, text: str | None, opening: bool = False) -> None:
-        mechanics, self.held_mechanics = self.held_mechanics, []
+    def ask_gm(self, text: str | None, opening: bool = False, keep_held: bool = False) -> None:
+        mechanics, self.held_mechanics = ([], self.held_mechanics) if keep_held else (self.held_mechanics, [])
+        self.quiet_turn = keep_held  # (/ideas: the ideas show under the story, and any words the GM adds don't)
         self.busy = True
         inp = self.query_one(Input)
         inp.disabled = True
@@ -1530,6 +1533,8 @@ class DungeonApp(App):
         self._gm_widget = self.query_one(StoryLog).start_gm()
 
     def _gm_text(self, text: str) -> None:
+        if self.quiet_turn:
+            return
         if not self._gm_widget:
             self._gm_start()
         self._gm_buf += text
@@ -1551,6 +1556,7 @@ class DungeonApp(App):
     def _gm_done(self, result: TurnResult, mechanics: list[str], text: str | None = None,
                  opening: bool = False) -> None:
         self._gm_finish_block()
+        self.quiet_turn = False
         if result.error and result.unheard:
             self.held_mechanics = mechanics + self.held_mechanics  # not delivered; sent with the next turn
         self.busy = False
@@ -1622,11 +1628,8 @@ class DungeonApp(App):
             edge = {1: " with Advantage", -1: " with Disadvantage"}.get(p.get("adv", 0), "")
             quick.update(f"[b #e0af68]🎲 Roll {titled(p['stat'])} {p['kind']} (DC {p['dc']}){edge}[/]  "
                          "[dim]press Ctrl+R[/dim]")
-        elif s.encounter and s.encounter.is_player_turn:
-            quick.update(turn_summary(dict(combat.turn_options(s))))
         else:
-            quick.update("Quick: [b #7aa2f7]/roll 1d20[/]  [b #7aa2f7]/check perception[/]  "
-                         "[b #7aa2f7]/rest short[/]  [b #7aa2f7]/rules[/]  [b #7aa2f7]/help[/]")
+            quick.update(quick_bar(bool(s.encounter)))
 
     # ── Key actions ─────────────────────────────────────────────────────────
     def action_roll(self) -> None:

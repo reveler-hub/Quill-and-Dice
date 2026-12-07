@@ -289,9 +289,6 @@ def test_your_turn_hints_are_things_to_say_not_slash_commands():
     assert say("/move away (enemies in reach get a free attack)") == "I move away (enemies in reach get a free attack)"
     assert say("/dodge") == "I dodge (harder to hit)"
     assert appmod.fmt_say("I attack <enemy name>") == "  I attack [dim]enemy name[/dim]"
-    summary = appmod.turn_summary({"Action": ["/attack goblin", "/cast fire bolt at goblin"], "Move": ["/move away"]})
-    plain = Text.from_markup(summary).plain
-    assert plain.startswith("Your turn: attack, cast a spell or move. Say what you do.") and "/" not in plain
 
 
 def test_people_are_on_the_character_sheet_under_features(saves):

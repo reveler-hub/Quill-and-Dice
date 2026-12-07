@@ -33,7 +33,8 @@ Pick one of twelve ready-made heroes (a goliath fighter, a wood elf ranger, a ha
 dwarf cleric, an orc barbarian, a human paladin, a dragonborn sorcerer, a gnome druid, a high elf bard, a human
 monk or a tiefling warlock) or build your own one question at a time, give them a name, and the adventure begins.
 You can give your hero a backstory too, a few sentences about their past, and the GM weaves it into the story now
-and then (`/backstory` reads or changes it). The ready-made heroes come with one.
+and then (`/backstory` reads or changes it). The ready-made heroes come with one. Stuck for what to do next?
+`/ideas` asks the GM for a few suggestions that fit the scene.
 
 ## How does the GM stay honest?
 

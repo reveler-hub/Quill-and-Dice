@@ -346,6 +346,21 @@ TOOLS: list[dict] = [
         }, "required": ["title"]},
     },
     {
+        "name": "suggest_ideas",
+        "description": "Only when the player asks for ideas (the app sends \"(The player asks for ideas...)\"): two "
+                       "or three short things the hero could do right now. Each fits this scene and points at "
+                       "something in it (a person to ask, a place to look, a clue or rumour to follow), as a plain "
+                       "sentence of a few words in the player's voice, like \"Ask the innkeeper about the green "
+                       "light\". Make them different kinds of thing (talk, explore, act), never the one right answer, "
+                       "and never giving away a secret. In a fight, ideas for this turn in words, making use of "
+                       "the scene (\"Kick the brazier over at the cultists\"). The app shows them under the story; "
+                       "write no story with them, and don't roll, move time or change anything.",
+        "input_schema": {"type": "object", "properties": {
+            "ideas": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 3,
+                      "description": "Two or three ideas, each a short sentence."},
+        }, "required": ["ideas"]},
+    },
+    {
         "name": "set_attitude",
         "description": "Record how a named NPC who matters to the story feels about the player: friendly (views "
                        "them favorably, predisposed to help), indifferent (the default: no wish to help or hinder) "
@@ -809,6 +824,17 @@ def _npc(state, name: str):
     return state.person(name)
 
 
+def _suggest_ideas(state, dice, a):
+    raw = a.get("ideas")
+    ideas = [" ".join(str(i).split())[:120] for i in (raw if isinstance(raw, list) else [raw]) if str(i or "").strip()]
+    ideas = list(dict.fromkeys(ideas))[:3]
+    if not ideas:
+        return [error("The GM's ideas came through empty.")]
+    text = ("💡 [#e0af68]Ideas[/]  [dim]— say one, change it, or do something else:[/dim]\n"
+            + "\n".join(f"   [#a9b1d6]• {escape(i)}[/]" for i in ideas))
+    return [Event("info", text, "Shown to the player under the story. Write nothing more in this reply.")]
+
+
 def _set_attitude(state, dice, a):
     name, attitude, why = " ".join(a["name"].split()), a["attitude"], " ".join(a.get("why", "").split())
     if not name:
@@ -1087,6 +1113,6 @@ _HANDLERS = {
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
     "grant_inspiration": _grant_inspiration, "companion": _companion, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
-    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude, "meet_person": _meet_person, "set_cover": _set_cover,
+    "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude, "suggest_ideas": _suggest_ideas, "meet_person": _meet_person, "set_cover": _set_cover,
     "teach_spell": _teach_spell,
 }

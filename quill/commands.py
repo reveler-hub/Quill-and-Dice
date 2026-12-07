@@ -26,6 +26,8 @@ class Outcome:
     # True for mid-turn combat actions: hold the mechanics until the turn ends,
     # so the GM narrates a whole round in one go.
     batch: bool = False
+    # Something to ask the GM straight away, apart from the story (/ideas), leaving held mechanics held.
+    ask_gm: str | None = None
 
 
 _JUST_SAY = ("[b]Just type what you do.[/b] Anything without a / is what your character says or does, and the GM "
@@ -36,7 +38,11 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/roll[/]  [dim](Ctrl+R)[/dim]        roll the check the GM asked for   [dim](/roll 2d6 rolls any dice)[/dim]
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn in a fight
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery   [dim](/rules on its own lists them)[/dim]
+  [b #7aa2f7]/ideas[/]                 stuck? the GM suggests a few things you could do now
   [b #7aa2f7]/spells[/]                your spells and slots
+  [b #7aa2f7]/inventory[/]             what you carry, and your money
+  [b #7aa2f7]/skills[/]                your skills and their bonuses
+  [b #7aa2f7]/features[/]              your class and species powers, and how many uses are left
   [b #7aa2f7]/learn[/]                 pick spells you're owed after levelling up
   [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
   [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
@@ -634,6 +640,54 @@ def c_pronouns(state, dice, arg):
     return Outcome([info(f"{escape(ch.name)}'s pronouns are {chosen} now. The GM uses them from here on.")])
 
 
+IDEAS_ASK = ("(The player asks for ideas: call suggest_ideas with a few things they could do now, and write "
+             "nothing else.)")
+
+
+def c_ideas(state, dice, arg):
+    """/ideas: the GM suggests two or three things the hero could do now (shown under the story)."""
+    if not gm_online:
+        return Outcome([error("Ideas come from the GM, and it isn't connected. /switchgm sets one up.")])
+    return Outcome([info("[dim]💡 Asking the GM for ideas…[/dim]")], ask_gm=IDEAS_ASK)
+
+
+KIND_WORDS = {"weapon": "weapon", "armor": "armor", "shield": "shield", "consumable": "/use it",
+              "throwable": "/throw it", "scroll": "spell scroll"}
+
+
+def c_inventory(state, dice, arg):
+    """/inventory: everything the hero carries, what's equipped, and their money."""
+    from .data import equipment as E
+    ch = state.character
+    lines = [f"🎒 [b]{escape(ch.name)}'s inventory[/b]"]
+    for item in ch.inventory:
+        worn = item.name in (ch.weapon, ch.armor) or (item.name == "shield" and ch.shield)
+        lines.append(f"  {escape(titled(item.name))}" + (f" ×{item.qty}" if item.qty > 1 else "")
+                     + (" [#e0af68](equipped)[/]" if worn else "")
+                     + (f" [dim]({KIND_WORDS[E.kind_of(item.name)]})[/dim]"
+                        if E.kind_of(item.name) in KIND_WORDS and not worn else ""))
+    if len(lines) == 1:
+        lines.append("  [dim]nothing[/dim]")
+    lines.append(f"  💰 {ch.gold_str}")
+    lines.append("[dim]/use, /equip and /unequip work with these; /throw for flasks and vials.[/dim]")
+    return Outcome([Event("system", "\n".join(lines))])
+
+
+def c_skills(state, dice, arg):
+    """/skills: every skill, its ability and bonus, marked proficient or expertise; and the passive scores."""
+    ch = state.character
+    lines = [(f"🎯 [b]{escape(ch.name)}'s skills[/b]  [dim](● proficient, ◆ expertise: roll a d20 and add the "
+              "bonus)[/dim]")]
+    for sk in rules.SKILLS:
+        mark = ("◆" if sk in ch.expertise else "●") if sk in ch.skill_profs else " "
+        bonus = ch.skill_bonus(sk)
+        lines.append(f"  {mark} {titled(sk):<16} {'+' if bonus >= 0 else ''}{bonus}  [dim]{rules.SKILLS[sk]}[/dim]")
+    lines.append(f"[dim]Passive Perception {ch.passive('perception')}, Insight {ch.passive('insight')}, "
+                 f"Investigation {ch.passive('investigation')}. /rules and a skill name explains it; /check "
+                 "stealth rolls one.[/dim]")
+    return Outcome([Event("system", "\n".join(lines))])
+
+
 def c_backstory(state, dice, arg):
     """/backstory: show it; /backstory <a few sentences>: change it; /backstory clear: remove it."""
     from .character import BACKSTORY_MAX, clean_backstory
@@ -803,12 +857,15 @@ COMMANDS = {
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
     "reckless": c_reckless, "smite": c_smite, "font": c_font, "land": c_land, "flurry": c_flurry,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
-    "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory, "copy": c_copy, "settings": c_settings,
+    "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
+    "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "rules", "inspiration",
+WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "inventory",
+                 "skills", "rules", "inspiration",
                  "settings"}
-ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
+ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "features": "feature",
+           "inv": "inventory", "i": "inventory", "idea": "ideas", "skill": "skills", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
            "prepare": "swap"}
