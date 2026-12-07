@@ -1149,8 +1149,9 @@ def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, in
             extra = f" [dim](Savage Attacker: {r.total} or {r2.total})[/dim]"
             r = max(r, r2, key=lambda x: x.total)
         totals[p["type"]] = totals.get(p["type"], 0) + r.total
-        label = f" [dim]{p['label']}[/dim]" if p.get("label") else ""
-        shown.append(f"{r.detail()} {p['type']}{label}{extra}")
+        label = f" [dim]({p['label']})[/dim]" if p.get("label") else ""
+        flat = str(p["expr"]).isdigit()  # (a fixed bonus like Rage's +2: "2 slashing (rage)", not "2 = 2")
+        shown.append(f"{r.total if flat else r.detail()} {p['type']}{label}{extra}")
     return totals, " + ".join(shown)
 
 
