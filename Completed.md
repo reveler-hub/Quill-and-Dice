@@ -3,6 +3,15 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 7th December 2026
+- ✅ All twelve classes. Joining the fighter, ranger, rogue, wizard and cleric: the Barbarian (Path of the
+  Berserker), Paladin (Oath of Devotion), Sorcerer (Draconic Sorcery), Druid (Circle of the Land), Bard (College
+  of Lore), Monk (Warrior of the Open Hand) and Warlock (Fiend Patron), from the SRD 5.2.1. Each plays its
+  features through level 7 (later ones are listed for the GM), has a ready-made hero (Rook, Corwin, Sorva, Fen,
+  Wren, Kestra, Malric), a blurb when building your own, its spells and slots, YOUR TURN hints in plain words,
+  GM tools, and its own tests; each was playtested with real dice. The hero list and the class list show six at
+  a time. New spells: Divine Smite, Heroism, Protection from Evil and Good, Zone of Truth, Chromatic Orb,
+  Command, Produce Flame, Starry Wisp, Vicious Mockery, Dissonant Whispers, Hideous Laughter, Eldritch Blast and
+  Hex. Found on the way: a grappler that's held or helpless lets go of you.
 - ✅ Betrayals last: when the hero betrays someone, the GM marks it (`set_attitude` with `betrayed`), and the
   game keeps it for good: never Friendly again, shown as 💔 in `/people`. Someone on the People list who fights
   the hero is linked to that enemy (`start_combat`'s `person`, or an enemy named like them): they turn Hostile by
