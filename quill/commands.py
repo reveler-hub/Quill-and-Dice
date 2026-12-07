@@ -35,30 +35,30 @@ _JUST_SAY = ("[b]Just type what you do.[/b] Anything without a / is what your ch
 HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper about the missing girl".
 
 [b]Commands[/b]  (they run on your computer: free, no AI needed)
-  [b #7aa2f7]/roll[/]  [dim](Ctrl+R)[/dim]        roll the check the GM asked for   [dim](/roll 2d6 rolls any dice)[/dim]
-  [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn in a fight
-  [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery   [dim](/rules on its own lists them)[/dim]
-  [b #7aa2f7]/ideas[/]                 stuck? the GM suggests a few things you could do now
-  [b #7aa2f7]/spells[/]                your spells and slots
-  [b #7aa2f7]/inventory[/]             what you carry and what each thing is for, and your money
-  [b #7aa2f7]/abilities[/]             your six abilities, what each is for, and how the numbers work
-  [b #7aa2f7]/skills[/]                your skills and their bonuses
-  [b #7aa2f7]/quests[/]                your quests, with a short diary of what's happened on each
-  [b #7aa2f7]/features[/]              what each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
-  [b #7aa2f7]/learn[/]                 pick spells you're owed after levelling up
-  [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
-  [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
-  [b #7aa2f7]/people[/]                how the people you've met feel about you, and why
-  [b #7aa2f7]/pronouns she/her[/]      your hero's pronouns (or your own, like xe/xem)
-  [b #7aa2f7]/backstory[/]              your hero's past, for the GM to weave in   [dim](/backstory <a few sentences> changes it)[/dim]
-  [b #7aa2f7]/inspiration[/]           spend Heroic Inspiration by itself on your next failed roll
-  [b #7aa2f7]/help combat[/]           shortcuts for fights, items and rests
-  [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)
-  [b #7aa2f7]/load[/]                  switch saved games
-  [b #7aa2f7]/settings[/]              where the settings file is, and what each setting is now
-  [b #7aa2f7]/apikey[/]                connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
-  [b #7aa2f7]/switchgm[/]              change the GM: Claude, Gemini, ChatGPT or a local model   [dim](the story carries on)[/dim]
-  [b #7aa2f7]/signout[/]               sign the game out of ChatGPT"""
+  [b #7aa2f7]/roll[/]  [dim](Ctrl+R)[/dim]        Roll the check the GM asked for   [dim](/roll 2d6 rolls any dice)[/dim]
+  [b #7aa2f7]/end[/]  [dim](F2)[/dim]             End your turn in a fight
+  [b #7aa2f7]/rules advantage[/]       Explain a rule, condition or weapon mastery   [dim](/rules on its own lists them)[/dim]
+  [b #7aa2f7]/ideas[/]                 Stuck? The GM suggests a few things you could do now
+  [b #7aa2f7]/spells[/]                Your spells and slots
+  [b #7aa2f7]/inventory[/]             What you carry and what each thing is for, and your money
+  [b #7aa2f7]/abilities[/]             Your six abilities, what each is for, and how the numbers work
+  [b #7aa2f7]/skills[/]                Your skills and their bonuses
+  [b #7aa2f7]/quests[/]                Your quests, with a short diary of what's happened on each
+  [b #7aa2f7]/features[/]              What each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
+  [b #7aa2f7]/learn[/]                 Pick spells you're owed after levelling up
+  [b #7aa2f7]/swap cure wounds for entangle[/]   Cleric/ranger: change a prepared spell after a long rest
+  [b #7aa2f7]/copy spell scroll (fireball)[/]   Wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
+  [b #7aa2f7]/people[/]                How the people you've met feel about you, and why
+  [b #7aa2f7]/pronouns she/her[/]      Your hero's pronouns (or your own, like xe/xem)
+  [b #7aa2f7]/backstory[/]             Your hero's past, for the GM to weave in   [dim](/backstory <a few sentences> changes it)[/dim]
+  [b #7aa2f7]/inspiration[/]           Spend Heroic Inspiration by itself on your next failed roll
+  [b #7aa2f7]/help combat[/]           Shortcuts for fights, items and rests
+  [b #7aa2f7]/newgame[/]               Start a new hero (this game stays saved)
+  [b #7aa2f7]/load[/]                  Switch saved games
+  [b #7aa2f7]/settings[/]              Where the settings file is, and what each setting is now
+  [b #7aa2f7]/apikey[/]                Connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
+  [b #7aa2f7]/switchgm[/]              Change the GM: Claude, Gemini, ChatGPT or a local model   [dim](the story carries on)[/dim]
+  [b #7aa2f7]/signout[/]               Sign the game out of ChatGPT"""
 
 _SHORTCUT = "  [b #7aa2f7]{}[/]"
 
@@ -67,6 +67,7 @@ def help_combat(ch) -> str:
     """/help combat: the shortcuts this hero can use. Another class's powers aren't listed."""
     def line(cmd: str, what: str = "", more: str = "") -> str:
         gap = " " * max(2, 28 - len(cmd))
+        what = what[:1].upper() + what[1:]
         return (_SHORTCUT.format(cmd) + gap + what + (("   " if what else "") + f"[dim]{more}[/dim]" if more else "")
                 ).rstrip()
 
@@ -101,7 +102,7 @@ def help_combat(ch) -> str:
         (line("/features turn undead", "Turn Undead: make undead flee"), cls == "cleric" and lvl >= 2),
         (line("/cast quickened fire bolt at goblin", "Metamagic", "(/features lists yours)"), bool(ch.metamagic)),
         (_SHORTCUT.format("/font slot 1") + "  " + _SHORTCUT.format("/font make 2").strip()
-         + "   a slot into sorcery points, or points into a slot", cls == "sorcerer" and lvl >= 2),
+         + "   A slot into sorcery points, or points into a slot", cls == "sorcerer" and lvl >= 2),
         (line("/flurry goblin", "Flurry of Blows", "(a Focus Point: two unarmed strikes, bonus action)"),
          cls == "monk" and lvl >= 2),
         (line("/inspire mara", "Bardic Inspiration for a companion", "(bonus action)"), cls == "bard"),
