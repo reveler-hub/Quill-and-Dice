@@ -673,6 +673,9 @@ def c_inventory(state, dice, arg):
     return Outcome([Event("system", "\n".join(lines))])
 
 
+PASSIVE_SKILLS = ("perception", "insight", "investigation")  # the ones the GM checks without a roll
+
+
 def c_skills(state, dice, arg):
     """/skills: every skill, its ability and bonus, marked proficient or expertise; and the passive scores."""
     ch = state.character
@@ -681,10 +684,12 @@ def c_skills(state, dice, arg):
     for sk in rules.SKILLS:
         mark = ("◆" if sk in ch.expertise else "●") if sk in ch.skill_profs else " "
         bonus = ch.skill_bonus(sk)
-        lines.append(f"  {mark} {titled(sk):<16} {'+' if bonus >= 0 else ''}{bonus}  [dim]{rules.SKILLS[sk]}[/dim]")
-    lines.append(f"[dim]Passive Perception {ch.passive('perception')}, Insight {ch.passive('insight')}, "
-                 f"Investigation {ch.passive('investigation')}. /rules and a skill name explains it; /check "
-                 "stealth rolls one.[/dim]")
+        passive = f"  passive {ch.passive(sk)}" if sk in PASSIVE_SKILLS else ""
+        lines.append(f"  {mark} {titled(sk):<16} {'+' if bonus >= 0 else ''}{bonus}  [dim]{rules.SKILLS[sk]}[/dim]"
+                     f"{passive}")
+    lines.append("[dim]Passive (10 + bonus): what you notice without rolling. The GM checks it for things you "
+                 "didn't ask about, like a hidden trap, a lie or a clue that doesn't add up. /rules and a skill "
+                 "name explains it; /check stealth rolls one.[/dim]")
     return Outcome([Event("system", "\n".join(lines))])
 
 
