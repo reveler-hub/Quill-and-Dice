@@ -390,7 +390,7 @@ def test_rogue_cunning_action_options_are_bonus_actions():
     s.cover = True
     combat.start_combat(s, d, [{"kind": "goblin", "range": "far"}])
     o = _options(s)
-    assert {"/dash", "/disengage", "/hide", "/feature steady aim"} <= set(o["Bonus action"])
+    assert {"/dash", "/disengage", "/hide", "/features steady aim"} <= set(o["Bonus action"])
     assert "/dash" not in o["Action"]
 
 

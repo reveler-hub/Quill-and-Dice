@@ -104,14 +104,14 @@ def test_lay_on_hands_heals_from_a_pool_and_can_end_poison():
     s = corwin()
     ch = s.character
     ch.hp = 10
-    events = commands.handle(s, Recording(), "/feature lay on hands 6").events
+    events = commands.handle(s, Recording(), "/features lay on hands 6").events
     assert ch.hp == 16 and ch.uses_left("lay on hands") == 9 and "6 from the pool" in plain(events)
-    commands.handle(s, Recording(), "/feature lay on hands")
+    commands.handle(s, Recording(), "/features lay on hands")
     assert ch.hp == 25 and ch.uses_left("lay on hands") == 0
-    assert "pool is empty" in plain(commands.handle(s, Recording(), "/feature lay on hands").events)
+    assert "pool is empty" in plain(commands.handle(s, Recording(), "/features lay on hands").events)
     actions.long_rest(s)
     ch.conditions.append("poisoned")
-    commands.handle(s, Recording(), "/feature lay on hands poison")
+    commands.handle(s, Recording(), "/features lay on hands poison")
     assert "poisoned" not in ch.conditions and ch.uses_left("lay on hands") == 10
     assert "full HP" in plain(combat.lay_on_hands(s, Recording()))
 
@@ -132,7 +132,7 @@ def test_lay_on_hands_is_a_bonus_action_and_can_heal_a_companion():
 def test_sacred_weapon_adds_charisma_to_hit_and_lasts_ten_minutes(tmp_path):
     s = corwin()
     d = fight(s, 10, 5)
-    events = commands.handle(s, d, "/feature sacred weapon").events
+    events = commands.handle(s, d, "/features sacred weapon").events
     assert "Sacred Weapon!" in plain(events) and s.character.uses_left("channel divinity") == 1
     events = combat.player_attack(s, d, "bugbear", "longsword")
     assert "Sacred Weapon +3" in plain(events)  # (CHA 16)
@@ -227,7 +227,7 @@ def test_the_hints_offer_lay_on_hands_and_sacred_weapon():
     s.character.hp = 10
     hints = dict(combat.turn_options(s))
     assert any("sacred weapon" in h for h in hints["Before attacking"])
-    assert "/feature lay on hands" in hints["Bonus action"]
+    assert "/features lay on hands" in hints["Bonus action"]
 
 
 def test_build_your_own_paladin():

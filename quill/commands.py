@@ -44,7 +44,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/abilities[/]             your six abilities, what each is for, and how the numbers work
   [b #7aa2f7]/skills[/]                your skills and their bonuses
   [b #7aa2f7]/quests[/]                your quests, with a short diary of what's happened on each
-  [b #7aa2f7]/features[/]              your class and species powers, and how many uses are left
+  [b #7aa2f7]/features[/]              what each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
   [b #7aa2f7]/learn[/]                 pick spells you're owed after levelling up
   [b #7aa2f7]/swap cure wounds for entangle[/]   cleric/ranger: change a prepared spell after a long rest
   [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
@@ -80,16 +80,16 @@ HELP_COMBAT = _JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "
   [b #7aa2f7]/throw acid at goblin[/]
   [b #7aa2f7]/equip longsword[/]
   [b #7aa2f7]/unequip shield[/]
-  [b #7aa2f7]/feature second wind[/]   class & species powers   [dim](/feature on its own to list your powers)[/dim]
+  [b #7aa2f7]/features second wind[/]   class & species powers   [dim](/features on its own explains them all)[/dim]
   [b #7aa2f7]/rage[/]                  barbarian: Rage [dim](bonus action)[/dim]
   [b #7aa2f7]/reckless[/]              barbarian: Reckless Attack, before your first attack
   [b #7aa2f7]/smite[/]                 paladin: Divine Smite your next melee hit [dim](or wait: the app asks when you hit)[/dim]
-  [b #7aa2f7]/feature lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
-  [b #7aa2f7]/cast quickened fire bolt at goblin[/]  sorcerer: Metamagic [dim](/feature lists yours)[/dim]
+  [b #7aa2f7]/features lay on hands[/]  paladin: heal yourself [dim](…lay on hands Mara 5, …lay on hands poison)[/dim]
+  [b #7aa2f7]/cast quickened fire bolt at goblin[/]  sorcerer: Metamagic [dim](/features lists yours)[/dim]
   [b #7aa2f7]/font slot 1[/]  [b #7aa2f7]/font make 2[/]   sorcerer: a slot into sorcery points, or points into a slot
   [b #7aa2f7]/flurry goblin[/]          monk: Flurry of Blows [dim](a Focus Point: two unarmed strikes, bonus action)[/dim]
   [b #7aa2f7]/inspire mara[/]           bard: Bardic Inspiration for a companion [dim](bonus action)[/dim]
-  [b #7aa2f7]/feature wild shape wolf[/]  druid: become a beast [dim](…wild shape end to change back)[/dim]
+  [b #7aa2f7]/features wild shape wolf[/]  druid: become a beast [dim](…wild shape end to change back)[/dim]
   [b #7aa2f7]/land polar[/]            Circle of the Land druid: choose your land after a long rest
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             end your turn
   [b #7aa2f7]/rest short 2[/]          short rest, spending 2 hit dice
@@ -374,30 +374,89 @@ FEATURES = {
 }
 
 
+def features_text(ch) -> str:
+    """/features on its own: every class feature, species trait, feat, invocation, weapon mastery and Metamagic
+    option the hero has, each with what it does and the uses left."""
+    from .data import features as F
+    from .data import origins as O
+    uses = {}  # the feature or trait each limited use belongs to -> "2/2 left"
+    loose = []  # uses with nothing to sit beside (a free species spell, Magic Initiate)
+    for n, left, mx in ch.resources():
+        if n in F.RESOURCE_OF:
+            uses[F.RESOURCE_OF[n]] = f"{left}/{mx} left"
+        else:
+            loose.append((n, left, mx))
+
+    def entry(name: str, text: str, extra: str = "") -> list[str]:
+        left = next((u for owner, u in uses.items() if name.startswith(owner)), "")
+        head = f"  [b]{escape(name)}[/b]" + (f"  [#7aa2f7]{left}[/]" if left else "") + (f"  {extra}" if extra else "")
+        return [head] + ([f"      [dim]{escape(text)}[/dim]"] if text else [])
+
+    def note(raw: str, name: str) -> str:
+        text = F.note(ch.cls, raw) or F.note(ch.cls, name)
+        more = {"Wild Shape": "Beasts you know: " + ", ".join(titled(f) for f in combat.wild_shape_forms(ch)) + ".",
+                "Martial Arts": f"Your die: d{ch.ma_die}.",
+                "Bardic Inspiration": f"Your die: d{ch.inspiration_die}."}.get(name)
+        if more:  # (before the command in brackets at the end)
+            body, sep, cmd = text.rpartition(" (/")
+            text = f"{body} {more}{sep}{cmd}" if sep else f"{text} {more}"
+        return text
+
+    lines = [f"✨ [b]{escape(ch.name)}'s features[/b]  [dim](what each one does, and the uses left)[/dim]"]
+    groups: dict[str, list[str]] = {}
+    seen = set()
+    for lvl in range(1, ch.level + 1):
+        for raw in C.features_at(ch.cls, lvl):
+            if raw == "Ability Score Improvement" or raw in seen:
+                continue
+            seen.add(raw)
+            sub, name = F.split(raw)
+            title = (f"{C.SUBCLASSES.get(ch.subclass, sub)} [dim](your {titled(ch.cls)} subclass)[/dim]" if sub
+                     else titled(ch.cls))
+            groups.setdefault(title, []).extend(entry(name, note(raw, name)))
+    sp = ch.species_data
+    traits = []
+    for tr in sp.get("traits", []):
+        shown = (f"{tr} ({titled(ch.lineage)})" if ch.lineage and tr.split()[-1] in ("Lineage", "Ancestry", "Legacy")
+                 else tr)
+        traits += entry(shown, note(tr, tr))
+    for n, left, mx in loose:
+        if n.endswith(" (free)"):
+            spell = n.removesuffix(" (free)")
+            traits += [f"  [b]{titled(spell)}[/b] [dim](free)[/dim]  [#7aa2f7]{left}/{mx} left[/]",
+                       (f"      [dim]A spell from your species you can cast once per long rest without a slot. "
+                        f"(/cast {spell})[/dim]")]
+    groups[titled(ch.species)] = traits
+    feats = []
+    for f in ch.feats:
+        left = next((f"  [#7aa2f7]{lft}/{mx} left[/]" for n, lft, mx in loose if f.startswith(n)), "")
+        feats += [f"  [b]{escape(titled(f))}[/b]  [dim]{titled(ch.feat_source(f))} feat[/dim]{left}",
+                  f"      [dim]{escape(O.FEATS.get(f, {}).get('desc', ''))}[/dim]"]
+    groups["Feats"] = feats
+    groups["Invocations"] = [line for i in ch.invocations for line in entry(titled(i), C.INVOCATIONS[i][1])]
+    groups["Metamagic"] = [line for m in ch.metamagic for line in entry(
+        titled(m), C.METAMAGIC[m][1][:1].upper() + C.METAMAGIC[m][1][1:] + ".",
+        f"[dim]{C.METAMAGIC[m][0]} sorcery point{'s' if C.METAMAGIC[m][0] > 1 else ''}[/dim]")]
+    masteries = []
+    for w in ch.masteries:
+        mastery = (E.weapon(w) or {}).get("mastery", "")
+        masteries += entry(f"{titled(w)}: {titled(mastery)}", E.MASTERIES.get(mastery, ""))
+    groups["Weapon masteries"] = masteries
+    for title, rows in groups.items():
+        if rows:
+            lines += ["", f"[#bb9af7][b]{title}[/b][/]", *rows]
+    lines += ["", ("[dim]/features and a name uses one, like the commands in brackets. Or just say what you do, "
+                   "and the GM uses it for you.[/dim]")]
+    return "\n".join(lines)
+
+
 def c_feature(state, dice, arg):
-    """Class and species powers: /feature second wind, /feature spark goblin, /feature breath."""
+    """Class and species powers: /features on its own explains them; /features second wind, /features spark
+    goblin, /features breath use one."""
     ch = state.character
     q = arg.lower().strip()
     if not q:
-        have = [f"{titled(n)} {left}/{mx}" for n, left, mx in ch.resources()]
-        if ch.cls == "rogue" and ch.level >= 3:
-            have.append("Steady Aim (bonus action)")
-        if ch.cls == "barbarian" and ch.level >= 2:
-            have.append("Reckless Attack (before your first attack)")
-        have += [f"{titled(i)} ({C.INVOCATIONS[i][1]})" for i in ch.invocations]
-        if ch.cls == "monk":
-            have.append(f"Martial Arts (d{ch.ma_die}; an unarmed strike as a bonus action)")
-            if ch.level >= 3:
-                have.append("Deflect Attacks (automatic: your reaction when a weapon hits you)")
-        if ch.subclass == "lore":
-            have.append(f"Cutting Words (a reaction when you're hit: the app asks; d{ch.inspiration_die})")
-        if ch.cls == "druid" and ch.level >= 2:
-            have.append("Wild Shape forms: " + ", ".join(titled(f) for f in combat.wild_shape_forms(ch)))
-        if "divine smite" in ch.spells:
-            have.append("Divine Smite (a bonus action after a melee hit: the app asks)")
-        have += [f"{titled(m)} ({C.METAMAGIC[m][0]} sorcery point{'s' if C.METAMAGIC[m][0] > 1 else ''}: "
-                 f"{C.METAMAGIC[m][1]})" for m in ch.metamagic]
-        return Outcome([Event("system", "[b]Your features:[/b] " + (", ".join(have) or "none with limited uses"))])
+        return Outcome([Event("system", features_text(ch))])
     key = next((k for k in sorted(FEATURES, key=len, reverse=True) if q == k or q.startswith(k + " ")), None)
     if not key:
         return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, lay on hands, sacred weapon, divine "
@@ -435,7 +494,7 @@ def c_feature(state, dice, arg):
         return _combat_outcome(state, combat.bardic_inspiration(state, dice, rest))
     if kind == "wild shape":
         return _combat_outcome(state, combat.wild_shape(state, dice, rest))
-    if kind == "lands aid":  # "/feature land's aid goblin, orc heal mara"
+    if kind == "lands aid":  # "/features land's aid goblin, orc heal mara"
         heal = None
         if rest and re.search(r"\bheal\b", rest):
             rest, heal = [p.strip() for p in re.split(r"\bheal\b", rest, maxsplit=1)]
@@ -929,7 +988,7 @@ COMMANDS = {
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
     "reckless": c_reckless, "smite": c_smite, "font": c_font, "land": c_land, "flurry": c_flurry,
-    "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
+    "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "features": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
     "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
     "abilities": c_abilities, "quests": c_quests,
@@ -938,9 +997,9 @@ COMMANDS = {
 WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "inventory",
                  "skills", "abilities", "quests", "rules", "inspiration",
                  "settings"}
-ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "features": "feature",
+ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help",
            "inv": "inventory", "i": "inventory", "idea": "ideas", "skill": "skills",
            "ability": "abilities", "stats": "abilities", "quest": "quests", "diary": "quests", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
-           "f": "feature", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
+           "f": "features", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
            "prepare": "swap"}

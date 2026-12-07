@@ -70,7 +70,7 @@ def test_heal_a_companion_with_a_spell_or_divine_spark():
     from tests.test_rules2024 import hero
     s, d = with_bram(6, hero=hero("cleric", "dwarf"))
     s.companions[0].hp = 0
-    commands.handle(s, d, "/feature spark bram")
+    commands.handle(s, d, "/features spark bram")
     assert s.companions[0].hp > 0 and s.character.uses_left("channel divinity") == 1
 
 

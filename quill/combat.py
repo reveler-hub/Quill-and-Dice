@@ -944,9 +944,9 @@ def bardic_inspiration(state: GameState, dice: Dice, who: str | None = None) -> 
     comp = state.companion(q) if q else (state.companions[0] if len(state.companions) == 1 else None)
     if not comp and not q:
         names = ", ".join(c.name for c in state.companions)
-        return [error("Inspire whom? " + (f"e.g. /feature bardic inspiration {state.companions[0].name.lower()} "
+        return [error("Inspire whom? " + (f"e.g. /features bardic inspiration {state.companions[0].name.lower()} "
                                           f"(your companions: {names})" if names else
-                                          "Name them, e.g. /feature bardic inspiration the guard. Bardic Inspiration "
+                                          "Name them, e.g. /features bardic inspiration the guard. Bardic Inspiration "
                                           "is for someone else, like a companion."))]
     if comp and comp.inspired:
         return [error(f"{comp.name} already has a Bardic Inspiration die.")]
@@ -1466,10 +1466,10 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         first.append("/reckless (Advantage on your attacks, and on attacks against you)")
     if (ch.cls == "monk" and ch.level >= 5 and ch.martial_arts and ch.uses_left("focus points") and close
             and enc.once.get("stunning strike") != enc.turns_begun and enc.once.get("stun armed") != enc.turns_begun):
-        first.append("/feature stunning strike (1 Focus Point: your next hit can stun)")
+        first.append("/features stunning strike (1 Focus Point: your next hit can stun)")
     if (ch.subclass == "devotion" and ch.level >= 3 and "sacred weapon" not in ch.effects and close
             and ch.uses_left("channel divinity") and (not enc.action_used or enc.attack_action)):
-        first.append("/feature sacred weapon (+" + str(max(1, ch.mod("CHA"))) + " to hit for 10 minutes)")
+        first.append("/features sacred weapon (+" + str(max(1, ch.mod("CHA"))) + " to hit for 10 minutes)")
     action: list[str] = []
     if enc.attacks_left > 0:
         n = enc.attacks_left
@@ -1487,11 +1487,11 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         if throwable and target and not ch.form:
             action.append(f"/throw {throwable} at {name}")
         if ch.cls == "cleric" and ch.uses_left("channel divinity") and target:
-            action.append(f"/feature spark {name}")
+            action.append(f"/features spark {name}")
         if ch.species == "dragonborn" and ch.uses_left("breath weapon"):
-            action.append("/feature breath")
+            action.append("/features breath")
         if ch.subclass == "land" and ch.uses_left("wild shape") and foes and not ch.form:
-            action.append("/feature land's aid (2d6 necrotic around them, 2d6 healing)")
+            action.append("/features land's aid (2d6 necrotic around them, 2d6 healing)")
         action.append("/dodge")
         if not cunning:
             action += ([] if monk_moves else ["/dash", "/disengage"]) + ([] if hide_problem(state) else ["/hide"])
@@ -1509,25 +1509,25 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         if any(E.kind_of(i.name) == "consumable" for i in ch.inventory):
             bonus.append("/use potion")
         if ch.uses_left("second wind"):
-            bonus.append("/feature second wind")
+            bonus.append("/features second wind")
         if ch.cls == "barbarian" and not ch.raging and ch.uses_left("rage"):
             bonus.append("/rage")
         if ch.cls == "sorcerer" and "innate sorcery" not in ch.effects and (
                 ch.uses_left("innate sorcery") or ch.level >= 7 and ch.uses_left("sorcery points") >= 2):
-            bonus.append("/feature innate sorcery (+1 spell DC, Advantage on spell attacks)")
+            bonus.append("/features innate sorcery (+1 spell DC, Advantage on spell attacks)")
         if ch.cls == "monk" and ch.martial_arts:
             focus = ch.uses_left("focus points")
             if close:
-                bonus.append(f"/feature martial arts {name} (an unarmed strike, 1d{ch.ma_die})")
+                bonus.append(f"/features martial arts {name} (an unarmed strike, 1d{ch.ma_die})")
                 if focus:
                     bonus.append(f"/flurry {name} (1 Focus Point: {3 if ch.level >= 10 else 2} unarmed strikes)")
             if focus:
-                bonus += ["/feature patient defense (1 Focus Point: Dodge and Disengage)",
-                          "/feature step of the wind (1 Focus Point: Dash and Disengage)"]
+                bonus += ["/features patient defense (1 Focus Point: Dodge and Disengage)",
+                          "/features step of the wind (1 Focus Point: Dash and Disengage)"]
             if monk_moves:
                 bonus += ["/dash", "/disengage"]
         if ch.uses_left("wholeness of body") and ch.hp < ch.hp_max:
-            bonus.append("/feature wholeness of body")
+            bonus.append("/features wholeness of body")
         if ch.cls == "bard" and (ch.uses_left("bardic inspiration") or ch.level >= 5 and any(
                 ch.slots_left(lvl) for lvl in range(1, 10))):
             friend = next((c for c in state.companions if not c.inspired and not c.down), None)
@@ -1535,19 +1535,19 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
                 bonus.append(f"/inspire {friend.name.lower()} (Bardic Inspiration: d{ch.inspiration_die})")
         if ch.cls == "druid" and ch.level >= 2:
             if ch.form:
-                bonus.append("/feature wild shape end (back to your own form)")
+                bonus.append("/features wild shape end (back to your own form)")
             elif ch.uses_left("wild shape"):
-                bonus.append("/feature wild shape (become a beast)")
+                bonus.append("/features wild shape (become a beast)")
         if ch.cls == "paladin" and ch.uses_left("lay on hands") and (ch.hp < ch.hp_max or hurting):
-            bonus.append("/feature lay on hands" + (f" {hurt}" if ch.hp >= ch.hp_max and hurt else ""))
+            bonus.append("/features lay on hands" + (f" {hurt}" if ch.hp >= ch.hp_max and hurt else ""))
         if cunning:
             bonus += ["/dash", "/disengage"] + ([] if hide_problem(state) else ["/hide"])
             if ch.level >= 3 and not enc.moved:
-                bonus.append("/feature steady aim")
+                bonus.append("/features steady aim")
         if ch.uses_left("adrenaline rush"):
-            bonus.append("/feature adrenaline rush")
+            bonus.append("/features adrenaline rush")
         if ch.species == "goliath" and ch.lineage == "cloud" and ch.uses_left("giant ancestry") and foes:
-            bonus.append("/feature jaunt away" if close else f"/feature jaunt {far[0].name.lower()}")
+            bonus.append("/features jaunt away" if close else f"/features jaunt {far[0].name.lower()}")
 
     move: list[str] = []
     if enc.moves_left > 0 and not enc.still:
@@ -2122,7 +2122,7 @@ def _stunning_strike(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
         return []
     dc = 8 + ch.mod("WIS") + ch.prof
     left = ch.uses_left("focus points")
-    armed = enc.once.get("stun armed") == enc.turns_begun  # (/feature stunning strike, or the GM, beforehand)
+    armed = enc.once.get("stun armed") == enc.turns_begun  # (/features stunning strike, or the GM, beforehand)
     if not armed and actions.choose("💫 Stunning Strike", f"You hit {t.name}. Spend a Focus Point ({left} left) on a Stunning "
                       f"Strike? It makes a CON save (DC {dc}) or is Stunned until your next turn: it can't act, and "
                       "attacks against it have Advantage.", ["Stunning Strike", "Not now"], default=1) != 0:
@@ -2893,7 +2893,7 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     far = [c for c in chosen if c.range == "far"]
     if far and len(chosen) > 1:
         return [error(f"{far[0].name} is too far away for the cone, which only reaches 15 feet. Breathe a line "
-                      f"at {far[0].name} alone (/feature breath {far[0].name.lower()}), or a cone at the enemies "
+                      f"at {far[0].name} alone (/features breath {far[0].name.lower()}), or a cone at the enemies "
                       "within reach.")]
     err = _spend(state, "attack")
     if err:
@@ -2942,7 +2942,7 @@ def _channel_divinity(state: GameState, dice: Dice, power: str, target: str | No
         power = "spark ally"
     if power == "spark heal":  # 2024: you point your holy symbol at *another* creature
         return [error("Divine Spark heals another creature, not you. Point it at an enemy to burn it with "
-                      "radiant light instead (/feature spark <enemy>), or heal a companion (/feature spark <name>). "
+                      "radiant light instead (/features spark <enemy>), or heal a companion (/features spark <name>). "
                       "To heal yourself, use Cure Wounds or Healing Word.")]
     t = None
     if power == "spark harm":
@@ -3044,7 +3044,7 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
     """Acid, Alchemist's Fire, Holy Water or Oil: replaces one attack; the target makes a DEX save."""
     ch, enc = state.character, state.encounter
     if ch.form:
-        return [error(f"A {ch.form} can't throw things. Return to your own form first (/feature wild shape end).")]
+        return [error(f"A {ch.form} can't throw things. Return to your own form first (/features wild shape end).")]
     item = ch.find_item(name)
     if not item:
         return [error(f"You don't have '{name}'.")]
@@ -3245,7 +3245,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error("You can't cast spells while raging.")]
     if ch.form and ch.level < 18:
         return [error(f"You can't cast spells as a {ch.form} (a spell you're concentrating on keeps going). Return "
-                      "to your own form first: /feature wild shape end, a bonus action.")]
+                      "to your own form first: /features wild shape end, a bonus action.")]
     if sp["kind"] == "reaction":
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if sp["kind"] == "smite":  # cast right after a hit: say so now, and the next melee hit smites

@@ -137,7 +137,7 @@ def test_magical_cunning_brings_back_half_the_slots():
     s = malric()
     ch = s.character
     ch.slots_used[1] = 2
-    events = commands.handle(s, Recording(), "/feature magical cunning").events
+    events = commands.handle(s, Recording(), "/features magical cunning").events
     assert "Magical Cunning" in plain(events) and ch.slots_left(2) == 1
     assert "used Magical Cunning" in plain(combat.magical_cunning(s))
 

@@ -126,7 +126,7 @@ def test_action_surge_gives_another_action_but_not_for_spells():
     s, d = fight(hero("fighter", level=2), ["bugbear"], 20, 1)
     commands.handle(s, d, "/attack bugbear")
     assert commands.handle(s, d, "/attack bugbear").events[0].kind == "error"
-    commands.handle(s, d, "/feature action surge")
+    commands.handle(s, d, "/features action surge")
     assert commands.handle(s, d, "/attack bugbear").events[0].kind != "error"
     assert s.character.uses_left("action surge") == 0
 
@@ -134,7 +134,7 @@ def test_action_surge_gives_another_action_but_not_for_spells():
 def test_second_wind_heals_as_a_bonus_action():
     s, d = fight(hero("fighter", level=1), ["bugbear", ], 20, 1, 7)
     s.character.hp = 3
-    commands.handle(s, d, "/feature second wind")
+    commands.handle(s, d, "/features second wind")
     assert s.character.hp == 3 + 7 + 1 and s.encounter.bonus_used
 
 
@@ -183,7 +183,7 @@ def test_uncanny_dodge_halves_a_hit():
 def test_steady_aim_and_hide():
     rogue = build_character("Nim", "elf", "rogue", dict(ARRAY), level=3, background="criminal")
     s, d = fight(rogue, ["bugbear"], 20, 1, 15, recording=True, range="far")
-    commands.handle(s, d, "/feature steady aim")
+    commands.handle(s, d, "/features steady aim")
     assert s.encounter.moves_left == 0
     commands.handle(s, d, "/attack bugbear with shortbow")
     assert ("1d20+5", 1) in d.calls  # DEX 16 (Criminal +2): +3, proficiency +2, with advantage
@@ -220,7 +220,7 @@ def test_the_gm_can_judge_cover_itself():
 def test_divine_spark_and_turn_undead():
     cleric = hero("cleric", "human", level=2)
     s, d = fight(cleric, ["zombie", "skeleton"], 20, 1, 1, 1, 1)
-    out = commands.handle(s, d, "/feature turn undead")
+    out = commands.handle(s, d, "/features turn undead")
     assert "Turn Undead" in texts(out.events)
     turned = [e for e in s.encounter.enemies() if "turned" in e.flags]
     assert turned and all("incapacitated" in e.conditions for e in turned)
@@ -553,10 +553,10 @@ def test_clouds_jaunt_gets_away_without_opportunity_attacks():
     ch = hero("fighter", "goliath", lineage="cloud")
     s, d = fight(ch, ["goblin", "goblin"], 20, 1, 1, 1)
     hp = ch.hp
-    events = commands.handle(s, d, "/feature jaunt away").events
+    events = commands.handle(s, d, "/features jaunt away").events
     assert all(e.range == "far" for e in s.encounter.enemies()) and ch.hp == hp
     assert "Cloud's Jaunt" in events[0].text and s.encounter.bonus_used and s.encounter.moves_left == 1
-    assert "/feature jaunt" not in " ".join(dict(combat.turn_options(s)).get("Bonus action", []))
+    assert "/features jaunt" not in " ".join(dict(combat.turn_options(s)).get("Bonus action", []))
 
 
 def test_bloodied_goblin_uses_nimble_escape_to_back_off_and_shoot():
@@ -727,7 +727,7 @@ def test_tactical_shift_lets_a_fighter_slip_away_after_second_wind():
     ch = hero("fighter", level=5)
     ch.hp = 10
     s, d = fight(ch, ["goblin"], 20, 1, 1, 5)
-    commands.handle(s, d, "/feature second wind")
+    commands.handle(s, d, "/features second wind")
     hp = ch.hp
     events = commands.handle(s, d, "/move away").events
     assert s.encounter.enemies()[0].range == "far" and ch.hp == hp

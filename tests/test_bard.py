@@ -73,7 +73,7 @@ def test_bardic_inspiration_helps_a_companion_hit():
 def test_bardic_inspiration_is_for_someone_else_and_comes_back_on_rests():
     s = wren()
     assert "someone else" in plain(combat.bardic_inspiration(s, Recording(), "me"))
-    commands.handle(s, Recording(), "/feature bardic inspiration the gate guard")
+    commands.handle(s, Recording(), "/features bardic inspiration the gate guard")
     ch = s.character
     assert ch.uses_left("bardic inspiration") == 2
     actions.short_rest(s, Recording(), 0)

@@ -42,7 +42,7 @@ def test_wild_shape_takes_the_beasts_body_and_keeps_your_hp():
     d = fight(s)
     ch = s.character
     hp = ch.hp
-    events = commands.handle(s, d, "/feature wild shape wolf").events
+    events = commands.handle(s, d, "/features wild shape wolf").events
     assert "You become a wolf" in plain(events) and s.encounter.bonus_used
     assert (ch.form, ch.ac, ch.speed, ch.hp, ch.temp_hp) == ("wolf", 12, 40, hp, 3)
     assert ch.mod("STR") == 2 and ch.mod("WIS") == 3 and ch.uses_left("wild shape") == 1
@@ -75,7 +75,7 @@ def test_changing_back_and_falling_end_wild_shape(tmp_path):
     back = GameState.load(s.save(tmp_path / "fen.json"))
     assert back.character.form == "panther"
     s.encounter.bonus_used = False
-    events = commands.handle(s, d, "/feature wild shape end").events
+    events = commands.handle(s, d, "/features wild shape end").events
     assert "own form" in plain(events) and not s.character.form and s.character.ac == 14
     combat.end_combat(s)
     combat.wild_shape(s, d, "wolf")
@@ -116,7 +116,7 @@ def test_lands_aid_hurts_enemies_and_heals():
     ch = s.character
     ch.hp = 10
     d = fight(s, 1, 2, 2, 4, 4, 4, 4, kind="goblin warrior", count=2)  # (2nd initiative) 2d6, 2 saves, 2d6
-    events = commands.handle(s, d, "/feature land's aid").events
+    events = commands.handle(s, d, "/features land's aid").events
     assert "Land's Aid" in plain(events) and ch.uses_left("wild shape") == 1 and s.encounter.action_used
     assert ch.hp == 18 and ("2d6", 0) in d.calls
 
@@ -156,7 +156,7 @@ def test_the_hints_and_the_gm_offer_wild_shape():
     s = fen()
     d = fight(s)
     hints = dict(combat.turn_options(s))
-    assert any(h.startswith("/feature wild shape") for h in hints["Bonus action"])
+    assert any(h.startswith("/features wild shape") for h in hints["Bonus action"])
     assert any("land's aid" in h for h in hints["Action"])
     gm, _ = gm_tools.dispatch(s, d, "player_action", {"action": "wild_shape", "target": "wolf"})
     assert not gm.startswith("error") and s.character.form == "wolf"

@@ -77,7 +77,7 @@ def test_a_bonus_unarmed_strike_and_flurry_of_blows():
     s = kestra()
     d = fight(s, 15, 2, 15, 2, 15, 2, kind="bugbear warrior")
     combat.player_attack(s, d, "bugbear", unarmed="damage")
-    events = commands.handle(s, d, "/feature martial arts bugbear").events
+    events = commands.handle(s, d, "/features martial arts bugbear").events
     assert "Unarmed Strike" in plain(events) and s.encounter.bonus_used
     assert s.character.uses_left("focus points") == 3  # (free)
     s = kestra()
@@ -102,11 +102,11 @@ def test_patient_defense_and_step_of_the_wind():
     assert "Patient Defense" in plain(events) and s.encounter.bonus_used and not s.encounter.action_used
     s = kestra()
     d = fight(s)
-    events = commands.handle(s, d, "/feature patient defense").events
+    events = commands.handle(s, d, "/features patient defense").events
     assert s.encounter.dodging and s.encounter.disengaged and s.character.uses_left("focus points") == 2
     s = kestra()
     d = fight(s)
-    commands.handle(s, d, "/feature step of the wind")
+    commands.handle(s, d, "/features step of the wind")
     assert s.encounter.moves_left == 2 and s.encounter.disengaged
 
 
@@ -161,7 +161,7 @@ def test_wholeness_of_body_and_empowered_strikes_at_level_6():
     ch = s.character
     assert ch.uses_left("wholeness of body") == 2 and ch.speed == 45
     ch.hp = 10
-    commands.handle(s, Recording(5), "/feature wholeness of body")
+    commands.handle(s, Recording(5), "/features wholeness of body")
     assert ch.hp == 10 + 5 + 2
     ch.used["uncanny metabolism"] = 1
     d = fight(s, 15, 4, kind="skeleton")  # (skeletons are vulnerable to bludgeoning: it stays bludgeoning)

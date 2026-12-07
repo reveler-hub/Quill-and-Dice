@@ -71,3 +71,36 @@ def test_each_feat_says_where_it_came_from():
     paladin = premade("paladin")  # a human acolyte
     assert [paladin.feat_source(f) for f in paladin.feats] == ["acolyte", "human", "paladin"]
     assert premade("fighter").feat_source("savage attacker") == "soldier"
+
+
+def test_features_explains_each_power_with_its_uses():
+    s = malric()
+    text = plain(commands.handle(s, Recording(), "/features").events)
+    assert "Magical Cunning  1/1 left" in text and "get back half your Pact Magic slots" in text
+    assert "Fiend Patron (your Warlock subclass)" in text and "Dark One's Blessing" in text
+    assert "Fiendish Legacy (Infernal)" in text and "Hellish Rebuke (free)  1/1 left" in text
+    assert "Magic Initiate (cleric)  Acolyte feat  1/1 left" in text and "Agonizing Blast" in text
+    fighter = plain(commands.handle(GameState(premade("fighter"), location="x"), Recording(), "/features").events)
+    assert "Greatsword: Graze" in fighter and "When you miss, the target still takes damage" in fighter
+    monk = plain(commands.handle(GameState(premade("monk"), location="x"), Recording(), "/f").events)
+    assert "Your die: d6. (/features martial arts and a target)" in monk
+
+
+def test_every_feature_and_trait_has_a_note():
+    from quill.data import classes as C
+    from quill.data import features as F
+    from quill.data import origins as O
+    for cls in C.CLASSES:
+        for level in range(1, 21):
+            for raw in C.features_at(cls, level):
+                assert F.note(cls, raw) or F.note(cls, F.split(raw)[1]), (cls, raw)
+    for species, data in O.SPECIES.items():
+        for trait in data.get("traits", []):
+            assert F.note("", trait), (species, trait)
+
+
+def test_features_uses_a_power_by_name():
+    s = malric()
+    s.character.slots_used[1] = 2
+    events = commands.handle(s, Recording(), "/features magical cunning").events
+    assert "Magical Cunning" in plain(events) and s.character.slots_left(2) == 1

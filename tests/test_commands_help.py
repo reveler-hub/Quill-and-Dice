@@ -27,7 +27,7 @@ def test_help_combat_lists_the_shortcuts_with_the_same_note():
     text = shown("/help combat")
     assert text.startswith("Just type what you do.") and "in a fight too" in text and "optional" in text
     for cmd in ("/attack", "/cast", "/shove", "/grapple", "/move", "/dodge", "/hide", "/use potion", "/throw",
-                "/equip", "/feature", "/end", "/rest", "/check", "/save"):
+                "/equip", "/features", "/end", "/rest", "/check", "/save"):
         assert cmd in text, cmd
     assert shown("/help shortcuts") == text and shown("/help nonsense") == shown("/help")
 

@@ -42,7 +42,7 @@ def test_sorva_is_ready_to_play():
 def test_innate_sorcery_raises_the_dc_and_gives_advantage():
     s = sorva()
     d = fight(s, 15, 4)
-    events = commands.handle(s, d, "/feature innate sorcery").events
+    events = commands.handle(s, d, "/features innate sorcery").events
     assert "Innate Sorcery!" in plain(events) and s.character.spell_dc == 14 and s.encounter.bonus_used
     assert s.character.uses_left("innate sorcery") == 1
     d.calls.clear()
