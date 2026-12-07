@@ -1234,11 +1234,16 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     return events
 
 
+def _holding(state: GameState, m: Combatant) -> bool:
+    held = state.character.grappled_by
+    return bool(held and held.get("id") == m.id)
+
+
 def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     """A monster died or left: let go of anything it was holding."""
     ch = state.character
     events = []
-    if ch.grappled_by and ch.grappled_by.get("id") == m.id:
+    if _holding(state, m):
         events += actions.release_grapple(state)
     if ch.marked == m.id and ch.concentration == "hunter's mark":
         events.append(info("[dim]Your Hunter's Mark can move to a new target: /cast hunter's mark at <enemy> "
@@ -3202,6 +3207,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     events.append(Event("combat", f"   [#e0af68]{t.name} is {cond}.[/]" + (
                         " [dim](It repeats the save at the end of each of its turns.)[/dim]"
                         if sp.get("save_ends") else ""), f"{t.name} is {cond}"))
+                    if rules.cannot_act(t.conditions) and _holding(state, t):  # an Incapacitated grappler lets go
+                        events += actions.release_grapple(state)
                 else:
                     events.append(Event("combat", f"   [dim]{t.name} can't be {cond}.[/dim]", f"{t.name} immune"))
             if not ok and sp.get("sap") and t.active:

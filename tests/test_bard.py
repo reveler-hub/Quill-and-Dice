@@ -148,6 +148,17 @@ def test_hideous_laughter_knocks_down_and_holds():
     assert s.character.concentration == "hideous laughter"
 
 
+def test_a_grappler_who_cant_act_lets_go():
+    s = wren()
+    d = fight(s, 2, kind="bugbear warrior")
+    bugbear = s.encounter.find("bugbear")
+    s.character.grappled_by = {"id": bugbear.id, "dc": 12, "name": bugbear.name}
+    s.character.conditions.append("grappled")
+    events = combat.cast_spell(s, d, "hideous laughter", ["bugbear"])
+    assert "free of Bugbear Warrior" in plain(events) and not s.character.grappled_by
+    assert "grappled" not in s.character.conditions
+
+
 def test_countercharm_rerolls_a_failed_save_at_level_7(monkeypatch):
     s = wren(level=7)
     answer(monkeypatch, 0)
