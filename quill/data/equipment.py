@@ -192,3 +192,80 @@ def kind_of(name: str) -> str:
     if scroll_spell(n):
         return "scroll"
     return "gear"
+
+
+# What everyday gear is for, in a few plain words (/inventory). Weapons, armor, potions, thrown flasks and
+# scrolls are described from their numbers instead (describe()).
+GEAR_NOTES = {
+    "arcane focus": "A crystal, orb or wand a wizard, sorcerer or warlock casts spells through",
+    "arrows": "Ammunition for a bow", "bolts": "Ammunition for a crossbow", "quiver": "Holds your arrows",
+    "ball bearings": "Spill them on the floor: anyone crossing may slip and fall",
+    "bedroll": "Sleeping gear for nights outdoors", "blanket": "Keeps you warm at night",
+    "book": "Blank pages, or one to read", "spellbook": "A wizard's spells: lose it and you can't prepare new ones",
+    "calligrapher's supplies": "Fine inks and pens: for writing and copying documents",
+    "caltrops": "Spiked metal bits: scatter them so anyone walking through is hurt and slowed",
+    "candle": "Dim light for an hour", "lamp": "Light for 6 hours on a flask of oil",
+    "torch": "Bright light for an hour; can also hit for 1 fire damage",
+    "hooded lantern": "Light for 6 hours on a flask of oil; close the hood to hide it",
+    "tinderbox": "Flint and steel: lights a fire, torch or lamp",
+    "costume": "A disguise or stage outfit", "traveler's clothes": "Sturdy clothes for the road",
+    "robe": "Simple robes", "mirror": "A small steel mirror: look around corners, signal with sunlight",
+    "crowbar": "Pries open doors and crates (Advantage on the STR check)",
+    "disguise kit": "Makeup and props to change how you look",
+    "druidic focus": "A sprig of mistletoe, a totem or a staff a druid casts spells through",
+    "holy symbol": "An amulet or emblem a cleric or paladin casts spells through",
+    "flute": "A musical instrument", "lute": "A musical instrument: a bard can cast spells through it",
+    "gaming set": "Dice or cards: for gambling and passing the time",
+    "healer's kit": "Bandages and salves: steady a dying creature without a Medicine check",
+    "herbalism kit": "Tools for gathering herbs and making potions and remedies",
+    "ink": "A bottle of ink", "ink pen": "A pen for writing", "parchment": "Sheets to write or draw on",
+    "pouch": "A small bag for coins and odds and ends",
+    "rations": "A day's dried food each; eat one a day", "waterskin": "Holds a day's water",
+    "rope": "50 feet of hempen rope: climb, tie up a prisoner, haul",
+    "thieves' tools": "Lockpicks and files: pick locks and disarm traps",
+}
+_PROPS = {"light": "light (one in each hand)", "finesse": "uses STR or DEX", "thrown": "can be thrown",
+          "two-handed": "needs both hands", "heavy": "heavy", "reach": "reaches 10 ft", "loading": "slow to load"}
+
+
+def describe(name: str) -> str:
+    """A short note on what an item is or does, for /inventory. "" when there's nothing to say about it."""
+    base, bonus = split_magic(name)
+    magic = f"+{bonus} magic " if bonus else ""
+    w = weapon(name)
+    if w:
+        bits = [_PROPS[p] for p in w["props"] if p in _PROPS]
+        if w.get("versatile"):
+            bits.append(f"{w['versatile']} with both hands")
+        if "ranged" in w["props"] or w.get("ammo"):
+            bits.append(f"shoots {w.get('ammo', 'ammunition')}")
+        return f"{magic.capitalize() or ''}{'weapon' if magic else 'Weapon'}: {w['damage']} {w['type']} damage" + (
+            f"; {', '.join(bits)}" if bits else "")
+    a = armor(name)
+    if a:
+        ac, kind = a
+        dex = {"light": " + DEX", "medium": " + DEX (up to +2)", "heavy": ""}[kind]
+        extra = "; noisy (Disadvantage on Stealth)" if base in STEALTH_DISADVANTAGE else ""
+        if base in STRENGTH_NEEDED:
+            extra += f"; slows you without STR {STRENGTH_NEEDED[base]}"
+        return f"{magic.capitalize() or ''}{kind if magic else kind.capitalize()} armor: AC {ac}{dex}{extra}"
+    if base == "shield":
+        return f"+{2 + bonus} AC while you carry it"
+    p = potion(name)
+    if p:
+        if p.get("eat"):
+            return f"Eat one for {p['heal']} HP (a bonus action); it withers after a day"
+        return f"Drink for {p['heal']} HP (a bonus action, /use it)"
+    t = throwable(name)
+    if t:
+        if t.get("oiled"):
+            return "Throw it at a foe: the next fire that hits it burns 5 hotter (/throw it). Lamp fuel too"
+        hits = f"{t['damage']} {t['type']}" + (", and it keeps burning" if t.get("burning") else "")
+        who = "a " + " or ".join(t["only"]) if t.get("only") else "a foe"
+        return f"Throw it at {who}: {hits} (/throw it)"
+    spell = scroll_spell(name)
+    if spell:
+        return f"Read it to cast {spell.title()} once; it crumbles after"
+    if base.startswith("book (") and base.endswith(")"):  # "book (prayers)"
+        return f"A book of {base[6:-1]}"
+    return GEAR_NOTES.get(base, "")

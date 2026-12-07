@@ -40,7 +40,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/rules advantage[/]       explain a rule, condition or weapon mastery   [dim](/rules on its own lists them)[/dim]
   [b #7aa2f7]/ideas[/]                 stuck? the GM suggests a few things you could do now
   [b #7aa2f7]/spells[/]                your spells and slots
-  [b #7aa2f7]/inventory[/]             what you carry, and your money
+  [b #7aa2f7]/inventory[/]             what you carry and what each thing is for, and your money
   [b #7aa2f7]/skills[/]                your skills and their bonuses
   [b #7aa2f7]/features[/]              your class and species powers, and how many uses are left
   [b #7aa2f7]/learn[/]                 pick spells you're owed after levelling up
@@ -651,21 +651,21 @@ def c_ideas(state, dice, arg):
     return Outcome([info("[dim]💡 Asking the GM for ideas…[/dim]")], ask_gm=IDEAS_ASK)
 
 
-KIND_WORDS = {"weapon": "weapon", "armor": "armor", "shield": "shield", "consumable": "/use it",
-              "throwable": "/throw it", "scroll": "spell scroll"}
-
-
 def c_inventory(state, dice, arg):
     """/inventory: everything the hero carries, what's equipped, and their money."""
     from .data import equipment as E
     ch = state.character
     lines = [f"🎒 [b]{escape(ch.name)}'s inventory[/b]"]
+    rows = []
     for item in ch.inventory:
         worn = item.name in (ch.weapon, ch.armor) or (item.name == "shield" and ch.shield)
-        lines.append(f"  {escape(titled(item.name))}" + (f" ×{item.qty}" if item.qty > 1 else "")
-                     + (" [#e0af68](equipped)[/]" if worn else "")
-                     + (f" [dim]({KIND_WORDS[E.kind_of(item.name)]})[/dim]"
-                        if E.kind_of(item.name) in KIND_WORDS and not worn else ""))
+        name = titled(item.name) + (f" ×{item.qty}" if item.qty > 1 else "")
+        rows.append((name, " (equipped)" if worn else "", E.describe(item.name)))
+    width = max((len(n) + len(w) for n, w, _ in rows), default=0)
+    for name, worn, note in rows:
+        pad = " " * (width - len(name) - len(worn))
+        lines.append(f"  {escape(name)}" + (f"[#e0af68]{worn}[/]" if worn else "")
+                     + (f"{pad}  [dim]{escape(note)}[/dim]" if note else ""))
     if len(lines) == 1:
         lines.append("  [dim]nothing[/dim]")
     lines.append(f"  💰 {ch.gold_str}")

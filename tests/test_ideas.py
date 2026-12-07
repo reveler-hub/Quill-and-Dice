@@ -5,7 +5,7 @@ from rich.text import Text
 
 import quill.tui.app as appmod
 from quill import combat, commands, gm, gm_tools
-from quill.character import premade
+from quill.character import PREMADES, premade
 from quill.state import GameState
 from tests.test_tactics import Recording
 from tests.test_tui import (  # noqa: F401 - saves is a fixture
@@ -57,7 +57,8 @@ def test_inventory_skills_and_features():
     d = Recording()
     text = plain(commands.handle(s, d, "/inventory").events)
     assert "Malric Ashgrave's inventory" in text and "Sickle (equipped)" in text and "15 gp" in text
-    assert "Potion of Healing (/use it)" in text and "Flask of Oil ×10 (/throw it)" in text
+    assert "Potion of Healing   Drink for 2d4+2 HP (a bonus action, /use it)" in text
+    assert "Flask of Oil ×10    Throw it at a foe" in text
     text = plain(commands.handle(s, d, "/skills").events)
     assert "● Deception        +5  CHA" in text and "  Athletics        -1  STR" in text
     assert "● Insight          +2  WIS  Passive 12" in text and "  Perception       +0  WIS  Passive 10" in text
@@ -129,3 +130,29 @@ def test_ideas_in_the_app_show_only_the_ideas_and_keep_a_turns_results(saves, mo
         app.held_mechanics = ["PC attacked"]  # (a fight's results waiting for the end of the turn)
 
     run(app, [held, type_command("/ideas"), check(shown)])
+
+
+def test_inventory_says_what_each_thing_is():
+    from quill.data import equipment as E
+    s = GameState(premade("fighter"), location="Millbrook")
+    text = plain(commands.handle(s, Recording(), "/inventory").events)
+    assert "Chain Mail (equipped)  Heavy armor: AC 16; noisy (Disadvantage on Stealth)" in text
+    assert "Greatsword (equipped)  Weapon: 2d6 slashing damage; heavy, needs both hands" in text
+    assert "Rope                   50 feet of hempen rope" in text  # (the notes line up)
+    assert E.describe("dagger") == "Weapon: 1d4 piercing damage; uses STR or DEX, light (one in each hand), can be thrown"
+    assert E.describe("longsword +1") == "+1 magic weapon: 1d8 slashing damage; 1d10 with both hands"
+    assert E.describe("shield +1") == "+3 AC while you carry it"
+    assert E.describe("holy water") == "Throw it at a fiend or undead: 2d8 radiant (/throw it)"
+    assert E.describe("spell scroll (fireball)") == "Read it to cast Fireball once; it crumbles after"
+    assert E.describe("potion of healing") == "Drink for 2d4+2 HP (a bonus action, /use it)"
+    assert E.describe("a strange idol") == ""  # (something the GM made up: no note, rather than a wrong one)
+
+
+def test_every_item_a_hero_can_start_with_has_a_note():
+    from quill.data import classes as C
+    from quill.data import equipment as E
+    from quill.data import origins as O
+    items = {n for c in C.CLASSES.values() for n, _ in c["kit"]["items"]}
+    items |= {n for b in O.BACKGROUNDS.values() for n, _ in b.get("kit", [])}
+    items |= {n for cls in PREMADES for n in (i.name for i in premade(cls).inventory)}
+    assert [n for n in sorted(items) if not E.describe(n)] == []
