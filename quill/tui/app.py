@@ -38,7 +38,14 @@ from .. import (
     spellbook,
     updates,
 )
-from ..character import PREMADES, PRONOUNS, clean_pronouns, premade
+from ..character import (
+    BACKSTORY_MAX,
+    PREMADES,
+    PRONOUNS,
+    clean_backstory,
+    clean_pronouns,
+    premade,
+)
 from ..data import equipment as E
 from ..data import spells as S
 from ..dice import Dice
@@ -490,6 +497,38 @@ class NamePrompt(ModalScreen[str | None]):
             self.dismiss(None)
 
 
+class BackstoryPrompt(ModalScreen[str | None]):
+    """Type a few sentences about the hero's past. Enter goes on, Esc goes back to the choices."""
+
+    def __init__(self, name: str, text: str = ""):
+        super().__init__()
+        self.hero, self.text = name, text
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="choice"):
+            yield Static(f"[b #e0af68]{escape(self.hero)}'s backstory[/]")
+            yield Input(value=self.text, placeholder="e.g. Grew up on a river barge; left after the flood took "
+                        "my sister, and still dream of the drowned village.", id="backstory", max_length=BACKSTORY_MAX)
+            yield Static(f"[dim]A few sentences, up to {BACKSTORY_MAX} characters · Enter to go on · Esc to go "
+                         "back[/dim]")
+
+    def on_mount(self) -> None:
+        self.query_one("#backstory", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        if clean_backstory(event.value):
+            self.dismiss(clean_backstory(event.value))
+        else:
+            self.app.notify("Write a sentence or two, or press Esc and pick \"No backstory for now\".",
+                            severity="warning")
+
+    def on_key(self, event) -> None:
+        if event.key == "escape":
+            event.stop()
+            self.dismiss(None)
+
+
 class PronounPrompt(ModalScreen[str | None]):
     """Type the hero's own pronouns (xe/xem). Enter goes on, Esc goes back to the choices."""
 
@@ -856,7 +895,8 @@ class DungeonApp(App):
     def _build_hero(self, first: bool) -> None:
         """Build-your-own runs off the UI thread, so each question can wait for its answer."""
         ch = creation.build_your_own(self.ask_choice, self._ask_new_name,
-                                     lambda name: self._ask(PronounPrompt(name), None))
+                                     lambda name: self._ask(PronounPrompt(name), None),
+                                     lambda name, text: self._ask(BackstoryPrompt(name, text), None))
         if ch is None:
             self.call_from_thread(self.new_game, first)  # backed out: to the list of heroes
             return

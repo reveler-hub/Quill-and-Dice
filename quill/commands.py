@@ -42,6 +42,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/copy spell scroll (fireball)[/]   wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
   [b #7aa2f7]/people[/]                how the people you've met feel about you, and why
   [b #7aa2f7]/pronouns she/her[/]      your hero's pronouns (or your own, like xe/xem)
+  [b #7aa2f7]/backstory[/]              your hero's past, for the GM to weave in   [dim](/backstory <a few sentences> changes it)[/dim]
   [b #7aa2f7]/inspiration[/]           spend Heroic Inspiration by itself on your next failed roll
   [b #7aa2f7]/help combat[/]           shortcuts for fights, items and rests
   [b #7aa2f7]/newgame[/]               start a new hero (this game stays saved)
@@ -633,6 +634,28 @@ def c_pronouns(state, dice, arg):
     return Outcome([info(f"{escape(ch.name)}'s pronouns are {chosen} now. The GM uses them from here on.")])
 
 
+def c_backstory(state, dice, arg):
+    """/backstory: show it; /backstory <a few sentences>: change it; /backstory clear: remove it."""
+    from .character import BACKSTORY_MAX, clean_backstory
+    ch = state.character
+    text = arg.strip()
+    if not text:
+        if not ch.backstory:
+            return Outcome([info(f"{escape(ch.name)} has no backstory yet. To give them one: /backstory and a few "
+                                 "sentences about their past (where they're from, someone they lost, what they're "
+                                 f"running from), up to {BACKSTORY_MAX} characters. The GM weaves it into the "
+                                 "story now and then; it doesn't change your sheet.")])
+        return Outcome([info(f"📜 {escape(ch.name)}'s backstory: {escape(ch.backstory)}\n[dim]/backstory and new "
+                             "sentences replaces it; /backstory clear removes it.[/dim]")])
+    if text.lower() in ("clear", "none", "remove", "delete"):
+        ch.backstory = ""
+        return Outcome([info(f"{escape(ch.name)}'s backstory is gone. The GM won't bring it up from here on.")])
+    ch.backstory = clean_backstory(text)
+    cut = " (cut to fit: a backstory is a few sentences)" if len(" ".join(text.split())) > BACKSTORY_MAX else ""
+    return Outcome([info(f"📜 {escape(ch.name)}'s backstory is set{cut}: {escape(ch.backstory)}\n"
+                         "[dim]The GM weaves it into the story from here on.[/dim]")])
+
+
 def c_learn(state, dice, arg):
     if state.encounter:
         return Outcome([error("Not during a fight.")])
@@ -780,10 +803,10 @@ COMMANDS = {
     "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
     "reckless": c_reckless, "smite": c_smite, "font": c_font, "land": c_land, "flurry": c_flurry,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "feature": c_feature,
-    "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "copy": c_copy, "settings": c_settings,
+    "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory, "copy": c_copy, "settings": c_settings,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "rules", "inspiration",
+WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "rules", "inspiration",
                  "settings"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",

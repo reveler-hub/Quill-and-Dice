@@ -124,13 +124,20 @@ def test_build_your_own_hero_in_the_app(saves):
                 "1", "1",                     # two expertise picks
                 "2"]:                         # 50 GP
         steps += [check(note), keys(key)]
+    async def write_backstory(app, pilot):
+        app.screen.query_one("#backstory").value = "Ran with a river gang; still owes them."
+        await pilot.press("enter")
+
     steps += [check(note), name_hero("Wren Ashdown"), check(note), keys("1"),  # name, She/her
+              check(note), keys("1"), check(note), write_backstory,  # Write a few lines
               check(note), keys("1")]  # then Start
     app = DungeonApp()
     run(app, steps)
-    assert titles[0] == "⚔ Build your hero: class" and titles[-2:] == ["🗣 Pronouns", "✅ Your hero"]
+    assert titles[0] == "⚔ Build your hero: class"
+    assert titles[-4:] == ["🗣 Pronouns", "📜 Backstory", "BackstoryPrompt", "✅ Your hero"]
     ch = app.state.character
     assert ch.name == "Wren Ashdown" and ch.pronouns == "she/her" and ch.cls == "rogue" and ch.species == "human" and len(ch.expertise) == 2
+    assert ch.backstory == "Ran with a river gang; still owes them."
     assert sorted(p.name for p in saves.glob("*.json")) == ["wren-ashdown.json"]
 
 

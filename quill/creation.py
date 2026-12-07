@@ -2,8 +2,9 @@
 
 The questions go through callbacks, so the same steps run in the TUI (as popups) and in tests (as a
 script): ask(title, body, options) returns the chosen index (or None to give up), ask_name(default) returns a
-name (or None), and ask_pronouns(name), if given, returns pronouns the player typed (or None). Every question
-ends with "◀ Back", which returns to the step before.
+name (or None), ask_pronouns(name), if given, returns pronouns the player typed (or None), and
+ask_backstory(name, text), if given, returns the backstory the player wrote (or None to go back). Every
+question ends with "◀ Back", which returns to the step before.
 """
 
 from __future__ import annotations
@@ -12,7 +13,14 @@ from collections.abc import Callable
 from functools import partial
 
 from . import rules
-from .character import PREMADES, PRONOUNS, Character, build_character, clean_pronouns
+from .character import (
+    PREMADES,
+    PRONOUNS,
+    Character,
+    build_character,
+    clean_backstory,
+    clean_pronouns,
+)
 from .data import classes as C
 from .data import origins as O
 from .rules import titled
@@ -20,6 +28,7 @@ from .rules import titled
 Ask = Callable[[str, str, list[str]], "int | None"]
 AskName = Callable[[str], "str | None"]
 AskPronouns = Callable[[str], "str | None"]
+AskBackstory = Callable[[str, str], "str | None"]
 
 BACK = "◀ Back"
 ARRAY = [15, 14, 13, 12, 10, 8]  # the 2024 standard array
@@ -58,14 +67,19 @@ BREATH = {"acid": ["black", "copper"], "lightning": ["blue", "bronze"], "fire": 
           "poison": ["green"], "cold": ["silver", "white"]}
 
 
-def build_your_own(ask: Ask, ask_name: AskName, ask_pronouns: AskPronouns | None = None) -> Character | None:
+def build_your_own(ask: Ask, ask_name: AskName, ask_pronouns: AskPronouns | None = None,
+                   ask_backstory: AskBackstory | None = None) -> Character | None:
     """Walk through making a character. Returns it, or None if the player backs out of the first step."""
     steps = [_class, _species, _background, _level, _scores, _bonus, _skills, _gear, _name,
-             partial(_pronouns, ask_pronouns=ask_pronouns), _confirm]
+             partial(_pronouns, ask_pronouns=ask_pronouns), partial(_backstory, ask_backstory=ask_backstory),
+             _confirm]
     choices: dict = {}
-    i = 0
+    i, way = 0, 1
     while 0 <= i < len(steps):
-        i += 1 if steps[i](choices, ask, ask_name) else -1
+        went = steps[i](choices, ask, ask_name)
+        if went is not None:  # (None: a step with nothing to ask, passed in the direction we're going)
+            way = 1 if went else -1
+        i += way
     return choices.get("character") if i >= len(steps) else None
 
 
@@ -309,19 +323,43 @@ def _pronouns(c: dict, ask: Ask, _name: AskName, ask_pronouns: AskPronouns | Non
             return True
 
 
+BACKSTORY_HELP = ("A few sentences about your hero's past, if you like: where they're from, someone they lost, "
+                  "what they're running from. The GM weaves it into the story now and then (an old friend turns "
+                  "up, a rumour from home). It's story only: it doesn't change your sheet. You can change it "
+                  "later with /backstory.")
+
+
+def _backstory(c: dict, ask: Ask, _name: AskName, ask_backstory: AskBackstory | None = None) -> bool | None:
+    if not ask_backstory:
+        return None  # (nobody to type one: tests, or a screen that can't)
+    while True:
+        i = _pick(ask, "📜 Backstory", BACKSTORY_HELP, ["Write a few lines", "No backstory for now"])
+        if i is None:
+            return False
+        if i == 1:
+            c["backstory"] = ""
+            return True
+        text = ask_backstory(c["name"], c.get("backstory", ""))
+        if text is not None and clean_backstory(text):
+            c["backstory"] = clean_backstory(text)
+            return True
+
+
 def _confirm(c: dict, ask: Ask, _name: AskName) -> bool:
     ch = build_character(c["name"], c["species"], c["cls"], c["abilities"], level=c["level"],
                          background=c["background"], background_bonus=c["bonus"], lineage=c["lineage"],
                          skills=c["skills"], species_skill=c["species_skill"], expertise=c["expertise"],
                          background_gear=c["background_gear"])
     ch.pronouns = c.get("pronouns", "")
+    ch.backstory = c.get("backstory", "")
     scores = ", ".join(f"{ab} {ch.abilities[ab]} ({'+' if ch.mod(ab) >= 0 else ''}{ch.mod(ab)})"
                        for ab in rules.ABILITIES)
     them = f" ({ch.pronouns})" if ch.pronouns else ""
     body = (f"{ch.name}{them}: {ch.summary_line}\nHP {ch.hp}, AC {ch.ac}, speed {ch.speed} ft\n{scores}\n"
             f"Skills: {', '.join(titled(s) for s in ch.skill_profs)}"
             + (f" (expertise: {', '.join(titled(s) for s in ch.expertise)})" if ch.expertise else "")
-            + (f"\nSpells: {', '.join(titled(s) for s in ch.spells)}" if ch.spells else ""))
+            + (f"\nSpells: {', '.join(titled(s) for s in ch.spells)}" if ch.spells else "")
+            + (f"\nBackstory: {ch.backstory}" if ch.backstory else ""))
     if _pick(ask, "✅ Your hero", body, ["Start the adventure"]) is None:
         return False
     c["character"] = ch

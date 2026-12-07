@@ -32,6 +32,8 @@ Quill & Dice takes all of that away, so you can learn by playing:
 Pick one of twelve ready-made heroes (a goliath fighter, a wood elf ranger, a halfling rogue, a gnome wizard, a
 dwarf cleric, an orc barbarian, a human paladin, a dragonborn sorcerer, a gnome druid, a high elf bard, a human
 monk or a tiefling warlock) or build your own one question at a time, give them a name, and the adventure begins.
+You can give your hero a backstory too, a few sentences about their past, and the GM weaves it into the story now
+and then (`/backstory` reads or changes it). The ready-made heroes come with one.
 
 ## How does the GM stay honest?
 

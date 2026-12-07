@@ -78,6 +78,7 @@ class Character:
     background: str | None = None
     subclass: str | None = None
     pronouns: str = ""  # "she/her", "he/him", "they/them" or the player's own; "" in saves from before it was asked
+    backstory: str = ""  # a few sentences about the hero's past, written by the player (optional), for the GM
     feats: list[str] = field(default_factory=list)
     masteries: list[str] = field(default_factory=list)  # weapon kinds whose mastery you can use
     expertise: list[str] = field(default_factory=list)
@@ -586,6 +587,8 @@ class Character:
         if self.spells:
             lines.append(f"Spellcasting ({self.spell_ability}): spell save DC {self.spell_dc}, spell attack "
                          f"{signed(self.spell_attack)}. Spells: {', '.join(self.spells)}.")
+        if self.backstory:
+            lines.append(f"Backstory (story only, not rules): {self.backstory}")
         return "\n".join(lines)
 
     # ── Persistence ─────────────────────────────────────────────────────────
@@ -613,6 +616,7 @@ class Character:
             return max(lo, min(hi, int(v)))
         self.name = " ".join(str(self.name).split())[:rules.NAME_MAX].strip() or "Hero"
         self.pronouns = clean_pronouns(self.pronouns) if self.pronouns else ""
+        self.backstory = clean_backstory(self.backstory)
         self.level = clamp(self.level, 1, 20)
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
         self.xp = max(0, int(self.xp)) if self.level >= 19 else clamp(self.xp, 0, rules.XP_THRESHOLDS[self.level + 1] - 1)
@@ -839,6 +843,17 @@ PRONOUNS = ("she/her", "he/him", "they/them")  # the choices offered; players ca
 PRONOUN_WORD_MAX = 15
 
 
+BACKSTORY_MAX = 400  # characters: a few sentences, so it doesn't crowd the GM's context
+
+
+def clean_backstory(text) -> str:
+    """The player's backstory on one line, cut to BACKSTORY_MAX characters (at a word, if it's too long)."""
+    text = " ".join(str(text or "").split())
+    if len(text) > BACKSTORY_MAX:
+        text = text[:BACKSTORY_MAX].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return text
+
+
 def clean_pronouns(text: str) -> str:
     """The player's own pronouns tidied up: " Xe / Xem " -> "xe/xem". "" if it isn't a few short words split by
     slashes (letters, with ' or - inside), so a stray sentence or markup can't end up on the sheet."""
@@ -855,6 +870,9 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("Goliath fighter. A tough front-line warrior with a greatsword who shrugs off blows. "
          "The easiest to play."),
         {"pronouns": "he/him",
+         "backstory": ("Held a mountain pass for three winters with a mercenary company that was paid to leave and "
+                       "didn't. Carries the company's broken banner, and still owes its captain a debt that was "
+                       "never named."),
          "species": "goliath", "lineage": "stone", "background": "soldier", "background_bonus": {"STR": 2, "CON": 1},
          "abilities": {"STR": 15, "DEX": 13, "CON": 14, "INT": 8, "WIS": 12, "CHA": 10}},
     ),
@@ -863,6 +881,8 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("Wood elf ranger. An archer and tracker: deadly at range, quiet in the woods, with a little "
          "nature magic."),
         {"pronouns": "she/her",
+         "backstory": ("Scouted for a border legion until a patrol walked into an ambush the scouts had been told "
+                       "was clear. Has been tracking the officer who gave that order ever since."),
          "species": "elf", "lineage": "wood elf", "background": "soldier", "background_bonus": {"DEX": 2, "CON": 1},
          "abilities": {"STR": 12, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 10},
          "skills": ["perception", "stealth", "survival"], "species_skill": "insight", "expertise": ["stealth"],
@@ -872,6 +892,8 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         "Pip Underbough",
         "Halfling rogue. Quick and sneaky: big Sneak Attack damage, the best at skills, and hard to pin down.",
         {"pronouns": "he/him",
+         "backstory": ("Grew up picking pockets in a river town's market for a fence called Old Mags. Left owing her"
+                       " a share of the best job they ever pulled, and the share was spent long ago."),
          "species": "halfling", "background": "criminal", "background_bonus": {"DEX": 2, "CON": 1},
          "abilities": {"STR": 8, "DEX": 15, "CON": 14, "INT": 12, "WIS": 13, "CHA": 10}},
     ),
@@ -879,6 +901,9 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         "Mira Thistlewick",
         "Gnome wizard. Powerful spells (fire, force and thunder) but fragile: stay back and think ahead.",
         {"pronouns": "she/her",
+         "backstory": ("Apprenticed to a tinkering wizard whose workshop burned down one night with the master's "
+                       "spellbook inside. Not convinced it was an accident, and keeps the half-melted key from the "
+                       "door."),
          "species": "gnome", "lineage": "rock gnome", "background": "sage", "background_bonus": {"INT": 2, "CON": 1},
          "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 15, "WIS": 12, "CHA": 10}},
     ),
@@ -886,6 +911,8 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         "Tamsin Ironvow",
         "Dwarf cleric. A sturdy healer in armor with a shield: heals, protects, and burns undead.",
         {"pronouns": "she/her",
+         "backstory": ("Raised in a mountain temple of the forge god that was abandoned when its mine flooded. "
+                       "Searching for the temple's lost relic, a hammer said to ring true in the presence of lies."),
          "species": "dwarf", "background": "acolyte", "background_bonus": {"WIS": 2, "CHA": 1},
          "abilities": {"STR": 13, "DEX": 10, "CON": 14, "INT": 8, "WIS": 15, "CHA": 12}},
     ),
@@ -893,6 +920,8 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         "Rook Embertusk",
         "Orc barbarian. Fights without armor and Rages to hit harder and shrug off blows. Hard to put down.",
         {"pronouns": "they/them",
+         "backstory": ("The last of a raiding band scattered by a winter storm in the northern hills. Swore an oath "
+                       "at the fire to find the others, and keeps a bone token from each one."),
          "species": "orc", "background": "soldier", "background_bonus": {"STR": 2, "CON": 1},
          "abilities": {"STR": 15, "DEX": 14, "CON": 13, "INT": 8, "WIS": 12, "CHA": 10},
          "skills": ["perception", "survival"]},
@@ -902,6 +931,9 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("Human paladin. A knight in heavy armor with a shield: smites foes with holy light, heals with a touch, "
          "and protects."),
         {"pronouns": "he/him",
+         "backstory": ("The younger child of a minor noble house, sworn to a holy order to escape a marriage "
+                       "arranged for land. The family still writes, asking for a return home before the money runs "
+                       "out."),
          "species": "human", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
          "abilities": {"STR": 15, "DEX": 10, "CON": 13, "INT": 8, "WIS": 12, "CHA": 14},
          "skills": ["athletics", "intimidation"], "species_skill": "perception"},
@@ -911,6 +943,9 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("Dragonborn sorcerer. Born with dragon magic in her blood: fire spells, bent and sped up with "
          "Metamagic, and tougher than she looks."),
         {"pronouns": "she/her",
+         "backstory": ("The dragon magic woke during a fever as a child and set the family's barn on fire. A red "
+                       "dragon is said to have watched from the hills that night, and the dreams of wings have never"
+                       " stopped."),
          "species": "dragonborn", "lineage": "red", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
          "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 10, "WIS": 12, "CHA": 15},
          "skills": ["arcana", "intimidation"]},
@@ -920,6 +955,9 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("High elf bard. Inspires friends, mocks foes into missing, and knows a bit of everything; magic that "
          "charms, heals and confounds."),
         {"pronouns": "they/them",
+         "backstory": ("Toured the cities with a travelling theatre troupe until its lead player vanished with the "
+                       "takings and the only copy of a play everyone wanted. Collects songs, and rumours of that "
+                       "face."),
          "species": "elf", "lineage": "high elf", "background": "acolyte", "background_bonus": {"CHA": 2, "WIS": 1},
          "abilities": {"STR": 8, "DEX": 14, "CON": 13, "INT": 10, "WIS": 12, "CHA": 15},
          "skills": ["performance", "persuasion", "deception"], "species_skill": "perception",
@@ -930,6 +968,8 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("Human monk. Fights with fists and feet, fast and hard to pin down: a flurry of blows, a stunning strike, "
          "and catching arrows out of the air."),
         {"pronouns": "she/her",
+         "backstory": ("Was a thief in a city gang until a monastery took in a half-starved runaway with a broken "
+                       "arm. Left the monastery to find a former partner in crime, who still has the gang's ledger."),
          "species": "human", "background": "criminal", "background_bonus": {"DEX": 2, "CON": 1},
          "abilities": {"STR": 10, "DEX": 15, "CON": 13, "INT": 8, "WIS": 14, "CHA": 12},
          "skills": ["acrobatics", "insight"], "species_skill": "perception"},
@@ -939,6 +979,9 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("Tiefling warlock with a fiend for a patron. Blasts foes with crackling eldritch beams, curses them with "
          "Hex, and grows tougher with every kill."),
         {"pronouns": "he/him",
+         "backstory": ("Made a pact with a fiend while dying of plague in a temple sickhouse, and woke up cured. The"
+                       " priests who nursed that recovery don't know what was promised, and the fiend has not yet "
+                       "asked for payment."),
          "species": "tiefling", "lineage": "infernal", "background": "acolyte",
          "background_bonus": {"CHA": 2, "WIS": 1},
          "abilities": {"STR": 8, "DEX": 14, "CON": 13, "INT": 12, "WIS": 10, "CHA": 15},
@@ -949,6 +992,9 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
         ("Forest gnome druid. Talks to animals and turns into one (a wolf, a panther...), and casts nature magic "
          "that heals, tangles and burns."),
         {"pronouns": "he/him",
+         "backstory": ("Tended a stone circle in the old forest with a circle of druids, until loggers felled the "
+                       "grove's oldest oak. The others went quiet and scattered; the forest still whispers for "
+                       "someone to set it right."),
          "species": "gnome", "lineage": "forest gnome", "background": "sage", "background_bonus": {"WIS": 2, "CON": 1},
          "abilities": {"STR": 8, "DEX": 13, "CON": 14, "INT": 12, "WIS": 15, "CHA": 10},
          "skills": ["nature", "perception"]},
@@ -961,8 +1007,9 @@ def premade(cls: str = "ranger", name: str | None = None) -> Character:
     a Wood Elf Hunter ranger who fights with a longbow (Archery) or a scimitar and shortsword together."""
     default_name, _, kw = PREMADES[cls]
     kw = dict(kw)
-    pronouns = kw.pop("pronouns")
+    pronouns, backstory = kw.pop("pronouns"), kw.pop("backstory", "")
     ch = build_character(name or default_name, kw.pop("species"), cls, kw.pop("abilities"), level=3,
                          background_gear=False, buy=[("potion of healing", 50)], **kw)
     ch.pronouns = pronouns  # (the player is asked when they name the hero, so this is only the starting choice)
+    ch.backstory = backstory  # (the player can change it with /backstory)
     return ch
