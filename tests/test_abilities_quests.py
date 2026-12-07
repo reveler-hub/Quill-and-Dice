@@ -65,3 +65,9 @@ def test_the_gm_is_told_to_keep_the_diary():
 
 def test_both_can_be_looked_at_while_a_roll_is_waiting():
     assert {"abilities", "quests"} <= commands.WHILE_ROLLING
+
+
+def test_each_feat_says_where_it_came_from():
+    paladin = premade("paladin")  # a human acolyte
+    assert [paladin.feat_source(f) for f in paladin.feats] == ["acolyte", "human", "paladin"]
+    assert premade("fighter").feat_source("savage attacker") == "soldier"

@@ -671,6 +671,15 @@ class Character:
         self.death.successes = clamp(self.death.successes, 0, 3)
         self.death.failures = clamp(self.death.failures, 0, 3)
 
+    def feat_source(self, feat: str) -> str:
+        """Where a feat came from, for the player: the background ("acolyte"), the species ("human") or the class
+        (a fighting style, or a feat taken instead of an Ability Score Improvement)."""
+        if feat == O.BACKGROUNDS.get(self.background or "", {}).get("feat"):
+            return self.background
+        if feat == self.species_data.get("origin_feat"):
+            return self.species
+        return self.cls
+
     def _allowed_feats(self) -> list[str]:
         """The feats this hero could have: the background's and species' origin feats, the class's fighting style,
         and one for each Ability Score Improvement level reached."""

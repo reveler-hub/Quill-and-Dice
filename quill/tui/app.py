@@ -155,7 +155,7 @@ class CharacterSheet(VerticalScroll):
 
         res = c.resources()
         # (a feat with uses, like Magic Initiate's free spell, is already a line above: listed once)
-        feats = [titled(f) for f in c.feats if not any(f.startswith(name) for name, *_ in res)]
+        feats = [f for f in c.feats if not any(f.startswith(name) for name, *_ in res)]
         if res or c.heroic_inspiration or c.masteries or feats:
             yield Static("/FEATURES", classes="section-title")
             for name, left, mx in res:
@@ -169,7 +169,7 @@ class CharacterSheet(VerticalScroll):
                 mastery = E.WEAPONS[w]["mastery"] if w in E.WEAPONS else "?"
                 yield Static(f"[dim]Mastery[/dim] {titled(w)} [#bb9af7]{titled(mastery)}[/]", classes="row")
             for f in feats:
-                yield Static(f"{f} [dim](feat)[/dim]", classes="row")
+                yield Static(f"{titled(f)} [dim]{titled(c.feat_source(f))} feat[/dim]", classes="row")
 
         s = self.state
         if s.npcs:  # how the people in the story feel about you: the latest changes first

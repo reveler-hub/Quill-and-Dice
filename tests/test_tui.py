@@ -367,6 +367,6 @@ def test_a_feat_is_listed_once_under_features(saves):
         lines = [str(w.render()) for w in a.query_one(appmod.CharacterSheet).query(appmod.Static)]
         shown = lines[lines.index("/FEATURES") + 1:]
         assert sum("Magic Initiate" in line for line in shown) == 1
-        assert "Skilled (feat)" in shown and "Defense (feat)" in shown
+        assert "Skilled Human feat" in shown and "Defense Paladin feat" in shown  # (species; class)
         assert not any(line.startswith("Feats") for line in shown)
     run(app, [check(features)])
