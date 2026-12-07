@@ -80,7 +80,7 @@ TOOLS: list[dict] = [
             "enemies": {"type": "array", "items": {"type": "object", "properties": {
                 "kind": {"type": "string"},
                 "count": {"type": "integer", "minimum": 1, "maximum": 12},
-                "name": {"type": "string", "description": "Optional display name, e.g. 'Grak the Goblin Boss'."},
+                "name": {"type": "string", "description": "Optional display name: one you've given it in the story, or a title like 'the Goblin Boss'."},
                 "range": {"type": "string", "enum": ["close", "far"],
                           "description": "close (default): within reach of the player. far: at a distance, "
                                          "e.g. archers on a ridge. Far enemies shoot if they can."},
@@ -306,8 +306,8 @@ TOOLS: list[dict] = [
                        "(it's in the state every turn), shows it to the player, and applies it to checks to "
                        "influence them (request_roll's npc).",
         "input_schema": {"type": "object", "properties": {
-            "name": {"type": "string", "description": "The NPC's name as the player knows it, e.g. \"Mara\" or "
-                                                      "\"the ferryman\"."},
+            "name": {"type": "string", "description": "The NPC's name as the player knows it: their name, or a "
+                                                      "role like \"the ferryman\"."},
             "attitude": {"type": "string", "enum": ["friendly", "indifferent", "hostile"]},
             "why": {"type": "string", "description": "The reason in a few words, shown to the player, e.g. \"you "
                                                      "saved her brother\"."},
@@ -326,12 +326,12 @@ TOOLS: list[dict] = [
                        "whatever their job), and you write them that way. If it has (\"a boy\", \"his da\", "
                        "\"she\"), set it true and give the pronouns you used; for a creature or thing give it/its. "
                        "When the player learns the name of someone on the People list under a role (\"the "
-                       "innkeeper\" is Hilde), call it with the new name and was: they keep their place, attitude "
-                       "and pronouns. The app keeps people on the People list (Indifferent until set_attitude) and "
+                       "innkeeper\" tells the player her name), call it with the new name and was: they keep "
+                       "their place, attitude and pronouns. The app keeps people on the People list (Indifferent until set_attitude) and "
                        "in the state every turn, so they stay the same.",
         "input_schema": {"type": "object", "properties": {
-            "name": {"type": "string", "description": "As the player knows them, e.g. \"Mara\" or \"the "
-                                                      "innkeeper\"."},
+            "name": {"type": "string", "description": "As the player knows them: their name, or a role like "
+                                                      "\"the innkeeper\" until the player learns it."},
             "already_described": {"type": "boolean", "description": "Has your story so far already shown their "
                                                                     "gender or pronouns? false for someone you "
                                                                     "haven't written about yet."},
@@ -364,7 +364,7 @@ TOOLS: list[dict] = [
                        "the player carries is copied with /copy.",
         "input_schema": {"type": "object", "properties": {
             "spell": {"type": "string"},
-            "source": {"type": "string", "description": "Where it's copied from, e.g. \"Hesk's spellbook\"."},
+            "source": {"type": "string", "description": "Where it's copied from, e.g. \"the enemy mage's spellbook\"."},
             "free": {"type": "boolean"},
         }, "required": ["spell", "source"]},
     },

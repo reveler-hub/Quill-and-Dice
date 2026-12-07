@@ -185,3 +185,15 @@ def test_a_wrong_old_name_changes_nothing_and_old_entries_get_pronouns():
     assert (s.npcs[0].pronouns, s.npcs[0].attitude) == ("he/him", "friendly")
     assert "One person, one entry" in SYSTEM_PROMPT and "already_described" in SYSTEM_PROMPT
     assert gm_tools.dispatch(s, d, "meet_person", {"name": "Ilse"})[0].startswith("error")  # (must say which)
+
+
+def test_the_gms_instructions_have_no_example_names_to_copy():
+    """A GM reuses names it's shown: ChatGPT named an innkeeper Hilde after an example in the instructions."""
+    import json
+    import re
+
+    from quill import gm_tools
+    text = SYSTEM_PROMPT + json.dumps(gm_tools.TOOLS)
+    heroes = [premade(cls).name.split()[0] for cls in PREMADES]
+    for name in [*heroes, "Hilde", "Mara", "Grak", "Hesk", "Tobin", "Harriet", "Oren"]:
+        assert not re.search(rf"\b{name}\b", text), name
