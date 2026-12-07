@@ -3,6 +3,18 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 7th December 2026
+- ✅ Betrayals last: when the hero betrays someone, the GM marks it (`set_attitude` with `betrayed`), and the
+  game keeps it for good: never Friendly again, shown as 💔 in `/people`. Someone on the People list who fights
+  the hero is linked to that enemy (`start_combat`'s `person`, or an enemy named like them): they turn Hostile by
+  themselves ("you fought them"), and if they die they're marked dead and stay dead. Whether a fight was a
+  betrayal stays the GM's call. Playtested with ChatGPT: lying to Rowan to get goods on credit was marked a
+  betrayal, giving them back didn't win Rowan round, and the fight ended with Rowan marked dead.
+- ✅ Cover (2024 rules): half +2, three-quarters +5 to AC and DEX saves, against enemies out of reach, for the
+  hero and enemies alike. Given with a move (`move_player`'s `cover`) or in place (`set_cover`), lost on moving
+  or when an enemy walks up; Sacred Flame ignores it; `/rules cover`. Found in the same playtest: ducking behind
+  crates did nothing, and the GM talked about Hide. Playtested: Rowan's crossbow shots met AC 17 with cover.
+- ✅ ChatGPT filled in every optional field of the game's actions (OpenAI's strict mode by default), so a
+  failed Persuasion check knocked the hero prone. Strict is off now, and a failed plea never hurts the hero.
 - ✅ Pronouns. The hero's are asked after naming them (she/her, he/him, they/them, or type your own, like
   xe/xem), shown on the sheet, kept in the save, given to the GM, and changed with `/pronouns`; ready-made
   heroes come with them, and an old save asks once ("Not now" asks again next time). The people the hero meets
