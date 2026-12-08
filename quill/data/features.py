@@ -227,7 +227,7 @@ NOTES = {
     "Unarmored Movement": "Faster (+10 feet, more later) without armor or a shield.",
     "Uncanny Metabolism": "Once per long rest, rolling initiative brings back all your Focus Points and heals you "
                           "a little. The app does it for you.",
-    "Deflect Attacks": "When a weapon hits you, use your reaction to cut the damage by 1d10 + DEX + monk level; "
+    "Deflect Attacks": "When an attack hits you for bludgeoning, piercing or slashing damage, use your reaction to cut the damage by 1d10 + DEX + monk level; "
                        "if that stops it all, spend a Focus Point to send it back. The app asks.",
     "Slow Fall": "Use your reaction to cut falling damage by 5 × your monk level.",
     "Stunning Strike": "Once a turn after a hit, spend a Focus Point to try to stun the target (CON save) until your "

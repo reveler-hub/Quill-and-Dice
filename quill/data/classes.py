@@ -306,9 +306,10 @@ PACT_SLOTS = {1: (1, 1), 2: (2, 1), 3: (2, 2), 5: (2, 3), 7: (2, 4), 9: (2, 5), 
 INVOCATIONS = {
     "agonizing blast": (2, "Add your CHA modifier to Eldritch Blast's damage."),
     "repelling blast": (2, "When Eldritch Blast hits a Large or smaller creature, push it 10 feet away."),
-    "fiendish vigor": (2, "Cast False Life on yourself without a spell slot, getting the most temporary HP."),
+    "fiendish vigor": (2, ("Cast False Life on yourself without a spell slot, getting the most temporary HP "
+                           "(/cast false life).")),
     "eldritch mind": (1, "Advantage on CON saves to keep your Concentration."),
-    "armor of shadows": (1, "Cast Mage Armor on yourself without a spell slot."),
+    "armor of shadows": (1, "Cast Mage Armor on yourself without a spell slot (/cast mage armor)."),
     "devil's sight": (2, "See normally in darkness, even magical darkness, out to 120 feet."),
 }
 INVOCATION_COUNT = {1: 1, 2: 3, 5: 5, 7: 6, 9: 7, 12: 8, 15: 9, 18: 10}

@@ -1011,8 +1011,8 @@ PREMADES: dict[str, tuple[str, str, dict]] = {
     ),
     "monk": (
         "Kestra Vane",
-        ("Human monk. Fights with fists and feet, fast and hard to pin down: a flurry of blows, a stunning strike, "
-         "and catching arrows out of the air."),
+        ("Human monk. Fights with fists and feet, fast and hard to pin down: a flurry of blows, slipping away "
+         "in a blur, and catching arrows out of the air (a stunning strike comes at level 5)."),
         {"pronouns": "she/her",
          "backstory": ("Was a thief in a city gang until a monastery took in a half-starved runaway with a broken "
                        "arm. Left the monastery to find a former partner in crime, who still has the gang's ledger."),
