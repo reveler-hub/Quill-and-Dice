@@ -275,6 +275,7 @@ GLOSSARY = {
     "advantage": "Roll two d20s and keep the higher. Disadvantage: keep the lower. If you have both, they cancel out.",
     "ac": "Armor Class. How hard you are to hit. An attack hits if its roll is equal to or higher than your AC.",
     "attack": "Roll a d20 and add your attack bonus. If that meets the target's AC, roll damage. A natural 20 is a critical hit, which rolls double dice.",
+    "upcast": "Casting a spell with a higher-level slot than it needs, to make it stronger: more damage or healing, or more targets, as the spell says. /cast cure wounds level 2 uses a level 2 slot.",
     "concentration": "Some spells last only while you concentrate. Casting another such spell ends the first. When you take damage you make a CON save (DC 10 or half the damage, whichever is higher) to keep concentrating.",
     "dc": "Difficulty Class. The number you need to reach on a check or save. 10 is easy, 15 medium, 20 hard.",
     "death saves": "At 0 HP you roll a d20 each turn. 10 or more is a success, 9 or less a failure. 3 successes and you're stable; 3 failures and you die. A natural 20 brings you back with 1 HP.",
