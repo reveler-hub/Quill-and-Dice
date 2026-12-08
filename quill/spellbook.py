@@ -33,9 +33,9 @@ SWAP_ON_LEVEL = ("sorcerer", "bard", "warlock")  # swap one spell on gaining a l
 DOMAIN = {"life": {3: ["aid", "bless", "cure wounds", "lesser restoration"], 5: ["mass healing word"]},
           "devotion": {3: ["protection from evil and good", "shield of faith"], 5: ["aid", "zone of truth"],
                        9: ["dispel magic"]},
-          "draconic": {3: ["chromatic orb", "command"], 5: ["fly"]},
+          "draconic": {3: ["alter self", "chromatic orb", "command", "dragon's breath"], 5: ["fly"]},
           "lore": {6: ["shield", "guiding bolt"]},
-          "fiend": {3: ["burning hands", "command", "scorching ray"], 5: ["fireball"]}}  # (College of Lore's Magical Discoveries: two from other lists)
+          "fiend": {3: ["burning hands", "command", "scorching ray", "suggestion"], 5: ["fireball"]}}  # (College of Lore's Magical Discoveries: two from other lists)
 # Class spells that are always prepared (Paladin's Smite: Divine Smite from level 2)
 ALWAYS = {"paladin": {2: ["divine smite"]}, "druid": {1: ["speak with animals"]}}  # (Druidic)
 

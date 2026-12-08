@@ -607,6 +607,8 @@ class Character:
         ch = cls(**d)
         ch.sanitize()
         ch.fill_feat_grants()
+        from . import spellbook
+        spellbook.add_domain_spells(ch)  # (subclass spells added to the game since the save was made)
         return ch
 
     def fill_feat_grants(self) -> None:

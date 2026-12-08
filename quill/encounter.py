@@ -102,6 +102,7 @@ class Encounter:
     exposed: bool = False  # ...and attacks against the hero have Advantage until their next turn
     rage_fed: bool = False  # the hero attacked or forced a save this turn, which keeps a Rage going
     spare: bool = False  # /spare: the hero fights to knock foes out; a melee hit that drops one leaves them out cold
+    smite_with: str = ""  # a smite spell said beforehand (Searing Smite): the next melee hit this turn casts it
     smite: int = 0  # Divine Smite said beforehand: the slot level for the next melee hit this turn (-1: the free one)
     steady_aim: bool = False
     still: bool = False  # Steady Aim: speed 0 for the rest of the turn, even after a Dash

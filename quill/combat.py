@@ -498,6 +498,17 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events += damage_monster(state, dice, m, {"fire": r.total})
         if not m.active:
             return events + _check_end(state)
+    if "seared" in m.flags:  # Searing Smite: it burns, then tries to put the flames out
+        r = dice.roll(f"{m.flags['seared'][1]}d6")
+        events.append(Event("roll", f"🔥 {m.name} burns (Searing Smite) · {r.detail()}", f"{m.name} burns"))
+        events += damage_monster(state, dice, m, {"fire": r.total})
+        if not m.active:
+            return events + _check_end(state)
+        ev, ok = _monster_save(dice, m, "CON", ch.spell_dc)
+        events.append(ev)
+        if ok:
+            del m.flags["seared"]
+            events.append(Event("combat", f"   {m.name} smothers the flames.", f"{m.name} is no longer burning"))
     if rules.cannot_act(m.conditions):
         if "turned" in m.flags and m.range == "close":
             m.range = "far"
@@ -1934,9 +1945,47 @@ def arm_smite(state: GameState, slot: int | None = None) -> list[Event]:
                  f"melee hit this turn ({how})")]
 
 
+def arm_smite_spell(state: GameState, key: str, slot: int | None = None) -> list[Event]:
+    """Searing Smite: a bonus action right after a melee hit. Said beforehand, the next melee hit this turn casts it."""
+    ch, enc = state.character, state.encounter
+    name = titled(key)
+    if not enc:
+        return [error(f"{name} is cast when you hit something in a fight.")]
+    level = slot or next((lvl for lvl in range(1, 6) if ch.slots_left(lvl)), 0)
+    why = ("It's not your turn." if not enc.is_player_turn else
+           "You've already used your bonus action this turn." if enc.bonus_used else
+           "You've already spent a spell slot this turn." if enc.slot_spell_cast else
+           f"You have no level {slot} slot." if slot and not ch.slots_left(slot) else
+           "You have no spell slots left. A long rest restores them." if not level else "")
+    if why:
+        return [error(why)]
+    enc.smite_with, enc.smite = key, level
+    return [info(f"✨ Your next melee hit this turn will cast {name} (level {level} slot).",
+                 f"PC will cast {name} on their next melee hit this turn (level {level} slot)")]
+
+
+def _smite_spell(state: GameState, t: Combatant) -> tuple[dict | None, list[Event]]:
+    """The smite spell said beforehand (Searing Smite) lands with this hit: the slot and bonus action go now."""
+    ch, enc = state.character, state.encounter
+    key, slot = enc.smite_with, enc.smite
+    enc.smite_with, enc.smite = "", 0
+    if enc.bonus_used or enc.slot_spell_cast or not ch.slots_left(slot):
+        return None, [info(f"   [dim]{titled(key)} fizzles: no bonus action or slot left for it.[/dim]")]
+    ch.slots_used[slot - 1] += 1
+    enc.slot_spell_cast = enc.bonus_used = True
+    n = slot  # 1d6, and 1d6 more per slot level above 1
+    t.flags["seared"] = ["until", n]
+    return ({"expr": f"{n}d6", "type": "fire", "label": "searing smite"},
+            [Event("combat", f"   🔥 [b #e0af68]Searing Smite![/] [dim](level {slot} slot)[/dim] {t.name} catches "
+                             f"fire: {n}d6 at the start of each of its turns until it makes a CON save.",
+                   f"PC casts Searing Smite (level {slot}) on {t.name}: it burns ({n}d6 fire a turn, CON save ends)")])
+
+
 def _divine_smite(state: GameState, t: Combatant, crit: bool) -> tuple[dict | None, list[Event]]:
     """After a melee hit: smite if the player said so beforehand, or (in the app) ask. Returns the damage part."""
     ch, enc = state.character, state.encounter
+    if enc.smite_with:
+        return _smite_spell(state, t)
     options = smite_options(state)
     if not options:
         return None, []
@@ -2532,6 +2581,8 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
         parts.append({"expr": die, "type": MARKS[ch.concentration], "label": ch.concentration})
     if not weapon:
         return parts
+    if "divine favor" in ch.effects:
+        parts.append({"expr": "1d4", "type": "radiant", "label": "divine favor"})
     if ch.cls == "paladin" and ch.level >= 11 and t.range == "close" and "ranged" not in w["props"]:
         parts.append({"expr": "1d8", "type": "radiant", "label": "radiant strikes"})
     if ch.subclass == "hunter" and t.hp < t.hp_max and enc.once_per_turn("colossus slayer"):
@@ -2980,6 +3031,8 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     """Dragonborn: replace one attack with a 15-foot cone (the enemies in reach, or the ones named) or a
     30-foot line (one enemy further off: a line that long catches about one creature)."""
     ch, enc = state.character, state.encounter
+    if ch.concentration == "dragon's breath":
+        return _dragons_breath(state, dice, targets)
     if ch.species != "dragonborn":
         return [error("Only dragonborn have a Breath Weapon.")]
     if not enc:
@@ -3009,6 +3062,38 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     shape = "a 30-foot line" if far else "a 15-foot cone"
     events = [Event("roll", f"🐉 [b]Breath Weapon[/b] ({dtype}, {shape}) · {r.detail()} "
                             f"[dim](DEX save DC {dc})[/dim]", f"PC breathes {dtype} in {shape}")]
+    for t in chosen:
+        ev, ok = _monster_save(dice, t, "DEX", dc, cover=True)
+        events.append(ev)
+        events += damage_monster(state, dice, t, {dtype: r.total // 2 if ok else r.total})
+    return events + _reveal(state) + _check_end(state)
+
+
+def _dragons_breath(state: GameState, dice: Dice, targets: list[str] | None = None) -> list[Event]:
+    """The Dragon's Breath spell: while concentrating on it, a Magic action exhales a 15-foot cone (the enemies in
+    reach, or the ones named): DEX save, 3d6 (+1d6 per slot above 2), half on a success."""
+    ch, enc = state.character, state.encounter
+    if not enc:
+        return [info("   You breathe out a gout of energy.", "PC exhales Dragon's Breath (no fight)")]
+    chosen = [_target(state, q) for q in targets] if targets else [e for e in enc.close_enemies() if e.active]
+    bad = [c for c in chosen if isinstance(c, Event)]
+    if bad:
+        return [bad[0]]
+    chosen = list({c.id: c for c in chosen}.values())
+    if not chosen:
+        return [error("No enemies are close enough to catch in the 15-foot cone.")]
+    far = [c for c in chosen if c.range == "far"]
+    if far:
+        return [error(f"{far[0].name} is too far away for the cone, which only reaches 15 feet.")]
+    err = _spend(state, "action")
+    if err:
+        return [error(err)]
+    dtype = ch.affinity or "fire"
+    n = 3 + max(0, (ch.concentration_slot or 2) - 2)
+    dc = ch.spell_dc
+    r = dice.roll(f"{n}d6")
+    events = [Event("roll", f"🐉 [b]Dragon's Breath[/b] ({dtype}, a 15-foot cone) · {r.detail()} "
+                            f"[dim](DEX save DC {dc})[/dim]", f"PC exhales Dragon's Breath: {dtype} in a 15-foot cone")]
     for t in chosen:
         ev, ok = _monster_save(dice, t, "DEX", dc, cover=True)
         events.append(ev)
@@ -3352,7 +3437,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     if sp["kind"] == "reaction":
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if sp["kind"] == "smite":  # cast right after a hit: say so now, and the next melee hit smites
-        return arm_smite(state, slot)
+        return arm_smite(state, slot) if key == "divine smite" else arm_smite_spell(state, key, slot)
     mm = _metamagic(state, key, sp, metamagic, bool(scroll))
     if isinstance(mm, Event):
         return [mm]

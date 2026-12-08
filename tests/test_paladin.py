@@ -250,3 +250,51 @@ def test_lay_on_hands_heals_anyone_in_the_story_from_the_pool():
     assert ch.uses_left("lay on hands") == 5
     gm_tools.dispatch(s, Recording(), "player_action", {"action": "lay_on_hands", "target": "Aldous", "amount": 9})
     assert ch.uses_left("lay on hands") == 0  # (only what's left in the pool)
+
+
+def test_searing_smite_said_beforehand_lands_with_the_next_melee_hit_and_keeps_burning():
+    s = corwin()
+    ch = s.character
+    ch.spells.append("searing smite")
+    d = fight(s, 18, *[3] * 12)  # a hit, then threes for every die
+    events = commands.handle(s, d, "/cast searing smite").events
+    assert "next melee hit" in plain(events) and sum(ch.slots_used) == 0  # (nothing spent until it lands)
+    bugbear = s.encounter.find("bugbear")
+    events = combat.player_attack(s, d, "bugbear")
+    assert "Searing Smite!" in plain(events) and "searing smite" in plain(events)
+    assert bugbear.flags.get("seared") == ["until", 1] and sum(ch.slots_used) == 1 and s.encounter.bonus_used
+    d.rng.faces += [3, 1] + [10] * 20  # it burns for 3, then fails its CON save
+    events = combat.monster_turn(s, d, bugbear)
+    assert "burns (Searing Smite)" in plain(events) and "seared" in bugbear.flags
+
+
+def test_divine_favor_adds_radiant_damage_to_weapon_hits():
+    s = corwin()
+    ch = s.character
+    ch.spells.append("divine favor")
+    d = fight(s, *[3] * 12)
+    commands.handle(s, d, "/cast divine favor")
+    assert "divine favor" in ch.effects and s.encounter.bonus_used
+    d.rng.faces[:0] = [18]
+    assert "divine favor" in plain(combat.player_attack(s, d, "bugbear"))
+
+
+def test_subclass_spells_from_the_srd_are_always_prepared():
+    from quill.state import GameState as GS
+    assert {"alter self", "dragon's breath"} <= set(premade("sorcerer").spells)
+    assert "suggestion" in premade("warlock").spells
+    old = premade("warlock").to_dict()  # a save from before the spell was added
+    old["spells"] = [x for x in old["spells"] if x != "suggestion"]
+    assert "suggestion" in GS.from_dict({**GS(premade("warlock"), location="x").to_dict(),
+                                         "character": old}).character.spells
+
+
+def test_dragons_breath_exhales_a_cone_while_you_concentrate():
+    from tests.test_sorcerer import fight as sfight
+    from tests.test_sorcerer import sorva
+    s = sorva()
+    d = sfight(s, *[4] * 20, range="close")
+    combat.cast_spell(s, d, "dragon's breath")
+    assert s.character.concentration == "dragon's breath"
+    events = commands.handle(s, d, "/features breath").events
+    assert "Dragon's Breath" in plain(events) and "15-foot cone" in plain(events) and s.encounter.action_used

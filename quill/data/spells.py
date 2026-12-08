@@ -166,6 +166,14 @@ SPELLS: dict[str, dict] = {
                       "desc": "Bonus action, right after you hit with a melee weapon or an unarmed strike: +2d8 radiant "
                               "damage (+1d8 per higher slot, and +1d8 against undead or fiends). The app asks when you "
                               "hit; or say you smite before you attack."},
+    "searing smite": {"level": 1, "kind": "smite", "time": "bonus", "damage": "1d6", "upcast": "1d6", "type": "fire",
+                      "minutes": 1, "school": "evocation",
+                      "desc": "Bonus action, right after you hit with a melee weapon or an unarmed strike: +1d6 fire "
+                              "damage, and the target burns: 1d6 fire at the start of each of its turns until it "
+                              "makes a CON save. All the damage rises 1d6 per higher slot. Say it before you attack "
+                              "(/cast searing smite)."},
+    "divine favor":  {"level": 1, "kind": "buff", "time": "bonus", "minutes": 1, "school": "transmutation",
+                      "desc": "Bonus action. For 1 minute your weapon hits deal an extra 1d4 radiant damage."},
     "heroism":       {"level": 1, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
                       "school": "enchantment",
                       "desc": "You can't be Frightened, and at the start of each of your turns you gain temporary HP "
@@ -209,6 +217,22 @@ SPELLS: dict[str, dict] = {
                       "half": True, "burst": 3, "time": "action", "school": "evocation",
                       "desc": "A ringing blast in a 10-foot sphere. Each creature in it makes a CON save: 3d8 "
                               "thunder, half on a success. Name the enemies caught in it."},
+    "suggestion":    {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 480,
+                      "school": "enchantment",
+                      "desc": "Suggest a course of action (25 words at most) to a creature within 30 feet that can "
+                              "hear and understand you. It must sound achievable and not obviously harmful to it. "
+                              "WIS save or it's Charmed and follows it, for up to 8 hours or until you or your allies "
+                              "hurt it. Concentration."},
+    "alter self":    {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                      "school": "transmutation",
+                      "desc": "For up to an hour, change your body: gills and webbed hands to breathe and swim "
+                              "underwater, a new look (same size and shape), or natural weapons (claws, fangs, horns) "
+                              "that hit with your spellcasting ability for 1d6 + it. Concentration."},
+    "dragon's breath": {"level": 2, "kind": "buff", "time": "bonus", "concentration": True, "minutes": 1,
+                        "school": "transmutation",
+                        "desc": "Bonus action. For a minute you can exhale a 15-foot cone as an action (/features "
+                                "breath): each enemy in it makes a DEX save, 3d6 fire, half on a success (+1d6 per "
+                                "higher slot). Concentration."},
     "invisibility":  {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
                       "school": "illusion",
                       "desc": "A creature you touch turns invisible for an hour, until it attacks, deals damage or "
@@ -277,7 +301,8 @@ CLASS_SPELLS = {
     "wizard": ["fire bolt", "ray of frost", "shocking grasp",
                "magic missile", "burning hands", "thunderwave", "mage armor", "shield", "detect magic", "charm person",
                "fog cloud", "longstrider",
-               "misty step", "scorching ray", "hold person", "shatter", "invisibility",
+               "misty step", "scorching ray", "hold person", "shatter", "invisibility", "suggestion", "alter self",
+               "dragon's breath",
                "fireball", "fly", "dispel magic"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
@@ -288,24 +313,26 @@ CLASS_SPELLS = {
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
                  "ray of sickness", "false life", "charm person", "detect magic", "fog cloud",
-                 "misty step", "scorching ray", "hold person", "invisibility", "shatter", "darkness",
+                 "misty step", "scorching ray", "hold person", "invisibility", "shatter", "darkness", "suggestion",
+                 "alter self", "dragon's breath",
                  "fireball", "fly", "dispel magic"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
-                "hold person", "invisibility", "misty step", "darkness", "ray of enfeeblement",
+                "hold person", "invisibility", "misty step", "darkness", "ray of enfeeblement", "suggestion",
                 "dispel magic", "fly"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
              "hold person", "invisibility", "shatter", "silence", "lesser restoration", "aid", "zone of truth",
+             "suggestion",
              "dispel magic"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
               "hold person", "lesser restoration", "pass without trace", "aid",
               "dispel magic"],
-    "paladin": ["divine smite", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
+    "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
                 "dispel magic"],
