@@ -73,3 +73,10 @@ def test_help_with_a_rules_topic_explains_it():
     assert shown("/help insight") == shown("/rules insight")
     assert shown("/help advantage") == shown("/rules advantage")
     assert "Skills:" in shown("/rules") and "sleight of hand" in shown("/rules") and "wisdom" in shown("/rules")
+
+
+def test_a_roll_nobody_asked_for_says_it_doesnt_change_the_story():
+    s = GameState(premade("paladin"), location="Chapel")
+    o = commands.handle(s, Dice(), "/check religion")
+    assert not o.narrate and "doesn't change the story" in o.events[-1].text
+    assert "doesn't change the story" not in commands.handle(s, Dice(), "/check").events[-1].text  # (an error)

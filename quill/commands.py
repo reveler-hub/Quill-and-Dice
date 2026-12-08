@@ -112,8 +112,8 @@ def help_combat(ch) -> str:
     ) if ok]
     rows += [line("/end", "end your turn", "(F2)"), line("/rest short 2", "short rest, spending 2 hit dice"),
              line("/rest long", "", "(the GM says if it's safe)"),
-             line("/check stealth", "roll a check or save you weren't asked for", "(adv, dis, dc 15)"),
-             line("/save dex", "roll a check or save you weren't asked for", "(adv, dis, dc 15)")]
+             line("/check stealth", "roll a check just to see how you'd do", "(adv, dis, dc 15)"),
+             line("/save dex", "the same for a saving throw", "(the story only uses rolls the GM asks for)")]
     return (_JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
 
 [b]Combat shortcuts[/b]  (optional: they do the same thing straight away, cost no GM request, and work with the GM offline)
@@ -243,7 +243,7 @@ def c_check(state, dice, arg):
     if not stat:
         return Outcome([error("Check what? e.g. /check perception")])
     events, _ = actions.ability_check(state, dice, stat, dc, adv)
-    return Outcome(events)
+    return Outcome(events + _own_roll_note(events))
 
 
 def c_save(state, dice, arg):
@@ -258,7 +258,16 @@ def c_save(state, dice, arg):
     if not stat:
         return Outcome([error("Save against what? e.g. /save dex")])
     events, _ = actions.saving_throw(state, dice, stat, dc, adv)
-    return Outcome(events)
+    return Outcome(events + _own_roll_note(events))
+
+
+def _own_roll_note(events: list[Event]) -> list[Event]:
+    """A roll nobody asked for only shows your odds: the story uses the rolls the GM asks for (so rolling again
+    and again until a 20 can't win anything). Say so, so it isn't a surprise."""
+    if any(e.kind == "error" for e in events):
+        return []
+    return [Event("system", "[dim]A roll just for you: the GM didn't ask for it, so it doesn't change the story. Say "
+                            "what you do, and the GM asks for a roll when one's needed.[/dim]")]
 
 
 def _own_adv_ignored(adv: int) -> list[Event]:
@@ -940,7 +949,7 @@ def _skill_or_ability(state, q: str) -> str | None:
     parts = ", ".join(f"{n} {signed(v)}" for n, v in ch.skill_parts(skill))
     return (f"💡 [b]{titled(skill)}[/b] ({rules.SKILLS[skill]} skill): {rules.SKILL_USES[skill]} "
             f"Yours: {signed(ch.skill_bonus(skill))} ({parts}). The GM asks for it when the outcome is uncertain; "
-            f"/check {skill} rolls it yourself.")
+            f"/check {skill} rolls it just to see how you'd do.")
 
 
 def c_settings(state, dice, arg):
