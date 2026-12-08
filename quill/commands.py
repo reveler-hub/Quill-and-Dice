@@ -35,7 +35,7 @@ _JUST_SAY = ("[b]Just type what you do.[/b] Anything without a / is what your ch
 HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper about the missing girl".
 
 [b]Commands[/b]  (they run on your computer: free, no AI needed)
-  [b #7aa2f7]/roll[/]  [dim](Ctrl+R)[/dim]        Roll the check the GM asked for   [dim](/roll 2d6 rolls any dice)[/dim]
+  [b #7aa2f7]/roll[/]  [dim](Ctrl+R)[/dim]        Roll the check or save the GM asked for   [dim](/check and /save do the same; /roll 2d6 rolls any dice)[/dim]
   [b #7aa2f7]/end[/]  [dim](F2)[/dim]             End your turn in a fight
   [b #7aa2f7]/rules advantage[/]       Explain a rule, condition or weapon mastery   [dim](/rules on its own lists them)[/dim]
   [b #7aa2f7]/ideas[/]                 Stuck? The GM suggests a few things you could do now
@@ -45,20 +45,37 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/skills[/]                Your skills and their bonuses
   [b #7aa2f7]/quests[/]                Your quests, with a short diary of what's happened on each
   [b #7aa2f7]/features[/]              What each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
-  [b #7aa2f7]/learn[/]                 Pick spells you're owed after levelling up
-  [b #7aa2f7]/swap cure wounds for entangle[/]   Cleric/ranger: change a prepared spell after a long rest
-  [b #7aa2f7]/copy spell scroll (fireball)[/]   Wizard: copy a scroll into your spellbook (2 h, 50 GP a level)
-  [b #7aa2f7]/people[/]                How the people you've met feel about you, and why
+{spell_lines}  [b #7aa2f7]/people[/]                How the people you've met feel about you, and why
   [b #7aa2f7]/pronouns she/her[/]      Your hero's pronouns (or your own, like xe/xem)
   [b #7aa2f7]/backstory[/]             Your hero's past, for the GM to weave in   [dim](/backstory <a few sentences> changes it)[/dim]
-  [b #7aa2f7]/inspiration[/]           Spend Heroic Inspiration by itself on your next failed roll
+  [b #7aa2f7]/inspiration[/]           Have Heroic Inspiration reroll your next failed roll without asking first
   [b #7aa2f7]/help combat[/]           Shortcuts for fights, items and rests
   [b #7aa2f7]/newgame[/]               Start a new hero (this game stays saved)
   [b #7aa2f7]/load[/]                  Switch saved games
   [b #7aa2f7]/settings[/]              Where the settings file is, and what each setting is now
   [b #7aa2f7]/apikey[/]                Connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
-  [b #7aa2f7]/switchgm[/]              Change the GM: Claude, Gemini, ChatGPT or a local model   [dim](the story carries on)[/dim]
-  [b #7aa2f7]/signout[/]               Sign the game out of ChatGPT"""
+  [b #7aa2f7]/switchgm[/]              Change the GM: Claude, Gemini, ChatGPT or a local model   [dim](the story carries on)[/dim]{signout}"""
+
+
+def help_text(ch) -> str:
+    """/help: the everyday commands, without the spell lines this hero can't use (or /signout when it does nothing)."""
+    from . import chatgpt_login, spellbook
+    lines = []
+    if ch.cls in S.CLASS_SPELLS:
+        lines.append("  [b #7aa2f7]/learn[/]                 Pick spells you're owed after levelling up")
+    if ch.cls in spellbook.PREPARED:
+        when = "when you gain a level" if ch.cls in spellbook.SWAP_ON_LEVEL else "after a long rest"
+        own = [a for a in ch.spells if a not in spellbook.granted(ch)]
+        example = next(((a, b) for a in own for b in S.CLASS_SPELLS.get(ch.cls, [])
+                        if S.SPELLS.get(a, {}).get("level") == S.SPELLS.get(b, {}).get("level", -1) > 0
+                        and b not in ch.spells), ("cure wounds", "bless"))
+        lines.append(f"  [b #7aa2f7]/swap {example[0]} for {example[1]}[/]   Change a spell you know {when}")
+    if ch.cls == "wizard":
+        lines.append("  [b #7aa2f7]/copy spell scroll (fireball)[/]   Copy a scroll into your spellbook (2 h, 50 GP "
+                     "a level)")
+    signout = ("\n  [b #7aa2f7]/signout[/]               Sign the game out of ChatGPT"
+               if chatgpt_login.signed_in() else "")
+    return HELP.format(spell_lines="".join(line + "\n" for line in lines), signout=signout)
 
 _SHORTCUT = "  [b #7aa2f7]{}[/]"
 
@@ -74,20 +91,37 @@ def help_combat(ch) -> str:
     lvl, cls = ch.level, ch.cls
     weapon = titled(ch.weapon).lower() if ch.weapon else "dagger"
     rows = [line("/attack goblin", "attack", f"(…with {weapon}; …offhand for the Light extra attack)"),
-            line("/shove goblin", "unarmed strike options"), line("/grapple goblin"), line("/punch goblin"),
+            line("/shove goblin", "knock it Prone, or push it away", "(…push goblin)"),
+            line("/grapple goblin", "grab it so it can't move away"),
+            line("/punch goblin", "an unarmed strike"),
             line("/spare", "knock foes out instead of killing them", "(melee hits; /spare off to stop)")]
     hurts = [s for s in ch.spells if S.SPELLS.get(s, {}).get("damage")]
     if ch.spells:
         spell = min(hurts or ch.spells, key=lambda s: S.SPELLS.get(s, {}).get("level", 9))
         target = "goblin" if spell in hurts else ""
         rows.append(line(f"/cast {spell}" + (f" at {target}" if target else ""), "cast a spell",
-                         "(…level 2 to upcast)" if any(ch.slots_max) else ""))
+                         "(…level 2 to upcast: a higher slot, a stronger spell)" if any(ch.slots_max) else ""))
     rows += [line("/move goblin", "step up to an enemy"), line("/move away", "back off out of reach"),
-             line("/dash", "movement options"), line("/disengage"), line("/dodge"), line("/hide"), line("/stand"),
-             line("/escape"), line("/use potion"), line("/throw acid at goblin"), line(f"/equip {weapon}"),
-             line("/unequip shield")]
+             line("/dash", "move twice as far this turn"),
+             line("/disengage", "step away without opportunity attacks"),
+             line("/dodge", "attacks on you have Disadvantage until your turn"),
+             line("/hide", "hide, if there's cover or darkness"), line("/stand", "get up from Prone"),
+             line("/escape", "break free of a grapple or a web")]
+    potion = next((i.name for i in ch.inventory if "potion" in i.name.lower()), None)
+    if potion:
+        rows.append(line(f"/use {potion}", "drink it", "(a bonus action)"))
+    flask = next((i.name for i in ch.inventory if E.throwable(i.name)), None)
+    if flask:
+        rows.append(line(f"/throw {flask} at goblin", "throw it"))
+    other = next((i.name for i in ch.inventory if E.WEAPONS.get(E.split_magic(i.name)[0]) and i.name != ch.weapon),
+                 None)
+    if other:
+        rows.append(line(f"/equip {other.lower()}", "swap weapons"))
+    if ch.shield:
+        rows.append(line("/unequip shield", "free your hand", "(…equip shield to take it up again)"))
     usable = [k for k in ("second wind", "action surge", "steady aim", "innate sorcery", "martial arts goblin",
-                          "patient defense", "stunning strike", "adrenaline rush", "breath")
+                          "patient defense", "stunning strike", "adrenaline rush", "breath", "sacred weapon",
+                          "divine sense", "magical cunning")
               if _can_use(ch, k)]  # (Divine Spark, Lay on Hands and Wild Shape have their own lines below)
     rows.append(line("/features " + usable[0] if usable else "/features", "your class & species powers",
                      "(/features on its own explains them all)"))
@@ -112,7 +146,7 @@ def help_combat(ch) -> str:
         (line("/land polar", "choose your Circle's land after a long rest"), ch.subclass == "land"),
     ) if ok]
     rows += [line("/end", "end your turn", "(F2)"), line("/rest short 2", "short rest, spending 2 hit dice"),
-             line("/rest long", "", "(the GM says if it's safe)"),
+             line("/rest long", "sleep: HP, spells and powers come back", "(the GM says if it's safe)"),
              line("/check stealth", "roll a check just to see how you'd do", "(adv, dis, dc 15)"),
              line("/save dex", "the same for a saving throw", "(the story only uses rolls the GM asks for)")]
     return (_JUST_SAY + """, in a fight too: "I swing my axe at the goblin", "I drink my potion and back away". The GM does it with the same rules and dice.
@@ -131,6 +165,9 @@ def _can_use(ch, power: str) -> bool:
         return ch.cls == "monk" and ch.level >= (2 if name == "patient defense" else 5)
     if name == "steady aim":
         return ch.cls == "rogue" and ch.level >= 3
+    if name in ("sacred weapon", "divine sense"):
+        return ch.cls == "paladin" and bool(ch.resource_max("channel divinity")) and (
+            name == "divine sense" or ch.subclass == "devotion")
     if owner == "channel divinity" and ch.cls != "cleric":
         return False
     return bool(ch.resource_max(owner))
@@ -225,7 +262,7 @@ def c_help(state, dice, arg):
         explained = c_rules(state, dice, arg)
         if explained.events and explained.events[0].kind != "error":
             return explained
-    return Outcome([Event("system", HELP)])
+    return Outcome([Event("system", help_text(state.character))])
 
 
 def c_roll(state, dice, arg):

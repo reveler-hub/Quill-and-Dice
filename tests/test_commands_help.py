@@ -18,11 +18,20 @@ def shown(line):
 def test_help_is_the_everyday_commands_and_points_to_the_combat_shortcuts():
     text = shown("/help")
     assert text.startswith("Just type what you do.")
-    for cmd in ("/roll", "/end", "/rules", "/spells", "/learn", "/swap", "/copy", "/inspiration", "/help combat",
+    for cmd in ("/roll", "/end", "/rules", "/spells", "/learn", "/swap", "/inspiration", "/help combat",
                 "/newgame", "/load", "/settings", "/apikey"):
         assert cmd in text, cmd
-    for cmd in ("/attack", "/cast", "/shove", "/dodge", "/use potion", "/equip", "/rest", "/check"):
+    for cmd in ("/attack", "/cast", "/shove", "/dodge", "/use potion", "/equip", "/rest", "/copy"):
         assert cmd not in text, cmd
+
+
+def test_help_only_lists_the_spell_commands_this_hero_can_use():
+    def plain(cls):
+        return Text.from_markup(commands.help_text(premade(cls))).plain
+
+    assert "/copy" in plain("wizard") and "/swap" not in plain("wizard")
+    assert not {"/learn", "/swap", "/copy"} & set(plain("fighter").split())
+    assert "/swap" in plain("paladin") and "Cleric/ranger" not in plain("paladin")
 
 
 def test_help_combat_lists_the_shortcuts_with_the_same_note():
@@ -49,7 +58,9 @@ def test_help_combat_only_shows_the_heros_own_powers():
     assert "/rage" in help_combat("barbarian") and "/flurry goblin" in help_combat("monk")
     assert "/smite" in help_combat("paladin") and "/inspire mara" in help_combat("bard")
     assert "/font slot 1" in help_combat("sorcerer") and "/land polar" in help_combat("druid")
-    assert re.search(r"/rest long +\(the GM says", fighter)
+    assert re.search(r"/rest long +Sleep: HP, spells and powers come back +\(the GM says", fighter)
+    assert "/throw flask of oil at goblin" in fighter and "/unequip shield" not in fighter  # (what they carry)
+    assert "/unequip shield" in help_combat("paladin") and "/features sacred weapon" in help_combat("paladin")
 
 
 def test_rules_explains_a_skill_with_the_heros_own_bonus():
