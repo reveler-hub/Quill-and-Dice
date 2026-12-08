@@ -644,7 +644,8 @@ def _start_combat(state, dice, a):
         for npc in people:  # fighting the player: Hostile by itself (whether it's a betrayal is the GM's call)
             if npc.attitude != "hostile":
                 events += _set_attitude(state, dice, {"name": npc.name, "attitude": "hostile",
-                                                      "why": "you fought them"})
+                                                      "why": "you fought " + (npc.pronouns or "they/them").partition(
+                                                          "/")[2].strip().lower() or "them"})
         xp = sum(e.xp for e in state.encounter.enemies() if e.status == "active")
         low, moderate, high = budget
         events.append(Event("info", "", f"Fight difficulty: {rules.fight_difficulty(xp, budget)} ({xp} XP of "
@@ -684,7 +685,7 @@ def _enemy_status(state, dice, a):
 
 def _end_combat(state, dice, a):
     if not state.encounter:
-        return [error("No combat to end.")]
+        return [Event("info", "", "No combat to end: it had already ended")]  # (for the GM only)
     return combat.end_combat(state, a["outcome"])
 
 

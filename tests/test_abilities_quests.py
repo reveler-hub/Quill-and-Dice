@@ -208,3 +208,15 @@ def test_spare_knocks_foes_out_and_the_diary_and_people_list_say_so():
     commands.handle(s, Recording(), "/spare")
     combat.damage_monster(s, Recording(), bandit, 5)  # (not a melee blow: a spell, an arrow)
     assert bandit.status == "dead"
+
+
+def test_fighting_someone_you_met_uses_their_pronoun_and_a_late_end_combat_stays_quiet():
+    s = malric()
+    gm_tools.dispatch(s, Recording(), "meet_person", {"name": "Isolde", "pronouns": "she/her",
+                                                      "already_described": True})
+    gm_tools.dispatch(s, Recording(20, 1), "start_combat", {"enemies": [{"kind": "bandit", "name": "Isolde",
+                                                                          "person": "Isolde"}]})
+    assert "you fought her" in str(vars(s.person("Isolde")))
+    combat.end_combat(s, "enemies_surrendered")
+    _, events = gm_tools.dispatch(s, Recording(), "end_combat", {"outcome": "enemies_surrendered"})
+    assert not any(e.text for e in events) and events[0].kind != "error"

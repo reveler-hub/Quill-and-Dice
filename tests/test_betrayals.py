@@ -31,8 +31,8 @@ def test_fighting_someone_you_know_makes_them_hostile_by_itself():
     assert not gm.startswith("error"), gm
     hilde = s.encounter.find("Hilde")
     assert hilde and hilde.person == "Hilde"  # (named after her, linked to her)
-    assert (s.npcs[-1].name, s.npcs[-1].attitude, s.npcs[-1].why) == ("Hilde", "hostile", "you fought them")
-    assert "🤝 Hilde now feels Hostile toward you · You fought them" in shown(events)
+    assert (s.npcs[-1].name, s.npcs[-1].attitude, s.npcs[-1].why) == ("Hilde", "hostile", "you fought her")
+    assert "🤝 Hilde now feels Hostile toward you · You fought her" in shown(events)
     assert not s.npcs[-1].betrayed  # (whether it was a betrayal is the GM's call)
 
 
