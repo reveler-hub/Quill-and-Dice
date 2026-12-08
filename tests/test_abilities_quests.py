@@ -135,6 +135,25 @@ def test_how_a_fight_ends_goes_in_the_quest_diary():
     assert note.endswith(": you killed 1 and 1 fled.") and "a bandit" in note and "a wolf" in note
 
 
+
+def test_when_the_enemies_surrender_the_rest_surrender_in_the_diary_and_count_in_full():
+    s = malric()
+    s.quests.append(Quest("The Silent Bells"))
+    combat.start_combat(s, Recording(20, 1, 1, 1), [{"kind": "bugbear warrior"}, {"kind": "goblin warrior", "count": 2}])
+    bugbear = s.encounter.find("bugbear warrior")
+    bugbear.hp, bugbear.status = 0, "dead"
+    worth = sum(e.xp for e in s.encounter.enemies())
+    xp = s.character.xp
+    combat.end_combat(s, "enemies_surrendered")
+    assert s.quests[0].notes[-1].endswith(": you killed 1 and 2 surrendered.")
+    assert s.character.xp - xp == worth  # giving up is worth as much as a single foe's surrender
+
+    combat.start_combat(s, Recording(20, 1, 1), [{"kind": "wolf", "count": 2}])
+    worth, xp = sum(e.xp for e in s.encounter.enemies()), s.character.xp
+    combat.end_combat(s, "enemies_fled")
+    assert s.quests[0].notes[-1] == "Day 1: You fought 2 wolves, and they fled."
+    assert s.character.xp - xp == worth // 2  # driving them off is still worth half
+
 def test_with_several_quests_the_gm_says_which_one_a_fight_is_for():
     s = malric()
     s.quests += [Quest("The Silent Bells"), Quest("Old Debts")]

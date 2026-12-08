@@ -238,9 +238,14 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
             dice = dice or Dice()
             while ch.hp <= 0 and not ch.death.dead and not ch.death.stable:
                 aftermath += actions.death_save(state, dice)
+    ending = {"enemies_surrendered": "surrendered", "enemies_fled": "fled"}.get(outcome)
+    if ending:  # whoever was still fighting gave up or ran, as the ending says
+        for e in enc.enemies():
+            if e.status == "active" and e.hp > 0:
+                e.status = ending
     xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "surrendered"))
-    if outcome in ("enemies_fled", "enemies_surrendered"):
-        # Driving enemies off is worth half their XP.
+    if ending:
+        # Driving enemies off is worth half their XP; a surrender counts in full, as above.
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
     state.encounter = None
     aftermath += actions.end_rage(state, "as the fight ends")
