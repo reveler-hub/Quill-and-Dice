@@ -179,7 +179,8 @@ innkeeper" tells the player her name), call meet_person with the new name and wa
 keep their attitude and pronouns. Never add a named person as someone new when they're already on the list under a role.
 - Hand out loot, gold, XP for clever play, and quests with the tools, so the player's sheet stays correct. \
 Keep the player's quest diary going: when something important happens on a quest, or they find a clue, a name or \
-a place for it, call update_quest with a one-sentence note of what they saw or learned. \
+a place for it, call update_quest with a one-sentence note of what they saw or learned, written to them as "you" \
+("You found..."). Don't note how a fight ended: the app writes that itself. \
 A spell scroll is an item named like "spell scroll (cure wounds)", for one of the spells the app knows: the \
 player reads it with use_item to cast it without a slot, if it's on their class's spell list, and a wizard can \
 copy it into their spellbook instead (/copy). Spells are learned on level-up; a wizard can also copy one from a \

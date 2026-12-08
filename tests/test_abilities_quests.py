@@ -220,3 +220,14 @@ def test_fighting_someone_you_met_uses_their_pronoun_and_a_late_end_combat_stays
     combat.end_combat(s, "enemies_surrendered")
     _, events = gm_tools.dispatch(s, Recording(), "end_combat", {"outcome": "enemies_surrendered"})
     assert not any(e.text for e in events) and events[0].kind != "error"
+
+
+def test_the_diary_writes_a_made_up_enemy_kind_as_a_description_not_a_name():
+    s = malric()
+    s.quests.append(Quest("Old Debts"))
+    combat.start_combat(s, Recording(20, 1, 1), [{"kind": "bandit", "name": "Cudgel Thug"},
+                                                  {"kind": "bandit", "name": "Crow"}])
+    for f in s.encounter.enemies():
+        f.hp, f.status = 0, "dead"
+    combat.end_combat(s, "victory")
+    assert s.quests[0].notes[-1] == "Day 1: You fought a cudgel thug and Crow and killed them all."

@@ -315,6 +315,21 @@ def _plural(word: str) -> str:
     return word + "s"
 
 
+# Words that make a made-up enemy name a description ("Cudgel Thug", "Tavern Guard"), not someone's name.
+ROLE_WORDS = {"thug", "guard", "guards", "cultist", "bandit", "soldier", "warrior", "archer", "scout", "brute",
+              "raider", "sentry", "mercenary", "acolyte", "villager", "bruiser", "lookout", "footpad", "cutthroat",
+              "smuggler", "pirate", "zealot", "knight", "hound", "beast", "rat", "wolf", "spider", "zombie", "skeleton",
+              "goblin", "kobold", "orc", "bugbear", "hobgoblin", "gnoll", "ghoul", "bear", "boar", "snake", "bat"}
+
+
+def _described(base: str, kind: str) -> bool:
+    """An enemy named for what it is ("Goblin Warrior", "Cudgel Thug") rather than who it is ("Rowan")."""
+    monster = (M.MONSTERS.get(kind, {}).get("name", kind) or "").lower()
+    last = base.lower().split()[-1] if base.split() else ""
+    return base.lower() == monster or bool(last) and (last in ROLE_WORDS or last in monster.split()
+                                                       or last.rstrip("s") in ROLE_WORDS)
+
+
 def fight_story(state: GameState, enc, outcome: str) -> str:
     """One sentence for the quest diary on how a fight went: "You fought Rowan and killed them.", "You fought a
     bandit captain and 3 bandits: you killed 3, and 1 fled.", "You fought 2 wolves and ran away."."""
@@ -322,7 +337,7 @@ def fight_story(state: GameState, enc, outcome: str) -> str:
     groups: dict[str, list] = {}
     for f in foes:
         base = re.sub(r" \d+$", "", f.name)
-        generic = not f.person and base.lower() == (M.MONSTERS.get(f.kind, {}).get("name", f.kind) or "").lower()
+        generic = not f.person and _described(base, f.kind)
         groups.setdefault(base.lower() if generic else base, []).append(f)
     named = []
     for base, members in groups.items():

@@ -362,8 +362,9 @@ TOOLS: list[dict] = [
                        "Write only what the player saw or learned, never a secret they haven't found.",
         "input_schema": {"type": "object", "properties": {
             "title": {"type": "string"}, "status": {"type": "string", "enum": ["active", "completed", "failed"]},
-            "note": {"type": "string", "description": "One short sentence for the diary, like \"Found chalk wards "
-                                                      "on the doors; the priests won't open the gate.\""},
+            "note": {"type": "string", "description": "One short sentence for the diary, to the player as \"you\", "
+                                                      "like \"You found chalk wards on the doors; the priests won't "
+                                                      "open the gate.\" (How fights end is written by the app.)"},
         }, "required": ["title"]},
     },
     {
