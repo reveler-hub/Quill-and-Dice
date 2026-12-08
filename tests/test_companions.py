@@ -185,3 +185,19 @@ def test_a_healing_spell_on_an_enemy_heals_it():
     goblin.hp = 1
     commands.handle(s, d, "/cast healing word on goblin")
     assert goblin.hp > 1
+
+
+def test_a_dying_hero_makes_one_death_save_a_turn_and_can_be_stabilized_in_between():
+    s, d = game(20, 1)  # (the hero goes first)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    knock_out(s, stable=False)
+    d.rng.faces += [5] * 10  # each death save fails... and the goblin's turn needs dice too
+    events = commands.handle(s, d, "/end").events
+    saves = [e for e in events if "Death save" in e.text]
+    assert len(saves) == 1 and s.encounter and "you're dying" in events[-1].text
+    assert s.character.death.failures == 1 and not s.character.death.dead
+    _, events = gm_tools.dispatch(s, d, "stabilize_player", {"who": "old Wenna, with her healer's kit"})
+    assert s.character.death.stable and "Old Wenna" in events[0].text
+    commands.handle(s, d, "/end")  # stable, nobody fighting for them: the fight ends with them down
+    assert s.encounter is None and not s.character.death.dead
+    assert gm_tools.dispatch(s, d, "stabilize_player", {"who": "x"})[1][0].kind == "error"

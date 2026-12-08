@@ -406,6 +406,13 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 if ch.death.stable:  # out cold, but your companions fight on
                     events.append(Event("combat", "[dim]You lie unconscious while your companions fight on.[/dim]",
                                         "PC is unconscious and stable; companions keep fighting"))
+                else:  # still dying: one death save a turn, so the story (and anyone nearby) can act in between
+                    _begin_player_turn(state)
+                    return events + [Event(
+                        "combat", "[b #f7768e]▶ Your turn: you're dying.[/] [dim]You can't act. /end (F2) moves on "
+                                  "to your next death save, unless someone helps you first.[/dim]",
+                        "PC's turn: dying at 0 HP (one death save a turn). Before the next, someone in the scene "
+                        "could stabilize_player or heal_player them; the player presses /end to go on")]
             else:
                 events += _begin_player_turn(state)
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]

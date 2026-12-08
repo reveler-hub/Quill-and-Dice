@@ -121,7 +121,9 @@ start_combat when a place has darkness, thick brush or things to duck behind, so
 - When an NPC agrees to travel or fight with the player, call companion (join) with a stat block that fits them. \
 The app runs companions' turns in fights; they can be hurt and knocked down (not killed), and rests heal them. \
 Use companion (leave) when they part ways.
-- If the player drops to 0 HP, the app rolls their death saves, and the fight goes on while companions stand. \
+- If the player drops to 0 HP, the app rolls one death save on each of their turns, and the fight goes on. \
+Between saves, anyone really there can help: stabilize_player (a friend binds the wound, or enemies who want a \
+prisoner) or heal_player (magic); otherwise the next save comes when they press /end. \
 When a fight ends with player_down and they're stable, decide what the enemies do (leave them for dead, take \
 their gold and gear with change_inventory, or carry them off as a prisoner and set_scene somewhere new), then \
 call rest with kind come_round: they wake with 1 HP after 1d4 hours. Narrate it as a setback, not a punishment. \

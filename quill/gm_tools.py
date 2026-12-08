@@ -285,6 +285,15 @@ TOOLS: list[dict] = [
         }, "required": ["dice", "reason"]},
     },
     {
+        "name": "stabilize_player",
+        "description": "Someone in the scene (an NPC, a companion, even an enemy who wants them alive) reaches the "
+                       "dying hero at 0 HP and stops the bleeding: no more death saves; they stay unconscious. Only "
+                       "when someone is really there and able to help.",
+        "input_schema": {"type": "object", "properties": {
+            "who": {"type": "string", "description": "Who helps, e.g. 'Old Wenna, with her healer's kit'."},
+        }, "required": ["who"]},
+    },
+    {
         "name": "set_condition",
         "description": "Add or remove a condition on the player. When adding one, say how it ends, so the app "
                        "can remove it: rounds (in a fight), minutes (game time, e.g. 60 for an hour), and/or save "
@@ -690,6 +699,16 @@ def _damage_player(state, dice, a):
 def _heal_player(state, dice, a):
     r = dice.roll(a["dice"])
     return [Event("roll", f"💚 {a.get('reason', 'Healing')} · {r.detail()}")] + actions.heal_player(state, max(0, r.total))
+
+
+def _stabilize_player(state, dice, a):
+    ch = state.character
+    if ch.hp > 0 or ch.death.dead or ch.death.stable:
+        return [error("Only a hero who is dying (at 0 HP, not yet stable or dead) can be stabilized.")]
+    ch.death.stable = True
+    who = " ".join(str(a.get("who") or "Someone").split())[:80]
+    return [info(f"[#9ece6a]{escape(who[:1].upper() + who[1:])} kneels beside you and stops the bleeding: "
+                 "you're stable, unconscious but no longer dying.[/]", f"{who} stabilizes the PC (0 HP, unconscious)")]
 
 
 def _set_condition(state, dice, a):
@@ -1123,7 +1142,7 @@ _SCHEMAS = {t["name"]: t["input_schema"] for t in TOOLS}
 _PLAYER_MOVES = {"player_attack", "player_cast", "end_player_turn", "move_player", "affect_enemy", "use_item",
                  "equip_item", "player_action", "rest"}
 _HANDLERS = {
-    "request_roll": _request_roll, "cancel_roll": _cancel_roll, "start_combat": _start_combat, "enemy_status": _enemy_status,
+    "request_roll": _request_roll, "cancel_roll": _cancel_roll, "start_combat": _start_combat, "enemy_status": _enemy_status, "stabilize_player": _stabilize_player,
     "end_combat": _end_combat, "player_attack": _player_attack, "player_cast": _player_cast,
     "end_player_turn": _end_player_turn, "move_player": _move_player, "affect_enemy": _affect_enemy,
     "use_item": _use_item, "equip_item": _equip_item, "player_action": _player_action,
