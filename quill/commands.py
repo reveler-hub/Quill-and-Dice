@@ -74,7 +74,8 @@ def help_combat(ch) -> str:
     lvl, cls = ch.level, ch.cls
     weapon = titled(ch.weapon).lower() if ch.weapon else "dagger"
     rows = [line("/attack goblin", "attack", f"(…with {weapon}; …offhand for the Light extra attack)"),
-            line("/shove goblin", "unarmed strike options"), line("/grapple goblin"), line("/punch goblin")]
+            line("/shove goblin", "unarmed strike options"), line("/grapple goblin"), line("/punch goblin"),
+            line("/spare", "knock foes out instead of killing them", "(melee hits; /spare off to stop)")]
     hurts = [s for s in ch.spells if S.SPELLS.get(s, {}).get("damage")]
     if ch.spells:
         spell = min(hurts or ch.spells, key=lambda s: S.SPELLS.get(s, {}).get("level", 9))
@@ -359,6 +360,20 @@ def c_grapple(state, dice, arg):
 
 def c_escape(state, dice, arg):
     return _combat_outcome(state, combat.escape(state, dice))
+
+
+def c_spare(state, dice, arg):
+    """/spare: fight to knock foes out instead of killing them (2024: a melee hit that drops a creature can knock
+    it out). /spare off goes back to fighting to kill."""
+    enc = state.encounter
+    if not enc:
+        return Outcome([error("/spare is for fights: in one, it makes your melee blows knock foes out, not kill.")])
+    enc.spare = arg.strip().lower() not in ("off", "no", "stop", "kill")
+    return Outcome([Event("info", "💤 You fight to knock them out: a melee hit that drops a foe leaves them out "
+                                  "cold, not dead (spells and ranged attacks still kill). /spare off to stop."
+                          if enc.spare else "⚔ You fight to kill again.",
+                          "PC fights to knock foes out, not kill" if enc.spare else "PC fights to kill again")],
+                   narrate=False)
 
 
 def c_dodge(state, dice, arg):
@@ -1033,7 +1048,7 @@ COMMANDS = {
     "cast": c_cast, "use": c_use, "equip": c_equip, "end": c_end, "rest": c_rest,
     "spells": c_spells, "people": c_people, "rules": c_rules, "gm": c_gm, "offhand": c_offhand, "move": c_move,
     "retreat": c_retreat, "stand": c_stand, "dash": c_dash, "disengage": c_disengage, "shove": c_shove,
-    "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "rage": c_rage,
+    "grapple": c_grapple, "unequip": c_unequip, "punch": c_punch, "escape": c_escape, "dodge": c_dodge, "spare": c_spare, "rage": c_rage,
     "reckless": c_reckless, "smite": c_smite, "font": c_font, "land": c_land, "flurry": c_flurry,
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "features": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,

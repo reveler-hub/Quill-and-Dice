@@ -182,3 +182,29 @@ def test_skilled_gives_three_skills_and_magic_initiate_two_cantrips():
     old["spells"] = [s for s in old["spells"] if s != "guidance"]
     assert "guidance" in Character.from_dict(old).spells
     assert Character.from_dict(premade("monk").to_dict()).skill_profs == premade("monk").skill_profs
+
+
+def test_spare_knocks_foes_out_and_the_diary_and_people_list_say_so():
+    s = malric()
+    s.quests.append(Quest("The Silent Bells"))
+    gm_tools.dispatch(s, Recording(), "meet_person", {"name": "Crow", "pronouns": "he/him", "already_described": True})
+    combat.start_combat(s, Recording(20, 1), [{"kind": "bandit", "name": "Crow", "person": "Crow"}])
+    assert "knock them out" in commands.handle(s, Recording(), "/spare").events[0].text
+    crow = s.encounter.find("crow")
+    crow.hp = 1
+    events = combat.damage_monster(s, Recording(), crow, 5, melee=True)
+    assert crow.status == "knocked out" and any("out cold" in e.text for e in events)
+    xp = s.character.xp
+    combat.end_combat(s, "victory")
+    assert s.quests[0].notes[-1] == "Day 1: You fought Crow and knocked him out."
+    assert not s.person("Crow").dead and s.character.xp > xp
+
+    combat.start_combat(s, Recording(20, 1), [{"kind": "bandit"}])
+    gm_tools.dispatch(s, Recording(), "player_attack", {"target": "bandit", "knock_out": True})
+    assert s.encounter is None or s.encounter.spare
+    combat.start_combat(s, Recording(20, 1), [{"kind": "bandit"}])
+    bandit = s.encounter.find("bandit")
+    bandit.hp = 1
+    commands.handle(s, Recording(), "/spare")
+    combat.damage_monster(s, Recording(), bandit, 5)  # (not a melee blow: a spell, an arrow)
+    assert bandit.status == "dead"

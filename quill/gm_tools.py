@@ -128,6 +128,9 @@ TOOLS: list[dict] = [
             "offhand": {"type": "boolean", "description": "The Light property's extra attack with a second weapon."},
             "unarmed": {"type": "string", "enum": ["damage", "grapple", "shove", "push"]},
             "weapon": {"type": "string", "description": "Weapon from their inventory. Omit to use the equipped one."},
+            "knock_out": {"type": "boolean", "description": "The player wants foes alive: from now on in this fight, "
+                                                            "a melee hit that drops one knocks it out instead of "
+                                                            "killing it."},
         }, "required": ["target"]},
     },
     {
@@ -1007,6 +1010,8 @@ def _set_scene(state, dice, a):
 
 
 def _player_attack(state, dice, a):
+    if a.get("knock_out") and state.encounter:
+        state.encounter.spare = True
     return combat.player_attack(state, dice, a.get("target"), a.get("weapon"), bool(a.get("offhand")),
                                 a.get("unarmed"))
 

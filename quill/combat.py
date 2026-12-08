@@ -243,7 +243,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         for e in enc.enemies():
             if e.status == "active" and e.hp > 0:
                 e.status = ending
-    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "surrendered"))
+    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "knocked out", "surrendered"))
     if ending:
         # Driving enemies off is worth half their XP; a surrender counts in full, as above.
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
@@ -347,13 +347,17 @@ def fight_story(state: GameState, enc, outcome: str) -> str:
         return f"You fought {who} and lost."
     if outcome == "player_fled":
         return f"You fought {who} and ran away."
-    counts = {s: sum(f.status == s for f in foes) for s in ("dead", "fled", "surrendered", "active")}
+    counts = {s: sum(f.status == s for f in foes) for s in ("dead", "knocked out", "fled", "surrendered", "active")}
     if counts["dead"] == len(foes):
         return f"You fought {who} and killed {obj if len(foes) == 1 else 'them all'}."
+    if counts["knocked out"] == len(foes):
+        return f"You fought {who} and knocked {obj if len(foes) == 1 else 'them all'} out."
     for status, word in (("fled", "fled"), ("surrendered", "surrendered")):
         if counts[status] == len(foes):
             return f"You fought {who}, and {subj} {word}."
     parts = [f"you killed {counts['dead']}"] if counts["dead"] else []
+    if counts["knocked out"]:
+        parts.append(f"{'you ' if not parts else ''}knocked out {counts['knocked out']}")
     parts += [f"{counts[s]} {s}" for s in ("fled", "surrendered") if counts[s]]
     if counts["active"]:
         parts.append(f"{counts['active']} still standing when it ended")
@@ -1256,8 +1260,9 @@ def _opportunity_attack(state: GameState, dice: Dice, m: Combatant) -> list[Even
 # ── Damage to monsters ──────────────────────────────────────────────────────
 
 def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, int] | int,
-                   dtype: str | None = None, crit: bool = False) -> list[Event]:
-    """Apply damage of one or more types to a monster, with immunity, resistance and vulnerability."""
+                   dtype: str | None = None, crit: bool = False, melee: bool = False) -> list[Event]:
+    """Apply damage of one or more types to a monster, with immunity, resistance and vulnerability. melee: the
+    hero's own melee hit, which knocks the monster out instead of killing it if they're fighting to spare."""
     if isinstance(parts, int):
         parts = {dtype or "bludgeoning": parts}
     notes, total = [], 0
@@ -1293,14 +1298,17 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
             events.append(Event("combat", f"[#e0af68]{m.name} refuses to stay down (Undead Fortitude)![/]",
                                 f"{m.name} drops to 1 HP instead (Undead Fortitude)"))
     if m.hp == 0:
-        m.status = "dead"
-        events.append(Event("combat", f"[b #9ece6a]☠ {m.name} falls![/]", f"{m.name} is defeated"))
         ch = state.character
         enc = state.encounter
+        spared = melee and enc and enc.spare and not m.ally  # 2024: a melee blow can knock out instead of kill
+        m.status = "knocked out" if spared else "dead"
+        events.append(Event("combat", f"[b #9ece6a]💤 {m.name} drops, out cold (alive)![/]", f"{m.name} is knocked out, "
+                                      "not killed") if spared else
+                      Event("combat", f"[b #9ece6a]☠ {m.name} falls![/]", f"{m.name} is defeated"))
         if (ch.subclass == "fiend" and ch.level >= 3 and ch.hp > 0 and not m.ally and enc
                 and (enc.is_player_turn or m.range == "close")):  # Dark One's Blessing
             events += actions.gain_temp_hp(state, max(1, ch.mod("CHA") + ch.level), "Dark One's Blessing")
-        npc = state.person(m.person) if m.person else None
+        npc = state.person(m.person) if m.person and not spared else None
         if npc:
             npc.dead = True
             events.append(info("", f"{npc.name} is dead, and marked so on the People list"))
@@ -1861,7 +1869,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     hp_before = t.hp
     totals, detail = _roll_parts(dice, parts, crit)
     events.append(Event("roll", f"   🎲 Damage · {detail}"))
-    events += damage_monster(state, dice, t, totals, crit=crit)
+    events += damage_monster(state, dice, t, totals, crit=crit, melee=not ranged and "ranged" not in props)
     dealt = t.hp < hp_before
     cunning = next((p["cunning"] for p in parts if p.get("cunning")), None)
     if cunning:
@@ -2402,7 +2410,7 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     parts += _on_hit_extras(state, t, {}, r, weapon=False)
     totals, detail = _roll_parts(dice, parts, crit)
     events.append(Event("roll", f"   🎲 Damage · {detail}"))
-    events += damage_monster(state, dice, t, totals, crit=crit)
+    events += damage_monster(state, dice, t, totals, crit=crit, melee=True)  # (a beast's bite or claws)
     big = atk.get("prone")
     if big and t.active and SIZES.index(t.size if t.size in SIZES else "medium") <= SIZES.index(big) \
             and _add_condition(t, "prone"):
