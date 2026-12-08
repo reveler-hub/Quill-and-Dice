@@ -1953,8 +1953,9 @@ def _divine_smite(state: GameState, t: Combatant, crit: bool) -> tuple[dict | No
 
 
 def lay_on_hands(state: GameState, dice: Dice, who: str | None = None, amount: int | None = None) -> list[Event]:
-    """Paladin: a bonus action. Heal yourself or a companion from a pool of 5 HP per level, or spend 5 to end
-    Poisoned ("poison" as the amount, or when you're poisoned and at full HP)."""
+    """Paladin: a bonus action. Heal yourself, a companion or anyone else you touch from a pool of 5 HP per level,
+    or spend 5 to end Poisoned ("poison" as the amount, or when you're poisoned and at full HP). Someone in the
+    story the game keeps no HP for gets the amount asked (5 if none), and the GM tells how it helps."""
     ch = state.character
     if ch.cls != "paladin":
         return [error("Lay on Hands is a paladin feature.")]
@@ -1964,7 +1965,21 @@ def lay_on_hands(state: GameState, dice: Dice, who: str | None = None, amount: i
     q = (who or "").lower().strip()
     ally = find_ally(state, q) if q and q not in ("me", "self", "myself") and not ch.name.lower().startswith(q) else None
     if q and not ally and q not in ("me", "self", "myself") and not ch.name.lower().startswith(q):
-        return [error(f"There's no companion called '{who}' here. Lay on Hands heals you or a companion.")]
+        other = " ".join(who.split())[:60]
+        cure = amount == -1
+        if cure and pool < 5:
+            return [error("Ending Poisoned takes 5 points from the pool, and you have fewer left.")]
+        want = 5 if cure else min(pool, max(1, amount or 5))
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+        ch.used["lay on hands"] = ch.used.get("lay on hands", 0) + want
+        left = ch.uses_left("lay on hands")
+        did = "the poison leaves them" if cure else f"healed by {want} HP"
+        return [Event("info", f"🙌 [b]Lay on Hands[/b] [dim]({want} from the pool, {left} left)[/dim]",
+                      f"PC uses Lay on Hands on {other} ({want} points, {left} left)"),
+                info(f"   [#9ece6a]💚 {escape_markup(other[:1].upper() + other[1:])}: {did}.[/]",
+                     f"{other}: {did} (the app keeps no HP for them; tell how it helps)")]
     hp, hp_max = (ally.hp, ally.hp_max) if ally else (ch.hp, ch.hp_max)
     cure = not ally and "poisoned" in ch.conditions and (amount == -1 or (amount is None and hp >= hp_max))
     if cure and pool < 5:

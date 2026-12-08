@@ -183,7 +183,8 @@ TOOLS: list[dict] = [
                        "turn_undead, preserve_life, rage (barbarian, a bonus action), reckless_attack (barbarian, "
                        "before their first attack of the turn), divine_smite (paladin: call it before player_attack "
                        "when they say they smite; the next melee hit smites), lay_on_hands (paladin: target a "
-                       "companion or none for the player; amount, or none to heal what's missing), sacred_weapon, "
+                       "companion or anyone they touch, or none for the player; amount, or none to heal what's "
+                       "missing; use it whenever they lay hands on someone, so the pool goes down), sacred_weapon, "
                        "divine_sense, innate_sorcery (sorcerer, a bonus action), slot_to_points and points_to_slot "
                        "(sorcerer's Font of Magic: amount is the slot level), wild_shape (druid, a bonus action: "
                        "target is the beast, e.g. wolf; 'end' to change back), lands_aid (Circle of the Land druid: "
@@ -206,7 +207,7 @@ TOOLS: list[dict] = [
                                                   "patient_defense", "step_of_the_wind", "stunning_strike",
                                                   "wholeness_of_body", "magical_cunning"]},
             "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for "
-                                                        "divine_spark; companion for lay_on_hands; the beast for "
+                                                        "divine_spark; who lay_on_hands heals (none: the player); the beast for "
                                                         "wild_shape; enemies for lands_aid; who gets bardic_inspiration."},
             "amount": {"type": "integer", "description": "Optional: HP to restore with lay_on_hands; the slot level "
                                                         "for slot_to_points and points_to_slot."},

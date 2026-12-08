@@ -238,3 +238,15 @@ def test_build_your_own_paladin():
     ch = build_your_own(ask, ask_name)
     assert ch.cls == "paladin" and ch.subclass == "devotion" and "divine smite" in ch.spells
     assert ch.armor == "chain mail" and ch.shield and ch.ac == 19
+
+
+def test_lay_on_hands_heals_anyone_in_the_story_from_the_pool():
+    s = corwin()
+    ch = s.character
+    o = commands.handle(s, Recording(), "/features lay on hands the shepherd 5")
+    assert ch.uses_left("lay on hands") == 10
+    assert "The shepherd: healed by 5 HP" in plain(o.events) and "tell how it helps" in " ".join(e.gm for e in o.events)
+    commands.handle(s, Recording(), "/features lay on hands Father Aldous")  # (no amount: 5)
+    assert ch.uses_left("lay on hands") == 5
+    gm_tools.dispatch(s, Recording(), "player_action", {"action": "lay_on_hands", "target": "Aldous", "amount": 9})
+    assert ch.uses_left("lay on hands") == 0  # (only what's left in the pool)
