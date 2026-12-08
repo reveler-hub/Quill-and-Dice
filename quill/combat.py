@@ -2131,12 +2131,16 @@ def _uncanny_metabolism(state: GameState, dice: Dice) -> list[Event]:
     if (ch.cls != "monk" or ch.level < 2 or not ch.uses_left("uncanny metabolism") or ch.hp <= 0
             or (not spent and ch.hp >= ch.hp_max)):
         return []
+    heal = f" and heal 1d{ch.ma_die} + {ch.level}" if ch.hp < ch.hp_max else ""
     if actions.choose("🌀 Uncanny Metabolism", f"Use Uncanny Metabolism? You get your {spent} spent Focus Point"
-                      f"{'' if spent == 1 else 's'} back and heal 1d{ch.ma_die} + {ch.level}. (Once a day.)",
+                      f"{'' if spent == 1 else 's'} back{heal}. (Once a day.)",
                       ["Use it", "Save it"], default=0) != 0:
         return []
     ch.spend_use("uncanny metabolism")
     ch.used["focus points"] = 0
+    if ch.hp >= ch.hp_max:  # (no healing to roll)
+        return [Event("info", "🌀 [b]Uncanny Metabolism[/b]: your Focus Points are back [dim](you're already at full "
+                              "HP)[/dim]", "PC uses Uncanny Metabolism (Focus Points restored)")]
     r = dice.roll(f"1d{ch.ma_die}+{ch.level}")
     return [Event("roll", f"🌀 [b]Uncanny Metabolism[/b]: your Focus Points are back · {r.detail()} HP",
                   "PC uses Uncanny Metabolism (Focus Points restored)")] + actions.heal_player(state, r.total)

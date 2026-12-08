@@ -195,3 +195,11 @@ def test_build_your_own_monk():
                               "+2 DEX (15→17), +1 CON", "Acrobatics", "Stealth", "50 GP", "They/them", "Start")
     ch = build_your_own(ask, ask_name)
     assert ch.cls == "monk" and ch.armor is None and ch.ac == 10 + ch.mod("DEX") + ch.mod("WIS")
+
+
+def test_uncanny_metabolism_at_full_hp_only_brings_focus_back():
+    s = kestra()
+    s.character.used["focus points"] = 2
+    events = combat._uncanny_metabolism(s, Recording())
+    assert "already at full HP" in plain(events) and "regain" not in plain(events)
+    assert s.character.uses_left("focus points") == 3
