@@ -2195,7 +2195,9 @@ def _open_hand(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
         return [Event("combat", f"   ✋ Addled: {t.name} can't make opportunity attacks until its turn.",
                       f"{t.name} is addled (no opportunity attacks)")]
     ev, ok = _monster_save(dice, t, "DEX" if pick == 0 else "STR", dc)
-    events = [ev]
+    how = "Topple: knocked Prone" if pick == 0 else "Push: shoved 15 feet away"
+    events = [Event("combat", f"   ✋ {how.split(':')[0]}!", f"PC uses Open Hand Technique ({how} on a failed save)"),
+              ev]
     if ok:
         return events
     if pick == 0 and _add_condition(t, "prone"):
@@ -2277,7 +2279,8 @@ def _deflect_attacks(state: GameState, dice: Dice, m: Combatant, atk: dict, deal
         return events
     ch.spend_use("focus points")
     ev, ok = _monster_save(dice, m, "DEX", dc)
-    events.append(ev)
+    events += [Event("combat", f"   🖐 You send the {atk['name'].lower()} back at {m.name} (1 Focus Point)",
+                     f"PC spends a Focus Point to send {m.name}'s {atk['name'].lower()} back at it (DEX save)"), ev]
     if not ok:
         back = dice.roll(f"2d{ch.ma_die}{signed(ch.mod('DEX'))}")
         events.append(Event("roll", f"   🖐 You send it back · {back.detail()} {atk['type']}"))

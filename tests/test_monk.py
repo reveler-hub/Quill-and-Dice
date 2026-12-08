@@ -93,6 +93,7 @@ def test_open_hand_technique_topples_on_a_flurry_hit(monkeypatch):
     asked = answer(monkeypatch, 0)
     events = combat.martial_strikes(s, d, "bugbear", flurry=True)
     assert asked[0][0] == "✋ Open Hand Technique" and "knocked Prone" in plain(events)
+    assert any("Open Hand Technique (Topple" in (e.gm or "") for e in events)  # (the GM hears which technique)
 
 
 def test_patient_defense_and_step_of_the_wind():
@@ -120,6 +121,7 @@ def test_deflect_attacks_cuts_weapon_damage_and_can_send_it_back(monkeypatch):
     events = combat._monster_attack(s, d, bandit, bandit.attacks[0])
     assert "Deflect Attacks" in plain(events) and s.character.hp == hp and s.encounter.reaction_used
     assert "You send it back" in plain(events) and s.character.uses_left("focus points") == 2
+    assert any("spends a Focus Point to send" in (e.gm or "") for e in events)
 
 
 def test_stunning_strike_at_level_5(monkeypatch):
