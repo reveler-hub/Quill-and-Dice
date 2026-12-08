@@ -264,6 +264,17 @@ def _skills(c: dict, ask: Ask, _name: AskName) -> bool:
             return False
         species_skill = pool[i]
         have.append(species_skill)
+    skilled: list[str] = []
+    if "skilled" in (O.BACKGROUNDS[c["background"]]["feat"], sp.get("origin_feat")):
+        for n in range(3):
+            pool = [s for s in rules.SKILLS if s not in have]
+            i = _pick(ask, f"🧰 Skilled (feat), skill {n + 1} of 3",
+                      "Your Skilled feat gives you three more skills of your choice."
+                      + (f" Picked so far: {', '.join(skilled)}." if skilled else ""), [titled(s) for s in pool])
+            if i is None:
+                return False
+            skilled.append(pool[i])
+            have.append(pool[i])
     expertise: list[str] = []
     n_exp = (2 if c["cls"] == "rogue" or c["cls"] == "bard" and c["level"] >= 2
              else 1 if c["cls"] == "ranger" and c["level"] >= 2 else 0)
@@ -275,7 +286,7 @@ def _skills(c: dict, ask: Ask, _name: AskName) -> bool:
         if i is None:
             return False
         expertise.append(options[i])
-    c["skills"], c["species_skill"], c["expertise"] = chosen, species_skill, expertise
+    c["skills"], c["species_skill"], c["expertise"], c["skilled"] = chosen, species_skill, expertise, skilled
     return True
 
 
@@ -349,7 +360,7 @@ def _confirm(c: dict, ask: Ask, _name: AskName) -> bool:
     ch = build_character(c["name"], c["species"], c["cls"], c["abilities"], level=c["level"],
                          background=c["background"], background_bonus=c["bonus"], lineage=c["lineage"],
                          skills=c["skills"], species_skill=c["species_skill"], expertise=c["expertise"],
-                         background_gear=c["background_gear"])
+                         skilled=c.get("skilled"), background_gear=c["background_gear"])
     ch.pronouns = c.get("pronouns", "")
     ch.backstory = c.get("backstory", "")
     scores = ", ".join(f"{ab} {ch.abilities[ab]} ({'+' if ch.mod(ab) >= 0 else ''}{ch.mod(ab)})"

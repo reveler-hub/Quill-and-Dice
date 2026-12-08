@@ -156,8 +156,8 @@ FEAT_BRIEF = {"tough": "+2 max HP per level", "resilient": "+1 to an ability and
               "savage attacker": "roll weapon damage twice, keep the best"}
 
 # What the Magic Initiate feat grants here (from the spells this app implements).
-MAGIC_INITIATE = {"cleric": {"cantrips": ["sacred flame"], "spell": "bless"},
-                  "wizard": {"cantrips": ["fire bolt"], "spell": "magic missile"}}
+MAGIC_INITIATE = {"cleric": {"cantrips": ["guidance", "sacred flame"], "spell": "bless"},
+                  "wizard": {"cantrips": ["fire bolt", "ray of frost"], "spell": "magic missile"}}
 
 
 def species_key(name: str) -> str:

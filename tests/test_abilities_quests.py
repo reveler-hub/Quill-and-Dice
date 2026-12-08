@@ -163,3 +163,22 @@ def test_with_several_quests_the_gm_says_which_one_a_fight_is_for():
     gm_tools.dispatch(s, Recording(20, 1), "start_combat", {"enemies": [{"kind": "wolf"}], "quest": "old debts"})
     combat.end_combat(s, "player_down")
     assert s.quests[1].notes == ["Day 1: You fought a wolf and lost."]
+
+
+def test_skilled_gives_three_skills_and_magic_initiate_two_cantrips():
+    from quill.character import Character
+    monk = premade("monk")  # a human: Skillful (one skill) and the Skilled feat (three more)
+    assert len(monk.skill_profs) == 2 + 2 + 1 + 3
+    paladin = premade("paladin")  # Magic Initiate (cleric), from the acolyte background
+    assert {"guidance", "sacred flame"} <= set(paladin.spells)
+    cleric = premade("cleric")  # the class's usual picks overlap the acolyte's: swapped for others
+    assert len(cleric.skill_profs) == 4
+
+    old = monk.to_dict()  # a save from before: Skilled gave nothing, Magic Initiate one cantrip
+    old["skill_profs"] = old["skill_profs"][:5]
+    loaded = Character.from_dict(old)
+    assert len(loaded.skill_profs) == 8 and loaded.skill_profs[:5] == old["skill_profs"]
+    old = paladin.to_dict()
+    old["spells"] = [s for s in old["spells"] if s != "guidance"]
+    assert "guidance" in Character.from_dict(old).spells
+    assert Character.from_dict(premade("monk").to_dict()).skill_profs == premade("monk").skill_profs

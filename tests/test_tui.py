@@ -121,6 +121,7 @@ def test_build_your_own_hero_in_the_app(saves):
                 "1",                          # first ability boost option
                 "1", "1", "1", "1",           # four class skills
                 "1",                          # Skillful (human)
+                "1", "1", "1",                # Skilled (feat): three more skills
                 "1", "1",                     # two expertise picks
                 "2"]:                         # 50 GP
         steps += [check(note), keys(key)]

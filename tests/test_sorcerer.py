@@ -189,7 +189,8 @@ def test_build_your_own_sorcerer():
     from quill.creation import build_your_own
     from tests.test_creation import script
     ask, ask_name, _ = script("More", "Sorcerer", "Human", "Acolyte", "Level 1", "Use the recommended",
-                              "+2 CHA (15→17), +1 WIS", "Arcana", "Deception", "Stealth", "50 GP", "They/them", "Start")
+                              "+2 CHA (15→17), +1 WIS", "Arcana", "Deception", "Stealth", "Perception", "History", "Athletics", "50 GP", "They/them", "Start")
     ch = build_your_own(ask, ask_name)
     assert ch.cls == "sorcerer" and ch.subclass is None and ch.metamagic == []
     assert ch.ac == 10 + ch.mod("DEX") and len([s for s in ch.spells if s != "sacred flame"]) >= 6
+    assert {"perception", "history", "athletics"} <= set(ch.skill_profs)  # the Skilled feat's three

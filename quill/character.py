@@ -606,7 +606,22 @@ class Character:
         d["death"] = DeathSaves(**fit(DeathSaves, d.get("death", {})))
         ch = cls(**d)
         ch.sanitize()
+        ch.fill_feat_grants()
         return ch
+
+    def fill_feat_grants(self) -> None:
+        """Give a hero from an older save what their origin feats always promised: Skilled's three skills and
+        Magic Initiate's two cantrips (the game used to hand out none and one)."""
+        if "skilled" in self.feats:
+            data = C.CLASSES[self.cls]
+            usual = len(data["skills"]) + 2 + (1 if self.species_data.get("extra_skill") else 0)
+            short = usual + 3 - len(self.skill_profs)
+            if short > 0:
+                self.skill_profs += skilled_picks(self.cls, self.skill_profs)[:min(3, short)]
+        for f in self.feats:
+            if f.startswith("magic initiate"):
+                grant = O.MAGIC_INITIATE[f.split("(")[1].rstrip(")")]
+                self.spells += [sp for sp in grant["cantrips"] if sp not in self.spells]
 
     def sanitize(self) -> None:
         """Pull values a hand-edited save could set out of range back into it, so editing the file can't give
@@ -739,11 +754,25 @@ class Character:
         return Item(name, max(1, min(int(item.qty), 20 if rare else 999)))
 
 
+# Skills worth having for most heroes, best first: Skilled's picks when the player didn't choose (premades, old
+# saves) come from the class's own list first, then from these.
+USEFUL_SKILLS = ["perception", "insight", "athletics", "stealth", "persuasion", "investigation", "survival",
+                 "medicine", "acrobatics", "deception", "intimidation", "arcana", "history", "nature", "religion",
+                 "animal handling", "performance", "sleight of hand"]
+
+
+def skilled_picks(cls: str, have: list[str]) -> list[str]:
+    """Skills this hero doesn't have yet, in the order the Skilled feat would pick them for them."""
+    mine = C.CLASSES[cls]["skill_choices"]
+    order = [s for s in USEFUL_SKILLS if s in mine] + USEFUL_SKILLS
+    return [s for s in dict.fromkeys(order) if s not in have]
+
+
 def build_character(name: str, species: str, cls: str, abilities: dict[str, int], level: int = 1,
                     background: str = "soldier", background_bonus: dict[str, int] | None = None,
                     lineage: str | None = None, skills: list[str] | None = None,
                     species_skill: str | None = None, expertise: list[str] | None = None,
-                    masteries: list[str] | None = None, fighting_style: str | None = None,
+                    skilled: list[str] | None = None, masteries: list[str] | None = None, fighting_style: str | None = None,
                     background_gear: bool = True, buy: list[tuple[str, int]] | None = None) -> Character:
     """Make a character the 2024 way: class, then background (which raises ability scores), then species.
 
@@ -772,6 +801,9 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         hp += level  # Draconic Resilience: +1 HP per sorcerer level
 
     skill_list = list(skills or data["skills"])
+    if not skills:  # the class's usual picks: one the background already gives is swapped for another choice
+        spare = [s for s in data["skill_choices"] if s not in skill_list and s not in bg["skills"]]
+        skill_list = [spare.pop(0) if s in bg["skills"] and spare else s for s in skill_list]
     for s in bg["skills"]:
         if s not in skill_list:
             skill_list.append(s)
@@ -786,6 +818,9 @@ def build_character(name: str, species: str, cls: str, abilities: dict[str, int]
         skill_list.append(species_skill)
     if lore:
         skill_list += [s for s in lore if s not in skill_list][:3]
+    if "skilled" in (bg["feat"], sp.get("origin_feat")):  # Skilled: three more of your choice
+        picks = [s for s in dict.fromkeys(skilled or []) if s in rules.SKILLS and s not in skill_list][:3]
+        skill_list += picks + skilled_picks(cls, skill_list + picks)[:3 - len(picks)]
 
     weapons = list(data["weapons"])
     feats = [bg["feat"]]
