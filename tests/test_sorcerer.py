@@ -84,6 +84,18 @@ def test_empowered_spell_rerolls_low_damage_dice():
     assert s.character.uses_left("sorcery points") == 2
 
 
+def test_empowered_spell_costs_nothing_when_theres_nothing_to_reroll():
+    s = sorva()
+    d = fight(s, 15, 8, 7, 6)  # a hit, and no die at half or less
+    events = combat.cast_spell(s, d, "chromatic orb", ["bugbear"], metamagic=["empowered"])
+    assert "no low dice to reroll, so no sorcery point spent" in plain(events)
+    assert s.character.uses_left("sorcery points") == 3
+    s = sorva()
+    d = fight(s, 1)  # a miss: no damage to reroll either
+    combat.cast_spell(s, d, "chromatic orb", ["bugbear"], metamagic=["empowered"])
+    assert s.character.uses_left("sorcery points") == 3
+
+
 def test_chromatic_orb_picks_a_type_the_target_doesnt_resist():
     s = sorva()
     d = fight(s, 15, 4, 4, 4, kind="skeleton")  # (skeletons: immune to poison, vulnerable to bludgeoning)

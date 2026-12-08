@@ -1338,7 +1338,7 @@ def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, in
             extra = f" [dim](Savage Attacker: {r.total} or {r2.total})[/dim]"
             r = max(r, r2, key=lambda x: x.total)
         if p.get("empower"):
-            p["empowered"], note = _empower(dice, r, p["empower"])
+            p["empowered"], note = _empower(dice, r, p["empower"], p.get("pay"))
             extra += note
         totals[p["type"]] = totals.get(p["type"], 0) + r.total
         label = f" [dim]({p['label']})[/dim]" if p.get("label") else ""
@@ -1347,12 +1347,16 @@ def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, in
     return totals, " + ".join(shown)
 
 
-def _empower(dice: Dice, r, budget: int) -> tuple[int, str]:
-    """Empowered Spell: reroll the low damage dice (half the die or less), lowest first, up to budget. Changes r."""
+def _empower(dice: Dice, r, budget: int, pay=None) -> tuple[int, str]:
+    """Empowered Spell: reroll the low damage dice (half the die or less), lowest first, up to budget. Changes r.
+    pay() spends the sorcery point, only once there's something to reroll (2024: you decide after the roll)."""
     lows = sorted((v, gi, i) for gi, g in enumerate(r.groups) if g.sides > 1 and g.sign > 0
                   for i, v in enumerate(g.kept) if v <= g.sides // 2)[:max(0, budget)]
     if not lows:
-        return 0, ""
+        return 0, (" [dim](Empowered: no low dice to reroll, so no sorcery point spent)[/dim]"
+                   if pay and budget and not pay.paid else "")
+    if pay:
+        pay()
     before, after = [], []
     for v, gi, i in lows:
         g = r.groups[gi]
@@ -3319,7 +3323,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     mm = _metamagic(state, key, sp, metamagic, bool(scroll))
     if isinstance(mm, Event):
         return [mm]
-    mm_cost = sum(C.METAMAGIC[m][0] for m in mm)
+    mm_cost = sum(C.METAMAGIC[m][0] for m in mm if m != "empowered spell")  # (Empowered: paid when used)
     if "quickened spell" in mm:
         sp["time"] = "bonus"
     if "distant spell" in mm:
@@ -3328,6 +3332,13 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             sp["ranged"] = "any"
     if "empowered spell" in mm:
         sp["empower"] = max(1, ch.mod("CHA"))
+
+        def pay():  # one point for the whole casting, however many dice or targets it rerolls
+            if not pay.paid:
+                pay.paid = True
+                ch.used["sorcery points"] = ch.used.get("sorcery points", 0) + C.METAMAGIC["empowered spell"][0]
+        pay.paid = False
+        sp["pay"] = pay
     if ch.affinity and sp.get("type") == ch.affinity and sp.get("damage") and ch.mod("CHA") > 0:
         sp["affinity"] = ch.mod("CHA")  # Elemental Affinity: + CHA to one damage roll
     if (ch.cls == "druid" and ch.level >= 7 and sp["level"] == 0 and sp.get("damage") and ch.mod("WIS") > 0
@@ -3496,8 +3507,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                  f" (level {slot} slot)" if slot else
                  " (free, from your lineage: once per long rest)" if free and free.endswith(" (free)") else
                  f" (free: {titled(free)})" if free else "")
-    mm_note = (f", {' and '.join(titled(m) for m in mm)} ({mm_cost} sorcery point{'s' if mm_cost > 1 else ''})"
-               if mm else "")
+    mm_note = (f", {' and '.join(titled(m) for m in mm)}"
+               + (f" ({mm_cost} sorcery point{'s' if mm_cost > 1 else ''}"
+                  + (", and 1 more if Empowered rerolls anything)" if "empowered spell" in mm else ")")
+                  if mm_cost else " (1 sorcery point if it rerolls anything)") if mm else "")
     events.insert(lead, Event("info", f"✨ You cast [b #bb9af7]{titled(key)}[/]{slot_note}{mm_note}.",
                               f"PC casts {key}{slot_note}{mm_note}" + (f" at {', '.join(c.name for c in chosen)}"
                                                                       if chosen else "")
@@ -3530,7 +3543,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     elif kind == "save":
         dmg = dice.roll(_scaled(sp, ch.level, extra_levels)) if sp.get("damage") else None
         if dmg:
-            _, note = _empower(dice, dmg, sp.get("empower", 0))
+            _, note = _empower(dice, dmg, sp.get("empower", 0), sp.get("pay"))
             bonus = sp.pop("affinity", 0)
             events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}{note}" + (
                 f" + {bonus} [dim]({sp.get('bonus_label', 'elemental affinity')})[/dim] = {dmg.total + bonus}"
@@ -3591,7 +3604,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     break
                 t = alive[0]
             r = dice.roll(sp["damage"])
-            n, note = _empower(dice, r, sp.get("empower", 0))
+            n, note = _empower(dice, r, sp.get("empower", 0), sp.get("pay"))
             sp["empower"] = sp.get("empower", 0) - n
             events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}{note}"))
             events += damage_monster(state, dice, t, {sp["type"]: r.total})
@@ -3754,7 +3767,7 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         expr += signed(ch.mod(ch.spell_ability))
     if hit:
         dtype = _best_type(t, sp["types"], ch.affinity or sp["type"]) if sp.get("types") else sp["type"]
-        parts = [{"expr": expr, "type": dtype, "empower": sp.get("empower", 0)}]
+        parts = [{"expr": expr, "type": dtype, "empower": sp.get("empower", 0), "pay": sp.get("pay")}]
         if sp.get("affinity") and (dtype == ch.affinity or sp.get("bonus_label")):
             parts.append({"expr": str(sp.pop("affinity")), "type": dtype,
                           "label": sp.get("bonus_label", "elemental affinity")})
