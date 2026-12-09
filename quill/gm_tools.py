@@ -224,7 +224,12 @@ TOOLS: list[dict] = [
                        "ledge. (Shove/grapple: player_attack unarmed. Acid, oil, holy water: use_item with a target.) "
                        "The app rolls everything. resolve: auto, attack (improvised attack vs AC), save (targets save "
                        "vs DC), contest (player's skill vs the target's STR/DEX). Also removes a condition (active "
-                       "false) or moves an enemy (move_to).",
+                       "false) or moves an enemy (move_to). A stunt that hurts or hinders (damage or a condition) "
+                       "takes the player's action, a bonus action or an attack, and a roll (attack, save or "
+                       "contest): free and auto are only for harmless ones. It can leave enemies blinded, deafened, "
+                       "frightened, grappled, poisoned, prone or restrained (never paralyzed, stunned or "
+                       "unconscious: that takes a spell), for rounds (1 if left out: until their next turn ends; "
+                       "at most 10).",
         "input_schema": {"type": "object", "properties": {
             "targets": {"type": "array", "items": {"type": "string"}},
             "reason": {"type": "string", "description": "Short label shown to the player."},

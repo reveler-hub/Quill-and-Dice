@@ -262,8 +262,7 @@ def test_shove_knocks_prone_and_it_stands_next_turn():
 def test_prone_enemy_is_easier_to_hit_up_close():
     s, d = setup(20, 1)
     combat.start_combat(s, d, [{"kind": "goblin boss"}])
-    gm_tools.dispatch(s, d, "affect_enemy", {"targets": ["boss"], "reason": "Trips", "condition": "prone",
-                                             "cost": "free"})
+    combat._add_condition(s.encounter.enemies()[0], "prone")  # (tripped)
     commands.handle(s, d, "/attack boss")
     assert ("1d20+5", 1) in d.calls
 
@@ -271,8 +270,7 @@ def test_prone_enemy_is_easier_to_hit_up_close():
 def test_timed_condition_wears_off():
     s, d = game(20, 1)
     combat.start_combat(s, d, [{"kind": "goblin"}])
-    gm_tools.dispatch(s, d, "affect_enemy", {"targets": ["goblin"], "reason": "Sand in the eyes",
-                                             "condition": "stunned", "rounds": 1})
+    combat._add_condition(enemy(s), "stunned", 1)  # (a spell: stunts can't stun)
     events = combat.end_turn(s, d)
     assert "can't act" in texts(events) and "no longer stunned" in texts(events)
     assert not enemy(s).conditions
@@ -467,3 +465,34 @@ def test_still_down_after_waking_mid_fight():
     s.character.conditions += ["unconscious", "prone"]
     actions.heal_player(s, 5)
     assert "prone" in s.character.conditions
+
+
+def test_a_stunt_that_hurts_takes_the_turn_and_a_roll():
+    s, d = setup(20, 1, 1, 1)
+    combat.start_combat(s, d, [{"kind": "bandit", "count": 3}])
+    names = [e.name for e in s.encounter.enemies()]
+    for bad in ({"cost": "free", "resolve": "save", "damage": "2d10"},  # free, but it hurts
+                {"resolve": "auto", "condition": "blinded"},  # no roll, but it hinders
+                {"resolve": "save", "condition": "paralyzed"}, {"resolve": "save", "condition": "unconscious"},
+                {"resolve": "save", "condition": "stunned"}):  # only spells and monsters do that
+        summary, _ = gm_tools.dispatch(s, d, "affect_enemy", {"targets": names, "reason": "Sand", **bad})
+        assert summary.startswith("error")
+    assert all(not e.conditions and e.hp == e.hp_max for e in s.encounter.enemies())
+    assert not s.encounter.action_used  # (refused: nothing spent)
+    gm_tools.dispatch(s, d, "affect_enemy", {"targets": [names[0]], "reason": "Moves a stool", "cost": "free"})
+    assert not s.encounter.action_used  # a harmless stunt can still be free
+
+
+def test_sand_in_the_eyes_needs_a_failed_save_and_wears_off():
+    s, d = setup(20, 1, 1, 1)
+    combat.start_combat(s, d, [{"kind": "bandit"}])
+    summary, events = gm_tools.dispatch(s, d, "affect_enemy", {"targets": ["bandit"], "reason": "Sand in the eyes",
+                                                               "resolve": "save", "save": "DEX",
+                                                               "condition": "blinded"})
+    assert "error" not in summary and "DEX" in texts(events) and s.encounter.action_used
+    if "blinded" in enemy(s).conditions:  # (failed the save)
+        assert enemy(s).timers["blinded"] == 1  # until its next turn ends: never the whole fight
+    summary, _ = gm_tools.dispatch(s, d, "affect_enemy", {"targets": ["bandit"], "reason": "x", "resolve": "save",
+                                                          "condition": "prone", "rounds": 50, "cost": "bonus"})
+    if "prone" in enemy(s).conditions:
+        assert enemy(s).timers["prone"] <= 10

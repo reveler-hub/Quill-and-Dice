@@ -631,6 +631,10 @@ def _ally_combatant(comp: Companion, n: int) -> Combatant:
 
 
 # The most damage one stunt can do, by the hero's level: the 2024 "deadly" improvised damage for that tier.
+# What a stunt can do to an enemy (sand in the eyes, a net, a table kicked over, a war cry), and for how long at most.
+# Paralyzed, stunned, unconscious and the like come only from spells and monsters' powers.
+STUNT_CONDITIONS = {"blinded", "deafened", "frightened", "grappled", "poisoned", "prone", "restrained"}
+STUNT_ROUNDS_MAX = 10  # a minute
 STUNT_DAMAGE = {1: "4d10", 5: "10d10", 11: "18d10", 17: "24d10"}
 
 
@@ -3352,6 +3356,18 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
         item = ch.find_item(consume_item)
         if not item:
             return [error(f"You don't have '{consume_item}'.")]
+    if damage or (condition and active):  # (it hurts or hinders: like any attack, it takes the turn and a roll)
+        if cost == "free":
+            return [error("A stunt that hurts or hinders takes the player's action (cost action), a bonus action "
+                          "for something quick, or one of their attacks: only harmless ones are free.")]
+        if resolve == "auto":
+            return [error("A stunt that hurts or hinders needs a roll: resolve attack (an improvised attack), save "
+                          "(the targets resist) or contest (the player's Athletics or Acrobatics against them).")]
+    if condition and active:
+        if condition not in STUNT_CONDITIONS:
+            return [error(f"A stunt can't leave someone {condition}: that takes a spell or a monster's power. A "
+                          f"stunt can leave them {', '.join(sorted(STUNT_CONDITIONS))}.")]
+        rounds = min(rounds or 1, STUNT_ROUNDS_MAX)  # (always wears off: until their next turn ends, unless said)
     if damage:
         try:
             parse_dice(damage)
