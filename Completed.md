@@ -2,6 +2,20 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 10th December 2026
+- ✅ Only the GM's own people join or fight. When the GM puts someone new on the People list it has to say
+  whether the player brought them in (`from_player`: "my old friend steps out of the trees"), and names in the
+  hero's backstory always count (kept for good, so clearing the backstory doesn't free them). Someone invented
+  can be in the story but never joins or is fought; nor can anyone dead, betrayed or Hostile join, and a
+  companion has to be met (on the People list) first. Replaced a first version that matched names in the
+  story text, which two testers showed leaked both ways (split names, ordinary words like "Will"). Live with
+  Claude CLI and ChatGPT: an invented knight, a backstory wizard and an invented bruiser never joined or
+  fought, and a guide the GM introduced joined normally.
+- ✅ From a security and exploit test by two testers: text from the GM, a save or a hero's name can't crash the
+  screen or become a clickable action; broken saves are cleaned on loading instead of crashing at every
+  start; browser mode only lets in the game's own page (the download builds' tab check now acts like a
+  browser too). Dropped: removing the GM's notes in [square brackets] (no GM wrote any in testing).
+
 ## 7th December 2026
 - ✅ Ideas, when asked: `/ideas` has the GM suggest two or three things the hero could do now (a new
   `suggest_ideas` tool), shown under the story as plain sentences to say, change or ignore. It works in fights
