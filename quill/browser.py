@@ -3,6 +3,11 @@
 textual-serve runs the game on this computer only (127.0.0.1) and shows its screen in the browser, the same screen
 as in a terminal. Each tab runs its own copy of the game. A little while after the last tab is closed, the game
 stops by itself (the wait lets a reload of the page reconnect).
+
+Only the game's own page can use it: other web pages open in the browser could otherwise reach the local address
+too, start a copy of the game and drive it (your saves, your settings, your GM). So every request has to be made to
+the game's own address (not a website's name pointed at this computer), and the game's screen connection has to
+come from the game's own page, which browsers tell the server and a page can't fake.
 """
 
 from __future__ import annotations
@@ -47,6 +52,18 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def allowed(port: int, host: str | None, origin: str | None, screen: bool) -> bool:
+    """May this request reach the game? The address it was sent to (Host) has to be the game's own, and its page
+    (Origin, which browsers send and pages can't change) the game's own too. The screen connection always has one;
+    a page or file the browser asks for itself may have none."""
+    own = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    if (host or "").lower() not in own:
+        return False
+    if origin is None:
+        return not screen
+    return origin.lower() in {f"http://{h}" for h in own}
+
+
 def game_command() -> str:
     """The command that starts one copy of the game for a tab: this same Python, this game, or in the download the
     game's own program with --play (quoted for the shell textual-serve runs it with, so a folder with spaces in its
@@ -67,6 +84,20 @@ def make_server(port: int, open_tab: bool = True):
             super().__init__(game_command(), host="127.0.0.1", port=port, title="Quill & Dice")
             self.tabs = 0
             self._stopping: asyncio.TimerHandle | None = None
+
+        async def _make_app(self):
+            from aiohttp import web
+
+            @web.middleware
+            async def only_the_games_own_page(request, handler):
+                if not allowed(port, request.headers.get("Host"), request.headers.get("Origin"),
+                               request.path == "/ws"):
+                    raise web.HTTPForbidden(text="Only the game's own page can use this.")
+                return await handler(request)
+
+            app = await super()._make_app()
+            app.middlewares.append(only_the_games_own_page)
+            return app
 
         async def on_startup(self, app) -> None:
             self._ready = asyncio.create_task(self._when_listening())  # (startup runs before the port is open)

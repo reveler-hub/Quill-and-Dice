@@ -209,3 +209,42 @@ def test_on_windows_a_tabs_game_ends_once_its_own_work_is_done(saves, monkeypatc
         monkeypatch.setattr(browser, "in_tab", lambda tab=tab: tab)
         app_mod.main()
     assert finished == [0]  # only in a tab on Windows
+
+
+def test_only_the_games_own_page_and_address_are_let_in():
+    own, page = "127.0.0.1:5000", "http://127.0.0.1:5000"
+    assert browser.allowed(5000, own, page, screen=True)
+    assert browser.allowed(5000, "localhost:5000", "http://localhost:5000", screen=True)
+    assert browser.allowed(5000, own, None, screen=False)  # (the browser asking for the page itself)
+    assert not browser.allowed(5000, own, None, screen=True)  # the screen connection always says its page
+    assert not browser.allowed(5000, own, "https://evil.example", screen=True)  # another website
+    assert not browser.allowed(5000, own, "http://127.0.0.1:6000", screen=True)  # another local program's page
+    assert not browser.allowed(5000, "evil.example:5000", page, screen=False)  # a website's name pointed here
+    assert not browser.allowed(5000, None, None, screen=False)
+
+
+def test_the_server_turns_away_other_web_pages(monkeypatch):
+    from aiohttp import ClientSession, WSServerHandshakeError
+    from aiohttp.test_utils import TestServer
+
+    monkeypatch.setattr(browser, "game_command", lambda: f"{shlex.quote(sys.executable)} -c pass")
+    port = browser.free_port()
+    server = browser.make_server(port, open_tab=False)
+
+    async def go():
+        test = TestServer(await server._make_app(), host="127.0.0.1", port=port)
+        await test.start_server()
+        url = f"http://127.0.0.1:{port}"
+        try:
+            async with ClientSession() as http:
+                async with http.get(url + "/") as r:
+                    assert r.status == 200  # the game's own page
+                async with http.get(url + "/", headers={"Host": f"evil.example:{port}"}) as r:
+                    assert r.status == 403
+                for origin in ("https://evil.example", None):
+                    with pytest.raises(WSServerHandshakeError) as refused:
+                        await http.ws_connect(url + "/ws", headers={"Origin": origin} if origin else {})
+                    assert refused.value.status == 403
+        finally:
+            await test.close()
+    asyncio.run(go())

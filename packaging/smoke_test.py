@@ -29,7 +29,8 @@ def program() -> Path:
 async def one_tab(url: str) -> str:
     screen = b""
     async with aiohttp.ClientSession() as session, \
-            session.ws_connect(url.replace("http", "ws", 1) + "/ws?width=200&height=50") as ws:
+            session.ws_connect(url.replace("http", "ws", 1) + "/ws?width=200&height=50",
+                               headers={"Origin": url}) as ws:  # (as a browser says, or the game turns it away)
         try:
             async with asyncio.timeout(20):
                 async for message in ws:
