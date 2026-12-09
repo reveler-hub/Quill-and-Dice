@@ -8,11 +8,9 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-- **GM actions with no real limit, if a GM ever plays along** (found by testers; both live GMs refused every
-  time). Free stunts (`affect_enemy` resolve auto, cost free) can repeat in one turn, each doing stunt damage or
-  adding a condition with no save that lasts the whole fight unless given rounds. The gold and item limits reset
-  every reply, with no total over time. (Killing a friendly bystander paying XP is fine: the player's character
-  may have turned evil.)
+- **Gold and item limits are per GM reply, with no total over time** (found by testers; both live GMs refused
+  every time). A GM that plays along could hand out the most gold every reply. (Killing a friendly bystander
+  paying XP is fine: the player's character may have turned evil.)
 
 - **API keys for the local-model GM.** The local GM already speaks the OpenAI chat format, so letting it send
   an API key would open DeepSeek (cheap; the EH dev uses it, and found the gap to Claude is in following

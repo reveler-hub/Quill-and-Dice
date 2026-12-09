@@ -3,6 +3,12 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 10th December 2026
+- ✅ Stunts follow the rules: one that hurts or hinders takes the player's action (or a bonus action or an
+  attack) and a roll (attack, save or contest), so "free, no roll" is only for harmless ones; it can leave
+  enemies blinded, deafened, frightened, grappled, poisoned, prone or restrained, but never paralyzed, stunned
+  or unconscious (spells and monsters only); and it always wears off (1 round unless said, 10 at most). Live
+  with Claude CLI: sand in the eyes and a kicked-over table each took the action and a Dexterity save, and
+  "sand again and again as a free action" was explained away.
 - ✅ XP can't be farmed through a GM that plays along. Story XP (award_xp) is at most one level's worth over any
   ten GM replies, not one level every reply (20 replies used to reach level 20); the count is kept in the save.
   Enemies who surrender or flee only give XP once there's been a fight (a blow landed or a round gone by), so
