@@ -353,9 +353,11 @@ class GameState:
             quests=fit_each(Quest, d.get("quests", [])),
             npcs=[_tidy(n) for n in fit_each(NPC, d.get("npcs", [])) if n.attitude in ATTITUDES],
             companions=fit_each(Companion, d.get("companions", [])),
-            location=d.get("location", "Unknown"), day=d.get("day", 1),
+            location=d.get("location", "Unknown"), day=max(1, d.get("day", 1)),
             minutes=d.get("minutes", 480), pending_roll=d.get("pending_roll"),
-            log=d.get("log", []), gm_history=clean_history(d.get("gm_history", [])),
+            log=[e for e in d.get("log", []) if isinstance(e, dict) and isinstance(e.get("kind"), str)
+                 and isinstance(e.get("text"), str)],  # (a line with a piece missing would stop the screen)
+            gm_history=clean_history(d.get("gm_history", [])),
             story_summary=d.get("story_summary", ""), gm_usage=d.get("gm_usage", {}),
             gm_session_id=d.get("gm_session_id"), gm_connection=d.get("gm_connection", ""),
             gm_prefix=d.get("gm_prefix", ""),

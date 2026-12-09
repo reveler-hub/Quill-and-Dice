@@ -390,3 +390,32 @@ def test_a_feat_is_listed_once_under_features(saves):
         assert "Skilled Human feat" in shown and "Defense Paladin feat" in shown  # (species; class)
         assert not any(line.startswith("Feats") for line in shown)
     run(app, [check(features)])
+
+
+BROKEN_SAVES = {  # hand-edited saves that loaded, then stopped the screen at every start (found in testing)
+    "a story line with no text": lambda d: d["log"].append({"kind": "info"}),
+    "a story line with no kind": lambda d: d["log"].append({"text": "hi"}),
+    "a story line that's a number": lambda d: d["log"].append({"kind": "info", "text": 5}),
+    "a story line that isn't one": lambda d: d["log"].append("junk"),
+    "markup the screen can't read": lambda d: d["log"].append({"kind": "info", "text": "[x=$y]"}),
+    "a made-up weapon mastery": lambda d: d["character"]["masteries"].append("[x=$y]"),
+    "a made-up condition": lambda d: d["character"]["conditions"].append("unknown"),
+}
+
+
+@pytest.mark.parametrize("edit", BROKEN_SAVES.values(), ids=BROKEN_SAVES.keys())
+def test_a_hand_edited_save_the_screen_cant_show_still_opens(saves, edit):
+    import json
+    s = GameState(premade("fighter"), location="Road")
+    s.character.conditions.append("poisoned")
+    s.add_log("info", "An ordinary line")
+    path = s.save()
+    d = json.loads(path.read_text())
+    edit(d)
+    path.write_text(json.dumps(d))
+    app = DungeonApp()
+    run(app, [])
+    c = app.state.character
+    assert app.return_code in (None, 0) and c.name == "Brakka Stonehide"
+    assert c.conditions == ["poisoned"] and c.masteries == premade("fighter").masteries
+    assert "An ordinary line" in [e["text"] for e in app.state.log]

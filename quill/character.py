@@ -684,6 +684,10 @@ class Character:
         most = len(data["skills"]) + 2 + 1 + (3 if "skilled" in self.feats else 0) + (
             3 if data.get("lore_skills") and self.level >= 3 else 0)  # (College of Lore's Bonus Proficiencies)
         self.skill_profs = [sk for sk in dict.fromkeys(self.skill_profs) if sk in rules.SKILLS][:most]
+        # Only conditions and weapons the game knows (the screen looks each one up, and shows their names)
+        self.conditions = [x for x in dict.fromkeys(self.conditions) if isinstance(x, str) and x in rules.CONDITIONS]
+        self.condition_timers = {k: v for k, v in self.condition_timers.items() if k in self.conditions}
+        self.masteries = [w for w in dict.fromkeys(self.masteries) if isinstance(w, str) and E.weapon(w)]
         self.expertise = [sk for sk in dict.fromkeys(self.expertise) if sk in self.skill_profs][:self._expertise_count()]
         self.save_profs = self._allowed_saves()
         self.inventory = [self._fair_item(i) for i in self.inventory if int(i.qty) > 0]

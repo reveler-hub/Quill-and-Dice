@@ -169,9 +169,9 @@ class CharacterSheet(VerticalScroll):
                 yield Static(f"[#e0af68]✦ Heroic Inspiration[/]{armed}", classes="row")
             for w in c.masteries:
                 mastery = E.WEAPONS[w]["mastery"] if w in E.WEAPONS else "?"
-                yield Static(f"[dim]Mastery[/dim] {titled(w)} [#bb9af7]{titled(mastery)}[/]", classes="row")
+                yield Static(f"[dim]Mastery[/dim] {escape(titled(w))} [#bb9af7]{escape(titled(mastery))}[/]", classes="row")
             for f in feats:
-                yield Static(f"{titled(f)} [dim]{titled(c.feat_source(f))} feat[/dim]", classes="row")
+                yield Static(f"{escape(titled(f))} [dim]{escape(titled(c.feat_source(f)))} feat[/dim]", classes="row")
 
         s = self.state
         if s.npcs:  # how the people in the story feel about you: the latest changes first

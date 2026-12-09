@@ -45,3 +45,10 @@ def test_a_hero_name_with_brackets_is_made_safe_on_load(tmp_path):
     s = GameState(premade(), location="Road")
     s.character.name = "Bob [d=$]"
     assert GameState.load(s.save(tmp_path / "save.json")).character.name == "Bob (d=$)"
+
+
+def test_a_negative_day_in_a_save_is_day_one(tmp_path):
+    s = GameState(premade(), location="Road")
+    d = s.to_dict()
+    d["day"] = -5
+    assert GameState.from_dict(d).day == 1
