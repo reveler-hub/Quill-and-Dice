@@ -1,3 +1,4 @@
-"""Quill & Dice: a single-player fantasy RPG in the terminal, with Claude or Gemini as the Game Master."""
+"""Quill & Dice: a single-player fantasy RPG in your browser or terminal, with Claude, Gemini, ChatGPT or a local model as
+the Game Master."""
 
 __version__ = "0.3.0"  # raise it for each release on GitHub (the tag is v + this), so copies can tell they are behind

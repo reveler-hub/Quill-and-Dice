@@ -1184,7 +1184,7 @@ class DungeonApp(App):
 
         self.push_screen(KeyPrompt(), answered)
 
-    # ── Which GM: Claude or Gemini ──────────────────────────────────────────
+    # ── Which GM: Claude, Gemini, ChatGPT or a local model ─────────────────
     def choose_gm(self, then: Callable[[], None]) -> None:
         """The first start: Claude (its usual check follows), Gemini (the key), ChatGPT (signing in) or a local model
         (its address). Then carry on with then()."""
