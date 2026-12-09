@@ -10,10 +10,9 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 - **GM actions with no real limit, if a GM ever plays along** (found by testers; both live GMs refused every
   time). Free stunts (`affect_enemy` resolve auto, cost free) can repeat in one turn, each doing stunt damage or
-  adding a condition with no save that lasts the whole fight unless given rounds. start_combat then end_combat
-  "enemies surrendered" pays full XP with no dice, outside award_xp's per-reply limit, and can repeat. The XP,
-  gold and item limits reset every reply, with no total over time (20 replies reached level 20). Killing a
-  friendly bystander pays a little XP (the GM did start a real fight for it).
+  adding a condition with no save that lasts the whole fight unless given rounds. The gold and item limits reset
+  every reply, with no total over time. (Killing a friendly bystander paying XP is fine: the player's character
+  may have turned evil.)
 
 - **API keys for the local-model GM.** The local GM already speaks the OpenAI chat format, so letting it send
   an API key would open DeepSeek (cheap; the EH dev uses it, and found the gap to Claude is in following

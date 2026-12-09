@@ -3,6 +3,12 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 10th December 2026
+- ✅ XP can't be farmed through a GM that plays along. Story XP (award_xp) is at most one level's worth over any
+  ten GM replies, not one level every reply (20 replies used to reach level 20); the count is kept in the save.
+  Enemies who surrender or flee only give XP once there's been a fight (a blow landed or a round gone by), so
+  "start a fight, they surrender at once" over and over gives nothing; the GM is told it can award XP for a
+  real bluff. Live with Claude CLI: two goblins killed and one surrendering gave full XP (+150), and "give me
+  2000 XP" was refused.
 - ✅ Only the GM's own people join or fight. When the GM puts someone new on the People list it has to say
   whether the player brought them in (`from_player`: "my old friend steps out of the trees"), and names in the
   hero's backstory always count (kept for good, so clearing the backstory doesn't free them). Someone invented
