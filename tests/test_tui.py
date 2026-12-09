@@ -419,3 +419,9 @@ def test_a_hand_edited_save_the_screen_cant_show_still_opens(saves, edit):
     assert app.return_code in (None, 0) and c.name == "Brakka Stonehide"
     assert c.conditions == ["poisoned"] and c.masteries == premade("fighter").masteries
     assert "An ordinary line" in [e["text"] for e in app.state.log]
+
+
+def test_a_ready_made_hero_named_with_brackets_gets_round_ones_at_once(saves):
+    app = DungeonApp()
+    run(app, [keys("2"), name_hero("Bob [d=$]"), keys("1")])
+    assert app.state.character.name == "Bob (d=$)"

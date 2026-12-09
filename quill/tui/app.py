@@ -499,7 +499,8 @@ class NamePrompt(ModalScreen[str | None]):
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         event.stop()
-        self.dismiss(" ".join(event.value.split())[:rules.NAME_MAX].strip() or self.default)
+        typed = event.value.replace("[", "(").replace("]", ")")  # (a name is never read as screen markup)
+        self.dismiss(" ".join(typed.split())[:rules.NAME_MAX].strip() or self.default)
 
     def on_key(self, event) -> None:
         if event.key == "escape":
