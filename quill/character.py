@@ -20,6 +20,10 @@ def _item_name(name: str) -> str:
 class Item:
     name: str
     qty: int = 1
+    note: str = ""  # what a story item the GM made up is (a map, a letter, a key), shown in /inventory
+
+
+ITEM_NOTE_MAX = 120
 
 
 @dataclass
@@ -456,7 +460,7 @@ class Character:
                 return hits[0]
         return None
 
-    def add_item(self, name: str, qty: int = 1) -> Item:
+    def add_item(self, name: str, qty: int = 1, note: str = "") -> Item:
         name = _item_name(name)  # "potion_of_healing" -> "potion of healing"
         item = next((i for i in self.inventory if i.name.lower() == name), None)
         if item:
@@ -464,6 +468,9 @@ class Character:
         else:
             item = Item(name.lower(), qty)
             self.inventory.append(item)
+        note = " ".join(str(note or "").split())[:ITEM_NOTE_MAX]
+        if note and not item.note:
+            item.note = note
         return item
 
     def remove_item(self, name: str, qty: int = 1) -> bool:
@@ -753,7 +760,8 @@ class Character:
         base, bonus = E.split_magic(item.name)
         name = item.name if bonus <= 3 else f"{base} +3"
         rare = bonus or E.kind_of(name) in ("consumable", "scroll") and base != "goodberry"  # (they wither)
-        return Item(name, max(1, min(int(item.qty), 20 if rare else 999)))
+        return Item(name, max(1, min(int(item.qty), 20 if rare else 999)),
+                    " ".join(str(item.note or "").split())[:ITEM_NOTE_MAX])
 
 
 # Skills worth having for most heroes, best first: Skilled's picks when the player didn't choose (premades, old

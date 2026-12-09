@@ -231,3 +231,18 @@ def test_the_diary_writes_a_made_up_enemy_kind_as_a_description_not_a_name():
         f.hp, f.status = 0, "dead"
     combat.end_combat(s, "victory")
     assert s.quests[0].notes[-1] == "Day 1: You fought a cudgel thug and Crow and killed them all."
+
+
+def test_a_story_item_the_gm_makes_up_keeps_its_description():
+    s = malric()
+    gm_tools.dispatch(s, Recording(), "change_inventory", {
+        "item": "Isolde's barrow maps", "qty": 1, "reason": "found in her satchel",
+        "description": "Hand-drawn maps of the barrows east of Thornwick, one marked with a red X."})
+    gm_tools.dispatch(s, Recording(), "change_inventory", {"item": "dagger", "qty": 1, "reason": "x",
+                                                           "description": "ignored: the game knows daggers"})
+    text = commands.handle(s, Recording(), "/inventory").events[0].text
+    assert "one marked with a red X" in text and "ignored" not in text
+    assert "red X" in s.summary_for_gm()
+    from quill.state import GameState as GS
+    again = GS.from_dict(s.to_dict()).character.find_item("isolde's barrow maps")
+    assert again.note.startswith("Hand-drawn maps")

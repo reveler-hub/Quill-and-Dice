@@ -313,7 +313,8 @@ class GameState:
             lines.append("People (their pronouns, and attitude toward the player): " + "; ".join(
                 f"{n.name}" + (f" ({n.pronouns})" if n.pronouns else "") + f": {n.standing}"
                 + (f" ({n.why})" if n.why else "") for n in self.npcs))
-        gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") for i in c.inventory)
+        gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") + (f" ({i.note})" if i.note else "")
+                         for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")
         slots = ", ".join(f"L{i + 1} {c.slots_left(i + 1)}/{m}" for i, m in enumerate(c.slots_max) if m)
         if slots:

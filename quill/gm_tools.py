@@ -341,6 +341,9 @@ TOOLS: list[dict] = [
                        "scrolls or magic items) and 1,000 gp at levels 1-4 (10,000 at 5-10).",
         "input_schema": {"type": "object", "properties": {
             "item": {"type": "string"}, "qty": {"type": "integer"},
+            "description": {"type": "string", "description": "For a story item the app has no rules for (a map, a "
+                                                             "letter, a key, an odd trinket): one short line on what "
+                                                             "it is, shown in the player's /inventory."},
             "gold": {"type": "number", "description": "Gold pieces to add (negative to remove). 0.1 = 1 sp."},
             "reason": {"type": "string"},
         }},
@@ -780,7 +783,7 @@ def _change_inventory(state, dice, a):
 
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
-        added = ch.add_item(item, qty)
+        added = ch.add_item(item, qty, "" if E.describe(item) else a.get("description") or "")
         if added.name == "goodberry":  # they're magic: they wither a day after they were made, like the spell's
             ch.goodberries.append([state.clock + 24 * 60, qty])
         given = state.gm_reply.setdefault("items", {})

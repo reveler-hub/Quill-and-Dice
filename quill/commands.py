@@ -820,7 +820,7 @@ def c_inventory(state, dice, arg):
     for item in ch.inventory:
         worn = item.name in (ch.weapon, ch.armor) or (item.name == "shield" and ch.shield)
         name = titled(item.name) + (f" ×{item.qty}" if item.qty > 1 else "")
-        rows.append((name, " (equipped)" if worn else "", E.describe(item.name)))
+        rows.append((name, " (equipped)" if worn else "", E.describe(item.name) or item.note))
     width = max((len(n) + len(w) for n, w, _ in rows), default=0)
     for name, worn, note in rows:
         pad = " " * (width - len(name) - len(worn))
