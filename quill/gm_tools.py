@@ -344,7 +344,9 @@ TOOLS: list[dict] = [
                        "New armor or weapons are "
                        "worn automatically if nothing is in that slot; otherwise use equip_item. "
                        "Magic gear: 'name +1' (up to +3). One call gives at most 20 of an item (3 potions, "
-                       "scrolls or magic items) and 1,000 gp at levels 1-4 (10,000 at 5-10).",
+                       "scrolls or magic items) and 1,000 gp at levels 1-4 (10,000 at 5-10). Over any ten of your "
+                       "replies, treasure found is at most twice that gold and 6 potions, scrolls and magic items "
+                       "(bought ones, paid for in the same call, don't count).",
         "input_schema": {"type": "object", "properties": {
             "item": {"type": "string"}, "qty": {"type": "integer"},
             "description": {"type": "string", "description": "For a story item the app has no rules for (a map, a "
@@ -764,7 +766,18 @@ def _stated_value(item: str) -> float:
     return worth
 
 
-XP_WINDOW = 10  # award_xp gives at most one level's worth over this many GM replies
+# Limits over several replies, not just one, so asking again every turn doesn't pay: over any REPLY_WINDOW GM
+# replies, award_xp gives at most one level's worth, gold found at most GOLD_WINDOW times one reply's limit, and
+# potions, scrolls and magic items found at most 2 x MAGIC_ITEM_CAP. Bought ones (MAGIC_PRICE_MIN gp or more
+# each, paid in the same call) don't count as found.
+REPLY_WINDOW, GOLD_WINDOW, MAGIC_PRICE_MIN = 10, 2, 25
+
+
+def _found_lately(state) -> tuple[float, int]:
+    """Gold (gp, with the worth of gems and the like) and magic items found in the latest REPLY_WINDOW replies."""
+    recent = [e for e in state.treasure if e[0] > state.replies - REPLY_WINDOW]
+    state.treasure = recent
+    return sum(e[1] for e in recent), sum(int(e[2]) for e in recent)
 
 
 def new_reply(state: GameState) -> None:
@@ -796,6 +809,16 @@ def _change_inventory(state, dice, a):
         if magic and state.gm_reply.get("magic", 0) + qty > 2 * MAGIC_ITEM_CAP:
             return [error(f"At most {2 * MAGIC_ITEM_CAP} potions, scrolls and magic items in one reply. Save the "
                           "rest for later treasure.")]
+        bought = gold < 0 and -gold >= MAGIC_PRICE_MIN * qty
+        found_gp, found_magic = _found_lately(state)
+        if magic and not bought and found_magic + qty > 2 * MAGIC_ITEM_CAP:
+            return [error(f"At most {2 * MAGIC_ITEM_CAP} potions, scrolls and magic items found in any "
+                          f"{REPLY_WINDOW} replies ({found_magic} found lately). Save the rest for later treasure; "
+                          "buying them in a shop (with the gold paid in the same call) is fine.")]
+        if worth and not bought and found_gp + worth > GOLD_WINDOW * _tier_cap(GOLD_CAP, ch.level):
+            return [error(f"That's more treasure than a level {ch.level} hero finds in {REPLY_WINDOW} replies "
+                          f"({found_gp:,g} gp found lately, at most {GOLD_WINDOW * _tier_cap(GOLD_CAP, ch.level):,}"
+                          "). Save it for later.")]
     elif item and qty < 0:
         found = ch.find_item(item)
         if not found or found.qty < -qty:
@@ -805,9 +828,16 @@ def _change_inventory(state, dice, a):
         if gold > 0 and state.gm_reply.get("gold", 0) + gold > cap:
             return [error(f"At most {cap:,} gp in one reply for a level {ch.level} hero. Treasure should fit the "
                           "adventure.")]
+        found_gp = _found_lately(state)[0]
+        if gold > 0 and found_gp + gold > GOLD_WINDOW * cap:
+            return [error(f"At most {GOLD_WINDOW * cap:,} gp found in any {REPLY_WINDOW} replies for a level "
+                          f"{ch.level} hero ({found_gp:,g} found lately). Treasure should fit the adventure: save "
+                          "the rest for later.")]
         if ch.copper + round(gold * 100) < 0:
             return [error(f"Player only has {ch.gold_str}: nothing was changed.")]
 
+    magic_now = bool(item and qty > 0 and (E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1])) * qty
+    bought_now = gold < 0 and -gold >= MAGIC_PRICE_MIN * max(qty, 1)
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
         added = ch.add_item(item, qty, "" if E.describe(item) else a.get("description") or "")
@@ -834,6 +864,10 @@ def _change_inventory(state, dice, a):
         wearing = f" (wearing {ch.armor})" if ch.armor else " (no armor)"
         change = f"AC {before} → [b]{ch.ac}[/b]" if ch.ac != before else f"AC stays {ch.ac}"
         events.append(info(f"🛡 {change}{wearing}", f"PC AC now {ch.ac}{wearing}"))
+    found = (max(gold, 0) + (0 if not item or qty <= 0 or bought_now else _stated_value(item) * qty),
+             magic_now if item and qty > 0 and not bought_now else 0)
+    if found[0] or found[1]:
+        state.treasure.append([state.replies, found[0], found[1]])
     if gold:
         cp = round(gold * 100)
         ch.copper += cp
@@ -847,13 +881,13 @@ def _change_inventory(state, dice, a):
 def _award_xp(state, dice, a):
     ch, amount = state.character, int(a["amount"])
     nxt = rules.xp_for_next(ch.level)
-    # one level's worth over any XP_WINDOW replies (this one too), judged at the level the reply started at, so
+    # one level's worth over any REPLY_WINDOW replies (this one too), judged at the level the reply started at, so
     # asking for XP turn after turn can't race the hero up the levels. (Fights give their own XP besides.)
     cap = state.gm_reply.setdefault("xp_cap", nxt - rules.XP_THRESHOLDS[ch.level - 1] if nxt else 0)
-    recent = [[r, n] for r, n in state.xp_awards if r > state.replies - XP_WINDOW]
+    recent = [[r, n] for r, n in state.xp_awards if r > state.replies - REPLY_WINDOW]
     had = sum(n for _, n in recent)
     if had + amount > cap:
-        return [error(f"At most {cap:,} XP from award_xp in any {XP_WINDOW} replies (one level's worth for this "
+        return [error(f"At most {cap:,} XP from award_xp in any {REPLY_WINDOW} replies (one level's worth for this "
                       f"hero)" + (f", and {had:,} was given in the latest ones." if had else ".") if cap else
                       "The hero is level 20: there's no more XP to earn.")]
     state.xp_awards = recent + [[state.replies, amount]]

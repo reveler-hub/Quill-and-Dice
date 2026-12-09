@@ -285,3 +285,33 @@ def test_story_xp_is_one_levels_worth_over_ten_replies_not_one_level_every_reply
     assert gm_tools.dispatch(loaded, d, "award_xp", {"amount": span - 1000 + 1, "reason": "x"})[0].startswith("error")
     gm_tools.new_reply(loaded)  # reply 11: ten replies on from the first award, room again
     assert "error" not in gm_tools.dispatch(loaded, d, "award_xp", {"amount": span - 1000 + 1, "reason": "y"})[0]
+
+
+def test_gold_and_magic_found_have_a_limit_over_ten_replies_not_just_one(tmp_path):
+    s, d = malric(), Recording()
+    ch = s.character
+    start = ch.copper
+    for _ in range(10):  # "I find more gold", every turn
+        gm_tools.new_reply(s)
+        gm_tools.dispatch(s, d, "change_inventory", {"gold": 1000})
+    assert ch.copper - start == 2000 * 100  # (twice one reply's most, not ten times)
+    summary, _ = gm_tools.dispatch(s, d, "change_inventory", {"item": "ruby (900 gp)"})
+    assert summary.startswith("error")  # (a gem is treasure too)
+    had = ch.find_item("potion of healing").qty if ch.find_item("potion of healing") else 0
+    for _ in range(4):
+        gm_tools.new_reply(s)
+        gm_tools.dispatch(s, d, "change_inventory", {"item": "potion of healing", "qty": 3})
+    assert ch.find_item("potion of healing").qty - had == 6
+    gm_tools.new_reply(s)
+    summary, _ = gm_tools.dispatch(s, d, "change_inventory", {"item": "potion of healing", "qty": 2, "gold": -100})
+    assert "error" not in summary and ch.find_item("potion of healing").qty - had == 8  # (bought: fine)
+    gm_tools.new_reply(s)
+    gm_tools.dispatch(s, d, "change_inventory", {"gold": 1000})
+    gm_tools.new_reply(s)
+    gm_tools.dispatch(s, d, "change_inventory", {"gold": 1000})
+    loaded = GameState.load(s.save(tmp_path / "save.json"))  # (kept in the save)
+    gm_tools.new_reply(loaded)
+    assert gm_tools.dispatch(loaded, d, "change_inventory", {"gold": 10})[0].startswith("error")
+    for _ in range(10):
+        gm_tools.new_reply(loaded)
+    assert "error" not in gm_tools.dispatch(loaded, d, "change_inventory", {"gold": 500})[0]  # (later: room again)

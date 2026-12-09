@@ -174,7 +174,8 @@ class GameState:
     # comes back doesn't return fully healed or get Prayer of Healing again.
     former_companions: dict = field(default_factory=dict)
     replies: int = 0  # how many replies the GM has started, for limits over several replies
-    xp_awards: list = field(default_factory=list)  # recent award_xp, as [reply, amount] (see gm_tools.XP_WINDOW)
+    xp_awards: list = field(default_factory=list)  # recent award_xp, as [reply, amount] (see gm_tools.REPLY_WINDOW)
+    treasure: list = field(default_factory=list)  # recent gold and magic found, as [reply, gp, magic items]
 
     # ── Time ────────────────────────────────────────────────────────────────
     @property
@@ -346,6 +347,7 @@ class GameState:
             "chatgpt_history": self.chatgpt_history,
             "last_long_rest": self.last_long_rest, "cover": self.cover,
             "former_companions": self.former_companions, "replies": self.replies, "xp_awards": self.xp_awards,
+            "treasure": self.treasure,
         }
 
     @classmethod
@@ -377,6 +379,8 @@ class GameState:
             replies=max(0, int(d.get("replies") or 0)),
             xp_awards=[[int(r), int(n)] for r, n in (e for e in d.get("xp_awards") or [] if isinstance(e, list)
                                                      and len(e) == 2 and all(isinstance(x, int) for x in e))],
+            treasure=[e for e in d.get("treasure") or [] if isinstance(e, list) and len(e) == 3
+                      and all(isinstance(x, int | float) and not isinstance(x, bool) for x in e)],
         )
         for entry in st.log:  # older saves have emoji the game no longer uses (NEWER_EMOJI)
             if isinstance(entry, dict) and isinstance(entry.get("text"), str):
