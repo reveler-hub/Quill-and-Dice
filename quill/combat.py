@@ -243,8 +243,12 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         for e in enc.enemies():
             if e.status == "active" and e.hp > 0:
                 e.status = ending
-    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "knocked out", "surrendered"))
-    if ending:
+    # Giving up or running is only worth XP once there's been a fight: a blow landed or a round gone by. Ended
+    # before anyone acted ("they surrender at once"), it's a story ending, worth whatever XP the GM awards for it.
+    fought = enc.round > 1 or any(e.hp < e.hp_max for e in enc.enemies())
+    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "knocked out")
+             or (e.status == "surrendered" and fought))
+    if ending and fought:
         # Driving enemies off is worth half their XP; a surrender counts in full, as above.
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
     state.encounter = None
@@ -289,6 +293,9 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     elif enc.thrown:
         events.append(info(f"[dim]Your thrown weapons ({', '.join(enc.thrown)}) are left where they fell.[/dim]",
                            f"PC's thrown weapons left on the battlefield: {', '.join(enc.thrown)}"))
+    if ending and not fought and any(e.status in ("surrendered", "fled") for e in enc.enemies()):
+        events.append(info("", "No fight XP: the enemies gave up before any blow or round was fought. Award XP "
+                               "with award_xp if the player earned it (a clever bluff, a real threat)."))
     if award_xp and xp and outcome not in ("player_fled", "player_down"):
         cap = 2 * state.fight_budget()[0][2]  # a fight is worth at most twice the High budget
         if xp > cap:

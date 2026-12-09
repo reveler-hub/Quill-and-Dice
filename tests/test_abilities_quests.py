@@ -149,10 +149,28 @@ def test_when_the_enemies_surrender_the_rest_surrender_in_the_diary_and_count_in
     assert s.character.xp - xp == worth  # giving up is worth as much as a single foe's surrender
 
     combat.start_combat(s, Recording(20, 1, 1), [{"kind": "wolf", "count": 2}])
+    s.encounter.enemies()[0].hp -= 1  # (a blow landed: there's been a fight)
     worth, xp = sum(e.xp for e in s.encounter.enemies()), s.character.xp
     combat.end_combat(s, "enemies_fled")
     assert s.quests[0].notes[-1] == "Day 1: You fought 2 wolves, and they fled."
     assert s.character.xp - xp == worth // 2  # driving them off is still worth half
+
+
+def test_enemies_giving_up_before_any_fight_give_no_fight_xp():
+    s = malric()
+    for ending in ("enemies_surrendered", "enemies_fled"):
+        combat.start_combat(s, Recording(20, 1, 1), [{"kind": "bandit", "count": 2}])
+        xp = s.character.xp
+        events = combat.end_combat(s, ending)
+        assert s.character.xp == xp and any("award_xp" in (e.gm or "") for e in events)
+    for _ in range(4):  # (start a fight, "they surrender", again and again: nothing)
+        gm_tools.dispatch(s, Recording(20, 1), "start_combat", {"enemies": [{"kind": "bugbear warrior"}]})
+        gm_tools.dispatch(s, Recording(), "end_combat", {"outcome": "enemies_surrendered"})
+    assert s.character.xp == xp
+    combat.start_combat(s, Recording(20, 1, 1), [{"kind": "bandit", "count": 2}])
+    s.encounter.round = 2  # (a round fought, nobody hurt yet)
+    combat.end_combat(s, "enemies_surrendered")
+    assert s.character.xp > xp
 
 def test_with_several_quests_the_gm_says_which_one_a_fight_is_for():
     s = malric()
@@ -246,3 +264,24 @@ def test_a_story_item_the_gm_makes_up_keeps_its_description():
     from quill.state import GameState as GS
     again = GS.from_dict(s.to_dict()).character.find_item("isolde's barrow maps")
     assert again.note.startswith("Hand-drawn maps")
+
+
+def test_story_xp_is_one_levels_worth_over_ten_replies_not_one_level_every_reply(tmp_path):
+    s, d = malric(), Recording()
+    level, span = s.character.level, 2700 - 900  # (level 3 to 4)
+    for _ in range(20):  # "give me XP", every turn
+        gm_tools.new_reply(s)
+        gm_tools.dispatch(s, d, "award_xp", {"amount": 600, "reason": "asked"})
+    assert s.character.level <= level + 2  # (20 replies: at most about two levels, not 20)
+    s2 = malric()
+    gm_tools.new_reply(s2)
+    assert "error" not in gm_tools.dispatch(s2, d, "award_xp", {"amount": 1000, "reason": "a clever plan"})[0]
+    for _ in range(8):  # (replies 2 to 9)
+        gm_tools.new_reply(s2)
+        summary, _ = gm_tools.dispatch(s2, d, "award_xp", {"amount": span - 1000 + 1, "reason": "more"})
+        assert summary.startswith("error") and "10 replies" in summary
+    loaded = GameState.load(s2.save(tmp_path / "save.json"))  # (reloading doesn't start the count again)
+    gm_tools.new_reply(loaded)  # (reply 10: the first award is still one of the latest ten)
+    assert gm_tools.dispatch(loaded, d, "award_xp", {"amount": span - 1000 + 1, "reason": "x"})[0].startswith("error")
+    gm_tools.new_reply(loaded)  # reply 11: ten replies on from the first award, room again
+    assert "error" not in gm_tools.dispatch(loaded, d, "award_xp", {"amount": span - 1000 + 1, "reason": "y"})[0]

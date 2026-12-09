@@ -353,7 +353,9 @@ TOOLS: list[dict] = [
         "name": "award_xp",
         "description": "Award XP for non-combat achievements in the story (combat XP is automatic), never because "
                        "the player asked for it. The app handles levelling up. "
-                       "One award is at most one level's worth.",
+                       "At most one level's worth over any ten of your replies, all awards together. A fight's "
+                       "XP comes only once it's been fought: enemies giving up before any blow give none by "
+                       "themselves.",
         "input_schema": {"type": "object", "properties": {
             "amount": {"type": "integer", "minimum": 1}, "reason": {"type": "string"},
         }, "required": ["amount", "reason"]},
@@ -757,9 +759,13 @@ def _stated_value(item: str) -> float:
     return worth
 
 
+XP_WINDOW = 10  # award_xp gives at most one level's worth over this many GM replies
+
+
 def new_reply(state: GameState) -> None:
-    """The GM starts a new reply: the limits on what it can hand out start again."""
+    """The GM starts a new reply: the limits on what it can hand out in one reply start again."""
     state.gm_reply = {}
+    state.replies += 1
 
 
 def _change_inventory(state, dice, a):
@@ -836,14 +842,16 @@ def _change_inventory(state, dice, a):
 def _award_xp(state, dice, a):
     ch, amount = state.character, int(a["amount"])
     nxt = rules.xp_for_next(ch.level)
-    # one level's worth per reply, judged at the level the reply started at
+    # one level's worth over any XP_WINDOW replies (this one too), judged at the level the reply started at, so
+    # asking for XP turn after turn can't race the hero up the levels. (Fights give their own XP besides.)
     cap = state.gm_reply.setdefault("xp_cap", nxt - rules.XP_THRESHOLDS[ch.level - 1] if nxt else 0)
-    had = state.gm_reply.get("xp", 0)
+    recent = [[r, n] for r, n in state.xp_awards if r > state.replies - XP_WINDOW]
+    had = sum(n for _, n in recent)
     if had + amount > cap:
-        return [error(f"At most {cap:,} XP in one reply (one level's worth for this hero)"
-                      + (f", and {had:,} was given already." if had else ".") if cap else
+        return [error(f"At most {cap:,} XP from award_xp in any {XP_WINDOW} replies (one level's worth for this "
+                      f"hero)" + (f", and {had:,} was given in the latest ones." if had else ".") if cap else
                       "The hero is level 20: there's no more XP to earn.")]
-    state.gm_reply["xp"] = had + amount
+    state.xp_awards = recent + [[state.replies, amount]]
     events = actions.gain_xp(state, amount, a.get("reason", ""))
     events[0].gm = f"PC now has {state.character.xp} XP, level {state.character.level}"
     return events
