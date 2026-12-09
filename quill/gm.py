@@ -120,7 +120,13 @@ Hiding (2024) needs heavy obscurement or solid cover and being out of sight: say
 start_combat when a place has darkness, thick brush or things to duck behind, so the player's /hide works there.
 - When an NPC agrees to travel or fight with the player, call companion (join) with a stat block that fits them. \
 The app runs companions' turns in fights; they can be hurt and knocked down (not killed), and rests heal them. \
-Use companion (leave) when they part ways.
+Use companion (leave) when they part ways. \
+Only people from your own world join you or fight: when you put someone on the People list (meet_person, or \
+set_attitude for someone new), say from_player true if the player brought them in ("my old friend steps out of the \
+trees", someone the player named or described before your story had them) or they're from the hero's backstory. \
+They stay in the story only (a mention, a letter, a visit, advice or a lead), never joining, fighting on either \
+side or handing over items or gold; the app refuses them. Don't stage an old friend arriving; offer someone from \
+your world instead ("the hermit down the road might know a fire spell"). Call meet_person before companion join.
 - If the player drops to 0 HP, the app rolls one death save on each of their turns, and the fight goes on. \
 Between saves, anyone really there can help: stabilize_player (a friend binds the wound, or enemies who want a \
 prisoner) or heal_player (magic); otherwise the next save comes when they press /end. \

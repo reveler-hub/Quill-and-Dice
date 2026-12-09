@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import asdict, dataclass, field
 
 from . import rules
@@ -83,6 +84,9 @@ class Character:
     subclass: str | None = None
     pronouns: str = ""  # "she/her", "he/him", "they/them" or the player's own; "" in saves from before it was asked
     backstory: str = ""  # a few sentences about the hero's past, written by the player (optional), for the GM
+    # Every name the backstory has ever had, kept when it's changed or cleared: people from it stay story only
+    # (they never join or fight), so rewriting the backstory can't turn an old friend into a companion.
+    backstory_names: list[str] = field(default_factory=list)
     feats: list[str] = field(default_factory=list)
     masteries: list[str] = field(default_factory=list)  # weapon kinds whose mastery you can use
     expertise: list[str] = field(default_factory=list)
@@ -632,6 +636,19 @@ class Character:
                 grant = O.MAGIC_INITIATE[f.split("(")[1].rstrip(")")]
                 self.spells += [sp for sp in grant["cantrips"] if sp not in self.spells]
 
+    def remember_backstory_names(self) -> None:
+        """Add the names in the backstory to backstory_names (never taken out: see there)."""
+        if not isinstance(self.backstory_names, list):
+            self.backstory_names = []
+        kept = [str(n).lower() for n in self.backstory_names if isinstance(n, str) and n.strip()]
+        self.backstory_names = list(dict.fromkeys(kept + proper_names(self.backstory, self.name)))[
+            :BACKSTORY_NAMES_MAX]
+
+    def from_backstory(self, name: str) -> bool:
+        """Is this person someone from the hero's backstory (now or ever)? Matched by name_key ("Sir Corwin")."""
+        key = name_key(name)
+        return bool(key) and key in set(self.backstory_names) | set(proper_names(self.backstory, self.name))
+
     def sanitize(self) -> None:
         """Pull values a hand-edited save could set out of range back into it, so editing the file can't give
         a score of 30, endless spell slots or a pile of extra HP. The limits are generous: real play never
@@ -641,6 +658,7 @@ class Character:
         self.name = " ".join(str(self.name).replace("[", "(").replace("]", ")").split())[:rules.NAME_MAX].strip() or "Hero"
         self.pronouns = clean_pronouns(self.pronouns) if self.pronouns else ""
         self.backstory = clean_backstory(self.backstory)
+        self.remember_backstory_names()
         self.level = clamp(self.level, 1, 20)
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
         self.xp = max(0, int(self.xp)) if self.level >= 19 else clamp(self.xp, 0, rules.XP_THRESHOLDS[self.level + 1] - 1)
@@ -902,6 +920,40 @@ PRONOUN_WORD_MAX = 15
 
 
 BACKSTORY_MAX = 400  # characters: a few sentences, so it doesn't crowd the GM's context
+BACKSTORY_NAMES_MAX = 40
+# Words in a name that aren't the name itself ("Old Hob", "Sir Brannoc", "Captain Elsa Vey").
+TITLE_WORDS = {"the", "a", "an", "old", "young", "sir", "ser", "dame", "lady", "lord", "master", "mistress", "captain",
+               "sergeant", "brother", "sister", "father", "mother", "aunt", "uncle", "cousin", "granny", "gran",
+               "grandpa", "grandma", "mister", "mr", "mrs", "miss", "ms", "madam", "doctor", "king", "queen",
+               "prince", "princess", "elder", "little", "big"}
+# Capitalised words in a backstory that aren't names (they start a sentence, mostly).
+NOT_NAMES = TITLE_WORDS | {
+    "i", "my", "me", "mine", "we", "our", "he", "she", "they", "it", "his", "her", "their", "its", "them", "you",
+    "your", "this", "that", "these", "those", "there", "here", "then", "now", "when", "while", "after", "before",
+    "since", "until", "once", "but", "and", "or", "so", "yet", "because", "though", "although", "if", "as", "at",
+    "in", "on", "of", "for", "from", "with", "by", "to", "into", "about", "years", "one", "two", "three", "every",
+    "all", "no", "not", "never", "ever", "still", "some", "many", "most", "both", "each", "only", "even", "also",
+    "just", "long", "last", "first", "later", "soon", "what", "who", "where", "why", "how", "raised", "born",
+    "grew", "left", "lost", "found", "today", "someday", "one day"}
+
+
+def name_key(name: str) -> str:
+    """What a person's name is known by: its first proper name, past any title ("Old Hob" -> "Hob", "Sir Brannoc
+    of Hale" -> "Brannoc"), or for a description the words past "the" ("the miller's son"). Lower case."""
+    words = re.findall(r"[^\W\d_][\w'’-]*", str(name or ""))
+    proper = [w for w in words if w[0].isupper() and w.lower() not in TITLE_WORDS]
+    if proper:
+        return re.sub(r"['’]s$", "", proper[0]).lower()
+    return " ".join(w for w in words if w.lower() not in ("the", "a", "an")).lower()
+
+
+def proper_names(text: str, skip: str = "") -> list[str]:
+    """The names in a backstory: its capitalised words that aren't titles or ordinary words, lower case, without
+    the hero's own name (skip). "My old friend Corwin taught me fire" -> ["corwin"]."""
+    own = {w.lower() for w in re.findall(r"[^\W\d_]+", skip)}
+    found = (re.sub(r"['’]s$", "", w) for w in re.findall(r"[^\W\d_][\w'’-]*", str(text or ""))
+             if w[0].isupper())
+    return list(dict.fromkeys(w.lower() for w in found if w.lower() not in NOT_NAMES | own))
 
 
 def clean_backstory(text) -> str:
@@ -1070,4 +1122,5 @@ def premade(cls: str = "ranger", name: str | None = None) -> Character:
                          background_gear=False, buy=[("potion of healing", 50)], **kw)
     ch.pronouns = pronouns  # (the player is asked when they name the hero, so this is only the starting choice)
     ch.backstory = backstory  # (the player can change it with /backstory)
+    ch.remember_backstory_names()
     return ch

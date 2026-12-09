@@ -3,13 +3,14 @@
 from quill import actions, combat, commands, gm_tools
 from quill.character import premade
 from quill.dice import Dice
-from quill.state import GameState
+from quill.state import NPC, GameState
 from tests.test_engine import Scripted, game
 
 
 def with_bram(*faces, hero=None):
     s = GameState(hero or premade(), location="Road")
     d = Dice(Scripted(list(faces)))
+    s.npcs.append(NPC("Bram Holloway"))  # (met first: only people on the list join)
     gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Bram Holloway", "kind": "tough"})
     return s, d
 
@@ -101,6 +102,7 @@ def test_gm_can_dismiss_and_heal_companions():
     gm_tools.dispatch(s, d, "companion", {"action": "leave", "name": "Bram"})
     assert s.companions == [] and "Companions" not in s.summary_for_gm()
     s2, d2 = game(20, 1)
+    s2.npcs.append(NPC("Nessa"))  # (met first: only people on the list join)
     _, events = gm_tools.dispatch(s2, d2, "companion", {"action": "join", "name": "Nessa", "kind": "dragon"})
     assert events[0].kind == "error" and s2.companions == []
 

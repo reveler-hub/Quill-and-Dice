@@ -122,6 +122,9 @@ class NPC:
     pronouns: str = ""  # "she/her", "it/its"...: given by the GM, or rolled by the game (meet_person); "" if unknown
     betrayed: bool = False  # the player betrayed them (the GM's call, set_attitude): never Friendly again
     dead: bool = False  # killed in a fight with the player (they were the enemy's person): they stay dead
+    # The player brought them into the story (the GM says so when it adds them: "my old friend steps out of the
+    # trees"), or they're from the hero's backstory: story only, they never join or fight. Never cleared.
+    player_named: bool = False
 
     @property
     def standing(self) -> str:

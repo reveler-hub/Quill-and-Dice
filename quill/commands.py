@@ -936,6 +936,7 @@ def c_backstory(state, dice, arg):
         ch.backstory = ""
         return Outcome([info(f"{escape(ch.name)}'s backstory is gone. The GM won't bring it up from here on.")])
     ch.backstory = clean_backstory(text)
+    ch.remember_backstory_names()
     cut = " (cut to fit: a backstory is a few sentences)" if len(" ".join(text.split())) > BACKSTORY_MAX else ""
     return Outcome([info(f"📜 {escape(ch.name)}'s backstory is set{cut}: {escape(ch.backstory)}\n"
                          "[dim]The GM weaves it into the story from here on.[/dim]")])

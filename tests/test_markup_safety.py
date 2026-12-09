@@ -7,7 +7,7 @@ from quill import gm_tools
 from quill.character import premade
 from quill.dice import Dice
 from quill.events import unbracketed
-from quill.state import GameState
+from quill.state import NPC, GameState
 from quill.tui.app import safe_markup
 
 
@@ -34,11 +34,12 @@ def test_unbracketed_reaches_into_lists_and_dicts():
 def test_names_and_titles_from_the_gm_never_carry_markup():
     s, d = GameState(premade(), location="Road"), Dice()
     gm_tools.dispatch(s, d, "update_quest", {"title": "Bounty [gold=$100]", "status": "active"})
+    s.npcs.append(NPC("[@click=app.quit]Brannoc[/]"))  # (met first: only people on the list join)
     gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "[@click=app.quit]Brannoc[/]", "kind": "tough"})
-    gm_tools.dispatch(s, d, "meet_person", {"name": "Ash [x=$y]", "pronouns": "they/them", "already_described": True})
+    gm_tools.dispatch(s, d, "meet_person", {"from_player": False, "name": "Ash [x=$y]", "pronouns": "they/them", "already_described": True})
     assert s.quests[0].title == "Bounty (gold=$100)"
     assert s.companions[0].name == "(@click=app.quit)Brannoc(/)"
-    assert s.npcs[0].name == "Ash (x=$y)"
+    assert s.npcs[-1].name == "Ash (x=$y)"
 
 
 def test_a_hero_name_with_brackets_is_made_safe_on_load(tmp_path):

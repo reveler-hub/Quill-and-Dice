@@ -59,7 +59,7 @@ def test_someone_killed_in_the_fight_stays_dead():
     assert "Hilde (she/her): dead" in s.summary_for_gm()
     assert "Hilde (she/her)  ☠ Dead" in plain(s, "/people")
     s.encounter = None
-    gm, _ = gm_tools.dispatch(s, d, "set_attitude", {"name": "Hilde", "attitude": "friendly", "why": "she's back"})
+    gm, _ = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Hilde", "attitude": "friendly", "why": "she's back"})
     assert gm.startswith("error") and "dead" in gm
     gm, _ = gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "zombie", "person": "Hilde"}]})
     assert gm.startswith("error") and "dead" in gm
@@ -69,15 +69,15 @@ def test_someone_killed_in_the_fight_stays_dead():
 
 def test_a_betrayal_is_kept_for_good():
     s, d = game(NPC("Mara", "friendly", "you saved her brother", "she/her"))
-    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "hostile",
+    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "hostile",
                                                           "why": "you told the guards where she hid",
                                                           "betrayed": True})
     assert s.npcs[0].betrayed and "💔 Mara will never trust you again." in shown(events)
     assert "Mara (she/her): hostile, betrayed (you told the guards where she hid)" in s.summary_for_gm()
     assert "Hostile  💔 Betrayed" in plain(s, "/people")
-    gm, _ = gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you said sorry"})
+    gm, _ = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "friendly", "why": "you said sorry"})
     assert gm.startswith("error") and "never Friendly again" in gm and s.npcs[0].attitude == "hostile"
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "indifferent", "why": "you freed her",
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "indifferent", "why": "you freed her",
                                              "betrayed": False})  # (it can't be taken back)
     assert (s.npcs[0].attitude, s.npcs[0].betrayed) == ("indifferent", True)
 

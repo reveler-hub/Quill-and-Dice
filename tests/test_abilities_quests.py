@@ -115,7 +115,7 @@ def test_spells_points_to_features():
 def test_how_a_fight_ends_goes_in_the_quest_diary():
     s = malric()
     s.quests.append(Quest("The Silent Bells"))
-    gm_tools.dispatch(s, Recording(), "meet_person", {"name": "Rowan", "pronouns": "they/them",
+    gm_tools.dispatch(s, Recording(), "meet_person", {"from_player": False, "name": "Rowan", "pronouns": "they/them",
                                                       "already_described": True})
     d = Recording(20, 1)
     gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "bandit", "name": "Rowan", "person": "Rowan"}]})
@@ -187,7 +187,7 @@ def test_skilled_gives_three_skills_and_magic_initiate_two_cantrips():
 def test_spare_knocks_foes_out_and_the_diary_and_people_list_say_so():
     s = malric()
     s.quests.append(Quest("The Silent Bells"))
-    gm_tools.dispatch(s, Recording(), "meet_person", {"name": "Crow", "pronouns": "he/him", "already_described": True})
+    gm_tools.dispatch(s, Recording(), "meet_person", {"from_player": False, "name": "Crow", "pronouns": "he/him", "already_described": True})
     combat.start_combat(s, Recording(20, 1), [{"kind": "bandit", "name": "Crow", "person": "Crow"}])
     assert "knock them out" in commands.handle(s, Recording(), "/spare").events[0].text
     crow = s.encounter.find("crow")
@@ -212,7 +212,7 @@ def test_spare_knocks_foes_out_and_the_diary_and_people_list_say_so():
 
 def test_fighting_someone_you_met_uses_their_pronoun_and_a_late_end_combat_stays_quiet():
     s = malric()
-    gm_tools.dispatch(s, Recording(), "meet_person", {"name": "Isolde", "pronouns": "she/her",
+    gm_tools.dispatch(s, Recording(), "meet_person", {"from_player": False, "name": "Isolde", "pronouns": "she/her",
                                                       "already_described": True})
     gm_tools.dispatch(s, Recording(20, 1), "start_combat", {"enemies": [{"kind": "bandit", "name": "Isolde",
                                                                           "person": "Isolde"}]})

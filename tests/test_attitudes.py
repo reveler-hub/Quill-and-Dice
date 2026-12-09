@@ -16,11 +16,11 @@ def game(*faces):
 
 def test_the_gm_records_an_attitude_and_changes_it_when_the_player_gives_reason():
     s, d = game()
-    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly",
+    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "friendly",
                                                          "why": "you found her brother"})
     assert "Mara[/b] feels" in texts(events) and "Friendly" in texts(events) and "You found her brother" in texts(events)
     assert "friendly" in gm
-    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "mara", "attitude": "hostile",
+    gm, events = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "mara", "attitude": "hostile",
                                                          "why": "you sold her map"})
     assert "now feels" in texts(events) and "Hostile" in texts(events) and "was friendly" in gm
     assert [(n.name, n.attitude, n.why) for n in s.npcs] == [("Mara", "hostile", "you sold her map")]
@@ -30,24 +30,24 @@ def test_the_gm_records_an_attitude_and_changes_it_when_the_player_gives_reason(
 def test_the_same_attitude_again_just_updates_the_reason_and_the_latest_change_comes_last():
     s, d = game()
     for name in ("Mara", "the ferryman"):
-        gm_tools.dispatch(s, d, "set_attitude", {"name": name, "attitude": "friendly", "why": "a kind word"})
-    _, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "Ferryman", "attitude": "friendly",
+        gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": name, "attitude": "friendly", "why": "a kind word"})
+    _, events = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Ferryman", "attitude": "friendly",
                                                         "why": "you paid double"})
     assert "still Friendly" in texts(events)
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "again"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "friendly", "why": "again"})
     assert [n.name for n in s.npcs] == ["the ferryman", "Mara"]
     assert s.npcs[0].why == "you paid double"
 
 
 def test_a_bad_attitude_is_refused():
     s, d = game()
-    gm, _ = gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "smitten", "why": "x"})
+    gm, _ = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "smitten", "why": "x"})
     assert gm.startswith("error") and not s.npcs
 
 
 def test_attitudes_are_saved_and_a_hand_edited_bad_one_is_left_out(tmp_path):
     s, d = game()
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "friendly", "why": "you found her brother"})
     saved = s.to_dict()
     saved["npcs"].append({"name": "Odd", "attitude": "smitten", "why": ""})
     back = GameState.from_dict(saved)
@@ -56,8 +56,8 @@ def test_attitudes_are_saved_and_a_hand_edited_bad_one_is_left_out(tmp_path):
 
 def test_a_friendly_npc_gives_advantage_and_a_hostile_one_disadvantage_on_checks_to_influence_them():
     s, d = game()
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Captain Holt", "attitude": "hostile", "why": "you lied"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Captain Holt", "attitude": "hostile", "why": "you lied"})
     gm, events = gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "persuasion", "dc": 15,
                                                          "reason": "ask Mara for the key", "npc": "Mara"})
     assert s.pending_roll["adv"] == 1 and "Mara is Friendly: Advantage" in texts(events) and "Advantage" in gm
@@ -68,7 +68,7 @@ def test_a_friendly_npc_gives_advantage_and_a_hostile_one_disadvantage_on_checks
 
 def test_attitude_and_the_gms_own_advantage_cancel_out_and_other_checks_are_untouched():
     s, d = game()
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Holt", "attitude": "hostile", "why": "you lied"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Holt", "attitude": "hostile", "why": "you lied"})
     _, events = gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "intimidation", "dc": 15,
                                                         "reason": "scare him", "npc": "Holt",
                                                         "advantage": "advantage"})
@@ -83,7 +83,7 @@ def test_attitude_and_the_gms_own_advantage_cancel_out_and_other_checks_are_unto
 
 def test_the_roll_itself_uses_the_attitude():
     s, d = game(4, 17)  # two d20s: Advantage keeps the 17
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "friendly", "why": "you found her brother"})
     gm_tools.dispatch(s, d, "request_roll", {"kind": "check", "stat": "persuasion", "dc": 15, "reason": "the key",
                                              "npc": "Mara"})
     out = texts(commands.handle(s, d, "/check").events)
@@ -93,15 +93,15 @@ def test_the_roll_itself_uses_the_attitude():
 def test_people_lists_everyone_with_why_newest_first():
     s, d = game()
     assert "haven't got to know anyone" in texts(commands.handle(s, d, "/people").events)
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Mara", "attitude": "friendly", "why": "you found her brother"})
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Holt", "attitude": "hostile", "why": "you lied"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Mara", "attitude": "friendly", "why": "you found her brother"})
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Holt", "attitude": "hostile", "why": "you lied"})
     out = texts(commands.handle(s, d, "/people").events)
     assert out.index("Holt") < out.index("Mara") and "You found her brother" in out and "Hostile" in out
 
 
 def test_in_people_each_note_starts_with_a_capital_but_keeps_the_rest_as_written():
     s, d = game()
-    gm_tools.dispatch(s, d, "set_attitude", {"name": "Enna", "attitude": "hostile",
+    gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "Enna", "attitude": "hostile",
                                              "why": "you left her alone at the ravine near Old Tam's farm"})
     out = texts(commands.handle(s, d, "/people").events)
     assert "You left her alone at the ravine near Old Tam's farm" in out
@@ -120,11 +120,11 @@ def test_a_name_that_starts_the_line_starts_with_a_capital():
         return "\n".join(Text.from_markup(e.text).plain for e in events)
 
     s, d = game()
-    _, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "the miller's son", "attitude": "friendly",
+    _, events = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "the miller's son", "attitude": "friendly",
                                                          "why": "you brought his father safely home"})
     shown = plain(events)
     assert "The miller's son feels Friendly toward you · You brought his father safely home" in shown
-    _, events = gm_tools.dispatch(s, d, "set_attitude", {"name": "the miller's son", "attitude": "friendly"})
+    _, events = gm_tools.dispatch(s, d, "set_attitude", {"from_player": False, "name": "the miller's son", "attitude": "friendly"})
     assert "The miller's son is still Friendly" in plain(events)
     assert "The miller's son  Friendly" in plain(commands.handle(s, d, "/people").events)
     assert s.npcs[0].name == "the miller's son"  # (stored as the GM wrote it)

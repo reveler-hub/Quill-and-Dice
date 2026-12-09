@@ -3,7 +3,7 @@
 from quill import actions, combat, commands
 from quill.character import premade
 from quill.dice import Dice
-from quill.state import GameState
+from quill.state import NPC, GameState
 from tests.test_engine import Scripted
 from tests.test_rules2024 import _answer
 from tests.test_tactics import texts
@@ -153,6 +153,7 @@ def test_fireball_hits_far_enemies_but_not_next_to_you():
 def test_aid_raises_max_hp_for_you_and_companions_then_wears_off():
     from quill import gm_tools
     s, d = caster("cleric", 3)
+    s.npcs.append(NPC("Bram"))  # (met first: only people on the list join)
     gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Bram", "kind": "tough"})
     hp, comp = s.character.hp_max, s.companions[0]
     comp_max = comp.hp_max

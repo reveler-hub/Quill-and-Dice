@@ -20,6 +20,7 @@ from .data import monsters as M
 from .dice import Dice, DiceError
 from .dice import parse as parse_dice
 from .events import Event, error, info, unbracketed
+from .character import name_key
 from .state import NPC, GameState, Quest
 
 # Stats for a creature not in the monster list (enemies and companions alike).
@@ -405,6 +406,11 @@ TOOLS: list[dict] = [
             "was": {"type": "string", "description": "Optional: the name they're on the People list under now, "
                                                      "if the player has just learned their real name, e.g. \"the "
                                                      "innkeeper\"."},
+            "from_player": {"type": "boolean", "description": "Needed when they're new to the People list: true if "
+                            "the player brought them into the story (\"my old friend steps out of the trees\", "
+                            "anyone the player named or described before your story had them) or they're from the "
+                            "hero's backstory; false for someone from your own world. People from the player are "
+                            "story only: the app never lets them join or fight."},
             "betrayed": {"type": "boolean", "description": "True if the player has betrayed them: sold them out, "
                                                           "broken a promise that mattered, turned on them. The app "
                                                           "keeps it for good: they're never Friendly again."},
@@ -433,7 +439,12 @@ TOOLS: list[dict] = [
             "was": {"type": "string", "description": "Optional: the name they're on the People list under now, "
                                                      "when the player learns their real name, e.g. \"the "
                                                      "innkeeper\"."},
-        }, "required": ["name", "already_described"]},
+            "from_player": {"type": "boolean", "description": "Needed when they're new to the People list: true if "
+                            "the player brought them into the story (\"my old friend steps out of the trees\", "
+                            "anyone the player named or described before your story had them) or they're from the "
+                            "hero's backstory; false for someone from your own world. People from the player are "
+                            "story only: the app never lets them join or fight."},
+        }, "required": ["name", "already_described", "from_player"]},
     },
     {
         "name": "rest",
@@ -667,6 +678,10 @@ def _people_in_fight(state, enemies: list) -> tuple[list[dict], list]:
             linked.append(spec)
             continue
         asked = " ".join(str(spec.get("person") or "").split())
+        for who in (asked, str(spec.get("name") or "")):
+            if who.strip() and _invented(state, who):
+                raise ValueError(f"{who} came into the story from the player's words or the hero's backstory, so "
+                                 "they can't be fought (or give XP): fight only foes from your own world")
         npc = _npc(state, asked or spec.get("name") or "")
         if asked and not npc:
             known = ", ".join(n.name for n in state.npcs) or "nobody yet"
@@ -887,13 +902,13 @@ def _set_attitude(state, dice, a):
     if known and known.betrayed and attitude == "friendly":
         raise ValueError(f"{known.name} was betrayed by the player and is never Friendly again: indifferent at "
                          "most")
-    events = _rename(state, name, a.get("was"))
+    events = _rename(state, name, a.get("was"), a.get("from_player") is True)
     npc = _npc(state, name)
     before = npc.attitude if npc else None
     if npc:
         state.npcs.remove(npc)
     else:
-        npc = NPC(name)
+        npc = NPC(name, player_named=_from_player(state, name, a))
     npc.attitude, npc.why = attitude, why or npc.why
     npc.pronouns = given or npc.pronouns
     if a.get("betrayed") is True and not npc.betrayed:
@@ -932,7 +947,34 @@ def _forget_extra_people(state) -> None:
         state.npcs.remove(passing)
 
 
-def _rename(state, name: str, was) -> list:
+def _from_player(state, name: str, a: dict) -> bool:
+    """Did the player bring this new person in? The GM's answer (from_player, which a new person needs), or the
+    hero's backstory. Raises TypeError if the GM didn't say."""
+    if not isinstance(a.get("from_player"), bool):
+        raise TypeError(f"{name} is new to the People list: say from_player, true if the player brought them into "
+                         "the story (named or described them before your story had them) or they're from the hero's "
+                         "backstory, false if they're from your own world")
+    return a["from_player"] or state.character.from_backstory(name)
+
+
+def _person(state, name: str):
+    """The person on the People list by this name, or by their first name if that's only one person there ("Mara"
+    for "Mara Venn", "Sir Brannoc" for "Brannoc"), or None."""
+    npc = _npc(state, name)
+    if npc:
+        return npc
+    key = name_key(name)
+    same = [n for n in state.npcs if key and name_key(n.name) == key]
+    return same[0] if len(same) == 1 else None
+
+
+def _invented(state, name: str) -> bool:
+    """Someone the player brought into the story (the People list says so), or from the hero's backstory."""
+    npc = _person(state, name)
+    return bool(npc and npc.player_named) or state.character.from_backstory(name)
+
+
+def _rename(state, name: str, was, a_from_player: bool = False) -> list:
     """The person on the People list as `was` is called `name` from now on, keeping their place, attitude, reason
     and pronouns. If both names are on the list (the GM added the name before saying who it was), the two are
     joined: the latest attitude wins, and anything missing is filled from the other. [] if there's no `was`."""
@@ -950,9 +992,13 @@ def _rename(state, name: str, was) -> list:
     if other:
         first, last = sorted((old, other), key=state.npcs.index)  # (the latest change last)
         last.why, last.pronouns = last.why or first.why, last.pronouns or first.pronouns
+        # (one person: what's kept for good stays, whichever entry it was on)
+        last.dead, last.betrayed = last.dead or first.dead, last.betrayed or first.betrayed
+        last.player_named = last.player_named or first.player_named
         state.npcs.remove(first)
         old = last
     old.name = name
+    old.player_named = old.player_named or a_from_player or state.character.from_backstory(name)
     return [info(f"🤝 [b]{escape(was[:1].upper() + was[1:])}[/b]'s name is [b]{escape(old.shown)}[/b].",
                  f"{was} is {name} on the People list now"
                  + (f" ({old.pronouns}, {old.standing})" if old.pronouns else f" ({old.standing})"))]
@@ -963,11 +1009,13 @@ def _meet_person(state, dice, a):
     if not name:
         raise ValueError("name is empty")
     given = _pronouns(a.get("pronouns"))
+    if not a.get("was") and not _npc(state, name):
+        _from_player(state, name, a)  # (asked first: a new person needs it)
     if not isinstance(a.get("already_described"), bool):
         raise TypeError("already_described is missing: true if your story has already shown whether they're a "
                          "he, she or they, false if not")
     if a.get("was"):
-        events = _rename(state, name, a["was"])
+        events = _rename(state, name, a["was"], a.get("from_player") is True)
         npc = _npc(state, name)
         npc.pronouns = given or npc.pronouns
         if not npc.pronouns:
@@ -988,7 +1036,7 @@ def _meet_person(state, dice, a):
     if rolled:
         face = dice.roll("1d20").total
         given = next(p for p, top in ROLLED_PRONOUNS if face <= top)
-    state.npcs.append(NPC(name, "indifferent", "", given))
+    state.npcs.append(NPC(name, "indifferent", "", given, player_named=_from_player(state, name, a)))
     _forget_extra_people(state)
     if not rolled:
         how = f"kept as {given}"
@@ -1083,9 +1131,33 @@ def _player_action(state, dice, a):
     return combat.take_action(state, dice, act, gm=True)
 
 
+def _cant_join(state, name: str) -> str | None:
+    """Why this person can't join as a companion, or None if they can: only someone from the GM's own world, met
+    (on the People list), alive, not betrayed and not Hostile."""
+    npc = _person(state, name)
+    if _invented(state, name):
+        return (f"{name} can't join as a companion: they came into the story from the player's words or the hero's "
+                "backstory, not from your world. They can still be in the story (talk, send word, give advice or a "
+                "lead), but they never join, fight, or hand over items or gold.")
+    if not npc:
+        return (f"{name} isn't on the People list: call meet_person for them first (from_player false if they're from "
+                "your world), then companion join.")
+    if npc.dead:
+        return f"{npc.name} is dead (killed in a fight with the player): they can't join."
+    if npc.betrayed:
+        return f"{npc.name} was betrayed by the player and won't travel with them."
+    if npc.attitude == "hostile":
+        return (f"{npc.name} is Hostile toward the player: they'd need a reason to change their mind first "
+                "(set_attitude), before they'd join.")
+    return None
+
+
 def _companion(state, dice, a):
     act = a["action"]
     if act == "join":
+        refused = _cant_join(state, a["name"])
+        if refused:
+            return [error(refused)]
         return combat.companion_join(state, dice, a["name"], a.get("kind") or "tough", a.get("custom"))
     if act == "leave":
         return combat.companion_leave(state, a["name"])

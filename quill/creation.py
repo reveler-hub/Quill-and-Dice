@@ -363,6 +363,7 @@ def _confirm(c: dict, ask: Ask, _name: AskName) -> bool:
                          skilled=c.get("skilled"), background_gear=c["background_gear"])
     ch.pronouns = c.get("pronouns", "")
     ch.backstory = c.get("backstory", "")
+    ch.remember_backstory_names()
     scores = ", ".join(f"{ab} {ch.abilities[ab]} ({'+' if ch.mod(ab) >= 0 else ''}{ch.mod(ab)})"
                        for ab in rules.ABILITIES)
     them = f" ({ch.pronouns})" if ch.pronouns else ""

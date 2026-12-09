@@ -10,7 +10,7 @@ from quill import gm as gm_mod
 from quill.character import premade
 from quill.dice import Dice
 from quill.gm import GameMaster
-from quill.state import GameState
+from quill.state import NPC, GameState
 
 
 def reply(*blocks, stop="end_turn"):
@@ -318,6 +318,7 @@ def test_fights_are_rated_against_the_2024_xp_budget():
         ["Trivial", "Low", "Moderate", "High", "Deadly (over the High budget)"]
     s, d = game()
     assert "Fight XP budget (level 3 hero): Low 150, Moderate 225, High 400" in s.summary_for_gm()
+    s.npcs.append(NPC("Bram"))  # (met first: only people on the list join)
     gm_tools.dispatch(s, d, "companion", {"action": "join", "name": "Bram", "kind": "tough"})
     assert "(level 3 hero + 1 companion): Low 225, Moderate 337, High 600" in s.summary_for_gm()
     result, _ = gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "gnoll warrior", "count": 3}]})
