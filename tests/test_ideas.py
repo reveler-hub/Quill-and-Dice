@@ -41,7 +41,7 @@ def test_the_gm_shows_two_or_three_short_ideas():
         "Go up the hill to the bell tower", "Ask the farmers what they've seen", "A fourth one"]})
     text = plain(events)
     assert "Write nothing more" in summary
-    assert "• Ask who's been drawing the [b]chalk[/b] marks" in text and text.count("•") == 3  # (escaped; no repeat)
+    assert "• Ask who's been drawing the (b)chalk(/b) marks" in text and text.count("•") == 3  # (never markup)
     assert "Go up the hill to the bell tower" in text and "A fourth one" not in text
     summary, events = gm_tools.dispatch(s, Recording(), "suggest_ideas", {"ideas": ["  "]})
     assert summary.startswith("error") and "came through empty" in plain(events)

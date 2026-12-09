@@ -21,6 +21,8 @@ from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.markup import MarkupError as TextualMarkupError
+from textual.markup import to_content
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
 
@@ -377,13 +379,21 @@ def low_hp_tip(c) -> str:
     return f"You're at {c.hp}/{c.hp_max} HP. You could {', '.join(ways)}, or {rest}"
 
 
+# A markup tag with an action in it ("[@click=app.quit]"): the game never writes one, so one in the story came from
+# a name or a hand-edited save, and is shown as typed instead of becoming a clickable action.
+_ACTION_TAG = re.compile(r"\[[^\[\]]*@[^\[\]]*\]")
+
+
 def safe_markup(text: str) -> str:
     """The text as it is if its markup is sound, or shown literally if a stray bracket (from something the
-    player or the GM typed, like "[/]") would break it, so the screen never crashes on it."""
+    player or the GM typed, like "[/]" or "[x=$y]") would break it, so the screen never crashes on it. Checked
+    by both Rich and Textual, which read markup a little differently. Never a clickable action."""
+    text = _ACTION_TAG.sub(lambda m: escape(m.group()), str(text))
     try:
         render(text)
+        to_content(text)
         return text
-    except MarkupError:
+    except (MarkupError, TextualMarkupError):
         return escape(text)
 
 
@@ -822,7 +832,7 @@ class DungeonApp(App):
         log = self.query_one(StoryLog)
         log.remove_children()
         if not self.state.log:
-            self.state.add_log("system", f"[b]Welcome, {self.state.character.name}.[/b] Type [b #7aa2f7]/help[/] "
+            self.state.add_log("system", f"[b]Welcome, {escape(self.state.character.name)}.[/b] Type [b #7aa2f7]/help[/] "
                                          "to see what you can do. Dice and rules are handled here on your computer.")
         for entry in self.state.log:
             log.add(entry["kind"], entry["text"])

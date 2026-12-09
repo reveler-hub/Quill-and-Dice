@@ -150,7 +150,26 @@ def test_stray_brackets_in_names_and_commands_dont_crash_the_screen(saves):
     s.save()
     app = DungeonApp()
     run(app, [type_command("/use [/]"), type_command("/rules [/i]"), type_command("/cast [/]")])
-    assert app.return_code in (None, 0) and app.state.character.name == "Mira [/]"
+    assert app.return_code in (None, 0) and app.state.character.name == "Mira (/)"
+
+
+def test_markup_textual_cant_read_or_a_clickable_action_never_crashes_or_clicks(saves):
+    # Rich accepts "[x=$y]" but Textual can't draw it; "[@click=...]" would be a button that runs an app action.
+    s = GameState(premade("wizard"), location="Road")
+    s.character.name = "Bob [d=$]"
+    s.add_log("info", "Bounty [gold=$100] posted")
+    s.add_log("info", "[@click=app.quit]Click to continue[/] and [b @click=app.bell]this[/]")
+    s.save()
+    app = DungeonApp()
+
+    def no_actions(app):
+        assert app.state.character.name == "Bob (d=$)"
+        for w in app.query(".msg-info"):
+            shown = w.render()
+            assert "@click" not in repr(getattr(shown, "spans", "")), shown
+
+    run(app, [check(no_actions)])
+    assert app.return_code in (None, 0)
 
 
 def test_quitting_at_a_popup_keeps_the_roll(saves):

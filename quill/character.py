@@ -638,7 +638,7 @@ class Character:
         reaches them."""
         def clamp(v, lo, hi):
             return max(lo, min(hi, int(v)))
-        self.name = " ".join(str(self.name).split())[:rules.NAME_MAX].strip() or "Hero"
+        self.name = " ".join(str(self.name).replace("[", "(").replace("]", ")").split())[:rules.NAME_MAX].strip() or "Hero"
         self.pronouns = clean_pronouns(self.pronouns) if self.pronouns else ""
         self.backstory = clean_backstory(self.backstory)
         self.level = clamp(self.level, 1, 20)

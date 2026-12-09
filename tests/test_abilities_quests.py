@@ -43,7 +43,7 @@ def test_quests_is_a_diary_the_gm_writes_dated_by_the_game():
     s.quests.append(Quest("Old Debts", status="completed", notes=["Paid Brannoc back."]))  # (an older save: no day)
     s.quests.insert(0, Quest("Lost Cat", status="failed"))
     text = plain(commands.handle(s, Recording(), "/quest").events)
-    assert "Day 1  The bells stopped." in text and "Day 3  Found [red]chalk[/red]." in text
+    assert "Day 1  The bells stopped." in text and "Day 3  Found (red)chalk(/red)." in text
     assert "Paid Brannoc back." in text and "Nothing written yet." in text
     assert text.index("Silent Bells") < text.index("Lost Cat")  # (the ones still going first)
     assert "(completed)" in text and "(failed)" in text

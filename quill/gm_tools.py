@@ -19,7 +19,7 @@ from .data import equipment as E
 from .data import monsters as M
 from .dice import Dice, DiceError
 from .dice import parse as parse_dice
-from .events import Event, error, info
+from .events import Event, error, info, unbracketed
 from .state import NPC, GameState, Quest
 
 # Stats for a creature not in the monster list (enemies and companions alike).
@@ -512,9 +512,10 @@ def _dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str,
         msg = (f"The player hasn't made the {p['stat']} {p['kind']} you asked for yet, so they can't do anything "
                f"else first. Wait for the roll, or call cancel_roll if they've changed their mind.")
         return f"error: {msg}", [error(f"GM tool {name} failed: {msg}")]
-    problem = _bad_input(_SCHEMAS[name], args, "input")
+    problem = _bad_input(_SCHEMAS[name], args, "input")  # (also reads lists sent as JSON text)
     if problem:
         return f"error: {problem}", [error(f"GM tool {name} failed: {problem}")]
+    args = unbracketed(args)  # (names, titles, items and places end up on screen: never as markup)
     noted = journal.start(state, dice, "tool", [name, args])
     try:
         events = fn(state, dice, args)

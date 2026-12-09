@@ -306,7 +306,7 @@ def _name(c: dict, ask: Ask, ask_name: AskName) -> bool:
     name = ask_name(c.get("name") or PREMADES[c["cls"]][0])
     if not name:
         return False
-    c["name"] = name
+    c["name"] = " ".join(name.replace("[", "(").replace("]", ")").split())  # (never read as screen markup)
     return True
 
 
