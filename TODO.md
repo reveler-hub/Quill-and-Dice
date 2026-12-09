@@ -8,55 +8,42 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-- **More hero classes.** Only 5 of the SRD 5.2.1's 12 classes are in (fighter, ranger, rogue, wizard, cleric).
-  Missing: Barbarian, Bard, Druid, Monk, Paladin, Sorcerer, Warlock (other solo AI RPGs offer all 12). Each needs its
-  features and one SRD subclass, a premade hero, a creation blurb, and (for casters) its spell list and slots;
-  Warlock's Pact Magic slots work differently (few slots, back on a short rest). One class per release, each
-  with tests. Rough order, simplest first: Barbarian (Rage), Paladin, Sorcerer, Druid, Bard, Monk, Warlock.
+- **API keys for the local-model GM.** The local GM already speaks the OpenAI chat format, so letting it send
+  an API key would open DeepSeek (cheap; the EH dev uses it, and found the gap to Claude is in following
+  instructions, which Quill checks in code), OpenRouter and an OpenAI API key in one go. Needs: a key per
+  address (kept like the other keys), presets for the addresses, cost shown where known, and one real test
+  each (prepaid credit: OpenAI $5 minimum).
 
-- **ChatGPT (OpenAI) support.** Players ask for it (first request: r/DnDwithAI). Two ways in:
-  - *Sign in with ChatGPT*: OpenAI's official route for open-source and locally run apps (a preview since
-    DevDay, Sep 2026). The player's Go, Plus, Pro or Business plan pays, with no API key; ChatGPT Free can sign
-    in but has no allowance. OAuth with PKCE and a localhost redirect, then the Responses API (stream on,
-    store off); tool calling works (tools grouped in namespaces). Terms: the app is free to use, login tokens
-    are stored only on the player's computer, sign-in shows the app's own name, OpenAI names and logos only as
-    authorised, no background requests without consent, don't imply OpenAI endorses the game.
-  - Usage Policies (read Dec 2026): fantasy violence and roleplay are fine for adults, but no violent content
-    for minors. Quill has no age check, so state an age (13+ or 16+) in the README and maybe at first launch.
-    Still to read before building: Terms of Use, App Developer Terms, the enforcement page.
-  - *API key*: pay-as-you-go prepaid credits ($5 minimum), no free allowance. Would sit beside the Gemini key
-    option; the local backend already speaks OpenAI's format.
-  Either way, playtest that its models use the GM tools reliably (rolls, combat, attitudes).
-  README: keep it to a line or two and link OpenAI's own page for plans, limits and settings
-  (https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites), not a copy of it.
 
 ## Low
 
-- **Ideas for what to do, outside combat.** New players can freeze at "What do you do?". Like the YOUR TURN
-  hints in combat, offer two or three short ideas that fit the scene ("Ask whose sign that is", "Follow the
-  tracks"), as plain sentences to type or adapt, not buttons the story is limited to. The GM would suggest them
-  with each reply (a tool, so they're kept apart from the narration); easy to switch off in settings for
-  players who'd rather not see them. Another solo AI RPG shows three as buttons under each reply.
+- **Play on the itch.io page (someday).** itch.io can run a game in the page ("Run game"), with nothing to
+  download or approve, which the EH dev thinks would reach more new players. A big job: Python and the game's
+  screen in the browser (Pyodide), and only key GMs would work there (no Claude CLI, no ChatGPT sign-in; local
+  models only after a setting). Keys and saves would sit in the browser on itch.io's shared web address,
+  readable by other games there. A cheaper first step: a short video or GIF on the page of download,
+  double-click and the warning popup.
+  
 
-- **Backstory.** An optional few sentences about the hero's past (where they're from, someone they lost, what
-  they're running from), asked when a hero is made and editable later. Kept in the save and given to the GM,
-  told to weave it into the story now and then (an old friend turns up, a rumour about their home) without
-  ever changing the rules or the sheet. Keep it short (a few hundred characters) so it doesn't crowd the
-  GM's context. Premade heroes could come with one. Another solo AI RPG asks for one, and what the hero
-  looks like; appearance is left out here (a terminal game shows no pictures), though the GM could use a line.
+- **Other rule systems (only if players ask).** Many people still play the 2014 rules, and some play Pathfinder.
+  Each save would record its system, and the game would ask which one at startup only when more than one is
+  installed. The best way to do it:
+  - **2014 rules first, built into the game as an option**, not a download. It's about 90% the same game: mostly
+    data (SRD 5.1, the same CC licence) plus switches where the rules differ (race instead of species, no weapon
+    mastery, the older class features, exhaustion and inspiration).
+  - **Pathfinder only as a separate rules package on PyPI** (e.g. `quill-rules-pathfinder`, installed with
+    `uv tool install quill-and-dice --with quill-rules-pathfinder` and found by the game automatically), never as
+    a folder players download and drop into the game: a system needs code, not just data, and players shouldn't
+    be taught to copy downloaded code in by hand. It's close to a second game (three actions a turn, degrees of
+    success), so it first needs the engine split into a shared core and per-system rules. Pathfinder 2e's ORC
+    licence allows it, with attribution.
+  - Ask first with a poll, like the AI one, before starting either.
 
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
   simplification (`spellbook.py` docstring).
 
 ## Pending
-Waiting on something outside the code before it can be done.
+Waiting on something outside the code before it can be done. (The 2 open GitHub issues).
 
 
 ## New-player experience
-
-
-## Before going public (pre-release review, Nov 2026)
-
-High
-Medium
-Low
