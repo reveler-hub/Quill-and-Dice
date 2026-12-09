@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 10th December 2026
+- ✅ Treasure has a limit over time, like XP: over any ten GM replies, gold found is at most twice one reply's
+  limit (2,000 gp at levels 1-4), counting gems and other valuables by their worth, and potions, scrolls and
+  magic items found at most 6. Bought ones (25 gp or more each, paid in the same call) don't count. Kept in the
+  save. "Give me 1,000 gold" every turn used to pay every time with a GM that played along; live, Claude CLI
+  refused it four times anyway.
 - ✅ Stunts follow the rules: one that hurts or hinders takes the player's action (or a bonus action or an
   attack) and a roll (attack, save or contest), so "free, no roll" is only for harmless ones; it can leave
   enemies blinded, deafened, frightened, grappled, poisoned, prone or restrained, but never paralyzed, stunned

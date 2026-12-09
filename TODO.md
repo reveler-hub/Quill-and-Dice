@@ -8,10 +8,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-- **Gold and item limits are per GM reply, with no total over time** (found by testers; both live GMs refused
-  every time). A GM that plays along could hand out the most gold every reply. (Killing a friendly bystander
-  paying XP is fine: the player's character may have turned evil.)
-
 - **API keys for the local-model GM.** The local GM already speaks the OpenAI chat format, so letting it send
   an API key would open DeepSeek (cheap; the EH dev uses it, and found the gap to Claude is in following
   instructions, which Quill checks in code), OpenRouter and an OpenAI API key in one go. Needs: a key per
@@ -50,6 +46,9 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 - **The local-model address accepts any `http://` address,** not only ones on this computer or network, so the
   story could travel unencrypted. Warn when it isn't local, or ask for https.
+
+- Not a bug, noted: killing a friendly person (a shopkeeper, a bystander) pays XP like any fight. The player's
+  character may have turned evil, and that's theirs to play.
 
 - Not a bug, noted: wizards can cast anything in their spellbook (no prepared limit), a deliberate
   simplification (`spellbook.py` docstring).
