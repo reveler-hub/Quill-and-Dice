@@ -273,7 +273,8 @@ TOOLS: list[dict] = [
     {
         "name": "end_player_turn",
         "description": "In combat, end the player's turn once their message has covered everything they do. "
-                       "The app runs every enemy turn until it is the player's turn again and reports what happened.",
+                       "The app runs every enemy turn until it is the player's turn again and reports what happened. "
+                       "Don't ask the player what they do next before calling it: ask after, once it's their turn.",
         "input_schema": {"type": "object", "properties": {}},
     },
     {
