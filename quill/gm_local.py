@@ -19,6 +19,8 @@ with provider="openrouter". The differences:
 - Its models have big memories: the story is recapped as late as with Gemini and ChatGPT, with no memory hint.
 - Each reply says what it cost (usage.cost), and the readout adds those up (state.gm_usage["openrouter_cost"]).
 - Claude and Gemini models through it are told to cache the instructions (cache_control), which makes them cheaper.
+- It follows the effort setting (low by default, as for every GM), not the account's own default (medium): models
+  that don't reason ignore it.
 - Which models exist, can use the game's actions ("tools") and what they cost comes from OpenRouter's public model
   list (models_list), which needs no key.
 """
@@ -250,7 +252,10 @@ class LocalGameMaster:
         """One request, with the key for OpenRouter (whose replies say what they cost: added to the readout)."""
         if self.backend != "openrouter":
             return self._post("chat/completions", body, self.base)
-        out = self._post("chat/completions", {**body, "usage": {"include": True}}, self.base, key=self.key)
+        effort = settings.get("effort") or "low"
+        out = self._post("chat/completions", {**body, "usage": {"include": True},
+                                              "reasoning": {"effort": "xhigh" if effort == "max" else effort}},
+                         self.base, key=self.key)
         cost = (out.get("usage") or {}).get("cost") if isinstance(out.get("usage"), dict) else None
         if isinstance(cost, int | float) and not isinstance(cost, bool) and cost > 0:
             self.state.gm_usage["openrouter_cost"] = (self.cost() or 0.0) + cost

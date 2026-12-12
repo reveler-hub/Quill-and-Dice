@@ -602,7 +602,8 @@ GEMINI_KEY_TEXT = ("The GM needs Gemini to tell the story. Paste your Gemini API
 OPENROUTER_KEY_TEXT = ("One OpenRouter key lets the GM use many AI models, paid as you go from credit you add on "
                        "openrouter.ai. Paste your key below (make one on OpenRouter's Keys page: it starts with "
                        "sk-or-). It's kept in a private file that only your account can read, and only this game "
-                       "uses it.\n\nFree models work without credit, but only for a few turns a day, and the "
+                       "uses it. When you make the key, you can give it a spending limit, so it can never spend "
+                       "more than that.\n\nFree models work without credit, but only for a few turns a day, and the "
                        "companies running them may keep what you send.")
 
 

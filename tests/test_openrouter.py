@@ -70,6 +70,7 @@ def test_a_turn_goes_to_openrouter_with_the_key_and_adds_up_what_it_cost(tmp_pat
     assert result.error is None and gm.state.location == "Millbrook mill"
     assert all(s["base"] == OPENROUTER_URL and s["key"] == KEY for s in fake.sent)
     assert fake.sent[0]["body"]["usage"] == {"include": True}
+    assert fake.sent[0]["body"]["reasoning"] == {"effort": "low"}  # (the effort setting, not the account's medium)
     assert gm.cost() == pytest.approx(0.002) and gm.state.gm_connection == "openrouter"
     loaded = GameState.load(gm.state.save(tmp_path / "s.json"))  # (the spending is kept in the save)
     assert LocalGameMaster(loaded, Dice(), post=fake, provider="openrouter", key=KEY).cost() == pytest.approx(0.002)
