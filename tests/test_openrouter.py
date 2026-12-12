@@ -26,7 +26,7 @@ KEY = "sk-or-v1-" + "a" * 64
 MODELS = {"data": [
     {"id": "deepseek/deepseek-v4-flash", "pricing": {"prompt": "0.00000009", "completion": "0.00000018"},
      "supported_parameters": ["tools", "max_tokens"]},
-    {"id": "google/gemma-4-31b-it:free", "pricing": {"prompt": "0", "completion": "0"},
+    {"id": "nvidia/nemotron-3.5-super-vl:free", "pricing": {"prompt": "0", "completion": "0"},
      "supported_parameters": ["tools"]},
     {"id": "anthropic/claude-sonnet-5.5", "pricing": {"prompt": "0.000002", "completion": "0.00001"},
      "supported_parameters": ["tools"]},
@@ -111,7 +111,7 @@ def test_openrouters_problems_are_said_plainly():
 def test_the_model_list_knows_tools_and_prices():
     models = gm_local.models_list(lambda *a, **k: MODELS)
     assert models["deepseek/deepseek-v4-flash"]["tools"] and not models["some/story-model"]["tools"]
-    assert gm_local.price_guess(models["google/gemma-4-31b-it:free"]) == "free"
+    assert gm_local.price_guess(models["nvidia/nemotron-3.5-super-vl:free"]) == "free"
     assert gm_local.price_guess(models["deepseek/deepseek-v4-flash"]) == "about 0.3¢ a turn"
     assert gm_local.price_guess(models["anthropic/claude-sonnet-5.5"]) == "about 6.8¢ a turn"
 
@@ -183,7 +183,7 @@ def test_choosing_openrouter_asks_for_the_key_then_a_model_with_prices(first_tim
     assert seen[0] == "KeyPrompt"
     title, options = seen[1]
     assert title == "Pick an OpenRouter model"
-    assert options[0] == "google/gemma-4-31b-it:free: free, with a daily limit, free"
+    assert options[0] == "nvidia/nemotron-3.5-super-vl:free: free, slower, with a daily limit, free"
     assert options[1].startswith("deepseek/deepseek-v4-flash: cheap, and good, about 0.3¢")
     assert "deepseek/deepseek-v4-pro" not in " ".join(options)  # (not on the live list: not offered)
     assert options[-2:] == ["Type another model", "Cancel"]
@@ -226,3 +226,13 @@ def test_a_bad_key_is_asked_for_again_and_apikey_openrouter_replaces_it(first_ti
     assert settings.saved_key("openrouter") == KEY and settings.get("backend") != "openrouter"  # (just saved)
     run(DungeonApp(), [type_command("/apikey openrouter forget"), lambda a, p: p.pause(0.2)])
     assert settings.saved_key("openrouter") is None
+
+
+def test_an_empty_answer_is_asked_again_once_then_said_plainly():
+    gm, fake = gm_with(costing("", 0), costing("You reach the mill.", 0.001))
+    result = gm.turn("I walk to the mill.")
+    assert result.error is None and result.text == "You reach the mill." and len(fake.sent) == 2
+    gm, fake = gm_with(costing("", 0), costing("<think>hmm</think>", 0))
+    result = gm.turn("I walk to the mill.")
+    assert result.error_title == "The GM gave an empty answer" and "Retry" in result.error
+    assert result.unheard and gm.state.local_history == []  # (undone: nothing happened)

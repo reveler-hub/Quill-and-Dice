@@ -56,7 +56,7 @@ OPENROUTER_HEADERS = {"X-Title": "Quill & Dice", "HTTP-Referer": "https://github
 OPENROUTER_MODEL = "deepseek/deepseek-v4-flash"  # the default: cheap, and good with the game's actions
 # The models /switchgm offers first, with a word on each (any other can be typed). Checked against the live list,
 # so one OpenRouter drops just isn't offered.
-RECOMMENDED = (("google/gemma-4-31b-it:free", "free, with a daily limit"),
+RECOMMENDED = (("nvidia/nemotron-3.5-super-vl:free", "free, slower, with a daily limit"),
                ("deepseek/deepseek-v4-flash", "cheap, and good"),
                ("deepseek/deepseek-v4-pro", "a better storyteller, still cheap"),
                ("anthropic/claude-sonnet-5.5", "the strongest here, and dearer"))
@@ -68,6 +68,10 @@ TIMEOUT = 600  # a turn on an ordinary computer can take minutes
 CONTEXT_HINT = ("The local model seems to see only part of the GM's instructions, so it may ignore the rules or the "
                 "game's actions. Give it a bigger memory window: for Ollama, set OLLAMA_CONTEXT_LENGTH=16384 on the "
                 "computer running it and restart Ollama.")
+
+
+class EmptyReply(Exception):
+    """The model answered with nothing at all, twice: no story and no actions."""
 
 
 class LocalError(Exception):
@@ -288,6 +292,12 @@ class LocalGameMaster:
                 message = self._call(result)
                 text = visible(message.get("content"))
                 calls = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
+                if not text and not calls and safe is None:  # (nothing at all: busy free models do this)
+                    message = self._call(result)  # (ask once more)
+                    text = visible(message.get("content"))
+                    calls = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
+                    if not text and not calls:
+                        raise EmptyReply
                 if text:
                     narration.text_start()
                     narration.chunk(text)
@@ -411,6 +421,10 @@ def _transcript(messages: list[dict]) -> str:
 
 def local_problem(e: Exception, base: str, name: str | None, provider: str = "local") -> tuple[str, str]:
     """A failed request to the local model, as (a title, plain words for the player: what happened and what to do)."""
+    if isinstance(e, EmptyReply):
+        return "The GM gave an empty answer", (f"{name} sent back nothing this turn, twice. Models sometimes do "
+                                               "this when they're busy (free ones most). Choose Retry, or pick "
+                                               "another model with /switchgm.")
     if provider == "openrouter":
         return openrouter_problem(e, name)
     if isinstance(e, ConnectionError):
