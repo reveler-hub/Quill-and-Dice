@@ -1487,7 +1487,8 @@ class DungeonApp(App):
             words[current] = "the one you use now"
 
         def label(name: str) -> str:
-            price = f", {gm_local.price_guess(models[name])}" if models and name in models else ""
+            price = gm_local.price_guess(models[name]) if models and name in models else ""
+            price = "" if not price or price in words.get(name, "") else f", {price}"  # (not "free, …, free")
             return f"{name}: {words[name]}{price}"
 
         body = ("Which model tells the story? Prices are a rough guess for one turn of the story; OpenRouter "

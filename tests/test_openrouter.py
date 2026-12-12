@@ -183,7 +183,7 @@ def test_choosing_openrouter_asks_for_the_key_then_a_model_with_prices(first_tim
     assert seen[0] == "KeyPrompt"
     title, options = seen[1]
     assert title == "Pick an OpenRouter model"
-    assert options[0] == "nvidia/nemotron-3.5-super-vl:free: free, slower, with a daily limit, free"
+    assert options[0] == "nvidia/nemotron-3.5-super-vl:free: free, slower, with a daily limit"
     assert options[1].startswith("deepseek/deepseek-v4-flash: cheap, and good, about 0.3¢")
     assert "deepseek/deepseek-v4-pro" not in " ".join(options)  # (not on the live list: not offered)
     assert options[-2:] == ["Type another model", "Cancel"]
