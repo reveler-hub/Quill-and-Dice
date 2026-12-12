@@ -284,9 +284,30 @@ _RULES_TALK = re.compile(r"\b(?:rolls?|rolling|checks?|saves?|saving throws?|DC|
                          r"(?-i:STR|DEX|CON|INT|WIS|CHA|HP|AC|XP))\b", re.IGNORECASE)
 # (the GM planning as itself: "They're far from me. Let me end my turn so the goblins act." Quoted speech is left
 # out first, so a character saying "Let me through!" isn't mistaken for it)
-_FIRST_PERSON_PLAN = re.compile(r"\b(?:my turn|(?:end|ending|ends) (?:my|the|this|their) turn|let me|"
-                                r"I(?:'ll| will| need to| should| must)|from me)\b", re.IGNORECASE)
+_FIRST_PERSON_PLAN = re.compile(r"\b(?:my turn|(?:end|ending|ends) (?:my|the|this|their|your) turn|let me|"
+                                r"I(?:['’]ll| will| need to| should| must)|from me)\b", re.IGNORECASE)
 _QUOTED = re.compile(r"[\"“][^\"”]*[\"”]")
+_SENTENCE_END = re.compile(r"((?<=[.!?])\s+)")  # (kept, so the spacing and line breaks stay as they were)
+
+
+def tidy_reply(text: str, ends_turn: bool) -> str:
+    """A reply that comes with actions, without the GM talking to itself in it ("Actually, I should let the
+    enemies act. Let me end your turn."), and, when it ends the player's turn, without the question at the end
+    ("What do you do next?"): the enemies act first, and the next reply asks. Weaker models do both even when
+    told not to. Quoted speech is never counted as either."""
+    paragraphs = []
+    for para in text.strip().split("\n\n"):
+        parts = _SENTENCE_END.split(para.strip())
+        pairs = [(x, gap) for x, gap in zip(parts[0::2], parts[1::2] + [""])
+                 if x.strip() and not _FIRST_PERSON_PLAN.search(_QUOTED.sub("", x))]
+        if pairs:
+            paragraphs.append(pairs)
+    while ends_turn and paragraphs and paragraphs[-1][-1][0].rstrip("*_ ").endswith("?"):
+        paragraphs[-1].pop()
+        if not paragraphs[-1]:
+            paragraphs.pop()
+    tidy = "\n\n".join("".join(x + gap for x, gap in p).strip() for p in paragraphs)
+    return text if tidy == text.strip() else tidy
 NOTE_MAX = 300
 
 

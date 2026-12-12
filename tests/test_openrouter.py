@@ -252,3 +252,20 @@ def test_the_top_bar_says_under_1_cent_instead_of_nothing(first_time):
     run(app, [check(bar)])
     assert "(OpenRouter) · under 1¢" in seen[0] and "$0.00" not in seen[0]
     assert "(OpenRouter) · $0.42" in seen[1]
+
+
+def test_a_reply_ending_the_players_turn_shows_no_self_talk_or_question_before_the_enemies_act():
+    from quill import gm_tools
+    state = GameState(premade("fighter", "Kestrel"), location="Road")
+    gm_tools.dispatch(state, Dice(), "start_combat", {"enemies": [{"kind": "goblin", "count": 2}]})
+    first = ("You duck behind the oak. What do you do next?\n\n"
+             "Actually — I should let the enemies act. Let me end your turn.")
+    gm, _ = gm_with(costing(first, 0.0001, [("end_player_turn", {})]),
+                       costing("Arrows thud into the bark. What do you do?", 0.0001), state=state)
+    shown = []
+    result = gm.turn("I hide behind the oak", on_text=shown.append)
+    assert "You duck behind the oak." in result.text
+    assert "What do you do next?" not in result.text and "I should" not in result.text
+    assert "Let me" not in "".join(shown)  # (never shown, not even for a moment)
+    assert result.text.rstrip().endswith("What do you do?")  # (the reply after the enemies still asks)
+    assert "I should" not in json.dumps(state.local_history)  # (and the GM doesn't see itself doing it)

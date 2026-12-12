@@ -46,6 +46,7 @@ from .gm import (
     recap_block,
     recap_prompt,
     system_prompt,
+    tidy_reply,
     user_blocks,
 )
 from .state import GameState
@@ -298,6 +299,9 @@ class LocalGameMaster:
                     calls = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
                     if not text and not calls:
                         raise EmptyReply
+                if calls:
+                    text = tidy_reply(text, any((c.get("function") or {}).get("name") == "end_player_turn"
+                                                for c in calls))
                 if text:
                     narration.text_start()
                     narration.chunk(text)
