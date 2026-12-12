@@ -1,4 +1,4 @@
-"""The Game Master through a model running on the player's own computer (experimental).
+"""The Game Master through a model running on the player's own computer (experimental), or through OpenRouter.
 
 Ollama, LM Studio and llama.cpp's server all speak the "OpenAI-compatible" chat format, so one connection covers
 them: the game sends the conversation to <local_url>/chat/completions with the game's actions as tools, and does
@@ -11,6 +11,16 @@ game checks every action, so a weak model makes a poorer story, never wrong dice
 - Local memory windows are small (Ollama's default is a few thousand tokens, below the GM's ~6,500 of instructions
   and actions), so the story is recapped sooner, and the player is told if the model seems to see only part of it.
 - There's no key and no bill: the cost readout stays empty.
+
+OpenRouter (one API key for hundreds of models, paid as you go) speaks the same format, so the same GM serves it
+with provider="openrouter". The differences:
+- The address is fixed (OPENROUTER_URL) and can't be edited, and _request only ever sends a key there, over https:
+  the player's key can't be sent anywhere else.
+- Its models have big memories: the story is recapped as late as with Gemini and ChatGPT, with no memory hint.
+- Each reply says what it cost (usage.cost), and the readout adds those up (state.gm_usage["openrouter_cost"]).
+- Claude and Gemini models through it are told to cache the instructions (cache_control), which makes them cheaper.
+- Which models exist, can use the game's actions ("tools") and what they cost comes from OpenRouter's public model
+  list (models_list), which needs no key.
 """
 
 from __future__ import annotations
@@ -39,6 +49,16 @@ from .gm import (
 from .state import GameState
 
 DEFAULT_URL = "http://localhost:11434/v1"  # Ollama on this computer
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_HEADERS = {"X-Title": "Quill & Dice", "HTTP-Referer": "https://github.com/reveler-hub/Quill-and-Dice"}
+OPENROUTER_MODEL = "deepseek/deepseek-v4-flash"  # the default: cheap, and good with the game's actions
+# The models /switchgm offers first, with a word on each (any other can be typed). Checked against the live list,
+# so one OpenRouter drops just isn't offered.
+RECOMMENDED = (("google/gemma-4-31b-it:free", "free, with a daily limit"),
+               ("deepseek/deepseek-v4-flash", "cheap, and good"),
+               ("deepseek/deepseek-v4-pro", "a better storyteller, still cheap"),
+               ("anthropic/claude-sonnet-5.5", "the strongest here, and dearer"))
+TURN_TOKENS = (30_000, 800)  # a rough GM turn (read, written), for the price guess: caching often makes it less
 MAX_TOKENS = 2048
 COMPACT_TURNS = 12  # player turns in the history before older ones are folded into a recap (small memories)
 KEEP_TURNS = 4
@@ -68,18 +88,44 @@ def configured() -> bool:
     return bool(model())
 
 
+def openrouter_model() -> str:
+    return settings.get("openrouter_model") or OPENROUTER_MODEL
+
+
+def openrouter_key() -> str | None:
+    return settings.saved_key("openrouter")
+
+
+def openrouter_configured() -> bool:
+    return bool(openrouter_key())
+
+
 def valid_url(text: str) -> bool:
     """An http(s) address, on this computer or another one (the player's own network)."""
     return bool(re.fullmatch(r"https?://[\w.\-\[\]:]+(:\d+)?(/[\w.\-/]*)?", text.strip()))
 
 
-def _request(path: str, body: dict | None, base: str, timeout: float = TIMEOUT) -> dict:
-    """One request to the local server. Raises LocalError (it answered no) or ConnectionError (no answer)."""
+def headers_for(base: str, key: str | None) -> dict[str, str]:
+    """A request's headers: the key (and OpenRouter's app headers) only for OpenRouter's own address. Raises
+    ValueError for a key going anywhere else."""
+    headers = {"Content-Type": "application/json"}
+    if base == OPENROUTER_URL:
+        headers |= OPENROUTER_HEADERS
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+    elif key:
+        raise ValueError("An API key is only ever sent to OpenRouter.")
+    return headers
+
+
+def _request(path: str, body: dict | None, base: str, timeout: float = TIMEOUT, key: str | None = None) -> dict:
+    """One request to the local server, or OpenRouter. Raises LocalError (it answered no) or ConnectionError (no
+    answer). A key is only ever sent to OpenRouter's own address."""
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(f"{base}/{path}", data=data, method="POST" if data else "GET",
-                                 headers={"Content-Type": "application/json"})
+                                 headers=headers_for(base, key))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as reply:  # (the player's own address)
+        with urllib.request.urlopen(req, timeout=timeout) as reply:  # (the player's own address, or OpenRouter's)
             return json.loads(reply.read())
     except urllib.error.HTTPError as e:
         raw = e.read().decode(errors="replace")
@@ -106,6 +152,55 @@ def check(base: str, name: str, get: Callable[..., dict] | None = None) -> tuple
     return "no-model", ", ".join(str(m) for m in models[:12]) or "none"
 
 
+def models_list(get: Callable[..., dict] | None = None) -> dict[str, dict]:
+    """OpenRouter's models (public, no key needed): {id: {"tools": can use the game's actions, "in"/"out": dollars
+    per million tokens}}. Raises LocalError or ConnectionError."""
+    listing = (get or _request)("models", None, OPENROUTER_URL, 20)
+    found = {}
+    for m in listing.get("data") or []:
+        if not isinstance(m, dict) or not isinstance(m.get("id"), str):
+            continue
+        price = m.get("pricing") if isinstance(m.get("pricing"), dict) else {}
+        try:
+            cost = float(price.get("prompt") or 0) * 1e6, float(price.get("completion") or 0) * 1e6
+        except (TypeError, ValueError):
+            cost = (0.0, 0.0)
+        found[m["id"]] = {"tools": "tools" in (m.get("supported_parameters") or []), "in": cost[0], "out": cost[1]}
+    return found
+
+
+def price_guess(info: dict) -> str:
+    """A model's price in plain words: "free", or roughly what a turn costs."""
+    if not info["in"] and not info["out"]:
+        return "free"
+    turn = (TURN_TOKENS[0] * info["in"] + TURN_TOKENS[1] * info["out"]) / 1e6
+    return f"about {turn * 100:.1f}¢ a turn" if turn < 0.1 else f"about ${turn:.2f} a turn"
+
+
+def check_openrouter(name: str, get: Callable[..., dict] | None = None) -> tuple[str, str]:
+    """Whether OpenRouter has the model and it can use the game's actions: ("ok", its price), ("no-model", ""),
+    ("no-tools", "") or ("unreachable", why)."""
+    try:
+        models = models_list(get)
+    except (LocalError, ConnectionError) as e:
+        return "unreachable", str(e)
+    info = models.get(name)
+    if info is None:
+        return "no-model", ""
+    return ("ok", price_guess(info)) if info["tools"] else ("no-tools", "")
+
+
+def check_openrouter_key(key: str, get: Callable[..., dict] | None = None) -> str:
+    """Whether OpenRouter accepts a key: "ok", "bad", or "unknown" (it couldn't be asked just now)."""
+    try:
+        (get or _request)("key", None, OPENROUTER_URL, 15, key=key)
+    except LocalError as e:
+        return "bad" if e.status in (401, 403) else "unknown"
+    except ConnectionError:
+        return "unknown"
+    return "ok"
+
+
 TOOLS = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
                                            "parameters": t["input_schema"]}} for t in gm_tools.TOOLS]
 _THINK = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
@@ -122,26 +217,44 @@ def visible(text: str | None) -> str:
 
 
 class LocalGameMaster:
-    backend = "local"
-
     def __init__(self, state: GameState, dice: Dice, base: str | None = None, name: str | None = None,
-                 post: Callable[..., dict] | None = None):
+                 post: Callable[..., dict] | None = None, provider: str = "local", key: str | None = None):
         self.state, self.dice = state, dice
-        self.base = (base or url()).rstrip("/")
-        self.model = name or model()
+        self.backend = provider
+        if provider == "openrouter":
+            self.base, self.model = OPENROUTER_URL, name or openrouter_model()
+            self.key = key or openrouter_key()
+            self.compact_turns, self.keep_turns = 40, 10  # (big memories, like Gemini's and ChatGPT's)
+        else:
+            self.base, self.model, self.key = (base or url()).rstrip("/"), name or model(), None
+            self.compact_turns, self.keep_turns = COMPACT_TURNS, KEEP_TURNS
         self._post = post or _request
         self._last_state_sent: tuple[str, str] | None = None
         self._told_context = False
 
-    online = property(lambda self: bool(self.model))
-    label = property(lambda self: f"{self.model} (local)")
+    online = property(lambda self: bool(self.model) and (self.backend == "local" or bool(self.key)))
+    label = property(lambda self: f"{self.model} ({'OpenRouter' if self.backend == 'openrouter' else 'local'})")
     started = property(lambda self: bool(self.state.local_history))
 
     def close(self) -> None:
         pass
 
-    def cost(self) -> None:
-        return None  # (your own computer: no bill)
+    def cost(self) -> float | None:
+        """What OpenRouter says the story has cost so far; None for a local model (your own computer: no bill)."""
+        if self.backend != "openrouter":
+            return None
+        spent = self.state.gm_usage.get("openrouter_cost")
+        return spent if isinstance(spent, int | float) else 0.0
+
+    def _send(self, body: dict) -> dict:
+        """One request, with the key for OpenRouter (whose replies say what they cost: added to the readout)."""
+        if self.backend != "openrouter":
+            return self._post("chat/completions", body, self.base)
+        out = self._post("chat/completions", {**body, "usage": {"include": True}}, self.base, key=self.key)
+        cost = (out.get("usage") or {}).get("cost") if isinstance(out.get("usage"), dict) else None
+        if isinstance(cost, int | float) and not isinstance(cost, bool) and cost > 0:
+            self.state.gm_usage["openrouter_cost"] = (self.cost() or 0.0) + cost
+        return out
 
     def opening(self, **callbacks) -> TurnResult:
         return self.turn(opening_prompt(self.state), **callbacks)
@@ -152,7 +265,9 @@ class LocalGameMaster:
              on_events: Callable[[list[Event]], None] | None = None,
              on_text_start: Callable[[], None] | None = None) -> TurnResult:
         if not self.online:
-            return TurnResult(error="The GM is offline. Set up your local model with /switchgm.")
+            return TurnResult(error="The GM is offline. Add your OpenRouter key with /apikey openrouter."
+                              if self.backend == "openrouter" else
+                              "The GM is offline. Set up your local model with /switchgm.")
         gm_tools.new_reply(self.state)
         history = self.state.local_history
         if not history:
@@ -211,9 +326,9 @@ class LocalGameMaster:
             else:  # actions already ran (loot given, damage dealt): keep them, so the GM remembers doing it
                 del history[safe:]
                 history.append({"role": "assistant", "content": CUT_OFF})
-            result.error_title, result.error = local_problem(e, self.base, self.model)
+            result.error_title, result.error = local_problem(e, self.base, self.model, self.backend)
             return result
-        self.state.gm_connection = "local"
+        self.state.gm_connection = self.backend
         if history and history[-1].get("role") == "tool":  # (the step limit: close the turn)
             history.append({"role": "assistant", "content": "(The GM pauses.)"})
         self._maybe_compact()
@@ -226,13 +341,18 @@ class LocalGameMaster:
         recap = recap_block(self.state)
         if recap and history:
             history = [{**history[0], "content": recap["text"] + "\n\n" + history[0]["content"]}] + history[1:]
-        return [{"role": "system", "content": system_prompt()}] + history
+        system: str | list = system_prompt()
+        if self.backend == "openrouter" and self.model.startswith(("anthropic/", "google/gemini")):
+            # (these models only cache what's marked: the instructions are the same every turn)
+            system = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        return [{"role": "system", "content": system}] + history
 
     def _call(self, result: TurnResult) -> dict:
         body = {"model": self.model, "messages": self._messages(), "tools": TOOLS, "max_tokens": MAX_TOKENS,
                 "stream": False}
-        out = self._post("chat/completions", body, self.base)
-        self._check_context(out.get("usage"), body, result)
+        out = self._send(body)
+        if self.backend == "local":
+            self._check_context(out.get("usage"), body, result)
         choices = out.get("choices")
         message = choices[0].get("message") if isinstance(choices, list) and choices else None
         return message if isinstance(message, dict) else {}
@@ -250,13 +370,13 @@ class LocalGameMaster:
         """Fold old turns into a short recap so the conversation fits the model's memory (as for Claude)."""
         history = self.state.local_history
         starts = [i for i, m in enumerate(history) if m.get("role") == "user"]
-        if len(starts) < COMPACT_TURNS:
+        if len(starts) < self.compact_turns:
             return
-        cut = starts[-KEEP_TURNS]
+        cut = starts[-self.keep_turns]
         prompt = recap_prompt(self.state.story_summary, _transcript(history[:cut]))
         try:
-            out = self._post("chat/completions", {"model": self.model, "max_tokens": 1024, "stream": False,
-                                                  "messages": [{"role": "user", "content": prompt}]}, self.base)
+            out = self._send({"model": self.model, "max_tokens": 1024, "stream": False,
+                              "messages": [{"role": "user", "content": prompt}]})
             recap = visible(out["choices"][0]["message"]["content"])
         except Exception:  # noqa: BLE001 - (any failure: try again next turn)
             return
@@ -284,8 +404,10 @@ def _transcript(messages: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def local_problem(e: Exception, base: str, name: str | None) -> tuple[str, str]:
+def local_problem(e: Exception, base: str, name: str | None, provider: str = "local") -> tuple[str, str]:
     """A failed request to the local model, as (a title, plain words for the player: what happened and what to do)."""
+    if provider == "openrouter":
+        return openrouter_problem(e, name)
     if isinstance(e, ConnectionError):
         return "Couldn't reach the local model", (
             f"The game couldn't reach {base}. Check the computer running the model is on, the program (e.g. Ollama) "
@@ -307,3 +429,38 @@ def local_problem(e: Exception, base: str, name: str | None) -> tuple[str, str]:
             "The program running the model hit a problem (it may have run out of memory). Try again, or a smaller "
             "model." + says)
     return "The local model couldn't take that turn", "The server turned down this turn's request." + says
+
+
+def openrouter_problem(e: Exception, name: str | None) -> tuple[str, str]:
+    """A failed request to OpenRouter, as (a title, plain words: what happened and what to do)."""
+    if isinstance(e, ConnectionError):
+        return "Couldn't reach OpenRouter", ("The game couldn't reach OpenRouter. Check your internet connection, "
+                                             "then choose Retry.")
+    if not isinstance(e, LocalError):
+        return "The GM ran into a problem", f"{type(e).__name__}: {plain_words(str(e)) or 'no details'}."
+    said = plain_words(e.message)
+    says = f' OpenRouter says: "{said}."' if said else ""
+    low = e.message.lower()
+    if e.status == 401:
+        return "OpenRouter didn't accept the key", ("Your OpenRouter key was turned down: it may have been "
+                                                    "deleted, or mistyped. Make a new one on OpenRouter's Keys page "
+                                                    "and add it with /apikey openrouter." + says)
+    if e.status == 402:
+        return "Out of OpenRouter credit", ("Your OpenRouter account has run out of credit. Add some on "
+                                            "OpenRouter's Credits page, or pick a free model with /switchgm, then "
+                                            "choose Retry." + says)
+    if e.status == 429:
+        return "OpenRouter says to wait", ("Too many turns in a short time, or a free model's daily limit was "
+                                           "reached. Wait a little and choose Retry, or pick another model with "
+                                           "/switchgm." + says)
+    if "tool" in low and e.status in (400, 404):
+        return "This model can't use the game's actions", (f"{name} can't use tools (the game's actions), which "
+                                                           "the GM needs. Pick another model with /switchgm." + says)
+    if e.status in (400, 404) and ("model" in low or "not found" in low or "not a valid" in low):
+        return "Model not found", (f"OpenRouter doesn't have a model called {name} (it may have been removed). "
+                                   "Pick another with /switchgm." + says)
+    if e.status >= 500:
+        return "The model's service had a problem", ("The company running this model had a problem, or is "
+                                                     "busy. Choose Retry, or pick another model with /switchgm."
+                                                     + says)
+    return "OpenRouter couldn't take that turn", "OpenRouter turned down this turn's request." + says

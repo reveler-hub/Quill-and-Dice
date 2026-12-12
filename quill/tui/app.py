@@ -575,9 +575,13 @@ GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet a
                "Claude: uses your Claude CLI login, or a Claude API key.\n"
                "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n"
                "ChatGPT: uses your ChatGPT plan (Go, Plus, Pro or Business): you sign in through your browser.\n"
+               "OpenRouter: one API key for many AI models (DeepSeek, Claude, GPT and more), paid as you go, "
+               "usually a few cents a session. Some models are free, with a daily limit.\n"
                "A local model (experimental): a model running on your own computer, or another one at home, with "
                "Ollama, LM Studio or llama.cpp. Free, but how well it plays depends on the model.\n\n"
                "You can change this later with /switchgm.")
+
+GM_OPTIONS = ["Claude", "Gemini", "ChatGPT", "OpenRouter (API key)", "A local model (experimental)"]
 
 CHATGPT_SIGN_IN = ("The game opens ChatGPT in your browser. Sign in there, and allow Quill & Dice to use your "
                    "ChatGPT plan. The GM's turns then count toward your plan's usage limits, like using ChatGPT "
@@ -595,6 +599,13 @@ GEMINI_KEY_TEXT = ("The GM needs Gemini to tell the story. Paste your Gemini API
                    "its products.")
 
 
+OPENROUTER_KEY_TEXT = ("One OpenRouter key lets the GM use many AI models, paid as you go from credit you add on "
+                       "openrouter.ai. Paste your key below (make one on OpenRouter's Keys page: it starts with "
+                       "sk-or-). It's kept in a private file that only your account can read, and only this game "
+                       "uses it.\n\nFree models work without credit, but only for a few turns a day, and the "
+                       "companies running them may keep what you send.")
+
+
 class KeyPrompt(ModalScreen[str | None]):
     """Asks for the player's Claude (or Gemini) API key. What they type is hidden; Enter saves it, Esc is "not
     now"."""
@@ -608,13 +619,16 @@ class KeyPrompt(ModalScreen[str | None]):
             yield Static("[b #e0af68]🔑 Connect the GM[/]")
             if self.kind == "gemini":
                 yield Static(GEMINI_KEY_TEXT, id="choice-body")
+            elif self.kind == "openrouter":
+                yield Static(OPENROUTER_KEY_TEXT, id="choice-body")
             else:
                 yield Static("The GM needs Claude to tell the story. Paste your Claude API key below (it starts with "
                              "sk-ant-). It's kept in a private file that only your account can read, and only this "
                              "game uses it.\n\nYou can make a key in your Claude API account (the Claude Console). "
                              "Each GM turn is paid from it.\n\nHave a Claude plan instead? Choose Not now, log in to the "
                              "Claude CLI with `claude`, and start the game again.", id="choice-body")
-            yield Input(placeholder="AIza…" if self.kind == "gemini" else "sk-ant-…", password=True, id="key")
+            yield Input(placeholder={"gemini": "AIza…", "openrouter": "sk-or-…"}.get(self.kind, "sk-ant-…"),
+                        password=True, id="key")
             yield Static(f"[#f7768e]{escape(self.problem)}[/]" if self.problem else "", id="key-problem")
             with Vertical(id="choice-buttons"):
                 yield Button("Save key  (Enter)", id="save", variant="warning")
@@ -631,6 +645,9 @@ class KeyPrompt(ModalScreen[str | None]):
             self.query_one("#key-problem", Static).update(
                 "[#f7768e]That doesn't look like a Gemini API key: one long word of letters and numbers, no "
                 "spaces.[/]")
+        elif self.kind == "openrouter":
+            self.query_one("#key-problem", Static).update(
+                "[#f7768e]That doesn't look like an OpenRouter key: they start with sk-or- and have no spaces.[/]")
         else:
             self.query_one("#key-problem", Static).update(
                 "[#f7768e]That doesn't look like a Claude API key: they start with sk-ant- and have no spaces.[/]")
@@ -685,6 +702,53 @@ class LocalPrompt(ModalScreen[tuple[str, str] | None]):
             self.query_one("#key-problem", Static).update("[#f7768e]Type the model's name, like qwen3:8b.[/]")
         else:
             self.dismiss((address, name))
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self._try()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        if event.button.id == "save":
+            self._try()
+        else:
+            self.dismiss(None)
+
+    def on_key(self, event) -> None:
+        if event.key == "escape":
+            event.stop()
+            self.dismiss(None)
+
+
+class ModelPrompt(ModalScreen[str | None]):
+    """Asks for an OpenRouter model's name, as OpenRouter writes it. Enter checks it, Esc goes back."""
+
+    def __init__(self, name: str, problem: str = ""):
+        super().__init__()
+        self.model_name, self.problem = name, problem
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="choice"):
+            yield Static("[b #e0af68]Type an OpenRouter model[/]")
+            yield Static("The model's name as OpenRouter writes it on its Models page, like "
+                         "deepseek/deepseek-v4-flash. It must be one that can use tools (the game's actions).",
+                         id="choice-body")
+            yield Input(value=self.model_name, placeholder="deepseek/deepseek-v4-flash", id="model")
+            yield Static(f"[#f7768e]{escape(self.problem)}[/]" if self.problem else "", id="key-problem")
+            with Vertical(id="choice-buttons"):
+                yield Button("Use it  (Enter)", id="save", variant="warning")
+                yield Button("Back  (Esc)", id="later")
+
+    def on_mount(self) -> None:
+        self.query_one("#model", Input).focus()
+
+    def _try(self) -> None:
+        name = self.query_one("#model", Input).value.strip()
+        if name and not any(c.isspace() for c in name):
+            self.dismiss(name)
+        else:
+            self.query_one("#key-problem", Static).update(
+                "[#f7768e]Type the model's name, like deepseek/deepseek-v4-flash.[/]")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         event.stop()
@@ -1093,7 +1157,7 @@ class DungeonApp(App):
             return
         if word == "/apikey":
             words = [w.lower() for w in line.split()[1:]]
-            kind = "gemini" if "gemini" in words else "claude" if "claude" in words else None
+            kind = next((k for k in ("gemini", "openrouter", "claude") if k in words), None)
             self.api_key(forget="forget" in words, kind=kind)
             return
         self.busy = True
@@ -1138,9 +1202,9 @@ class DungeonApp(App):
         came = getattr(self.gm, "moved_from", None)
         if came:
             was = {"cli": "your Claude CLI login", "api": "a Claude API key", "gemini": "Gemini",
-                   "local": "a local model", "chatgpt": "ChatGPT"}
+                   "local": "a local model", "chatgpt": "ChatGPT", "openrouter": "OpenRouter"}
             now = {"cli": "your Claude CLI login", "api": "your Claude API key", "gemini": "Gemini",
-                   "local": "your local model", "chatgpt": "your ChatGPT plan"}
+                   "local": "your local model", "chatgpt": "your ChatGPT plan", "openrouter": "OpenRouter"}
             self.notify(f"This story was played through {was[came]}, and carries on with {now[self.gm.backend]} "
                         "now. The GM has been given a recap of the story so far, to pick up where you left off.",
                         timeout=15)
@@ -1148,10 +1212,10 @@ class DungeonApp(App):
     # ── The API key ─────────────────────────────────────────────────────────
     # The key is never shown in full, logged in the story, saved in the game or sent to the GM.
     def api_key(self, forget: bool = False, kind: str | None = None) -> None:
-        """/apikey: add, replace or forget the key for the GM in use (or the one named: claude or gemini)."""
-        gemini = settings.get("backend") == "gemini" or getattr(self.gm, "backend", "") == "gemini"
-        kind = kind or ("gemini" if gemini else "claude")
-        name = "Gemini API key" if kind == "gemini" else "API key"
+        """/apikey: add, replace or forget the key for the GM in use (or the one named: claude, gemini or openrouter)."""
+        using = settings.get("backend") or getattr(self.gm, "backend", "")
+        kind = kind or (using if using in ("gemini", "openrouter") else "claude")
+        name = {"gemini": "Gemini API key", "openrouter": "OpenRouter key"}.get(kind, "API key")
         if forget:
             if kind == "gemini":
                 gemini_save_tier(None)
@@ -1163,6 +1227,9 @@ class DungeonApp(App):
             return
         if kind == "gemini":
             self.ask_gemini_key()
+            return
+        if kind == "openrouter":
+            self.ask_openrouter_key()
             return
         if api_key_source() == "env":
             self.notify("Your API key comes from ANTHROPIC_API_KEY, which wins over a saved one. Change it there.",
@@ -1195,7 +1262,7 @@ class DungeonApp(App):
 
         self.push_screen(KeyPrompt(), answered)
 
-    # ── Which GM: Claude, Gemini, ChatGPT or a local model ─────────────────
+    # ── Which GM: Claude, Gemini, ChatGPT, OpenRouter or a local model ─────
     def choose_gm(self, then: Callable[[], None]) -> None:
         """The first start: Claude (its usual check follows), Gemini (the key), ChatGPT (signing in) or a local model
         (its address). Then carry on with then()."""
@@ -1207,13 +1274,15 @@ class DungeonApp(App):
                 self.use_chatgpt(then)
             elif i == 3:
                 self.settings_made = False
+                self.use_openrouter(then)
+            elif i == 4:
+                self.settings_made = False
                 self.ask_local(then)
             else:
                 then()
 
-        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION,
-                                      ["Claude", "Gemini", "ChatGPT", "A local model (experimental)"],
-                                      escape=False), picked)
+        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION, GM_OPTIONS, escape=False),
+                         picked)
 
     def switch_gm(self) -> None:
         """/switchgm: the first start's question, any time. The story moves to the GM picked, with a recap."""
@@ -1225,10 +1294,11 @@ class DungeonApp(App):
             elif i == 2:
                 self.use_chatgpt()
             elif i == 3:
+                self.use_openrouter()
+            elif i == 4:
                 self.ask_local()
 
-        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION,
-                                      ["Claude", "Gemini", "ChatGPT", "A local model (experimental)", "Cancel"]),
+        self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION, [*GM_OPTIONS, "Cancel"]),
                          picked)
 
     def use_claude(self) -> None:
@@ -1337,6 +1407,135 @@ class DungeonApp(App):
                                "sure, disconnect Quill & Dice in ChatGPT's settings."), severity="warning", timeout=20)
         if getattr(self.gm, "backend", "") == "chatgpt":
             self._reconnect_gm()
+
+    # ── OpenRouter: an API key, then a model ────────────────────────────────
+    # The key is never shown in full, logged in the story, saved in the game or sent anywhere but OpenRouter.
+    def use_openrouter(self, then: Callable[[], None] | None = None) -> None:
+        """OpenRouter: the key (if there isn't one yet), then which model, then switch the GM to it."""
+        if gm_local.openrouter_key():
+            self._choose_openrouter_model(then)
+        else:
+            self.ask_openrouter_key(then, choose_model=True)
+
+    def ask_openrouter_key(self, then: Callable[[], None] | None = None, problem: str = "",
+                           choose_model: bool = False) -> None:
+        def answered(key: str | None) -> None:
+            if not key:
+                if then:
+                    then()
+                return
+            self.notify("Checking the key with OpenRouter…", timeout=5)
+            self._check_openrouter_key(key, then, choose_model)
+
+        self.push_screen(KeyPrompt("openrouter", problem), answered)
+
+    @work(thread=True, exclusive=True, group="openrouter-key")
+    def _check_openrouter_key(self, key: str, then: Callable[[], None] | None, choose_model: bool) -> None:
+        found = gm_local.check_openrouter_key(key)  # (off the UI thread: it asks OpenRouter)
+        self._to_screen(self._openrouter_key_checked, key, found, then, choose_model)
+
+    def _openrouter_key_checked(self, key: str, found: str, then: Callable[[], None] | None,
+                                choose_model: bool) -> None:
+        if found == "bad":
+            self.ask_openrouter_key(then, "OpenRouter didn't accept that key. Check it, and paste it again.",
+                                    choose_model)
+            return
+        try:
+            settings.save_key(key, "openrouter")
+        except OSError as e:
+            self.notify(escape(f"Couldn't save the key ({e})."), severity="error", timeout=15)
+            if then:
+                then()
+            return
+        if found == "unknown":
+            self.notify("The game couldn't check the key with OpenRouter just now. If it's wrong, the GM will say "
+                        "so.", severity="warning", timeout=12)
+        if choose_model:
+            self._choose_openrouter_model(then)
+            return
+        if getattr(self.gm, "backend", "") == "openrouter" or settings.get("backend") == "openrouter":
+            self._reconnect_gm()
+            if self.gm.online:
+                self.notify(f"OpenRouter key saved (…{key[-4:]}). The GM is connected.", timeout=10)
+        else:
+            self.notify(f"OpenRouter key saved (…{key[-4:]}). To play with it, type /switchgm.", timeout=12)
+        if then:
+            then()
+
+    def _choose_openrouter_model(self, then: Callable[[], None] | None) -> None:
+        self.notify("Asking OpenRouter which models it has…", timeout=5)
+        self._load_openrouter_models(then)
+
+    @work(thread=True, exclusive=True, group="openrouter-models")
+    def _load_openrouter_models(self, then: Callable[[], None] | None) -> None:
+        try:
+            models = gm_local.models_list()  # (off the UI thread: it asks OpenRouter)
+        except (gm_local.LocalError, ConnectionError):
+            models = None
+        self._to_screen(self._pick_openrouter_model, models, then)
+
+    def _pick_openrouter_model(self, models: dict | None, then: Callable[[], None] | None) -> None:
+        """The recommended models (with their price), the one in use, or typing another."""
+        current = settings.get("openrouter_model")
+        names = [n for n, _ in gm_local.RECOMMENDED if models is None or models.get(n, {}).get("tools")]
+        words = dict(gm_local.RECOMMENDED)
+        if current and current not in names:
+            names.insert(0, current)
+            words[current] = "the one you use now"
+
+        def label(name: str) -> str:
+            price = f", {gm_local.price_guess(models[name])}" if models and name in models else ""
+            return f"{name}: {words[name]}{price}"
+
+        body = ("Which model tells the story? Prices are a rough guess for one turn of the story; OpenRouter "
+                "charges what each model costs, and the top bar shows what you've spent.")
+        if models is None:
+            body += "\n\nThe game couldn't reach OpenRouter to check the models or their prices just now."
+
+        def picked(i: int | None) -> None:
+            if i is not None and i < len(names):
+                self._use_openrouter_model(names[i], models, then)
+            elif i == len(names):
+                self._type_openrouter_model(models, then)
+            elif then:
+                then()
+
+        self.push_screen(ChoicePrompt("Pick an OpenRouter model", body,
+                                      [*map(label, names), "Type another model", "Cancel"]), picked)
+
+    def _type_openrouter_model(self, models: dict | None, then: Callable[[], None] | None,
+                               problem: str = "", name: str = "") -> None:
+        def typed(name: str | None) -> None:
+            if not name:
+                self._pick_openrouter_model(models, then)  # (back to the list)
+                return
+            info = models.get(name) if models is not None else None
+            if models is not None and info is None:
+                self._type_openrouter_model(models, then, f"OpenRouter has no model called {name}. Check the "
+                                            "spelling on its Models page.", name)
+            elif info is not None and not info["tools"]:
+                self._type_openrouter_model(models, then, f"{name} can't use tools (the game's actions), which "
+                                            "the GM needs. Pick another.", name)
+            else:
+                self._use_openrouter_model(name, models, then)
+
+        self.push_screen(ModelPrompt(name or settings.get("openrouter_model") or "", problem), typed)
+
+    def _use_openrouter_model(self, name: str, models: dict | None, then: Callable[[], None] | None) -> None:
+        try:
+            for setting, value in (("openrouter_model", name), ("backend", "openrouter")):
+                settings.set_value(setting, value)
+        except OSError as e:
+            self.notify(escape(f"Couldn't write the settings file ({e})."), severity="error", timeout=15)
+            if then:
+                then()
+            return
+        self._reconnect_gm()
+        if self.gm.online:
+            price = f" ({gm_local.price_guess(models[name])})" if models and name in models else ""
+            self.notify(escape(f"The GM is {name} through OpenRouter{price}."), timeout=12)
+        if then:
+            then()
 
     # ── A local model (experimental) ────────────────────────────────────────
     def ask_local(self, then: Callable[[], None] | None = None, problem: str = "",
@@ -1735,8 +1934,8 @@ def needs_a_key() -> bool:
     """Whether an API key is the missing piece: the game's packages are there, but there's no key, and Claude
     Code can't be used (or the player chose the API)."""
     from .. import gm as gm_mod
-    if settings.get("backend") in ("gemini", "local", "chatgpt"):
-        return False  # (Gemini asks for its own key; a local model and ChatGPT need none)
+    if settings.get("backend") in ("gemini", "local", "chatgpt", "openrouter"):
+        return False  # (Gemini and OpenRouter ask for their own keys; a local model and ChatGPT need none)
     if api_key_source() or not gm_mod._installed("anthropic") or settings.get("backend") == "cli":
         return False
     from ..gm_cli import cli_available

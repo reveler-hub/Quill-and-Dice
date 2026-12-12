@@ -8,8 +8,8 @@ A QUILL_<NAME> environment variable still wins, for one run (`QUILL_LANGUAGE=Spa
 them.
 
 The API key isn't in settings.toml, so that file can be shared or shown safely. The game asks for it (or /apikey)
-and keeps it in its own file next to it, `api-key` (or `gemini-key` for Gemini), readable only by the player's
-account. Only this game reads those files, so the Claude CLI never picks the key up. ANTHROPIC_API_KEY still works,
+and keeps it in its own file next to it, `api-key` (or `gemini-key` for Gemini, `openrouter-key` for OpenRouter),
+readable only by the player's account. Only this game reads those files, so the Claude CLI never picks the key up. ANTHROPIC_API_KEY still works,
 and wins; the Gemini key only ever comes from its file (a GEMINI_API_KEY set for other programs is ignored).
 """
 
@@ -54,10 +54,14 @@ SETTINGS = {s.name: s for s in (
     Setting("language", str, "The language the GM tells the story in. Default: your computer's language. The "
             "game's own screens and /commands stay in English.", "Spanish"),
     Setting("backend", str, 'Which GM, and how the game reaches it: "api" (a Claude API key), "cli" (your Claude '
-            'CLI login), "gemini" (a Gemini API key), "chatgpt" (your ChatGPT plan: sign in with /switchgm) or '
-            '"local" (a model on your own computer, experimental). '
+            'CLI login), "gemini" (a Gemini API key), "chatgpt" (your ChatGPT plan: sign in with /switchgm), '
+            '"openrouter" (an OpenRouter API key: many models, paid as you go) or "local" (a model on your own '
+            "computer, experimental). "
             "Default: a Claude API key if there is one, otherwise the Claude CLI, otherwise a Gemini key.", "cli",
-            ("api", "cli", "gemini", "chatgpt", "local")),
+            ("api", "cli", "gemini", "chatgpt", "openrouter", "local")),
+    Setting("openrouter_model", str, 'With backend = "openrouter": the model, as OpenRouter names it. Default: '
+            "deepseek/deepseek-v4-flash (cheap, and good with the game's actions). It needs one that can use tools. "
+            "/switchgm sets it.", "anthropic/claude-sonnet-5.5"),
     Setting("local_url", str, "Experimental, with backend = \"local\": the address of the program running your "
             "local model, ending in /v1. Ollama on this computer: http://localhost:11434/v1 (the default). On "
             "another computer at home, use its address, e.g. http://192.168.1.50:11434/v1. /switchgm sets it.",
@@ -226,18 +230,25 @@ def reload() -> None:
 
 
 # ── The API keys ────────────────────────────────────────────────────────────
-# kind is "claude" (api-key) or "gemini" (gemini-key): each in its own file next to settings.toml.
+# kind is "claude" (api-key), "gemini" (gemini-key) or "openrouter" (openrouter-key): each in its own file next
+# to settings.toml.
+KEY_FILES = {"claude": "api-key", "gemini": "gemini-key", "openrouter": "openrouter-key"}
+
+
 def key_file(kind: str = "claude") -> Path:
-    """Where a saved API key is kept: api-key (Claude) or gemini-key, next to settings.toml."""
-    return FILE.parent / ("gemini-key" if kind == "gemini" else "api-key")
+    """Where a saved API key is kept: api-key (Claude), gemini-key or openrouter-key, next to settings.toml."""
+    return FILE.parent / KEY_FILES[kind]
 
 
 def looks_like_key(text: str, kind: str = "claude") -> bool:
     """Whether some text looks like an API key of that kind, one word: catches pasting the wrong thing. A Claude key
-    starts sk-ant-; a Gemini key is letters, digits, - and _ (today AIza…, but Google may change that)."""
+    starts sk-ant-; an OpenRouter key sk-or-; a Gemini key is letters, digits, - and _ (today AIza…, but Google may
+    change that)."""
     text = text.strip()
     if any(c.isspace() for c in text):
         return False
+    if kind == "openrouter":
+        return text.startswith("sk-or-") and 20 <= len(text) <= 300
     if kind == "gemini":
         return 30 <= len(text) <= 200 and not text.startswith("sk-ant-") and bool(re.fullmatch(r"[\w.-]+", text))
     return text.startswith("sk-ant-") and 20 <= len(text) <= 300

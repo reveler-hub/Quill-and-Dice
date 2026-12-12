@@ -160,9 +160,9 @@ class GameState:
     gm_usage: dict = field(default_factory=dict)  # token totals for the cost readout
     gm_session_id: str | None = None  # Claude CLI session, when playing through the CLI login
     gm_connection: str = ""  # where the GM's memory of this story lives: "api", "cli", "gemini", "local",
-    # "chatgpt", or "" (not yet)
+    # "chatgpt", "openrouter", or "" (not yet)
     gemini_history: list[dict] = field(default_factory=list)  # the conversation with Gemini (its own format)
-    local_history: list[dict] = field(default_factory=list)  # the conversation with a local model (OpenAI format)
+    local_history: list[dict] = field(default_factory=list)  # with a local model or OpenRouter (OpenAI format)
     chatgpt_history: list[dict] = field(default_factory=list)  # the conversation with ChatGPT (Responses items)
     gm_prefix: str = ""  # fingerprint of the GM's instructions and actions its saved thinking was made with (API)
     last_long_rest: int | None = None  # when the last long rest ended (minutes since day 1 began)

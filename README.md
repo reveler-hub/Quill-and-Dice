@@ -5,7 +5,7 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/reveler-hub/Quill-and-Dice/tests.yml?branch=main&label=tests)](https://github.com/reveler-hub/Quill-and-Dice/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/reveler-hub/Quill-and-Dice)](LICENSE)
 
-A single-player fantasy roleplaying game in your browser or terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini, ChatGPT or a Local model as the Game Master.
+A single-player fantasy roleplaying game in your browser or terminal, made for new players but also welcomes experienced players as well, with Claude, Gemini, ChatGPT, OpenRouter or a Local model as the Game Master.
 
 For players aged 13 and up: the adventures include fantasy combat and danger.
 
@@ -161,6 +161,9 @@ The first time you start the game, it asks which GM you want. You can change it 
 - **Gemini:** a Gemini API key from Google AI Studio. A free key works, with tight daily limits.
 - **ChatGPT:** sign in with your ChatGPT account, and your Go, Plus, Pro or Business plan pays (ChatGPT Free can't
   be used). For players 18 and over, under OpenAI's rules.
+- **OpenRouter:** one API key for many AI models (DeepSeek, Claude, GPT, Gemini and more), paid as you go from
+  credit you add. Usually a few cents a session with the cheaper models, and some models are free, with a daily
+  limit.
 - **A local model:** a model running on your own computer, or another one at home. Free and private.
 
 **[Choosing your GM](https://github.com/reveler-hub/Quill-and-Dice/wiki/Choosing-your-GM)** on the wiki has the
@@ -200,7 +203,8 @@ value, then restart the game. If something in the file is wrong, the game still 
 | `effort` | `"low"` | `"medium"` or `"high"` for more considered storytelling, at a higher price |
 | `long_cache` | `false` | `true` keeps Claude's cache for an hour instead of 5 minutes (Claude API key only): cheaper turns after long pauses, but each cache write costs 2x instead of 1.25x |
 | `language` | your computer's language | the language the GM tells the story in, e.g. `"Spanish"` |
-| `backend` | `"gemini"`, `"chatgpt"` or `"local"` if you picked them; otherwise a Claude API key if there is one, then the Claude CLI | `"gemini"`, `"chatgpt"`, `"local"`, or for Claude `"cli"` (Claude CLI) or `"api"` (a key) |
+| `backend` | `"gemini"`, `"chatgpt"`, `"openrouter"` or `"local"` if you picked them; otherwise a Claude API key if there is one, then the Claude CLI | `"gemini"`, `"chatgpt"`, `"openrouter"`, `"local"`, or for Claude `"cli"` (Claude CLI) or `"api"` (a key) |
+| `openrouter_model` | `deepseek/deepseek-v4-flash` | any OpenRouter model that can use tools, e.g. `"anthropic/claude-sonnet-5.5"` (`/switchgm` sets it) |
 | `local_url`, `local_model` | `http://localhost:11434/v1`, none | where your local model runs and its name (experimental; `/local` sets both) |
 | `saves` | your own saves folder (see Playing) | any folder |
 | `update_check` | `true` | `false` stops the check for new versions |

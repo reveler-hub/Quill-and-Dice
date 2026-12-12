@@ -692,6 +692,9 @@ def offline_reason() -> str:
                     "it, or pick another GM.")
         return ('the game is set to use ChatGPT (backend = "chatgpt"), but you\'re not signed in. Sign in with '
                 "/switchgm (pick ChatGPT), or pick another GM.")
+    if settings.get("backend") == "openrouter":
+        return ('the game is set to use OpenRouter (backend = "openrouter"), but there\'s no OpenRouter API key yet. '
+                "Add it with /apikey openrouter, or pick another GM with /switchgm.")
     if settings.get("backend") == "local":
         return ('the game is set to use a local model (backend = "local", experimental), but it isn\'t set up yet. '
                 "Set it up, or pick another GM, with /switchgm.")
@@ -738,7 +741,7 @@ def make_game_master(state: GameState, dice: Dice):
     from .gm_cli import CLIGameMaster, cli_available
     from .gm_gemini import GeminiGameMaster
     from .gm_gemini import key_source as gemini_key
-    from .gm_local import LocalGameMaster
+    from .gm_local import LocalGameMaster, openrouter_configured
     from .gm_local import configured as local_configured
     backend = settings.get("backend") or ""
     logged_in: list[bool] = []
@@ -753,6 +756,10 @@ def make_game_master(state: GameState, dice: Dice):
         gm = ChatGPTGameMaster(state, dice)
         if not gm.online:
             return gm  # offline: offline_reason says to sign in with /switchgm
+    elif backend == "openrouter" or (not backend and home == "openrouter" and openrouter_configured()):
+        gm = LocalGameMaster(state, dice, provider="openrouter")
+        if not gm.online:
+            return gm  # offline: offline_reason says to add the key
     elif backend == "local" or (not backend and home == "local" and local_configured()):
         gm = LocalGameMaster(state, dice)
         if not gm.online:
@@ -778,9 +785,9 @@ def make_game_master(state: GameState, dice: Dice):
 
 
 def story_connection(state: GameState) -> str | None:
-    """Which connection holds the GM's memory of this story: "api", "cli", "gemini", "local", "chatgpt", or None
-    (new)."""
-    if state.gm_connection in ("api", "cli", "gemini", "local", "chatgpt"):
+    """Which connection holds the GM's memory of this story: "api", "cli", "gemini", "local", "chatgpt",
+    "openrouter", or None (new)."""
+    if state.gm_connection in ("api", "cli", "gemini", "local", "chatgpt", "openrouter"):
         return state.gm_connection
     if state.gm_history and not state.gm_session_id:  # (saves from before gm_connection was kept)
         return "api"
@@ -803,8 +810,7 @@ def carry_over(state: GameState, gm) -> str | None:
         state.gm_history = []
     if gm.backend != "gemini":
         state.gemini_history = []
-    if gm.backend != "local":
-        state.local_history = []
+    state.local_history = []  # (a local model and OpenRouter share it, and it was the other one's, or empty)
     if gm.backend != "chatgpt":
         state.chatgpt_history = []
     state.gm_connection = gm.backend

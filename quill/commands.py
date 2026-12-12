@@ -53,8 +53,8 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/newgame[/]               Start a new hero (this game stays saved)
   [b #7aa2f7]/load[/]                  Switch saved games
   [b #7aa2f7]/settings[/]              Where the settings file is, and what each setting is now
-  [b #7aa2f7]/apikey[/]                Connect the GM with an API key   [dim](/apikey claude or gemini picks which; /apikey forget removes it)[/dim]
-  [b #7aa2f7]/switchgm[/]              Change the GM: Claude, Gemini, ChatGPT or a local model   [dim](the story carries on)[/dim]{signout}"""
+  [b #7aa2f7]/apikey[/]                Connect the GM with an API key   [dim](/apikey claude, gemini or openrouter picks which; /apikey forget removes it)[/dim]
+  [b #7aa2f7]/switchgm[/]              Change the GM: Claude, Gemini, ChatGPT, OpenRouter or a local model   [dim](the story carries on)[/dim]{signout}"""
 
 
 def help_text(ch) -> str:
@@ -1026,20 +1026,23 @@ def c_settings(state, dice, arg):
             shown = {"model": "Opus 5.5 with a Claude API key, Claude CLI's own, or Gemini 4 Hydrogen",
                      "effort": "low",
                      "backend": "a Claude API key if there is one, otherwise the Claude CLI, otherwise Gemini",
-                     "local_url": "http://localhost:11434/v1", "local_model": "none (/switchgm sets one)"}[s.name]
+                     "local_url": "http://localhost:11434/v1", "local_model": "none (/switchgm sets one)",
+                     "openrouter_model": "deepseek/deepseek-v4-flash"}[s.name]
         note = {"env": f"QUILL_{s.name.upper()}, this run only", "file": "set in the file",
                 "default": "the default"}[where]
-        lines.append(f"  [b]{s.name:<13}[/b] {escape(str(shown))}  [dim]({note})[/dim]")
+        lines.append(f"  [b]{s.name:<16}[/b] {escape(str(shown))}  [dim]({note})[/dim]")
     from .gm import api_key_source
     from .gm_gemini import key_source as gemini_key_source
     for kind, label, env, where in (("claude", "api key", "ANTHROPIC_API_KEY", api_key_source()),
-                                    ("gemini", "gemini key", "", gemini_key_source())):
+                                    ("gemini", "gemini key", "", gemini_key_source()),
+                                    ("openrouter", "openrouter key", "",
+                                     "file" if settings.saved_key("openrouter") else None)):
         key = {"env": f"from {env}", None: f"none (/apikey {kind} adds one)"}.get(where)
         if key is None:
             saved = settings.saved_key(kind) or ""
             key = (f"saved, ending …{saved[-4:]}  [dim](/apikey {kind} replaces it, /apikey {kind} forget removes "
                    "it)[/dim]")
-        lines.append(f"  [b]{label:<13}[/b] {key}")
+        lines.append(f"  [b]{label:<16}[/b] {key}")
     from . import chatgpt_login
     who = chatgpt_login.account()
     if chatgpt_login.signed_in():
@@ -1048,7 +1051,7 @@ def c_settings(state, dice, arg):
                    + "  [dim](/signout signs it out)[/dim]")
     else:
         chatgpt = "not signed in  [dim](/switchgm, then ChatGPT, signs in)[/dim]"
-    lines.append(f"  [b]{'chatgpt':<13}[/b] {chatgpt}")
+    lines.append(f"  [b]{'chatgpt':<16}[/b] {chatgpt}")
     lines.append("[dim]To change a setting, edit the file (every setting is explained in it), then restart the "
                  "game.[/dim]")
     events = [Event("system", "\n".join(lines))]
