@@ -111,7 +111,7 @@ def _class(c: dict, ask: Ask, _name: AskName) -> bool:
     while True:
         order = book[page]
         flip = flip_label(page, len(book))
-        body = "\n".join(f"{i}. {titled(cls)}: {CLASS_BLURBS[cls]}" for i, cls in enumerate(order, 1))
+        body = "\n\n".join(f"{i}. {titled(cls)}: {CLASS_BLURBS[cls]}" for i, cls in enumerate(order, 1))
         i = _pick(ask, "⚔ Build your hero: class", body, [titled(cls) for cls in order] + ([flip] if flip else []))
         if i is None:
             return False
@@ -125,7 +125,7 @@ def _class(c: dict, ask: Ask, _name: AskName) -> bool:
 def _species(c: dict, ask: Ask, _name: AskName) -> bool:
     while True:
         order = list(O.SPECIES)
-        body = "\n".join(f"{i}. {titled(sp)}: {SPECIES_BLURBS[sp]}" for i, sp in enumerate(order, 1))
+        body = "\n\n".join(f"{i}. {titled(sp)}: {SPECIES_BLURBS[sp]}" for i, sp in enumerate(order, 1))
         i = _pick(ask, "🧝 Species", body, [titled(sp) for sp in order])
         if i is None:
             return False
@@ -174,7 +174,7 @@ def _background(c: dict, ask: Ask, _name: AskName) -> bool:
         b = O.BACKGROUNDS[bg]
         lines.append(f"{i}. {titled(bg)}: raises {'/'.join(b['abilities'])}; skills {', '.join(b['skills'])}; "
                      f"feat {titled(b['feat'])}")
-    i = _pick(ask, "📜 Background", "What did you do before adventuring?\n" + "\n".join(lines),
+    i = _pick(ask, "📜 Background", "What did you do before adventuring?\n\n" + "\n\n".join(lines),
               [titled(bg) for bg in order])
     if i is None:
         return False

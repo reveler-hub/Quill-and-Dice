@@ -576,11 +576,11 @@ class PronounPrompt(ModalScreen[str | None]):
 
 GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet and decides what happens. The game "
                "itself does every roll and sum.\n\n"
-               "Claude: uses your Claude CLI login, or a Claude API key.\n"
-               "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n"
-               "ChatGPT: uses your ChatGPT plan (Go, Plus, Pro or Business): you sign in through your browser.\n"
+               "Claude: uses your Claude CLI login, or a Claude API key.\n\n"
+               "Gemini: uses a Gemini API key from Google AI Studio. A paid key is recommended.\n\n"
+               "ChatGPT: uses your ChatGPT plan (Go, Plus, Pro or Business): you sign in through your browser.\n\n"
                "OpenRouter: one API key for many AI models (DeepSeek, Claude, GPT and more), paid as you go, "
-               "usually a few cents a session. Some models are free, with a daily limit.\n"
+               "usually a few cents a session. Some models are free, with a daily limit.\n\n"
                "A local model (experimental): a model running on your own computer, or another one at home, with "
                "Ollama, LM Studio or llama.cpp. Free, but how well it plays depends on the model.\n\n"
                "You can change this later with /switchgm.")
@@ -923,7 +923,7 @@ class DungeonApp(App):
         book = creation.pages(list(PREMADES))
         order = book[page]
         flip = creation.flip_label(page, len(book))
-        body = "\n".join(f"{i}. {titled(cls)}: {PREMADES[cls][1]}" for i, cls in enumerate(order, 1))
+        body = "\n\n".join(f"{i}. {titled(cls)}: {PREMADES[cls][1]}" for i, cls in enumerate(order, 1))
         body += ("\n\nAll are level 3, with a healing potion." if first
                  else "\n\nYour current game stays saved: /load switches back to it.")
         if page < len(book) - 1:
