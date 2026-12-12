@@ -486,7 +486,9 @@ TOOLS: list[dict] = [
         "description": "Update the current location and/or move time forward, and say whether there are places "
                        "to hide (for the player's /hide).",
         "input_schema": {"type": "object", "properties": {
-            "location": {"type": "string"}, "advance_minutes": {"type": "integer", "minimum": 0},
+            "location": {"type": "string", "description": "The place's name only: the day and time are shown "
+                                                          "beside it already."},
+            "advance_minutes": {"type": "integer", "minimum": 0},
             "cover": {"type": "boolean", "description": "True if there's darkness, thick brush, crates or other "
                                                         "cover to hide behind here. A new location resets it to "
                                                         "false unless you say."},
@@ -1110,8 +1112,20 @@ def _rest(state, dice, a):
     return actions.short_rest(state, dice, int(a.get("hit_dice", 1)))
 
 
+# (a time the GM wrote into the place's name: "The high pastures. Day 1, Late Morning (10:30)" or "…, 09:00")
+_TIME_IN_PLACE = re.compile(r"[\s.,;:—–-]*(?:\bday\s+\d+\b.*|\(?\b\d{1,2}:\d{2}\)?)$", re.IGNORECASE)
+
+
+def place_name(text: str) -> str:
+    """A location as the GM gave it, without a day or time it added (the top bar shows those already)."""
+    text = str(text).strip()
+    return _TIME_IN_PLACE.sub("", text).rstrip(" .,;:") or text
+
+
 def _set_scene(state, dice, a):
     events = []
+    if a.get("location"):
+        a = {**a, "location": place_name(a["location"])}
     moving_on = (a.get("location") and a["location"] != state.location) or int(a.get("advance_minutes") or 0) > 0
     if moving_on and not state.gm_reply.get("rested"):
         state.character.spell_swaps = 0  # prepared spells are changed as you rest, not kept for later
