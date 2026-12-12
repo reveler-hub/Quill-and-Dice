@@ -160,10 +160,12 @@ class CharacterSheet(VerticalScroll):
         feats = [f for f in c.feats if not any(f.startswith(name) for name, *_ in res)]
         if res or c.heroic_inspiration or c.masteries or feats:
             yield Static("/FEATURES", classes="section-title")
+            # (the dots start one space past the longest name, so they all line up: at least under the skill bonuses)
+            pad = min(20, max([19] + [len(titled(name)) for name, *_ in res]))
             for name, left, mx in res:
                 uses = (f"[b #7aa2f7]{left}[/][dim]/{mx}[/dim]" if mx > 6  # (a pool: Lay on Hands, sorcery points)
                         else f"[b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]")
-                yield Static(f"{titled(name):<18} {uses}", classes="row")  # (lined up with the skill bonuses)
+                yield Static(f"{titled(name):<{pad}} {uses}", classes="row")
             if c.heroic_inspiration:
                 armed = " [dim](ready)[/dim]" if c.inspiration_armed else ""
                 yield Static(f"[#e0af68]✦ Heroic Inspiration[/]{armed}", classes="row")
