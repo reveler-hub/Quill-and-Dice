@@ -108,6 +108,8 @@ def _combat_row(mark: str, name: str, place: str, health: str) -> Table:
 
 def _bar(ratio: float, width: int = 5) -> str:
     full = max(0, min(width, round(ratio * width)))
+    if ratio > 0:  # (alive shows at least one box: a goblin on 1 HP of 10 isn't drawn as dead)
+        full = max(full, 1)
     return "■" * full + "□" * (width - full)
 
 

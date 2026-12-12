@@ -425,3 +425,9 @@ def test_a_ready_made_hero_named_with_brackets_gets_round_ones_at_once(saves):
     app = DungeonApp()
     run(app, [keys("2"), name_hero("Bob [d=$]"), keys("1")])
     assert app.state.character.name == "Bob (d=$)"
+
+
+def test_an_enemy_still_standing_never_shows_an_empty_hp_bar():
+    from quill.tui.app import _bar
+    assert _bar(1 / 10) == "■□□□□"  # (a goblin on 1 HP of 10)
+    assert _bar(0) == "□" * 5 and _bar(1) == "■" * 5
