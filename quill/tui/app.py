@@ -1829,7 +1829,8 @@ class DungeonApp(App):
         s = self.state
         if self.gm.online:
             cost = self.gm.cost()
-            spend = f" · ${cost:.2f}" if cost is not None else ""
+            spend = ("" if cost is None else " · under 1¢" if 0 < cost < 0.005  # (not "$0.00", which reads as free)
+                     else f" · ${cost:.2f}")
             gm = f"[#9ece6a]● GM: {escape(self.gm.label)}{spend}[/]"
         else:
             gm = "[#e0af68]● GM offline[/]"

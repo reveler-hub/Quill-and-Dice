@@ -236,3 +236,19 @@ def test_an_empty_answer_is_asked_again_once_then_said_plainly():
     result = gm.turn("I walk to the mill.")
     assert result.error_title == "The GM gave an empty answer" and "Retry" in result.error
     assert result.unheard and gm.state.local_history == []  # (undone: nothing happened)
+
+
+def test_the_top_bar_says_under_1_cent_instead_of_nothing(first_time):
+    state = GameState(premade(), location="Road")
+    app = DungeonApp(state=state, settings_made=True)
+    seen = []
+
+    def bar(a):
+        a.gm = gm_with(state=a.state)[0]
+        for cost in (0.0031, 0.42):
+            a.state.gm_usage["openrouter_cost"] = cost
+            a.refresh_panels()
+            seen.append(str(a.query_one("#meta").render()))
+    run(app, [check(bar)])
+    assert "(OpenRouter) · under 1¢" in seen[0] and "$0.00" not in seen[0]
+    assert "(OpenRouter) · $0.42" in seen[1]
