@@ -281,6 +281,11 @@ _SECOND_PERSON = re.compile(r"\byou(?:r|rs|rself|'re|'ll|'d|'ve)?\b", re.IGNOREC
 _RULES_TALK = re.compile(r"\b(?:rolls?|rolling|checks?|saves?|saving throws?|DC|uncertain|darkvision|requests?|"
                          r"tools?|asks?|call|advantage|disadvantage|initiative|stat block|the player|PC|"
                          r"(?-i:STR|DEX|CON|INT|WIS|CHA|HP|AC|XP))\b", re.IGNORECASE)
+# (the GM planning as itself: "They're far from me. Let me end my turn so the goblins act." Quoted speech is left
+# out first, so a character saying "Let me through!" isn't mistaken for it)
+_FIRST_PERSON_PLAN = re.compile(r"\b(?:my turn|(?:end|ending|ends) (?:my|the|this|their) turn|let me|"
+                                r"I(?:'ll| will| need to| should| must)|from me)\b", re.IGNORECASE)
+_QUOTED = re.compile(r"[\"“][^\"”]*[\"”]")
 NOTE_MAX = 300
 
 
@@ -327,7 +332,8 @@ class Narration:
         self._settle(drop=False)
 
     def _is_note(self, text: str) -> bool:
-        return bool(_RULES_TALK.search(text) or (self.name and self.name.search(text)))
+        return bool(_RULES_TALK.search(text) or (self.name and self.name.search(text))
+                    or _FIRST_PERSON_PLAN.search(_QUOTED.sub("", text)))
 
     def _settle(self, drop: bool) -> None:
         held, self._held, self._live = self._held, None, False
