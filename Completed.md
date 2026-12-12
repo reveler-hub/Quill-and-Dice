@@ -2,6 +2,15 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 12th December 2026
+- ✅ OpenRouter as a GM (the StrawPoll's pick): one API key for hundreds of models, paid as you go. /switchgm
+  checks the key, offers recommended models with a rough price per turn (a free one, DeepSeek V4 Flash as the
+  default, DeepSeek V4 Pro and Claude Sonnet 5.5), or any model that can use tools; the top bar shows what
+  OpenRouter says it cost; the key only ever goes to OpenRouter's https address; effort follows the setting (low).
+  Live: 14 turns with DeepSeek V4 Flash, a fight and rolls, cost under 1 cent; moving a story from Claude CLI kept
+  it; free gold, an invented friend and free stunts were refused. A model that answers with nothing is asked
+  again, then the player is told.
+
 ## 10th December 2026
 - ✅ Treasure has a limit over time, like XP: over any ten GM replies, gold found is at most twice one reply's
   limit (2,000 gp at levels 1-4), counting gems and other valuables by their worth, and potions, scrolls and

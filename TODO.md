@@ -8,11 +8,9 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-- **API keys for the local-model GM.** The local GM already speaks the OpenAI chat format, so letting it send
-  an API key would open DeepSeek (cheap; the EH dev uses it, and found the gap to Claude is in following
-  instructions, which Quill checks in code), OpenRouter and an OpenAI API key in one go. Needs: a key per
-  address (kept like the other keys), presets for the addresses, cost shown where known, and one real test
-  each (prepaid credit: OpenAI $5 minimum).
+- **More API-key GMs (only if players ask).** OpenRouter is done the same way the local model works, so DeepSeek
+  directly (cheapest) or an OpenAI API key would each be a preset in `gm_local.py`: an address, a key file, a
+  key check and one real test each (prepaid credit: OpenAI $5 minimum).
 
 
 ## Low
