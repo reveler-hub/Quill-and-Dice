@@ -163,7 +163,7 @@ class CharacterSheet(VerticalScroll):
             for name, left, mx in res:
                 uses = (f"[b #7aa2f7]{left}[/][dim]/{mx}[/dim]" if mx > 6  # (a pool: Lay on Hands, sorcery points)
                         else f"[b #7aa2f7]{'● ' * left}[/][dim]{'○ ' * (mx - left)}[/dim]")
-                yield Static(f"{titled(name):<17}{uses}", classes="row")
+                yield Static(f"{titled(name):<18} {uses}", classes="row")  # (lined up with the skill bonuses)
             if c.heroic_inspiration:
                 armed = " [dim](ready)[/dim]" if c.inspiration_armed else ""
                 yield Static(f"[#e0af68]✦ Heroic Inspiration[/]{armed}", classes="row")
