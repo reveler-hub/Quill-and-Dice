@@ -9,6 +9,12 @@ Everything finished from the fix list (`TODO.md`), newest first.
   it used the note in 3 of 5, for exactly the planning that used to leak ("moving away provokes opportunity
   attacks; the oak gives half cover"); once, without a note, "Let me end your turn." still came, and the 0.4.1
   clean-up caught it, so that stays as the backup.
+- ✅ The OpenRouter and local GMs can also think in a `<notes>...</notes>` block at the start of a reply (the
+  same commenter's follow-up): kept in the GM's memory, never shown; notes never closed hide only their own
+  paragraph, and a reply of only notes is asked again like an empty one. Live, two fights each (about 6 cents
+  in all): Mistral Small 3.2, GPT-4o mini and Gemini 2.5 Flash Lite all used it (8 of 22 replies) for their
+  planning, and none of it reached the story; DeepSeek V4 Flash and Pro never wrote one (0 of 24), so for them
+  the actions' private note does the job.
 
 ## 12th December 2026
 - ✅ OpenRouter as a GM (the StrawPoll's pick): one API key for hundreds of models, paid as you go. /switchgm

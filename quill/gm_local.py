@@ -213,6 +213,28 @@ TOOLS = [{"type": "function", "function": {"name": t["name"], "description": t.g
 _THINK = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
 
 
+# Somewhere to think before the story (from r/aigamedev): a <notes>...</notes> block at the start of a reply,
+# kept in the GM's memory and never shown. Mistral, GPT-4o mini and Gemini Flash Lite used it for the planning
+# that otherwise leaks into the story; DeepSeek ignores it (it uses the actions' private_note instead).
+NOTES_PROMPT = ("Start every reply with a <notes>...</notes> block: think there first about whose turn it is, what "
+                "the rules allow and which actions to call. The player never sees it. Everything after </notes> is "
+                "the story, written to the player, with no planning in it.\n\n")
+_NOTES = re.compile(r"<notes>.*?</notes>", re.DOTALL | re.IGNORECASE)
+_OPEN_NOTES = re.compile(r"<notes>.*?(?:\n\s*\n|\Z)", re.DOTALL | re.IGNORECASE)  # (never closed: just its paragraph)
+
+
+def split_notes(text: str) -> tuple[str, str]:
+    """The reply's <notes> (the GM's own, to remember) and the story without them."""
+    notes = [m.group(0) for m in _NOTES.finditer(text)]
+    story = _NOTES.sub("\n\n", text)
+    unclosed = _OPEN_NOTES.search(story)
+    if unclosed:
+        notes.append(unclosed.group(0).strip() + "</notes>")
+        story = story[:unclosed.start()] + "\n\n" + story[unclosed.end():]
+    story = re.sub(r"\n\s*\n(\s*\n)+", "\n\n", story.replace("</notes>", "")).strip()
+    return "\n".join(notes), story
+
+
 def visible(text: str | None) -> str:
     """The model's reply without any <think> reasoning (also when only the closing tag came through)."""
     text = _THINK.sub("", text or "")
@@ -291,11 +313,11 @@ class LocalGameMaster:
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 message = self._call(result)
-                text = visible(message.get("content"))
+                notes, text = split_notes(visible(message.get("content")))
                 calls = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
-                if not text and not calls and safe is None:  # (nothing at all: busy free models do this)
+                if not text and not calls and safe is None:  # (nothing, or only notes: busy free models do this)
                     message = self._call(result)  # (ask once more)
-                    text = visible(message.get("content"))
+                    notes, text = split_notes(visible(message.get("content")))
                     calls = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
                     if not text and not calls:
                         raise EmptyReply
@@ -309,7 +331,7 @@ class LocalGameMaster:
                     narration.tool_start()
                 narration.finish()
                 result.text = narration.text
-                history.append({"role": "assistant", "content": text,
+                history.append({"role": "assistant", "content": "\n\n".join(x for x in (notes, text) if x),
                                 **({"tool_calls": calls} if calls else {})})
                 if not calls:
                     break
@@ -360,7 +382,7 @@ class LocalGameMaster:
         recap = recap_block(self.state)
         if recap and history:
             history = [{**history[0], "content": recap["text"] + "\n\n" + history[0]["content"]}] + history[1:]
-        system: str | list = system_prompt()
+        system: str | list = NOTES_PROMPT + system_prompt()
         if self.backend == "openrouter" and self.model.startswith(("anthropic/", "google/gemini")):
             # (these models only cache what's marked: the instructions are the same every turn)
             system = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]

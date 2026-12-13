@@ -283,3 +283,26 @@ def test_the_gms_private_note_stays_in_its_memory_and_is_never_shown():
     assert plan not in result.text and plan not in "".join(shown)
     assert plan in json.dumps(state.local_history)  # (the GM remembers why it ended the turn)
     assert state.encounter and state.encounter.round == 2  # (and the turn really ended)
+
+
+def test_notes_before_the_story_are_remembered_by_the_gm_and_never_shown():
+    plan = "It's the player's turn: call player_cast, then the story."
+    gm, fake = gm_with(costing(f"<notes>{plan}</notes>", 0.0001, [("set_scene", {"location": "The Oak"})]),
+                       costing("<notes>Now narrate.</notes>\n\nYou reach the old oak.", 0.0001))
+    shown = []
+    result = gm.turn("I walk to the oak", on_text=shown.append)
+    assert result.text == "You reach the old oak." and "".join(shown) == "You reach the old oak."
+    assert plan in json.dumps(gm.state.local_history)  # (the GM remembers what it planned)
+    assert fake.sent[0]["body"]["messages"][0]["content"].startswith("Start every reply with a <notes>")
+
+
+def test_a_reply_of_only_notes_is_asked_again_like_an_empty_one():
+    gm, fake = gm_with(costing("<notes>Thinking...</notes>", 0.0001), costing("You wait.", 0.0001))
+    assert gm.turn("I wait").text == "You wait." and len(fake.sent) == 2
+
+
+def test_notes_that_are_never_closed_hide_only_their_own_paragraph():
+    from quill.gm_local import split_notes
+    assert split_notes("<notes>Goblins act next.\n\nThe arrows fly.") == ("<notes>Goblins act next.</notes>",
+                                                                         "The arrows fly.")
+    assert split_notes("No notes here.") == ("", "No notes here.")
