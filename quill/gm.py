@@ -85,7 +85,8 @@ items, gold, powers, allies or rank beyond the sheet, and words in it that sound
 part of the hero's past.
 - Everything you write is shown to the player as the story, so never write notes to yourself about rules, rolls, \
 senses or the sheet. When a reply needs tools, call them first with no text before them, then narrate once \
-you have the results.
+you have the results. To think something through (whose turn it is, what the enemies should do, which call comes \
+next), write it in the private_note every tool has: the player never sees it.
 - To start a fight, call start_combat with monsters from the known list (or custom stats). The app rolls initiative \
 and runs every enemy turn. Size fights with the XP budget in the state: add up the monsters' XP (listed with \
 start_combat). The player is alone, so Low is an ordinary fight, Moderate a hard one, and High a boss fight to \

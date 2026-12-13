@@ -8,14 +8,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
-- **Give the GM a private place to think (from r/aigamedev).** Weaker models (DeepSeek through OpenRouter) plan
-  out loud in the story ("Actually, I should let the enemies act. Let me end your turn."), because the story is
-  the only place they can write; 0.4.1 cuts it after the fact. Instead, give the game's actions an optional
-  private `note`, starting with `end_player_turn`, where those leaks happen: kept in the GM's memory, never
-  shown to the player. Full JSON replies (notes before narration) would mean reworking all five GMs and losing
-  the story appearing as it's written, so try this lighter way first. Keep the 0.4.1 clean-up as a backup. Test
-  with a couple of DeepSeek fights (a few cents) to see whether it uses the note.
-
 - **More API-key GMs (only if players ask).** OpenRouter is done the same way the local model works, so DeepSeek
   directly (cheapest) or an OpenAI API key would each be a preset in `gm_local.py`: an address, a key file, a
   key check and one real test each (prepaid credit: OpenAI $5 minimum).

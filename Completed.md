@@ -2,6 +2,14 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 13th December 2026
+- ✅ The GM has a private place to think (an idea from r/aigamedev): every action takes an optional
+  `private_note`, kept in the GM's memory of the call and never shown or acted on, and the GM is told to plan
+  there instead of in the story. Live with DeepSeek V4 Flash (five fights from Wren's demo save, under 1 cent):
+  it used the note in 3 of 5, for exactly the planning that used to leak ("moving away provokes opportunity
+  attacks; the oak gives half cover"); once, without a note, "Let me end your turn." still came, and the 0.4.1
+  clean-up caught it, so that stays as the backup.
+
 ## 12th December 2026
 - ✅ OpenRouter as a GM (the StrawPoll's pick): one API key for hundreds of models, paid as you go. /switchgm
   checks the key, offers recommended models with a rough price per turn (a free one, DeepSeek V4 Flash as the

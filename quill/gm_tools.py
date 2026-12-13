@@ -496,6 +496,14 @@ TOOLS: list[dict] = [
     },
 ]
 
+# Somewhere private to think: every action takes an optional private_note (whose turn it is, what the enemies should
+# do next...). It stays in the GM's memory of the call and is never shown or acted on, so plans don't end up in
+# the story, where weaker models otherwise write them ("Let me end your turn so the goblins act.").
+PRIVATE_NOTE = {"type": "string", "description": "Optional and private: your plan or reasoning for this call. "
+                                                 "The player never sees it."}
+for _tool in TOOLS:
+    _tool["input_schema"].setdefault("properties", {})["private_note"] = PRIVATE_NOTE
+
 
 def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, list[Event]]:
     """Run a GM tool. Returns (short result for Claude, events for the player's screen). A refusal tells the GM
@@ -527,6 +535,7 @@ def _how_to_fix(state: GameState, name: str, summary: str) -> str:
 
 
 def _dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, list[Event]]:
+    args = {k: v for k, v in args.items() if k != "private_note"}  # (the GM's own; nothing to act on)
     fn = _HANDLERS.get(name)
     if not fn:
         return f"error: unknown tool {name}", [error(f"GM used unknown tool '{name}'.")]

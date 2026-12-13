@@ -269,3 +269,17 @@ def test_a_reply_ending_the_players_turn_shows_no_self_talk_or_question_before_t
     assert "Let me" not in "".join(shown)  # (never shown, not even for a moment)
     assert result.text.rstrip().endswith("What do you do?")  # (the reply after the enemies still asks)
     assert "I should" not in json.dumps(state.local_history)  # (and the GM doesn't see itself doing it)
+
+
+def test_the_gms_private_note_stays_in_its_memory_and_is_never_shown():
+    from quill import gm_tools
+    state = GameState(premade("fighter", "Kestrel"), location="Road")
+    gm_tools.dispatch(state, Dice(), "start_combat", {"enemies": [{"kind": "goblin", "count": 2}]})
+    plan = "They're behind cover now; the goblins should act."
+    gm, _ = gm_with(costing("You duck behind the oak.", 0.0001, [("end_player_turn", {"private_note": plan})]),
+                    costing("Arrows thud into the bark. What do you do?", 0.0001), state=state)
+    shown = []
+    result = gm.turn("I hide behind the oak", on_text=shown.append)
+    assert plan not in result.text and plan not in "".join(shown)
+    assert plan in json.dumps(state.local_history)  # (the GM remembers why it ended the turn)
+    assert state.encounter and state.encounter.round == 2  # (and the turn really ended)
