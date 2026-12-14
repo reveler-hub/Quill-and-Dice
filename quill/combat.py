@@ -558,6 +558,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         stood = True
         events.append(Event("combat", f"[dim]{m.name} gets back on its feet.[/dim]", f"{m.name} stands up"))
     near = m.range == "close"
+    charged = False  # it rushed in this turn: a boar's Gore or a rhino's knocks you down
 
     victim = _pick_victim(state, dice, m)  # None: the player
     special = next((s for s in m.specials if s["ready"] and not ch.grappled_by and victim is None), None)
@@ -567,7 +568,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         how = _closing(m, stood)
         if how == "walk":  # it moves up and still attacks
             events += _charge(m) + _spirit_guardians(state, dice, m)
-            near = True
+            near = charged = True
             if not m.active:
                 return events
         elif how == "dash":  # too slow this turn: it spends its action catching up
@@ -611,7 +612,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                     break
             continue
         hp_before = ch.hp
-        events += _monster_attack(state, dice, m, atk, adv)
+        events += _monster_attack(state, dice, m, atk, adv, charged)
+        charged = False  # (only the hit right after the rush)
         if ch.hp <= 0 or not m.active:
             break
         # Rampage: after hurting someone already Bloodied, it lunges for another Rend
@@ -918,7 +920,8 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "") -
     return next((a for a in usable if not a.get("on_hit", {}).get("grapple")), usable[0]), adv
 
 
-def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra_adv: int = 0) -> list[Event]:
+def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra_adv: int = 0,
+                    charged: bool = False) -> list[Event]:
     ch, enc = state.character, state.encounter
     near = m.range == "close"
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
@@ -968,6 +971,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
     if atk.get("adv_extra") and r.advantage == 1:
         parts.append((atk["adv_extra"], atk["type"]))
+    charge = atk.get("charge") if charged and atk.get("charge") is not None else None
+    if charge and charge.get("extra"):  # (rushing in: "the target takes an extra 3 (1d6) Piercing damage")
+        parts.append((charge["extra"], charge.get("type", atk["type"])))
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
     dealt = [(max(0, rr.total), kind) for rr, kind in rolled]
     detail = " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
@@ -990,13 +996,49 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += actions.damage_player(state, dice, dealt, crit=crit)
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
+    return events + _on_hit_effects(state, dice, m, atk, charge)
+
+
+def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charge: dict | None) -> list[Event]:
+    """What a monster's hit does besides damage (see the attack fields in data/monsters.py)."""
+    ch, events = state.character, []
     on_hit = atk.get("on_hit", {})
-    if ch.hp > 0 and on_hit.get("condition") and on_hit["condition"] not in ch.conditions:
-        events += actions.set_condition(state, on_hit["condition"], True)
-    if ch.hp > 0 and on_hit.get("grapple") and not ch.grappled_by:
+    if ch.hp <= 0:
+        return events
+    if charge is not None and "prone" not in ch.conditions:
+        events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
+        events += actions.set_condition(state, "prone", True)
+    cond = on_hit.get("condition")
+    if cond and on_hit.get("save"):
+        unless = on_hit.get("unless", "")
+        if unless and unless in ch.species.lower():
+            events.append(info(f"[dim]   As an {unless}, you can't be {cond} by {m.name}'s {atk['name']}.[/dim]",
+                               f"PC is immune ({unless}) to {m.name}'s {cond}"))
+        else:
+            rounds = on_hit.get("rounds")
+            lasts = " until the end of your next turn" if rounds == 1 else ""
+            ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"], vs_condition=cond,
+                                          why=f"against {m.name}'s {atk['name']}",
+                                          stakes=f"If it fails, you're {cond}{lasts}.")
+            events += ev
+            if not ok and cond not in ch.conditions:
+                events += actions.set_condition(state, cond, True, rounds=rounds)
+    elif cond and cond not in ch.conditions:
+        events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"))
+    if on_hit.get("grapple") and not ch.grappled_by:
         ch.grappled_by = {"id": m.id, "dc": on_hit["grapple"], "name": m.name}
         events += actions.set_condition(state, "grappled", True)
         events[-1].text += f" [dim](escape DC {on_hit['grapple']}: /escape)[/dim]"
+        if on_hit.get("restrains"):  # (a crocodile's jaws: held fast while grappled)
+            ch.grappled_by["also"] = "restrained"
+            events += actions.set_condition(state, "restrained", True)
+    if on_hit.get("push") and m.range == "close" and not (ch.grappled_by and ch.grappled_by.get("id") == m.id):
+        m.range = "far"
+        events.append(Event("combat", f"   The blow sends you staggering back, out of {m.name}'s reach.",
+                            f"{m.name} pushes the PC out of reach"))
+    elif on_hit.get("pull") and m.range == "far":
+        m.range = "close"
+        events.append(Event("combat", f"   {m.name} drags you right up to it.", f"{m.name} pulls the PC close"))
     return events
 
 

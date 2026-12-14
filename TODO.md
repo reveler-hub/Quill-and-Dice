@@ -15,22 +15,24 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **More monsters from the SRD, in stages (someday).** The game has 65 of the 330 stat blocks in the official
+- **More monsters from the SRD, in stages (someday).** The game has 80 of the 330 stat blocks in the official
   SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
   https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf). The GM can make up anything else,
   but a made-up monster only hits things: no special abilities, and its toughness is the AI's guess. Copy the
-  stats from the official PDF, never a fan copy. Stage 1 is done (see Completed.md); 205 more at CR 0 to 8 wait
-  on something the game can't do yet.
+  stats from the official PDF, never a fan copy. Stages 1 and 2 are done (see Completed.md); 191 more at CR 0 to
+  8 wait on something the game can't do yet.
   - **One stage per new ability,** each with the monsters that need it, most useful first:
-    - **Effects on a hit** (a save against poison, being pushed, a condition until its next turn): 88 of the
-      waiting monsters need it, 12 need nothing else.
     - **Flying:** 67 need it, 10 need nothing else.
-    - Then special actions with a save (a lion's Roar), breath weapons (a recharge ability that does damage
-      in an area), multiattacks that swap in a special ability, spellcasting, magic resistance,
-      shapechanging, regeneration (trolls), swallowing or engulfing, auras and frightful presence, invisibility,
-      legendary actions and resistances (bosses).
-  - Past about 80 monsters, the GM should look monsters up with an action instead of getting the whole list
-    every turn (65 add about 450 tokens a turn now).
+    - **Choosing an action:** a monster that picks between its Multiattack and something else (a ghoul's
+      paralysing Claw, a lion's Roar, a gladiator's Shield Bash). The ghoul and ghast's save-or-be-paralysed
+      hit is already built and waits on this.
+    - Then special actions with a save, breath weapons (a recharge ability that does damage in an area),
+      spellcasting, magic resistance, shapechanging, regeneration (trolls), swallowing or engulfing, auras and
+      frightful presence, invisibility, legendary actions and resistances (bosses).
+    - Hits that need more than stage 2 gave: curses (lycanthropy, a mummy's rot), draining maximum HP or
+      Strength (specters, shadows), armour-eating oozes, creatures that attach (stirges), swarms.
+  - **Next, before many more:** the GM should look monsters up with an action instead of getting the whole
+    list every turn (80 add about 550 tokens a turn now).
   - Each stage gets its tests and a real playtest fight before the next.
 
 - **New settings and stories (someday).** Adventures with a shape, and later whole new worlds.

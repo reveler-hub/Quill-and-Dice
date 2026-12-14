@@ -12,7 +12,15 @@ Attack fields:
   thrown    "Melee or Ranged": works up close and at range
   extra     extra damage on a hit, [(dice, type)]
   adv_extra extra dice of the same type when the attack roll had advantage
-  on_hit    {"condition": "prone"} or {"grapple": escape DC}
+  on_hit    what a hit does besides damage:
+              {"condition": "prone"}                    the condition, until it ends the usual way
+              {"condition": "poisoned", "rounds": 1}    until the end of your next turn
+              {"save": "CON", "dc": 10, "condition": "paralyzed", "rounds": 1, "unless": "elf"}
+                                                        a save or the condition ("unless": a species it can't affect)
+              {"grapple": escape DC, "restrains": True} grabbed, and also restrained while held (a crocodile)
+              {"push": True} / {"pull": True}           out of its reach / right up to it
+  charge    {"extra": dice, "type": damage type} or {}: if it rushed in this turn, the hit knocks you prone
+            (and does the extra damage)
   adv_vs_grappled  advantage against a target this monster is grappling
   recharge  once used, it's back only on a d6 roll of this or more at the start of the monster's turn
 
@@ -405,6 +413,98 @@ MONSTERS: dict[str, dict] = {
         "name": "Hippopotamus", "size": "large", "type": "beast", "ac": 14, "hp": 82, "cr": "4", "multiattack": 2,
         "abilities": _ab(21, 7, 15, 2, 12, 4), "saves": {"STR": 7},
         "attacks": [_atk("Bite", 7, "2d10+5", "piercing")],
+    },
+    # ── Stage 2: effects on a hit (poison until its next turn, a save or be paralyzed, held fast, charges, pushes).
+    "giant crab": {
+        "name": "Giant Crab", "type": "beast", "ac": 15, "hp": 13, "cr": "1/8",
+        "abilities": _ab(13, 13, 11, 1, 9, 3),
+        "attacks": [_atk("Claw", 3, "1d6+1", "bludgeoning", on_hit={"grapple": 11})],
+    },
+    "elk": {
+        "name": "Elk", "size": "large", "type": "beast", "ac": 10, "hp": 11, "cr": "1/4", "speed": 50,
+        "abilities": _ab(16, 10, 11, 2, 10, 6),
+        "attacks": [_atk("Ram", 5, "1d6+3", "bludgeoning", charge={"extra": "1d6", "type": "bludgeoning"})],
+    },
+    "giant centipede": {
+        "name": "Giant Centipede", "size": "small", "type": "beast", "ac": 14, "hp": 9, "cr": "1/4",
+        "abilities": _ab(5, 14, 12, 1, 7, 3),
+        "attacks": [_atk("Bite", 4, "1d4+2", "piercing", on_hit={"condition": "poisoned", "rounds": 1})],
+    },
+    "crocodile": {
+        "name": "Crocodile", "size": "large", "type": "beast", "ac": 12, "hp": 13, "cr": "1/2", "speed": 20,
+        "abilities": _ab(15, 10, 13, 2, 10, 5), "saves": {"CON": 3},
+        "attacks": [_atk("Bite", 4, "1d8+2", "piercing", on_hit={"grapple": 12, "restrains": True})],
+    },
+    "giant goat": {
+        "name": "Giant Goat", "size": "large", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "speed": 40,
+        "abilities": _ab(17, 13, 12, 3, 12, 6), "saves": {"STR": 5},
+        "attacks": [_atk("Ram", 5, "1d6+3", "bludgeoning", charge={"extra": "2d4", "type": "bludgeoning"})],
+    },
+    "warhorse": {
+        "name": "Warhorse", "size": "large", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "speed": 60,
+        "abilities": _ab(18, 12, 13, 2, 12, 7), "saves": {"WIS": 3},
+        "attacks": [_atk("Hooves", 6, "2d4+4", "bludgeoning", charge={"extra": "2d4", "type": "bludgeoning"})],
+    },
+    "warhorse skeleton": {
+        "name": "Warhorse Skeleton", "size": "large", "type": "undead", "ac": 13, "hp": 22, "cr": "1/2", "speed": 60,
+        "abilities": _ab(18, 12, 15, 2, 8, 5),
+        "attacks": [_atk("Hooves", 6, "1d6+4", "bludgeoning", charge={})],
+        "immune": ["poison"], "vulnerable": ["bludgeoning"], "condition_immune": ["exhaustion", "poisoned"],
+    },
+    "grick": {
+        "name": "Grick", "type": "aberration", "ac": 14, "hp": 54, "cr": "2", "multiattack": 2,
+        "abilities": _ab(14, 14, 11, 3, 14, 5),
+        "attacks": [_atk("Beak", 4, "2d6+2", "piercing"),
+                    _atk("Tentacles", 4, "1d10+2", "slashing", on_hit={"grapple": 12})],
+        "sequence": ["Beak", "Tentacles"],
+    },
+    "merrow": {
+        "name": "Merrow", "size": "large", "type": "monstrosity", "ac": 13, "hp": 45, "cr": "2",
+        "speed": 10, "multiattack": 2,
+        "abilities": _ab(18, 15, 15, 8, 10, 9),
+        "attacks": [_atk("Bite", 6, "1d4+4", "piercing", on_hit={"condition": "poisoned", "rounds": 1}),
+                    _atk("Claw", 6, "2d4+4", "slashing"),
+                    _atk("Harpoon", 6, "2d6+4", "piercing", thrown=True, on_hit={"pull": True})],
+    },
+    "minotaur skeleton": {
+        "name": "Minotaur Skeleton", "size": "large", "type": "undead", "ac": 12, "hp": 45, "cr": "2", "speed": 40,
+        "abilities": _ab(18, 11, 15, 6, 8, 5),
+        "attacks": [_atk("Gore", 6, "2d6+4", "piercing", charge={"extra": "2d8", "type": "piercing"}),
+                    _atk("Slam", 6, "2d10+4", "bludgeoning")],
+        "immune": ["poison"], "vulnerable": ["bludgeoning"], "condition_immune": ["exhaustion", "poisoned"],
+    },
+    "rhinoceros": {
+        "name": "Rhinoceros", "size": "large", "type": "beast", "ac": 13, "hp": 45, "cr": "2", "speed": 40,
+        "abilities": _ab(21, 8, 15, 2, 12, 6),
+        "attacks": [_atk("Gore", 7, "2d8+5", "piercing", charge={"extra": "2d8", "type": "piercing"})],
+    },
+    "giant scorpion": {
+        "name": "Giant Scorpion", "size": "large", "type": "beast", "ac": 15, "hp": 52, "cr": "3",
+        "speed": 40, "multiattack": 3,
+        "abilities": _ab(16, 13, 15, 1, 9, 3),
+        "attacks": [_atk("Claw", 5, "1d6+3", "bludgeoning", on_hit={"grapple": 13}),
+                    _atk("Sting", 5, "1d8+3", "piercing", extra=[("2d10", "poison")])],
+        "sequence": ["Claw", "Claw", "Sting"],
+    },
+    "tough boss": {
+        "name": "Tough Boss", "type": "humanoid", "ac": 16, "hp": 82, "cr": "4", "multiattack": 2,
+        "abilities": _ab(17, 14, 16, 11, 10, 11), "saves": {"STR": 5, "CON": 5, "CHA": 2},
+        "attacks": [_atk("Warhammer", 5, "2d8+3", "bludgeoning", on_hit={"push": True}),
+                    _atk("Heavy Crossbow", 4, "2d10+2", "piercing", True)],
+        "traits": ["pack tactics"],
+    },
+    "hill giant": {
+        "name": "Hill Giant", "size": "huge", "type": "giant", "ac": 13, "hp": 105, "cr": "5",
+        "speed": 40, "multiattack": 2,
+        "abilities": _ab(21, 8, 19, 5, 9, 6),
+        "attacks": [_atk("Tree Club", 8, "3d8+5", "bludgeoning", on_hit={"condition": "prone"}),
+                    _atk("Trash Lob", 8, "2d10+5", "bludgeoning", True, on_hit={"condition": "poisoned", "rounds": 1})],
+    },
+    "triceratops": {
+        "name": "Triceratops", "size": "huge", "type": "beast", "ac": 14, "hp": 114, "cr": "5",
+        "speed": 50, "multiattack": 2,
+        "abilities": _ab(22, 9, 17, 2, 11, 5),
+        "attacks": [_atk("Gore", 9, "2d12+6", "piercing", charge={"extra": "2d8", "type": "piercing"})],
     },
 }
 

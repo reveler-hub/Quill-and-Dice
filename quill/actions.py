@@ -459,8 +459,10 @@ def release_grapple(state: GameState) -> list[Event]:
         return []
     ch.grappled_by = None
     cond = held.get("cond") or ("restrained" if "web" in held else "grappled")
-    if cond in ch.conditions:
-        ch.conditions.remove(cond)
+    for c in (cond, held.get("also")):  # (also: restrained while a crocodile holds you)
+        if c in ch.conditions:
+            ch.conditions.remove(c)
+            ch.condition_timers.pop(c, None)
     what = "the web" if "web" in held else held.get("name", "its grip")
     return [Event("info", f"[#9ece6a]You're free of {what}.[/]", f"PC no longer {cond}")]
 
@@ -1170,8 +1172,12 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
     ch.condition_timers.pop(c, None)
     if c in ch.conditions:
         ch.conditions.remove(c)
-        if c in ("grappled", "restrained"):
-            ch.grappled_by = None
+        if c in ("grappled", "restrained") and ch.grappled_by:
+            also = ch.grappled_by.get("also")
+            if c == "grappled" and also in ch.conditions:  # (the hold that came with the grapple ends too)
+                ch.conditions.remove(also)
+            if c == "grappled" or not also:
+                ch.grappled_by = None
         return [Event("info", f"[#9ece6a]You are no longer {c}.[/]", f"PC no longer {c}")]
     return []
 

@@ -3,6 +3,15 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 2, effects on a hit: 15 more (80 in all). A hit can now poison until the end of your
+  next turn (giant centipede, merrow, a hill giant's thrown trash), grab and hold you fast (a crocodile:
+  grappled and restrained), knock you down when the monster rushed in (boar-like charges: elk, warhorse,
+  rhinoceros, triceratops, with their extra damage), push you out of reach (tough boss) or drag you in (a
+  merrow's harpoon). A save-or-be-paralysed hit is built for the ghoul and ghast, which wait on monsters
+  choosing between actions. Live: asked about a river that drags travellers under, DeepSeek V4 Flash picked the
+  merrow itself and its harpoon dragged the hero in.
+- ✅ The Ape's Rock recharges and isn't part of its two-Fist Multiattack (it threw two rocks a turn), found by a
+  separate check of the stage 1 monsters against the PDF: the other 51 matched.
 - ✅ More monsters, stage 1: 52 more from the official SRD 5.2.1 PDF (65 in all), every one that needs only what
   the game already does, CR 0 to 8, no flying: bears, big cats, dinosaurs, ogres, an owlbear, guards and a guard
   captain, animated armor, horses and mules (also usable as companions) and more. The PDF was read column by

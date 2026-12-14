@@ -22,6 +22,11 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert a["type"] in DAMAGE_TYPES, (key, a["type"])
         names = {a["name"] for a in m["attacks"]}
         assert set(m.get("sequence", [])) <= names and len(m.get("sequence", [])) in (0, m.get("multiattack", 1))
+        for a in m["attacks"]:
+            assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
+                                                 "push", "pull"}, key
+            if a.get("charge"):
+                parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack"}, key
         combat.make_monster(key, m["name"], "x")
@@ -65,3 +70,61 @@ def test_an_attack_that_recharges_is_used_once_then_waits():
     d.rng.faces = [6]  # recharged at the start of its turn; up close it punches, so the Rock stays ready
     combat.monster_turn(s, d, ape)
     assert rock["ready"] is True
+
+
+# ── Stage 2: effects on a hit ────────────────────────────────────────────────
+
+def _hit_by(kind, faces, rng="close", species=None):
+    s, d = game(20, 1)
+    if species:
+        s.character.species = species
+    combat.start_combat(s, d, [{"kind": kind, "range": rng}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    d.rng.faces = list(faces)
+    return s, m, texts(combat.monster_turn(s, d, m))
+
+
+def test_a_centipedes_poison_lasts_until_the_end_of_your_next_turn():
+    s, _, _ = _hit_by("giant centipede", [15, 2])
+    assert "poisoned" in s.character.conditions and s.character.condition_timers["poisoned"]["rounds"] == 1
+
+
+def test_a_ghast_like_paralysis_comes_with_a_save():
+    from quill.data.monsters import MONSTERS
+    MONSTERS["test claw"] = {**MONSTERS["giant centipede"], "name": "Test Claw", "attacks": [
+        {"name": "Claw", "bonus": 9, "damage": "1d4", "type": "slashing", "ranged": False,
+         "on_hit": {"save": "CON", "dc": 10, "condition": "paralyzed", "rounds": 1, "unless": "elf"}}]}
+    try:
+        s, _, text = _hit_by("test claw", [15, 2, 1], species="human")  # the save fails
+        assert "paralyzed" in s.character.conditions and "Constitution" in text
+        s, _, _ = _hit_by("test claw", [15, 2, 20], species="human")  # the save succeeds
+        assert "paralyzed" not in s.character.conditions
+        s, _, text = _hit_by("test claw", [15, 2], species="elf")  # an elf can't be
+        assert "paralyzed" not in s.character.conditions and "As an elf" in text
+    finally:
+        del MONSTERS["test claw"]
+
+
+def test_a_crocodile_holds_you_fast_until_you_get_free():
+    s, _, _ = _hit_by("crocodile", [15, 2])
+    ch = s.character
+    assert {"grappled", "restrained"} <= set(ch.conditions) and ch.grappled_by["also"] == "restrained"
+    from quill import actions
+    actions.release_grapple(s)
+    assert "grappled" not in ch.conditions and "restrained" not in ch.conditions
+
+
+def test_a_charge_knocks_you_down_and_hits_harder_but_only_after_a_rush():
+    s, m, text = _hit_by("rhinoceros", [15, 2, 2, 2], rng="far")
+    assert m.range == "close" and "prone" in s.character.conditions and "knocks you flat" in text
+    assert text.count("piercing") >= 2  # (the Gore, and the charge's extra 2d8)
+    s, _, text = _hit_by("rhinoceros", [15, 2, 2, 2], rng="close")
+    assert "prone" not in s.character.conditions and "knocks you flat" not in text
+
+
+def test_pushes_and_pulls_change_the_distance():
+    _, m, text = _hit_by("tough boss", [15, 2, 2, 1])  # one Warhammer hit, then a miss
+    assert m.range == "far" and "out of Tough Boss's reach" in text
+    _, m, text = _hit_by("merrow", [15, 2, 2, 1], rng="far")  # the Harpoon drags you in
+    assert m.range == "close" and "drags you right up to it" in text
