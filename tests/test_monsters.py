@@ -25,7 +25,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert set(m.get("sequence", [])) <= names and len(m.get("sequence", [])) in (0, m.get("multiattack", 1))
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
-                                                 "push", "pull", "max_size", "off_balance", "marked", "worse"}, key
+                                                 "push", "pull", "max_size", "off_balance", "marked", "worse",
+                                                 "holds"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             if a.get("bloodied_damage"):
@@ -36,7 +37,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "redirect attack", "flyby"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
-            assert sp["save"] in rules.ABILITIES and sp["dc"] >= 8, key
+            assert sp.get("swallow") or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8), key
             kinds = [2 <= sp.get("recharge", 0) <= 6, bool(sp.get("replaces")), bool(sp.get("instead")),
                      bool(sp.get("also"))]
             assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, or as well)
@@ -459,3 +460,59 @@ def test_a_bronze_wyrmling_only_shoves_you_away_when_bloodied():
     d.rng.faces = [1, 1]  # no recharge; the STR save fails
     text = texts(combat.monster_turn(s, d, m))
     assert "Repulsion Breath" in text and m.range == "far" and "prone" in s.character.conditions
+
+
+# ── Stage 8: swallowing, and a roper's tentacles ──────────────────────────────
+
+def test_a_giant_frog_grabs_a_small_hero_swallows_them_then_spits_them_out():
+    s, m, _ = _hit_by("giant frog", [15, 2], species="halfling")  # the Bite hits and grabs
+    ch, enc = s.character, s.encounter
+    assert ch.grappled_by["id"] == m.id
+    text = texts(combat.monster_turn(s, Dice(Scripted([1])), m))
+    assert "swallows you whole" in text and enc.swallowed_by == m.id and not ch.grappled_by
+    assert {"blinded", "restrained"} <= set(ch.conditions)
+    text = texts(combat.monster_turn(s, Dice(Scripted([2, 2])), m))  # its next turn: 2d4 acid, then out
+    assert "stomach acid" in text and "spits you out" in text and ch.hp == 300 - 4 - 4  # (the Bite, the acid)
+    assert not enc.swallowed_by and "prone" in ch.conditions and "blinded" not in ch.conditions
+
+
+def test_a_giant_frog_cant_swallow_a_medium_hero():
+    s, m, _ = _hit_by("giant frog", [15, 2], species="human")
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 2])), m))
+    assert "swallows" not in text and "Bite" in text
+
+
+def test_inside_a_giant_toad_only_it_can_be_reached_and_its_death_frees_you():
+    s, d = game(20, 1)
+    s.character.species = "human"
+    combat.start_combat(s, d, [{"kind": "giant toad"}, {"kind": "goblin warrior"}])
+    toad = next(e for e in s.encounter.enemies() if e.kind == "giant toad")
+    goblin = next(e for e in s.encounter.enemies() if e.kind != "giant toad")
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    d.rng.faces = [15, 2, 2, 2]
+    combat.monster_turn(s, d, toad)  # the Bite grabs
+    text = texts(combat.monster_turn(s, Dice(Scripted([3, 3, 3])), toad))  # swallowed: 3d6 acid at once
+    assert "swallows you whole" in text and ch.hp == 300 - 8 - 9  # (the Bite with its poison, the acid)
+    assert "can't get at you" in texts(combat.monster_turn(s, Dice(Scripted([20, 20])), goblin))
+    _players_turn(s)
+    assert "only thing you can reach" in texts(combat.player_attack(s, Dice(Scripted([20, 5])), goblin.name))
+    assert "swallowed by Giant Toad" in s.summary_for_gm()
+    text = texts(combat.damage_monster(s, Dice(), toad, 100, "slashing"))
+    assert "crawl out" in text and not s.encounter.swallowed_by and "restrained" not in ch.conditions
+
+
+def test_a_ropers_bites_cant_reach_from_afar_and_dont_become_more_tentacles():
+    _, m, text = _hit_by("roper", [1, 1], rng="far")
+    assert text.count("Tentacle") == 2 and "Bite" not in text and m.range == "far"
+
+
+def test_a_ropers_tentacle_grabs_from_afar_poisons_reels_you_in_and_it_bites():
+    s, m, text = _hit_by("roper", [15, 1, 15, 2, 2, 2, 1], rng="far")  # a Tentacle grabs, one misses, two Bites
+    ch = s.character
+    assert ch.grappled_by["id"] == m.id and "poisoned" in ch.conditions and m.range == "close"
+    assert text.count("· Bite ·") == 2 and ch.hp == 300 - (2 + 2 + 2 + 4)
+    ch.grappled_by["dc"] = 1
+    _players_turn(s)
+    combat.escape(s, Dice(Scripted([10])))
+    assert not ch.grappled_by and "poisoned" not in ch.conditions

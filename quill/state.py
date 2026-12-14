@@ -266,6 +266,10 @@ class GameState:
             status = [x for x in status if x != "exhaustion"] + [f"exhaustion {c.exhaustion}"]
         if c.grappled_by:
             status.append(f"held by {c.grappled_by.get('name', 'something')}")
+        enc = self.encounter
+        gulp = enc.get(enc.swallowed_by) if enc and enc.swallowed_by else None
+        if gulp:
+            status.append(f"swallowed by {gulp.name} (can only attack it)")
         if "hidden" in c.effects:
             status.append("hidden")
         if c.armor_warning():

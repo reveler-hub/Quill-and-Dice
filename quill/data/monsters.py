@@ -47,6 +47,11 @@ specials with "instead": its whole action in place of its attacks; with "also": 
      that lasts as long as the first: a chuul's poison paralyses), and "worse" ({"condition", "rounds" or
      "minutes", "repeat", "wakes"}: what a second failed save at the end of the hero's next turn turns it into;
      "wakes": damage ends it, like sleep). The cockatrice's on-hit "worse" works the same way.
+"swallow" on an "instead" special: it swallows the hero it's holding ({"acid": dice at the end of each of its
+     turns; "disgorge": a frog spits them out after its next turn, prone}). A toad's acid burns at the end of
+     the turn it swallows too. On an attack, "reach" in feet (a roper's 60-foot Tentacle reaches from out of
+     reach), damage "0" for one that only grabs, and on_hit "holds": a condition that lasts while it holds you
+     (a roper's poison), with "pull": the grab reels you in. A roper's tentacle can't be hacked off.
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -914,6 +919,30 @@ MONSTERS: dict[str, dict] = {
         "specials": [{"name": "Paralyzing Tentacles", "also": True, "needs_grappled": True, "save": "CON", "dc": 13,
                       "condition": "poisoned", "with": "paralyzed", "repeat": True, "rounds": 10, "reach": 10}],
         "immune": ["poison"], "condition_immune": ["poisoned"],
+    },
+    "giant frog": {
+        "name": "Giant Frog", "type": "beast", "ac": 11, "hp": 18, "cr": "1/4",
+        "abilities": _ab(12, 13, 11, 2, 10, 3),
+        "attacks": [_atk("Bite", 3, "1d6+2", "piercing", on_hit={"grapple": 11, "max_size": "medium"})],
+        "specials": [{"name": "Swallow", "instead": True, "needs_grappled": True, "max_size": "small",
+                      "swallow": {"acid": "2d4", "disgorge": True}}],
+    },
+    "giant toad": {
+        "name": "Giant Toad", "size": "large", "type": "beast", "ac": 11, "hp": 39, "cr": "1",
+        "abilities": _ab(15, 13, 13, 2, 10, 3),
+        "attacks": [_atk("Bite", 4, "1d6+2", "piercing", extra=[("2d4", "poison")],
+                         on_hit={"grapple": 12, "max_size": "medium"})],
+        "specials": [{"name": "Swallow", "instead": True, "needs_grappled": True, "max_size": "medium",
+                      "swallow": {"acid": "3d6"}}],
+    },
+    "roper": {
+        "name": "Roper", "size": "large", "type": "aberration", "ac": 20, "hp": 93, "cr": "5", "speed": 10,
+        "multiattack": 4,
+        "abilities": _ab(18, 8, 17, 7, 16, 6),
+        "attacks": [_atk("Bite", 7, "3d8+4", "piercing"),
+                    _atk("Tentacle", 7, "0", "bludgeoning", reach=60,
+                         on_hit={"grapple": 14, "holds": "poisoned", "pull": True})],
+        "sequence": ["Tentacle", "Tentacle", "Bite", "Bite"],
     },
 }
 

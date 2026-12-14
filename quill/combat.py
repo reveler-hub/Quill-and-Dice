@@ -234,7 +234,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     if not enc:
         return []
     ch = state.character
-    aftermath: list[Event] = []
+    aftermath: list[Event] = free_swallowed(state, "You struggle free of the creature that swallowed you.")
     if ch.hp <= 0 and not ch.death.dead and not ch.death.stable:  # the fight is over but you're still dying
         helper = next((a.name for a in enc.active_allies()), None)
         if helper:
@@ -569,7 +569,16 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     near = m.range == "close"
     charged = False  # it rushed in this turn: a boar's Gore or a rhino's knocks you down
 
+    if state.encounter.swallowed_by == m.id:  # (it can't bite while it has you inside: its stomach works on you)
+        return events + _digest(state, dice, m) + _tick(m, state, dice)
     victim = _pick_victim(state, dice, m)  # None: the player
+    if victim is None and state.encounter.swallowed_by:  # (inside another monster: out of its reach)
+        victim = next(iter(state.encounter.active_allies()), None)
+        if victim is None:
+            gulp = state.encounter.get(state.encounter.swallowed_by)
+            events.append(Event("combat", f"[dim]{m.name} can't get at you inside {gulp.name if gulp else 'it'}.[/dim]",
+                                f"{m.name} can't reach the swallowed PC"))
+            return events + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
                     and victim is None), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
@@ -628,10 +637,13 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     was_bloodied = ch.bloodied
     for i in range(count):
         want = plan[i] if i < len(plan) else ""
+        near = m.range == "close"  # (a roper's Tentacle may have reeled you in)
         if victim is None and _holding(state, m) and any(a["name"] == want and a.get("not_vs_grappled")
                                                          for a in m.attacks):
             continue  # (its Tail can't reach the one held in its jaws)
         atk, adv = _choose_attack(state, m, near, want, charged)
+        if want and atk and atk["name"] != want and any(a["name"] == want for a in m.ready_attacks) and i:
+            continue  # (its Multiattack names this one, and it doesn't reach: no other attack in its place)
         if atk and atk.get("recharge"):
             atk["ready"] = False  # (used: it has to recharge)
         if not atk and i:  # (it threw its one rock: nothing else reaches from there)
@@ -734,6 +746,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
 def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     """One of those moves: a saving throw, then damage (and a drain of max HP), a condition, or a push."""
     ch = state.character
+    if sp.get("swallow"):
+        return _swallow(state, dice, m, sp)
     events = [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}![/]", f"{m.name} uses {sp['name']}")]
     cond = sp.get("condition")
     rolled = dice.roll(sp["damage"]) if sp.get("damage") else None
@@ -779,6 +793,50 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             if sp["with"] in ch.conditions:
                 events[-1].text += f" [dim](For as long as you're {cond}.)[/dim]"
     return events
+
+
+def _swallow(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """It swallows the hero it's holding: blinded and restrained inside it, out of everyone else's reach."""
+    ch, enc = state.character, state.encounter
+    actions.release_grapple(state)
+    enc.swallowed_by, m.range = m.id, "close"
+    events = [Event("combat", f"[#f7768e]{m.name} swallows you whole![/] [dim]Inside, you're blinded and restrained, "
+                              f"and nothing outside can reach you, nor you it: you can only attack {m.name}.[/dim]",
+                    f"{m.name} swallows the PC (blinded and restrained inside it; only it can be attacked, and "
+                    "only by the PC)")]
+    for c in ("blinded", "restrained"):
+        if c not in ch.conditions:
+            ch.conditions.append(c)
+    if not sp["swallow"].get("disgorge"):  # (a toad's acid burns at the end of each of its turns, this one too)
+        events += _digest(state, dice, m)
+    return events
+
+
+def _digest(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """The end of its turn with the hero inside: stomach acid, and a frog then spits them out."""
+    ch = state.character
+    gulp = next(s["swallow"] for s in m.specials if s.get("swallow"))
+    r = dice.roll(gulp["acid"])
+    events = [Event("roll", f"   🧪 {m.name}'s stomach acid · {r.detail()} acid", f"Acid inside {m.name}: {r.total}")]
+    events += actions.damage_player(state, dice, [(r.total, "acid")])
+    if gulp.get("disgorge") and ch.hp > 0 and not ch.death.dead:
+        events += free_swallowed(state, f"{m.name} spits you out.")
+    return events
+
+
+def free_swallowed(state: GameState, how: str) -> list[Event]:
+    """Out of the monster that swallowed the hero (spat out, or it died): prone, no longer blinded or held."""
+    ch, enc = state.character, state.encounter
+    if not enc or not enc.swallowed_by:
+        return []
+    enc.swallowed_by = ""
+    for c in ("blinded", "restrained"):
+        if c in ch.conditions and c not in ch.condition_timers:
+            ch.conditions.remove(c)
+    if "prone" not in ch.conditions:
+        ch.conditions.append("prone")
+    return [Event("combat", f"[#9ece6a]{how}[/] [dim]You're out, on the ground (prone).[/dim]",
+                  "PC is out of the monster that swallowed them, prone")]
 
 
 def condition_source(ch, condition: str) -> str | None:
@@ -1065,7 +1123,7 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
             usable = [a for a in m.ready_attacks if a.get("ranged")]
             adv = 0 if rules.cannot_act(ch.conditions) else -1
     else:
-        usable = [a for a in m.ready_attacks if a.get("ranged") or a.get("thrown")]
+        usable = [a for a in m.ready_attacks if a.get("ranged") or a.get("thrown") or a.get("reach", 0) >= FAR_GAP]
         adv = 0
     usable = [a for a in usable if (not a.get("instead") or a["name"] == want)  # (a ghoul's Claw: only by choice)
               and not (a.get("not_vs_grappled") and _holding(state, m))]  # (a crocodile's Tail: not the one it holds)
@@ -1149,6 +1207,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         parts.append((atk["adv_extra"], atk["type"]))
     if charge and charge.get("extra"):  # (rushing in: "the target takes an extra 3 (1d6) Piercing damage")
         parts.append((charge["extra"], charge.get("type", atk["type"])))
+    if parts == [("0", atk["type"])]:  # (a roper's Tentacle does no damage: it grabs)
+        return events + _on_hit_effects(state, dice, m, atk, charge)
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
     dealt = [(max(0, rr.total), kind) for rr, kind in rolled]
     detail = " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
@@ -1216,14 +1276,16 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         ch.grappled_by = {"id": m.id, "dc": on_hit["grapple"], "name": m.name}
         events += actions.set_condition(state, "grappled", True)
         events[-1].text += f" [dim](escape DC {on_hit['grapple']}: /escape)[/dim]"
-        if on_hit.get("restrains"):  # (a crocodile's jaws: held fast while grappled)
-            ch.grappled_by["also"] = "restrained"
-            events += actions.set_condition(state, "restrained", True)
+        also = on_hit.get("holds") or ("restrained" if on_hit.get("restrains") else None)
+        if also:  # (a crocodile's jaws: restrained while it holds you; a roper's tentacle: poisoned)
+            ch.grappled_by["also"] = also
+            events += actions.set_condition(state, also, True, hold=False)
+            events[-1].text += f" [dim](For as long as {m.name} holds you.)[/dim]"
     if on_hit.get("push") and m.range == "close" and not (ch.grappled_by and ch.grappled_by.get("id") == m.id):
         m.range = "far"
         events.append(Event("combat", f"   The blow sends you staggering back, out of {m.name}'s reach.",
                             f"{m.name} pushes the PC out of reach"))
-    elif on_hit.get("pull") and m.range == "far":
+    elif on_hit.get("pull") and m.range == "far" and (not on_hit.get("grapple") or _holding(state, m)):
         m.range = "close"
         events.append(Event("combat", f"   {m.name} drags you right up to it.", f"{m.name} pulls the PC close"))
     if on_hit.get("off_balance") and state.encounter:
@@ -1669,6 +1731,8 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     events = []
     if _holding(state, m):
         events += actions.release_grapple(state)
+    if state.encounter and state.encounter.swallowed_by == m.id:
+        events += free_swallowed(state, f"You crawl out of {m.name}.")
     if ch.marked == m.id and ch.concentration in MARKS:
         events.append(info(f"[dim]Your {titled(ch.concentration)} can move to a new target: /cast "
                            f"{ch.concentration} at <enemy> "
@@ -1725,6 +1789,10 @@ def _target(state: GameState, query: str | None, hostile: bool = True) -> Combat
     enc = state.encounter
     t = enc.find(query)
     if t:
+        if enc.swallowed_by and t.id != enc.swallowed_by:
+            gulp = enc.get(enc.swallowed_by)
+            return error(f"You're inside {gulp.name if gulp else 'it'}: the only thing you can reach is "
+                         f"{gulp.name if gulp else 'it'}.")
         if hostile and condition_source(state.character, "charmed") == t.id:
             return error(f"You're charmed by {t.name}: you can't attack it or aim anything harmful at it until the "
                          "charm wears off.")

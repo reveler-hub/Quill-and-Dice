@@ -118,6 +118,7 @@ class Encounter:
     exposed: bool = False  # ...and attacks against the hero have Advantage until their next turn
     off_balance: bool = False  # the hero's next attack roll before their next turn ends: Disadvantage (an ettin)
     marked_by: str = ""  # the next attack on the hero has Advantage, until this monster's next turn (a worg's Bite)
+    swallowed_by: str = ""  # the monster that has swallowed the hero (a giant toad)
     rage_fed: bool = False  # the hero attacked or forced a save this turn, which keeps a Rage going
     spare: bool = False  # /spare: the hero fights to knock foes out; a melee hit that drops one leaves them out cold
     smite_with: str = ""  # a smite spell said beforehand (Searing Smite): the next melee hit this turn casts it

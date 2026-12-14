@@ -3,6 +3,14 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 8, swallowing and reeling: 3 more (135 in all). A giant frog grabs a Small hero, swallows
+  them and spits them out after a turn of stomach acid; a giant toad swallows up to Medium, and its acid burns at
+  the end of each of its turns until it dies (then you crawl out, prone). Inside, you're blinded and restrained,
+  can only attack the one that swallowed you, and nothing else can reach you. A roper's 60-foot Tentacle grabs
+  you from out of reach, poisons you while it holds you and reels you in to bite. Also fixed: a monster now
+  checks its reach before each of its attacks (a roper that has just reeled you in bites), and an attack its
+  Multiattack names that can't reach is skipped instead of becoming another attack. Live: DeepSeek V4 Flash
+  picked the giant toad itself, which grabbed and swallowed the hero.
 - ✅ More monsters, stage 7, special actions: 7 more (132 in all). A constrictor snake squeezes and grabs you (then
   bites while it holds you); a giant constrictor snake bites and constricts every turn; a chuul grabs you with a
   pincer, then its tentacles poison you, and you're paralysed for as long as the poison lasts (a CON save at the
