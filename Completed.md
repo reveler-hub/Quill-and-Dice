@@ -3,6 +3,9 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ The sprite's Enchanting Bow charm lasts until the start of the sprite's next turn, as the rule says (it
+  ended a little early, at the end of yours), and a harpy's Luring Song no longer works on a druid in a beast's
+  shape (it lures only people and giants). Found by the check against the SRD PDF.
 - ✅ 2 more monsters (137 in all). A sprite turns invisible (attacks on it have disadvantage, its own advantage,
   until it attacks), and its Enchanting Bow charms you, so you can't attack it. A harpy's Luring Song, once a
   fight, from up to 300 feet: fail the WIS save and you're charmed and incapacitated (a save at the end of each

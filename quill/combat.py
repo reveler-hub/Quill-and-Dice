@@ -538,6 +538,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if state.encounter.marked_by == m.id:  # (a worg's mark lasts until the start of its next turn)
         state.encounter.marked_by = ""
     events: list[Event] = []
+    for c, t in list(ch.condition_timers.items()):  # (a sprite's charm lasts until the start of its next turn)
+        if t.get("its_turn") and t.get("by") == m.id:
+            events += actions.set_condition(state, c, False)
     if "burning" in m.flags:
         r = dice.roll("1d4")
         events.append(Event("roll", f"🔥 {m.name} burns · {r.detail()}", f"{m.name} burns"))
@@ -751,6 +754,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
         if not (sp.get("instead") if instead else sp.get("replaces")) or not _reaches(state, m, sp, near):
             continue
         if sp.get("once") and sp["name"] in m.used:  # (a harpy's Luring Song: once a fight)
+            continue
+        if sp.get("lure") and ch.form:  # (it lures people: not a druid in a beast's shape)
             continue
         if sp.get("invisible"):  # (a sprite: invisible again after each attack)
             if "invisible" not in m.conditions:
@@ -1308,6 +1313,11 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                         f"{on_hit['worse']['condition']}.)[/dim]")
             elif not ok and cond not in ch.conditions:
                 events += actions.set_condition(state, cond, True, rounds=rounds)
+    elif cond and on_hit.get("its_turn") and cond not in ch.conditions:
+        events += actions.set_condition(state, cond, True)
+        if cond in ch.conditions:
+            ch.condition_timers[cond] = {"its_turn": True}
+            events[-1].text += f" [dim](Until the start of {m.name}'s next turn.)[/dim]"
     elif cond and cond not in ch.conditions:
         events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"))
     if cond and cond in ch.conditions and cond in ch.condition_timers:
@@ -1774,7 +1784,7 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     if state.encounter and state.encounter.swallowed_by == m.id:
         events += free_swallowed(state, f"You crawl out of {m.name}.")
     for c, t in list(ch.condition_timers.items()):  # (a harpy's song ends with the harpy)
-        if t.get("lure") and t.get("by") == m.id:
+        if (t.get("lure") or t.get("its_turn")) and t.get("by") == m.id:
             events += actions.set_condition(state, c, False)
     if ch.marked == m.id and ch.concentration in MARKS:
         events.append(info(f"[dim]Your {titled(ch.concentration)} can move to a new target: /cast "

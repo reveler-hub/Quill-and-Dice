@@ -1245,7 +1245,7 @@ def expire_conditions(state: GameState, end_of_combat: bool = False) -> list[Eve
     events: list[Event] = []
     for c, t in list(ch.condition_timers.items()):
         done = (t.get("until") is not None and state.clock >= t["until"]) or \
-               (end_of_combat and t.get("rounds") and t.get("until") is None)
+               (end_of_combat and (t.get("rounds") or t.get("its_turn")) and t.get("until") is None)
         if done or c not in ch.conditions:
             events += set_condition(state, c, False)
     return events + expire_spells(state) + _wither_goodberries(state)

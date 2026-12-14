@@ -54,7 +54,8 @@ specials with "instead": its whole action in place of its attacks; with "also": 
      (a roper's poison), with "pull": the grab reels you in. A roper's tentacle can't be hacked off.
 More "instead" specials: "invisible" (a sprite casts Invisibility on itself: until it attacks, attacks on it
      have disadvantage and its own advantage); "once" (once a fight); "lure" (a harpy's Luring Song: charmed and
-     incapacitated, the hero walks toward it at the end of each of their turns, and it ends when the harpy does).
+     incapacitated, the hero walks toward it at the end of each of their turns, and it ends when the harpy does;
+     not on a druid in a beast's shape). On_hit "its_turn": the condition lasts until the start of its next turn.
      Not modelled: the song breaking when the harpy loses Concentration, or the hero's extra saves when something
      else hurts them.
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
@@ -953,7 +954,7 @@ MONSTERS: dict[str, dict] = {
         "name": "Sprite", "size": "tiny", "type": "fey", "ac": 15, "hp": 10, "cr": "1/4", "speed": 10, "fly": 40,
         "abilities": _ab(3, 18, 10, 14, 13, 11),
         "attacks": [_atk("Needle Sword", 6, "1d4+4", "piercing"),
-                    _atk("Enchanting Bow", 6, "1", "piercing", True, on_hit={"condition": "charmed", "rounds": 1})],
+                    _atk("Enchanting Bow", 6, "1", "piercing", True, on_hit={"condition": "charmed", "its_turn": True})],
         "specials": [{"name": "Invisibility", "instead": True, "invisible": True}],
     },
     "harpy": {

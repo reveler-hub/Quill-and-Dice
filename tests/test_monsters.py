@@ -26,7 +26,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
-                                                 "holds"}, key
+                                                 "holds", "its_turn"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             if a.get("bloodied_damage"):
@@ -526,6 +526,10 @@ def test_a_sprite_turns_invisible_then_its_arrow_charms_you_and_it_reappears():
     assert combat.condition_source(s.character, "charmed") == m.id
     _players_turn(s)
     assert "charmed by" in texts(combat.player_attack(s, Dice(Scripted([20, 5])), m.name))
+    actions.end_of_turn_conditions(s, Dice(Scripted([10] * 10)))  # (your turn ends: still charmed)
+    assert "charmed" in s.character.conditions
+    combat.monster_turn(s, Dice(Scripted([1, 1])), m)  # (it ends when the sprite's turn starts)
+    assert combat.condition_source(s.character, "charmed") != m.id
 
 
 def test_a_harpys_song_entrances_you_you_walk_to_it_and_it_ends_when_the_harpy_dies():
@@ -545,3 +549,12 @@ def test_a_harpys_song_entrances_you_you_walk_to_it_and_it_ends_when_the_harpy_d
     assert "Luring Song" not in text.split("walk toward")[1]  # (once a fight: then it claws)
     combat.damage_monster(s, Dice(), m, 100, "slashing")
     assert "charmed" not in ch.conditions and "incapacitated" not in ch.conditions
+
+
+def test_a_harpys_song_doesnt_lure_a_druid_in_a_beasts_shape():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "harpy", "range": "far"}])
+    s.character.shape = "wolf"
+    s.character.effects.append("wild shape")
+    assert s.character.form == "wolf"
+    assert combat._choose_swap(s, enemy(s), False, instead=True) is None
