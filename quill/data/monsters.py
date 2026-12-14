@@ -105,6 +105,11 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      trait: cold damage takes 20 feet off its speed until the end of its next turn. An "instead" special can have
      a "recharge". Left to the GM: a seahorse (it has no attack), Bubble Dash, the merfolk spear's slowing, a
      sahuagin's Shark Telepathy, a sea hag's Coven Magic and Illusory Appearance, pulling someone out of Whelm.
+     Swarms (stage 12): the "swarm" trait (it can't regain HP or gain temporary HP: no Healing Word or
+     Shimmering Shield for it), and "weak_damage" on an attack (its damage once the swarm itself is Bloodied:
+     fewer of them left to bite). Swarms resist bludgeoning, piercing and slashing and shrug off most conditions.
+     "its_turn" on a special: the condition lasts until the start of its next turn (a raven swarm's
+     Cacophony: deafened, and "rattled" with it, Disadvantage on attacks and checks).
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -122,6 +127,9 @@ def _atk(name, bonus, damage, dtype, ranged=False, **extra):
 def _ab(s, d, c, i, w, ch):
     return {"STR": s, "DEX": d, "CON": c, "INT": i, "WIS": w, "CHA": ch}
 
+
+BPS = ["bludgeoning", "piercing", "slashing"]  # (a swarm shrugs off most of a weapon's blows)
+SWARM_IMMUNE = ["charmed", "frightened", "grappled", "paralyzed", "petrified", "prone", "restrained", "stunned"]
 
 MONSTERS: dict[str, dict] = {
     "kobold warrior": {
@@ -1282,13 +1290,57 @@ MONSTERS: dict[str, dict] = {
                       "damage": "4d8+4", "type": "bludgeoning", "half_on_save": True, "grapple": 14,
                       "holds": "restrained", "drowns": "2d8"}],
     },
+    "swarm of bats": {
+        "name": "Swarm of Bats", "size": "large", "type": "beast", "ac": 12, "hp": 11, "cr": "1/4", "speed": 5,
+        "fly": 30, "abilities": _ab(5, 15, 10, 2, 12, 4), "resist": BPS, "condition_immune": SWARM_IMMUNE,
+        "traits": ["swarm"], "attacks": [_atk("Bites", 4, "2d4", "piercing", weak_damage="1d4")],
+    },
+    "swarm of rats": {
+        "name": "Swarm of Rats", "type": "beast", "ac": 10, "hp": 14, "cr": "1/4",
+        "abilities": _ab(9, 11, 9, 2, 10, 3), "saves": {"DEX": 2}, "resist": BPS, "condition_immune": SWARM_IMMUNE,
+        "traits": ["swarm"], "attacks": [_atk("Bites", 2, "2d4", "piercing", weak_damage="1d4")],
+    },
+    "swarm of ravens": {
+        "name": "Swarm of Ravens", "type": "beast", "ac": 12, "hp": 11, "cr": "1/4", "speed": 10, "fly": 50,
+        "abilities": _ab(6, 14, 12, 5, 12, 6), "resist": BPS, "condition_immune": SWARM_IMMUNE,
+        "traits": ["swarm"], "attacks": [_atk("Beaks", 4, "1d6+2", "piercing", weak_damage="1d4")],
+        "specials": [{"name": "Cacophony", "instead": True, "recharge": 6, "save": "WIS", "dc": 10, "reach": 5,
+                      "condition": "deafened", "with": "rattled", "its_turn": True}],
+    },
+    "swarm of insects": {
+        "name": "Swarm of Insects", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "speed": 20, "fly": 20,
+        "abilities": _ab(3, 13, 14, 1, 7, 1), "resist": BPS, "condition_immune": SWARM_IMMUNE,
+        "traits": ["swarm"], "attacks": [_atk("Bites", 3, "2d4+1", "poison", weak_damage="1d4+1")],
+    },
+    "swarm of piranhas": {
+        "name": "Swarm of Piranhas", "type": "beast", "ac": 13, "hp": 28, "cr": "1", "speed": 5, "swim": 40,
+        "water_only": True, "abilities": _ab(13, 16, 9, 1, 7, 2), "resist": BPS, "condition_immune": SWARM_IMMUNE,
+        "traits": ["swarm", "blood frenzy"], "attacks": [_atk("Bites", 5, "2d4+3", "piercing", weak_damage="1d4+3")],
+    },
+    "swarm of venomous snakes": {
+        "name": "Swarm of Venomous Snakes", "type": "beast", "ac": 14, "hp": 36, "cr": "2", "swim": 30,
+        "abilities": _ab(8, 18, 11, 1, 10, 3), "resist": BPS, "condition_immune": SWARM_IMMUNE,
+        "traits": ["swarm"],
+        "attacks": [_atk("Bites", 6, "1d8+4", "piercing", weak_damage="1d4+4", extra=[("3d6", "poison")])],
+    },
+    "swarm of crawling claws": {
+        "name": "Swarm of Crawling Claws", "type": "undead", "ac": 12, "hp": 49, "cr": "3",
+        "abilities": _ab(14, 14, 11, 5, 10, 4), "resist": BPS, "immune": ["necrotic", "poison"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "grappled", "incapacitated", "paralyzed",
+                             "petrified", "poisoned", "prone", "restrained", "stunned"], "traits": ["swarm"],
+        "attacks": [_atk("Swarm of Grasping Hands", 4, "4d8+2", "necrotic", weak_damage="2d8+2",
+                         on_hit={"condition": "prone", "max_size": "medium"})],
+    },
 }
 
 # Older names (and the 2014 versions) still work when the GM asks for them.
 ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "bugbear warrior",
            "hobgoblin": "hobgoblin warrior", "gnoll": "gnoll warrior", "rat": "giant rat",
            "spider": "giant spider", "thug": "tough", "tyrannosaurus": "tyrannosaurus rex",
-           "t-rex": "tyrannosaurus rex", "acolyte": "priest acolyte"}
+           "t-rex": "tyrannosaurus rex", "acolyte": "priest acolyte",
+           "rat swarm": "swarm of rats", "bat swarm": "swarm of bats", "raven swarm": "swarm of ravens",
+           "insect swarm": "swarm of insects", "piranha swarm": "swarm of piranhas",
+           "snake swarm": "swarm of venomous snakes", "crawling claws": "swarm of crawling claws"}
 
 
 def find(kind: str) -> str | None:

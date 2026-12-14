@@ -196,6 +196,9 @@ CONDITIONS: dict[str, dict] = {
     "grappled": {"speed0": True,
                  "desc": "Your speed is 0, and you have disadvantage on attacks against anyone except the grappler. "
                          "Spend your action to escape with an Athletics or Acrobatics check."},
+    "rattled": {"attack": -1, "check": -1,
+                "desc": "Deafened by a swarm's racket: Disadvantage on attack rolls and ability checks while it "
+                        "lasts."},
     "haunted": {"attack": -1, "check": -1,
                 "desc": "Disadvantage on attack rolls and ability checks, and a WIS save at the end of each of "
                         "your turns: fail, and the psychic damage hits you again; succeed, and it ends. "

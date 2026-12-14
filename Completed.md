@@ -3,6 +3,15 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 12, swarms: 7 of them (171 in all): bats, rats, ravens, insects, piranhas, venomous
+  snakes and crawling claws (the GM can also say "rat swarm", "bat swarm" and so on).
+  - A swarm resists weapon blows (bludgeoning, piercing and slashing: half damage), can't be grabbed, knocked
+    down, frightened or charmed, and bites for less once it's Bloodied (half its HP gone: fewer of them left).
+    It can't be healed or given temporary HP, so a priest's Healing Word or a unicorn's shield passes it by.
+  - A raven swarm's Cacophony deafens you, with Disadvantage on attacks and checks, until the start of its next
+    turn. Piranhas smell blood; crawling claws knock you down; venomous snakes poison you too.
+  - Live: DeepSeek V4 Flash set a rat swarm at the hero's feet and a raven swarm in the rafters. The ravens'
+    Cacophony spoiled her next Fire Bolt, and the rat swarm burned.
 - ✅ Water fixes (found by the check against the SRD PDF): a water elemental's Whelm drowns you on land too;
   a merfolk's spear thrown underwater has Disadvantage; your Unarmed Strikes don't drag in the water (only
   weapons do); a druid in black bear form swims (and a beast form's claws drag underwater if it can't);

@@ -868,7 +868,7 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             continue
         if sp.get("heal"):
             hurt = sorted((e for e in state.encounter.active_enemies() if e.bloodied
-                           and not (sp.get("others") and e is m)), key=lambda e: e.hp)
+                           and not (sp.get("others") and e is m) and "swarm" not in e.traits), key=lambda e: e.hp)
             if hurt:
                 return _monster_heal(state, dice, m, sp, hurt[0])
             continue
@@ -1097,7 +1097,8 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
     the hero, else shield itself."""
     ch, enc = state.character, state.encounter
     shields = [la for la in m.legendary if la.get("temp_hp") and not la.get("spent")]
-    hurt = sorted((e for e in enc.active_enemies() if e.bloodied and "ac_bonus" not in e.flags), key=lambda e: e.hp)
+    hurt = sorted((e for e in enc.active_enemies() if e.bloodied and "ac_bonus" not in e.flags
+                   and "swarm" not in e.traits), key=lambda e: e.hp)  # (a swarm can't gain temporary HP)
     if shields and hurt:
         return _shimmer(state, dice, m, shields[0], hurt[0])
     for la in m.legendary:
@@ -1111,7 +1112,7 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
         if m.range == "far":
             head += _charge(m)
         return head + _monster_attack(state, dice, m, atk)
-    if shields and "ac_bonus" not in m.flags:
+    if shields and "ac_bonus" not in m.flags and "swarm" not in m.traits:
         return _shimmer(state, dice, m, shields[0], m)
     return []
 
@@ -1120,7 +1121,8 @@ def _shimmer(state: GameState, dice: Dice, m: Combatant, la: dict, who: Combatan
     """A Shimmering Shield: temporary HP and more AC until the end of its next turn."""
     la["spent"] = True  # (not again until the start of its next turn)
     r = dice.roll(la["temp_hp"])
-    who.temp_hp = max(who.temp_hp, r.total)
+    if "swarm" not in who.traits:
+        who.temp_hp = max(who.temp_hp, r.total)
     who.flags["ac_bonus"] = [f"by:{m.id}", la.get("ac", 0)]
     target = "itself" if who is m else who.name
     return [Event("combat", f"[#f7768e]{m.name} uses {la['name']}[/] on {target} [dim](a legendary action)[/dim]: "
@@ -1338,12 +1340,13 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if sp.get("vines") and cond in ch.conditions and not ch.grappled_by:  # (Entangle: /escape the plants)
             ch.grappled_by = {"id": None, "dc": sp["dc"], "name": "the vines", "cond": cond, "athletics": True}
             events[-1].text += f" [dim](Break free with an action: /escape, DC {sp['dc']}.)[/dim]"
-        if cond in ch.conditions and (sp.get("concentration") or sp.get("wakes")) and timer is None:
+        lasting = sp.get("concentration") or sp.get("wakes") or sp.get("its_turn")
+        if cond in ch.conditions and lasting and timer is None:
             timer = ch.condition_timers[cond] = {}  # (no clock: it lasts as long as the caster keeps it going)
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
-            timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting")
-                          if sp.get(k)})
+            timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn")
+                          if sp.get(k)})  # (its_turn: until the start of its next turn)
             if sp.get("with") and not sp.get("both"):
                 timer["with"] = sp["with"]
             if sp.get("concentration"):
@@ -1577,7 +1580,8 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
                     f"{m.name} attacks {a.name}: {'crit' if crit else 'hit' if hit else 'miss'}")]
     if not hit:
         return events
-    parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
+    base = (atk.get("weak_damage") if m.bloodied else None) or atk["damage"]  # (a Bloodied swarm bites less)
+    parts = [(base, atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
     wet = state.encounter.underwater  # (fire is halved underwater)
     total = sum(max(0, rr.total) // (2 if wet and kind == "fire" else 1) for rr, kind in rolled)
@@ -1786,7 +1790,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if not hit:
         return events
     charge = atk.get("charge") if charged and atk.get("charge") is not None else None
-    base = (charge or {}).get("damage") or (atk.get("bloodied_damage") if ch.bloodied else None) or atk["damage"]
+    base = ((charge or {}).get("damage") or (atk.get("bloodied_damage") if ch.bloodied else None)
+            or (atk.get("weak_damage") if m.bloodied else None) or atk["damage"])  # (a Bloodied swarm bites less)
     parts = [(base, atk["type"])] + [tuple(x) for x in atk.get("extra", [])]  # (a goat's run-up; a blood hawk)
     if atk.get("adv_extra") and r.advantage == 1:
         parts.append((atk["adv_extra"], atk["type"]))

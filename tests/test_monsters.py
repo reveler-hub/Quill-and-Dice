@@ -29,13 +29,14 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "holds", "its_turn", "minutes", "until_dies"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
-            if a.get("bloodied_damage"):
-                parse(a["bloodied_damage"])
+            for k in ("bloodied_damage", "weak_damage"):
+                if a.get(k):
+                    parse(a[k])
             if (a.get("charge") or {}).get("extra"):
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
-                                            "freeze"}, key
+                                            "freeze", "swarm"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
@@ -1266,3 +1267,33 @@ def test_breathing_again_with_alter_self_ends_the_drowning():
     assert s.character.exhaustion == 1
     s.character.concentration = "alter self"
     assert "breathe again" in texts(combat._hold_breath(s)) and s.character.exhaustion == 0
+
+
+def test_a_swarm_bites_less_once_its_bloodied():
+    s, m, _ = _caster("swarm of rats", [], rng="close")
+    hp = s.character.hp
+    combat._monster_attack(s, Dice(Scripted([15, 4, 4])), m, m.attacks[0])
+    assert s.character.hp == hp - 8
+    m.hp = 5
+    combat._monster_attack(s, Dice(Scripted([15, 4])), m, m.attacks[0])
+    assert s.character.hp == hp - 12
+
+
+def test_a_swarm_shrugs_off_weapons_and_grabs_and_cant_be_healed():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "rat swarm"}, {"kind": "priest", "range": "far"}])
+    swarm = next(e for e in s.encounter.enemies() if e.kind == "swarm of rats")
+    priest = next(e for e in s.encounter.enemies() if e.kind == "priest")
+    combat.damage_monster(s, Dice(), swarm, 6, "slashing")
+    assert swarm.hp == 11 and not combat._add_condition(swarm, "prone")
+    swarm.hp = 2
+    assert "Healing Word" not in texts(combat._bonus_action(s, Dice(Scripted([4, 4])), priest)) and swarm.hp == 2
+
+
+def test_a_raven_swarms_cacophony_deafens_and_rattles_you_until_its_next_turn():
+    s, m, text = _caster("swarm of ravens", [1], rng="close")
+    ch = s.character
+    assert "Cacophony" in text and {"deafened", "rattled"} <= set(ch.conditions)
+    assert rules.condition_effect(ch.conditions, "attack") == -1
+    combat.monster_turn(s, Dice(Scripted([1] * 10)), m)  # (the start of its next turn)
+    assert "deafened" not in ch.conditions and "rattled" not in ch.conditions
