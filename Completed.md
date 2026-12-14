@@ -3,6 +3,16 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 3: 4 that ruin your gear or your body (195 in all): a darkmantle, a gray
+  ooze, a rust monster and a shadow.
+  - A rust monster's antennae rust your metal armor (−1 AC each time, gone at AC 10) or a metal weapon you
+    carry (−1 to hit, gone at −5), twice a turn and again when you hit it. Magic gear is safe.
+  - A gray ooze's touch eats nonmagical armor, and a nonmagical blade that hits it corrodes.
+  - Casting Mending fixes one rusted or eaten piece.
+  - A darkmantle clings on (its attacks get Advantage) until you pass a Strength (Athletics) check with
+    your action (/escape). If it struck with Advantage, it covers your head: blinded, holding your breath.
+  - A shadow drains your Strength (it comes back after a long rest; at 0 you die).
+  - Live: DeepSeek V4 Flash's rust monster rusted a wizard's dagger, and its antennae lashed out when hit.
 - ✅ More monsters, stage 13, part 2: 8 more (191 in all): steam, dust, ice and magma mephits, a magmin, a
   satyr, a troll limb and a death dog.
   - Mephits and magmins explode when they die: a save for half if you're beside them.

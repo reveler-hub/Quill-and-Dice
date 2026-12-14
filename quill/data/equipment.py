@@ -90,6 +90,9 @@ ARMOR: dict[str, tuple[int, str]] = {
     "breastplate": (14, "medium"), "half plate": (15, "medium"),
     "ring mail": (14, "heavy"), "chain mail": (16, "heavy"), "splint": (17, "heavy"), "plate": (18, "heavy"),
 }
+METAL_ARMOR = {"chain shirt", "scale mail", "breastplate", "half plate", "ring mail", "chain mail", "splint", "plate"}
+NOT_METAL = {"club", "greatclub", "quarterstaff", "sling", "shortbow", "longbow", "whip", "blowgun", "net",
+             "unarmed strike"}  # (weapons a rust monster's antennae can't rust)
 STEALTH_DISADVANTAGE = {"padded", "scale mail", "half plate", "ring mail", "chain mail", "splint", "plate"}
 STRENGTH_NEEDED = {"chain mail": 13, "splint": 15, "plate": 15}
 

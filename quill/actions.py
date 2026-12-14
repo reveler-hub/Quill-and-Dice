@@ -943,6 +943,9 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
         ch.drained = 0
     ch.hp = ch.hp_max
     ch.temp_hp = 0
+    if ch.str_lost:  # (a shadow's drain wears off)
+        ch.abilities["STR"] += ch.str_lost
+        ch.str_lost = 0
     ch.hit_dice = ch.level  # 2024: all spent Hit Point Dice come back
     ch.slots_used = [0] * 9
     ch.made_slots = [0] * 9  # (Font of Magic's slots fade)

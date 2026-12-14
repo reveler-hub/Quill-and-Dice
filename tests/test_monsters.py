@@ -27,7 +27,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
-                                                 "by5", "burning", "disease"}, key
+                                                 "by5", "burning", "disease", "corrode", "sap_str"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage"):
@@ -38,7 +38,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
                                             "freeze", "swarm", "bloodied fury", "bloodied frenzy",
-                                            "blurred form", "regrows"}, key
+                                            "blurred form", "regrows", "corrosive form"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -46,7 +46,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
-                                                "swim_charge", "parry"))
+                                                "swim_charge", "parry", "antennae"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole,
@@ -1506,3 +1506,122 @@ def test_a_dust_mephits_blinding_breath_lasts_until_the_end_of_its_next_turn():
     combat._use_swap(s, Dice(Scripted([1])), m, sp)
     ch = s.character
     assert "blinded" in ch.conditions and "its_turn_end" in ch.condition_timers["blinded"]
+
+
+def test_a_rust_monster_rusts_your_metal_armor():
+    s, m, text = _caster("rust monster", [1, 1, 1], rng="close")  # (studded leather: it goes for the scimitar)
+    ch = s.character
+    assert text.count("antennae flick at your scimitar") == 2 and ch.wear == {"scimitar": 2}
+    ch.wear.clear()
+    ch.add_item("chain shirt")
+    ch.armor = "chain shirt"
+    ac = ch.ac
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))  # the bite misses; both saves fail
+    assert text.count("antennae flick at your chain shirt") == 2 and ch.wear == {"chain shirt": 2}
+    assert ch.ac == ac - 2
+
+
+def test_a_rust_monster_rusts_the_blade_that_hits_it():
+    s, d = game(15, 4, 4)
+    combat.start_combat(s, d, [{"kind": "rust monster", "range": "close"}])
+    m = enemy(s)
+    text = texts(combat.player_attack(s, Dice(Scripted([15, 4, 4, 1])), m.name, "scimitar"))  # DEX save: 1
+    assert "antennae flick" in text and s.character.wear == {"scimitar": 1} and m.reaction_used
+
+
+def test_rusted_armor_falls_apart_at_ac_10_and_a_weapon_at_minus_5():
+    s, m, _ = _caster("rust monster", [1, 1, 1], rng="close")
+    ch = s.character
+    ch.wear.clear()
+    ch.add_item("chain shirt")
+    ch.armor = "chain shirt"
+    for _ in range(3):
+        combat.corrode(s, "chain shirt", m.name)
+    assert ch.armor is None and not ch.find_item("chain shirt") and "chain shirt" not in ch.wear
+    for _ in range(4):
+        combat.corrode(s, "scimitar", m.name)
+    assert ch.wear["scimitar"] == 4 and ch.find_item("scimitar")
+    assert ("corroded", -4) in combat._weapon_parts(ch, "scimitar", combat._weapon_stats("scimitar"), "DEX")
+    assert "destroys" in texts(combat.corrode(s, "scimitar", m.name)) and not ch.find_item("scimitar")
+
+
+def test_a_rust_monster_ignores_leather_and_wood():
+    s, _, _ = _caster("rust monster", [1, 1, 1], rng="close")
+    ch = s.character
+    ch.armor = "leather"
+    for item in list(ch.inventory):
+        if item.name in ("scimitar", "shortsword"):
+            ch.remove_item(item.name, item.qty)
+    ch.add_item("quarterstaff")
+    assert combat._rustable(s, True) is None and combat._rustable(s, False) == "leather"
+
+
+def test_hitting_a_gray_ooze_eats_your_blade_and_its_touch_eats_your_armor():
+    s, d = game(15, 4, 4)
+    combat.start_combat(s, d, [{"kind": "gray ooze", "range": "close"}])
+    m = enemy(s)
+    combat.player_attack(s, Dice(Scripted([15, 4, 4])), m.name, "scimitar")
+    assert s.character.wear.get("scimitar") == 1
+    ch = s.character
+    ch.add_item("leather")
+    ch.armor = "leather"
+    combat._monster_attack(s, Dice(Scripted([19, 1, 1])), m, m.attacks[0])
+    assert ch.armor is None  # (leather: AC 11, so −1 leaves 10 and it's gone)
+
+
+def test_a_darkmantle_that_strikes_with_advantage_covers_your_head():
+    s, m, _ = _caster("darkmantle", [1, 1], rng="close")
+    ch = s.character
+    ch.conditions.append("prone")
+    text = texts(combat._monster_attack(s, Dice(Scripted([15, 15, 3])), m, m.attacks[0]))
+    assert "clings to you" in text and "blinded" in ch.conditions and s.encounter.breath > 0
+    assert "clinging to you" in texts(combat._monster_attack(s, Dice(Scripted([2, 2])), m, m.attacks[0]))
+    _players_turn(s)
+    s.encounter.action_used = False
+    combat.escape(s, Dice(Scripted([20])))
+    assert "attached" not in m.flags and "blinded" not in ch.conditions
+
+
+def test_a_shadow_drains_strength_until_a_long_rest():
+    s, m, _ = _caster("shadow", [1, 1], rng="close")
+    ch = s.character
+    strength = ch.abilities["STR"]
+    text = texts(combat._monster_attack(s, Dice(Scripted([15, 3, 3])), m, m.attacks[0]))
+    assert "strength drains" in text and ch.abilities["STR"] == strength - 3 and ch.str_lost == 3
+    combat.end_combat(s, "victory")
+    s.last_long_rest = None
+    actions.long_rest(s, Dice())
+    assert ch.abilities["STR"] == strength and not ch.str_lost
+
+
+def test_a_shadow_that_drains_your_last_strength_kills_you():
+    s, m, _ = _caster("shadow", [1, 1], rng="close")
+    ch = s.character
+    ch.abilities["STR"] = 2
+    text = texts(combat._monster_attack(s, Dice(Scripted([15, 3, 4])), m, m.attacks[0]))
+    assert "died" in text and ch.death.dead
+
+
+def test_mending_mends_a_rusted_dagger():
+    from quill.character import premade
+    from quill.state import GameState
+    s = GameState(premade("wizard"), location="Test")
+    ch = s.character
+    ch.spells.append("mending")
+    ch.add_item("dagger")
+    ch.wear = {"dagger": 2}
+    text = texts(combat.cast_spell(s, Dice(), "mending"))
+    assert "whole again" in text and not ch.wear
+
+
+def test_a_rust_monster_finds_the_dagger_in_a_wizards_belt():
+    s, _, _ = _caster("rust monster", [1, 1, 1], rng="close")
+    ch = s.character
+    ch.armor = "leather"
+    ch.wear.clear()
+    for item in ("scimitar", "shortsword"):
+        ch.remove_item(item, 1)
+    ch.add_item("quarterstaff")
+    ch.add_item("dagger")
+    ch.weapon = "quarterstaff"
+    assert combat._rustable(s, True) == "dagger"

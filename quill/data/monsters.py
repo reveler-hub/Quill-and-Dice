@@ -131,6 +131,17 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      bitten and failing again, max HP drops by that roll). Left to the GM: a steam mephit's breath slowing,
      a dust mephit's Sleep on more than one, an ice mephit's Fog Cloud, a magmin's light, a satyr's Mockery
      target needing to hear it, a troll limb turning into a troll.
+     Gear that rots (a gray ooze, a rust monster): on_hit "corrode": "armor" (−1 to the AC of nonmagical armor,
+     gone at AC 10), the "corrosive form" trait (a nonmagical melee weapon that hits it: −1 to hit, gone at −5),
+     an "also" special with "corrode" and "times" (Antennae: a DEX save or a nonmagical metal piece rusts, armor
+     first), and a reaction with "antennae" (when the hero hits it). Mending mends one piece. On_hit "attach"
+     as {"dc": escape DC, "covers": True} (a darkmantle: it clings on, with Advantage on its attacks, until the
+     hero passes a Strength (Athletics) check with their action, /escape; if it had Advantage on the hit, it
+     covers a Medium or smaller hero's head: blinded, and holding their breath). On_hit "sap_str" (a shadow:
+     Strength lost; at 0 the hero dies; the game gives it back after a long rest). Left to the GM: a
+     darkmantle's Darkness Aura, a darkmantle or stirge attacking only the one it clings to, a shadow's Shadow
+     Stealth and Sunlight Weakness and the shadow rising from its victim, a gray ooze eating ammunition, a rust
+     monster's Iron Scent and Destroy Metal.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1481,6 +1492,33 @@ MONSTERS: dict[str, dict] = {
         "condition_immune": ["blinded", "charmed", "deafened", "frightened", "stunned", "unconscious"],
         "attacks": [_atk("Bite", 4, "1d4+2", "piercing", on_hit={"condition": "poisoned", "save": "CON", "dc": 12,
                                                                  "disease": "1d10"})],
+    },
+    "darkmantle": {
+        "name": "Darkmantle", "size": "small", "type": "aberration", "ac": 11, "hp": 22, "cr": "1/2", "speed": 10,
+        "fly": 30, "abilities": _ab(16, 12, 13, 2, 10, 5),
+        "attacks": [_atk("Crush", 5, "1d6+3", "bludgeoning", on_hit={"attach": {"dc": 13, "covers": True}})],
+    },
+    "gray ooze": {
+        "name": "Gray Ooze", "type": "ooze", "ac": 9, "hp": 22, "cr": "1/2", "speed": 10,
+        "abilities": _ab(12, 6, 16, 1, 6, 2), "resist": ["acid", "cold", "fire"],
+        "condition_immune": ["blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled", "prone",
+                             "restrained"], "traits": ["corrosive form"],
+        "attacks": [_atk("Pseudopod", 3, "2d8+1", "acid", on_hit={"corrode": "armor"})],
+    },
+    "rust monster": {
+        "name": "Rust Monster", "type": "monstrosity", "ac": 14, "hp": 33, "cr": "1/2", "speed": 40,
+        "abilities": _ab(13, 12, 13, 2, 13, 6), "attacks": [_atk("Bite", 3, "1d8+1", "piercing")],
+        "specials": [{"name": "Antennae", "also": True, "times": 2, "corrode": True, "save": "DEX", "dc": 11,
+                      "reach": 5},
+                     {"name": "Reflexive Antennae", "reaction": True, "antennae": True}],
+    },
+    "shadow": {
+        "name": "Shadow", "type": "undead", "ac": 12, "hp": 27, "cr": "1/2", "speed": 40,
+        "abilities": _ab(6, 14, 13, 6, 10, 8), "resist": ["acid", "cold", "fire", "lightning", "thunder"],
+        "vulnerable": ["radiant"], "immune": ["necrotic", "poison"],
+        "condition_immune": ["exhaustion", "frightened", "grappled", "paralyzed", "petrified", "poisoned", "prone",
+                             "restrained", "unconscious"],
+        "attacks": [_atk("Draining Swipe", 4, "1d6+2", "necrotic", on_hit={"sap_str": "1d4"})],
     },
 }
 

@@ -55,6 +55,8 @@ class Character:
     save_profs: list[str] = field(default_factory=list)
     weapon_profs: list[str] = field(default_factory=list)
     armor: str | None = None
+    wear: dict[str, int] = field(default_factory=dict)  # corroded gear (a rust monster, a gray ooze): item → penalty
+    str_lost: int = 0  # Strength a shadow drained, back after a long rest
     shield: bool = False
     weapon: str | None = None
     inventory: list[Item] = field(default_factory=list)
@@ -155,6 +157,7 @@ class Character:
         worn = E.armor(self.armor) if self.armor else None
         if worn:
             base, cat = worn
+            base -= self.wear.get(self.armor, 0)  # (eaten by a rust monster or an ooze)
             ac = base + {"light": dex, "medium": min(dex, 2), "heavy": 0}[cat]
             if self.has_feat("defense"):
                 ac += 1

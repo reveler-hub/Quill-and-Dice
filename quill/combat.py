@@ -577,7 +577,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if "frozen" in m.flags:  # (until the end of this turn)
         m.flags["frozen"][1] = 1
     events += _drowning_grip(state, dice, m)
-    if "attached" in m.flags and not ch.death.dead:  # (a stirge drinks your blood)
+    if "attached" in m.flags and isinstance(m.flags["attached"][1], str) and not ch.death.dead:  # (a stirge)
         r = dice.roll(_hurt(state, m.flags["attached"][1]))
         events.append(Event("roll", f"🦇 {m.name} drinks your blood · {r.detail()} necrotic",
                             f"{m.name} (attached) drains the PC: {r.total} necrotic"))
@@ -782,6 +782,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
         if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
                 and _reaches(state, m, move, m.range == "close")):
+            if move.get("corrode"):  # (a rust monster's antennae, twice)
+                for _ in range(move.get("times", 1)):
+                    events += _antennae(state, dice, m, move)
+                continue
             events += _use_swap(state, dice, m, move)
     if ("flyby" in m.traits and m.fly and m.range == "close" and m.active and not rules.cannot_move(m.conditions)
             and not (ch.grappled_by and ch.grappled_by.get("id") == m.id) and "prone" not in m.conditions):
@@ -1000,7 +1004,9 @@ def _hold_breath(state: GameState) -> list[Event]:
     a level of exhaustion each turn, until they can breathe again."""
     enc, ch = state.encounter, state.character
     inside = (ch.grappled_by or {}).get("drowns")  # (Whelm drowns you on land too)
-    if not enc or not (enc.underwater or inside) or ch.hp <= 0 or ch.death.dead:
+    covered = enc and any(isinstance((e.flags.get("attached") or [0, 0])[1], dict)
+                          and e.flags["attached"][1].get("covering") for e in enc.active_enemies())
+    if not enc or not (enc.underwater or inside or covered) or ch.hp <= 0 or ch.death.dead:
         return []
     if hero_breathes_water(ch):  # (Alter Self: breathing again ends the exhaustion from drowning)
         return _breathe_again(state)
@@ -1209,6 +1215,64 @@ def _failed_by_5(state: GameState, m: Combatant, spec: dict, total: int | None, 
                                                   **({"until": timer["until"]} if timer.get("until") else {})}
             events[-1].text += f" [dim](While you're {cond}. Any damage wakes you.)[/dim]"
     return events
+
+
+def corrode(state: GameState, item: str, who: str) -> list[Event]:
+    """A rust monster's antennae or an ooze eats at nonmagical armor (−1 AC, gone at AC 10) or a weapon (−1 to
+    hit, gone at −5). Mending puts it right."""
+    ch = state.character
+    if not ch.find_item(item):
+        return []
+    n = ch.wear[item] = ch.wear.get(item, 0) + 1
+    armor = item == ch.armor
+    worn = E.armor(item) if armor else None
+    if (armor and worn and worn[0] - n <= 10) or (not armor and n >= 5):
+        ch.wear.pop(item, None)
+        ch.remove_item(item, 1)
+        if armor:
+            ch.armor = None
+        elif ch.weapon == item and not ch.find_item(item):
+            ch.weapon = None
+        return [Event("combat", f"   [b #f7768e]{who} destroys your {item}![/]", f"{who} destroys the PC's {item}")]
+    what = f"−{n} AC" if armor else f"−{n} to hit"
+    return [Event("combat", f"   [#e0af68]{who} eats into your {item}: {what}.[/] [dim](Mending fixes it.)[/dim]",
+                  f"{who} corrodes the PC's {item} ({what})")]
+
+
+def _rustable(state: GameState, metal: bool) -> str | None:
+    """The nonmagical armor (first), else the weapon in hand, else another carried, a rust monster or ooze can
+    eat; metal: only metal ("worn or carried")."""
+    ch = state.character
+    if ch.form:
+        return None
+    if ch.armor and not E.split_magic(ch.armor)[1] and (not metal or E.split_magic(ch.armor)[0] in E.METAL_ARMOR):
+        return ch.armor
+    for wname in [_default_weapon(ch, melee_only=True)] + ch.weapons():
+        w = _weapon_stats(wname)
+        if wname != "unarmed strike" and not w["magic"] and (not metal or w["base"] not in E.NOT_METAL):
+            return wname
+    return None
+
+
+def _antennae(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """A rust monster's Antennae: a DEX save, or a piece of the hero's metal gear rusts."""
+    item = _rustable(state, True)
+    if not item:
+        return []
+    events = [Event("combat", f"[#f7768e]{m.name}'s antennae flick at your {item}![/]",
+                    f"{m.name} uses {sp['name']} on the PC's {item}")]
+    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], why=f"against {m.name}'s {sp['name']}",
+                                  stakes=f"If it fails, your {item} rusts.")
+    return events + ev + ([] if ok else corrode(state, item, m.name))
+
+
+def _reflexive_antennae(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
+    """Hit, a rust monster's reaction: its antennae at the hero's gear."""
+    sp = _reaction_magic(t, "antennae")
+    if not sp or t.range != "close" or not t.active:
+        return []
+    t.reaction_used = True
+    return _antennae(state, dice, t, next((s for s in t.specials if s.get("corrode")), sp))
 
 
 def _parry(m: Combatant, r, ac: int, hit: bool, crit: bool) -> tuple[bool, int, list[Event]]:
@@ -1840,6 +1904,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if m.bloodied and ("bloodied fury" in m.traits or "bloodied frenzy" in m.traits):
         sources.append(1)
         why.append("bloodied fury")
+    if "attached" in m.flags:  # (a darkmantle wrapped round you)
+        sources.append(1)
+        why.append("clinging to you")
     if "blood frenzy" in m.traits and ch.hp < ch.hp_max:
         sources.append(1)
         why.append("it smells your blood")
@@ -1880,7 +1947,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if charge and charge.get("extra"):  # (rushing in: "the target takes an extra 3 (1d6) Piercing damage")
         parts.append((charge["extra"], charge.get("type", atk["type"])))
     if parts == [("0", atk["type"])]:  # (a roper's Tentacle does no damage: it grabs)
-        return events + _on_hit_effects(state, dice, m, atk, charge)
+        return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
     dealt = [(max(0, rr.total), kind) for rr, kind in rolled]
     detail = " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
@@ -1903,10 +1970,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += actions.damage_player(state, dice, dealt, crit=crit)
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
-    return events + _on_hit_effects(state, dice, m, atk, charge)
+    return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
 
 
-def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charge: dict | None) -> list[Event]:
+def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charge: dict | None,
+                    adv: bool = False) -> list[Event]:
     """What a monster's hit does besides damage (see the attack fields in data/monsters.py)."""
     ch, events = state.character, []
     on_hit = atk.get("on_hit", {})
@@ -1929,11 +1997,42 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             events += actions.set_condition(state, "burning", True, hold=False)
             events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
                                "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
-    if on_hit.get("attach") and ch.hp > 0:  # (a stirge latches on)
+    if on_hit.get("attach") and ch.hp > 0 and isinstance(on_hit["attach"], dict) and "attached" not in m.flags:
+        grip = dict(on_hit["attach"])  # (a darkmantle wraps itself round you)
+        m.flags["attached"] = ["attached", grip]
+        events.append(Event("combat", f"   [#e0af68]{m.name} clings to you![/] [dim](Its attacks on you have "
+                                      f"Advantage. Pull it off with an action: /escape, a Strength (Athletics) check, "
+                                      f"DC {grip['dc']}.)[/dim]", f"{m.name} attaches to the PC"))
+        if grip.get("covers") and adv and SIZES.index(ch.size) <= SIZES.index("medium"):
+            grip["covering"] = True
+            events += actions.set_condition(state, "blinded", True, hold=False)
+            if "blinded" in ch.conditions:
+                ch.condition_timers["blinded"] = {"by": m.id, "covered": True}
+            events[-1].text += " [dim](It covers your head: you can't see or breathe while it's on you.)[/dim]"
+            if not state.encounter.underwater and not state.encounter.breath:
+                state.encounter.breath = max(5, 10 * (1 + ch.mod("CON")))  # (hold your breath)
+    elif on_hit.get("attach") and ch.hp > 0:  # (a stirge latches on)
         m.flags["attached"] = ["attached", on_hit["attach"]]
         events.append(Event("combat", f"   [#e0af68]{m.name} latches on to you![/] [dim](It drinks {on_hit['attach']} "
                                       "necrotic at the start of each of its turns. Pull it off with an action: "
                                       "/escape.)[/dim]", f"{m.name} attaches to the PC"))
+    if on_hit.get("corrode") and ch.hp > 0:  # (a gray ooze's pseudopod eats your armor)
+        item = _rustable(state, False)
+        if item and item == ch.armor:
+            events += corrode(state, item, m.name)
+    if on_hit.get("sap_str") and ch.hp > 0:  # (a shadow's Draining Swipe)
+        r = dice.roll(on_hit["sap_str"])
+        lost = min(r.total, ch.abilities["STR"])
+        ch.abilities["STR"] -= lost
+        ch.str_lost += lost
+        events.append(Event("combat", f"   [#f7768e]🌑 Your strength drains away · {r.detail()}: Strength "
+                                      f"{ch.abilities['STR']}.[/] [dim](Back after a long rest.)[/dim]",
+                            f"{m.name} drains the PC's Strength by {lost} (now {ch.abilities['STR']})"))
+        if ch.abilities["STR"] <= 0:
+            ch.death.dead = True
+            ch.hp = 0
+            events.append(Event("combat", "[b #f7768e]💀 Your strength is gone. You have died.[/]",
+                                f"PC died: {m.name} drained their Strength to 0"))
     cond = on_hit.get("condition")
     if cond and on_hit.get("save"):
         unless = on_hit.get("unless", "")
@@ -2543,10 +2642,22 @@ def _holding(state: GameState, m: Combatant) -> bool:
     return bool(held and held.get("id") == m.id)
 
 
+def _detach(state: GameState, m: Combatant) -> list[Event]:
+    """A stirge or darkmantle comes off: you can see and breathe again."""
+    ch = state.character
+    grip = (m.flags.pop("attached", None) or [None, None])[1]
+    events = []
+    if isinstance(grip, dict) and grip.get("covering"):
+        if (ch.condition_timers.get("blinded") or {}).get("covered"):
+            events += actions.set_condition(state, "blinded", False)
+        events += _breathe_again(state)
+    return events
+
+
 def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     """A monster died or left: let go of anything it was holding."""
     ch = state.character
-    events = []
+    events = _detach(state, m) if "attached" in m.flags else []
     if _holding(state, m):
         events += actions.release_grapple(state)
     if state.encounter and state.encounter.swallowed_by == m.id:
@@ -3027,6 +3138,8 @@ def _weapon_parts(ch, wname: str, w: dict, ab: str) -> list[tuple[str, int]]:
         parts.append(("proficiency", ch.prof))
     if w["magic"]:
         parts.append((f"+{w['magic']} weapon", w["magic"]))
+    if ch.wear.get(wname):  # (rusted or eaten away)
+        parts.append(("corroded", -ch.wear[wname]))
     if "ranged" in w["props"] and ch.has_feat("archery"):
         parts.append(("Archery", 2))
     if "sacred weapon" in ch.effects and "ranged" not in w["props"] and wname != "unarmed strike":
@@ -3097,6 +3210,10 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if not ranged:
         hit, ac, parried = _parry(t, r, ac, hit, crit)
         shielded += parried
+    if hit:
+        shielded += _reflexive_antennae(state, dice, t)
+    if hit and not ranged and "corrosive form" in t.traits and wname != "unarmed strike" and not w["magic"]:
+        shielded += corrode(state, wname, t.name)  # (a gray ooze eats the blade that strikes it)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
     label = titled(wname) + (f" ({tag})" if tag else "") + (" (thrown)" if ranged and "ranged" not in props else "")
@@ -4000,12 +4117,17 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
             ch.conditions.append("prone")
         return [Event("combat", "You throw yourself down and roll, smothering the flames. [dim](Prone: standing "
                                 "takes half your movement.)[/dim]", "PC puts out the fire (now prone)")] + events
-    if not held and leech:  # (pulling a stirge off: an action, no roll)
+    if not held and leech:  # (pulling a stirge off: an action, no roll; a darkmantle: a Strength check)
         err = _spend(state, "action")
         if err:
             return [error(err)]
-        del leech.flags["attached"]
-        return [Event("combat", f"You tear {leech.name} off you.", f"PC pulls {leech.name} off (no longer attached)")]
+        grip, events = leech.flags["attached"][1], []
+        if isinstance(grip, dict):
+            events, ok = actions.ability_check(state, dice, "athletics", grip["dc"], 0)
+            if not ok:
+                return events
+        return events + [Event("combat", f"You tear {leech.name} off you.", f"PC pulls {leech.name} off (no "
+                                                                            "longer attached)")] + _detach(state, leech)
     if not held:
         return [error("Nothing is holding you.")]
     if "web" in held:
@@ -5217,6 +5339,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             events.append(info("   👤 You turn invisible: attacks against you have disadvantage and yours have "
                                "advantage. It ends if you attack, cast a spell or deal damage.",
                                "PC is invisible (Invisibility): ends if they attack, cast or deal damage"))
+        elif key == "mending" and ch.wear:  # (the rust or acid damage on one piece of gear)
+            item = ch.armor if ch.armor in ch.wear else next(iter(ch.wear))
+            del ch.wear[item]
+            events.append(info(f"   🔧 Your {item} is whole again.", f"Mending repairs the PC's {item}"))
         elif key == "sanctuary":
             events.append(info("   🛡 You're warded: anyone who tries to attack you must pass a WIS save "
                                f"(DC {ch.spell_dc}) or pick another target. It ends if you attack, cast a spell "
