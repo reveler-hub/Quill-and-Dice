@@ -1995,6 +1995,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
     events += actions.damage_player(state, dice, dealt, crit=crit)
+    if atk.get("on_hit", {}).get("drain"):  # (a specter's Life Drain: max HP down by the damage taken)
+        events += actions.drain_max_hp(state, before - ch.hp - ch.temp_hp, f"{m.name}'s {atk['name']}")
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
     return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
@@ -4702,6 +4704,11 @@ def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: b
     r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0))}", adv)
     ok = r.total >= dc
     note = f" [dim]({rules.cover_label(shelter)})[/dim]" if shelter else ""
+    knack = _reaction_magic(t, "ingenuity") if not ok and r.total + 2 >= dc else None
+    if knack:  # (a sphinx of wonder's Burst of Ingenuity: +2, just enough)
+        t.used.append(knack["name"])
+        t.reaction_used = ok = True
+        note += f" [#e0af68]+2 ({knack['name']})[/]"
     return Event("roll", f"   {t.name} {ab} save · {r.detail()}{note} vs DC {dc} · "
                          f"{'[dim]saves[/dim]' if ok else '[b #9ece6a]fails[/]'}",
                  f"{t.name} {'saves' if ok else 'fails save'}" + (f" ({shelter} cover)" if shelter else "")), ok

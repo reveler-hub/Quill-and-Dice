@@ -142,6 +142,10 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      darkmantle's Darkness Aura, a darkmantle or stirge attacking only the one it clings to, a shadow's Shadow
      Stealth and Sunlight Weakness and the shadow rising from its victim, a gray ooze eating ammunition, a rust
      monster's Iron Scent and Destroy Metal.
+     On_hit "drain" on an attack (a specter's Life Drain: max HP down by the damage taken, until a long rest).
+     A reaction with "ingenuity" (a sphinx of wonder's Burst of Ingenuity: +2 to its own failed save when that's
+     enough). A spy's Cunning Action is "nimble escape". Left to the GM: an imp's or quasit's Shape-Shift, a
+     sphinx helping others' rolls, a specter's Incorporeal Movement and Sunlight Sensitivity, a spy's climbing.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1519,6 +1523,46 @@ MONSTERS: dict[str, dict] = {
         "condition_immune": ["exhaustion", "frightened", "grappled", "paralyzed", "petrified", "poisoned", "prone",
                              "restrained", "unconscious"],
         "attacks": [_atk("Draining Swipe", 4, "1d6+2", "necrotic", on_hit={"sap_str": "1d4"})],
+    },
+    "imp": {
+        "name": "Imp", "size": "tiny", "type": "fiend", "ac": 13, "hp": 21, "cr": "1", "speed": 20, "fly": 40,
+        "abilities": _ab(6, 17, 13, 11, 12, 14), "resist": ["cold"], "immune": ["fire", "poison"],
+        "condition_immune": ["poisoned"], "traits": ["magic resistance"],
+        "attacks": [_atk("Sting", 5, "1d6+3", "piercing", extra=[["2d6", "poison"]])],
+        "specials": [{"name": "Invisibility", "instead": True, "spell": True, "invisible": True,
+                      "concentration": True}],
+    },
+    "quasit": {
+        "name": "Quasit", "size": "tiny", "type": "fiend", "ac": 13, "hp": 25, "cr": "1", "speed": 40,
+        "abilities": _ab(5, 17, 10, 7, 10, 10), "resist": ["cold", "fire", "lightning"], "immune": ["poison"],
+        "condition_immune": ["poisoned"], "traits": ["magic resistance"],
+        "attacks": [_atk("Rend", 5, "1d4+3", "slashing", on_hit={"condition": "poisoned", "its_turn": True})],
+        "specials": [{"name": "Scare", "instead": True, "uses": 1, "save": "WIS", "dc": 10, "reach": 20,
+                      "condition": "frightened", "repeat": True, "rounds": 10},
+                     {"name": "Invisibility", "instead": True, "spell": True, "invisible": True,
+                      "concentration": True}],
+    },
+    "specter": {
+        "name": "Specter", "type": "undead", "ac": 12, "hp": 22, "cr": "1", "fly": 50, "hover": True,
+        "abilities": _ab(1, 14, 11, 10, 10, 11),
+        "resist": ["acid", "bludgeoning", "cold", "fire", "lightning", "piercing", "slashing", "thunder"],
+        "immune": ["necrotic", "poison"],
+        "condition_immune": ["charmed", "exhaustion", "grappled", "paralyzed", "petrified", "poisoned", "prone",
+                             "restrained", "unconscious"],
+        "attacks": [_atk("Life Drain", 4, "2d6", "necrotic", on_hit={"drain": True})],
+    },
+    "sphinx of wonder": {
+        "name": "Sphinx of Wonder", "size": "tiny", "type": "celestial", "ac": 13, "hp": 24, "cr": "1", "speed": 20,
+        "fly": 40, "abilities": _ab(6, 17, 13, 15, 12, 11), "resist": ["necrotic", "psychic", "radiant"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Rend", 5, "1d4+3", "slashing", extra=[["2d6", "radiant"]])],
+        "specials": [{"name": "Burst of Ingenuity", "reaction": True, "ingenuity": True, "uses": 2}],
+    },
+    "spy": {
+        "name": "Spy", "type": "humanoid", "ac": 12, "hp": 27, "cr": "1",
+        "abilities": _ab(10, 15, 10, 12, 14, 16), "traits": ["nimble escape"],
+        "attacks": [_atk("Shortsword", 4, "1d6+2", "piercing", extra=[["2d6", "poison"]]),
+                    _atk("Hand Crossbow", 4, "1d6+2", "piercing", True, extra=[["2d6", "poison"]])],
     },
 }
 

@@ -3,6 +3,14 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 4: the rest of CR 1 (200 in all): an imp, a quasit, a specter, a sphinx of
+  wonder and a spy.
+  - An imp and a quasit turn invisible, then strike with Advantage. A quasit's claws poison you until its
+    next turn, and it can Scare you once.
+  - A specter's Life Drain lowers your max HP by the damage it does, until a long rest.
+  - A sphinx of wonder adds 2 to a save of its own that falls just short (Burst of Ingenuity, twice).
+  - A spy's poisoned blades and bolts, and its Cunning Action to slip away.
+  - Live: DeepSeek V4 Flash's imp vanished, then stung the hero with Advantage.
 - ✅ Mephit-batch fixes (found by the check against the SRD PDF):
   - Killing a dust mephit ends the blindness from its Blinding Breath (it lasted the whole fight before), and
     the same for every other "until the end of its next turn" effect, like a green hag's Ray of Sickness.

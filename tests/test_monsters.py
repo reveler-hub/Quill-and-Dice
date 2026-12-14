@@ -27,7 +27,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
-                                                 "by5", "burning", "disease", "corrode", "sap_str"}, key
+                                                 "by5", "burning", "disease", "corrode", "sap_str", "drain"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage"):
@@ -46,7 +46,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
-                                                "swim_charge", "parry", "antennae"))
+                                                "swim_charge", "parry", "antennae", "ingenuity"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole,
@@ -1674,3 +1674,42 @@ def test_a_troll_limbs_burn_only_stops_its_next_turn():
     combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m)
     m.hp = 5
     assert "regenerates" in texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+
+
+def test_a_specters_touch_drains_max_hp():
+    s, m, _ = _caster("specter", [1, 1], rng="close")
+    ch = s.character
+    text = texts(combat._monster_attack(s, Dice(Scripted([15, 4, 3])), m, m.attacks[0]))
+    assert "max HP drops by 7" in text and ch.hp_max == 293
+
+
+def test_a_quasits_claws_poison_you_until_its_next_turn():
+    s, m, _ = _caster("quasit", [1, 1], rng="close")
+    ch = s.character
+    combat._monster_attack(s, Dice(Scripted([15, 2])), m, m.attacks[0])
+    assert "poisoned" in ch.conditions and ch.condition_timers["poisoned"] == {"its_turn": True, "by": m.id}
+    combat.monster_turn(s, Dice(Scripted([1, 1, 1, 1])), m)
+    assert "poisoned" not in ch.conditions  # (its turn came round, and its claws missed)
+
+
+def test_a_quasit_scares_you_once():
+    s, m, _ = _caster("quasit", [], rng="close")
+    sp = next(x for x in m.specials if x["name"] == "Scare")
+    combat._use_swap(s, Dice(Scripted([1])), m, sp)
+    ch = s.character
+    assert "frightened" in ch.conditions and ch.condition_timers["frightened"].get("save") == "WIS"
+    assert combat._spent(m, sp)
+
+
+def test_an_imp_turns_invisible_then_stings():
+    _, m, text = _caster("imp", [1, 1, 1])
+    assert "Invisibility" in text and "invisible" in m.conditions
+
+
+def test_a_sphinx_of_wonder_nudges_its_own_failed_save():
+    _, m, _ = _caster("sphinx of wonder", [1, 1], rng="close")
+    ev, ok = combat._roll_monster_save(Dice(Scripted([10])), m, "DEX", 14, False, 0, False)  # 10 + 3 = 13
+    assert ok and "Burst of Ingenuity" in ev.text and m.used.count("Burst of Ingenuity") == 1
+    m.reaction_used = False
+    _, ok = combat._roll_monster_save(Dice(Scripted([5])), m, "DEX", 14, False, 0, False)  # 8: too far short
+    assert not ok and m.used.count("Burst of Ingenuity") == 1
