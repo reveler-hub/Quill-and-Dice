@@ -3,6 +3,8 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ A known monster always fights with its real stats: when the GM also gave made-up ones (seen live: DeepSeek V4
+  Flash gave the Minotaur of Baphomet a guessed "Greataxe" and "gore"), they're ignored and the GM is told.
 - ✅ 5 more monsters (111 in all): the ankheg's acid spray and the black and blue dragon wyrmlings' and young
   black dragon's breath come out in a line, and the Minotaur of Baphomet's Gore recharges and, used when it
   charges in, knocks you down for extra damage (a monster that has just rushed in now uses its charge attack).

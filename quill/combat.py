@@ -120,8 +120,13 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
     if enc is None:
         enc = Encounter()
     new: list[Combatant] = []
+    real_stats: list[Event] = []
     for spec in enemies:
         custom = spec.get("custom")
+        if custom and M.find(spec.get("kind", "")):  # (a known monster: its real stat block, not a guess)
+            custom = None
+            real_stats.append(Event("info", "", f"{spec['kind']} is a known monster: its real stats are used and the "
+                                           "custom ones ignored"))
         kind = M.find(spec.get("kind", "")) if not custom else re.sub(r"\W+", "-", spec.get("kind", "creature").lower())
         if not kind:
             known = ", ".join(sorted(M.MONSTERS))
@@ -204,6 +209,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
     if far:
         events.append(Event("combat", f"[dim]At range: {', '.join(far)}. Everyone else is within reach.[/dim]",
                             f"At range: {', '.join(far)}"))
+    events = real_stats + events
     if not joining:
         events += _run_until_player(state, dice)
     return events

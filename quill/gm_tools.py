@@ -24,7 +24,8 @@ from .character import name_key
 from .state import NPC, GameState, Quest
 
 # Stats for a creature not in the monster list (enemies and companions alike).
-CUSTOM_STATS = {"type": "object", "description": "Stats for a creature not in the list.", "properties": {
+CUSTOM_STATS = {"type": "object", "description": "Stats for a creature not in the list (ignored for a known one: "
+                 "its real stats are used).", "properties": {
     "ac": {"type": "integer"}, "hp": {"type": "integer"}, "dex": {"type": "integer"},
     "attack_name": {"type": "string"}, "attack_bonus": {"type": "integer"},
     "damage": {"type": "string"}, "damage_type": {"type": "string"},

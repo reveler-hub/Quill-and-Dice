@@ -232,3 +232,11 @@ def test_a_recharging_charge_attack_is_used_when_it_rushes_in():
     assert "Gore" in text and "prone" in s.character.conditions and s.character.hp == 300 - (12 + 4 + 9)
     assert not next(a for a in m.attacks if a["name"] == "Gore")["ready"]  # (it has to recharge: 5 or 6)
 
+
+def test_a_known_monster_keeps_its_real_stats_even_if_the_gm_makes_some_up():
+    s, d = game(20, 1)
+    events = combat.start_combat(s, d, [{"kind": "minotaur of baphomet", "name": "the Minotaur", "custom": {
+        "ac": 14, "hp": 85, "attack_name": "gore", "attack_bonus": 6, "damage": "2d8+4", "multiattack": 2}}])
+    m = enemy(s)
+    assert m.name == "the Minotaur" and [a["name"] for a in m.attacks] == ["Abyssal Glaive", "Gore"]
+    assert any("real stats are used" in (e.gm or "") and not e.text for e in events)
