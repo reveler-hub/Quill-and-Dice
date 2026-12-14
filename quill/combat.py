@@ -688,11 +688,6 @@ def _off_balance(state: GameState) -> int:
     return 0
 
 
-def _holding(state: GameState, m: Combatant) -> bool:
-    ch = state.character
-    return bool(ch.grappled_by and ch.grappled_by.get("id") == m.id)
-
-
 def _instead_attack(state: GameState, m: Combatant, near: bool) -> dict | None:
     """An attack it makes instead of its Multiattack ("instead": a ghoul's Claw), when its effect would land: the
     hero isn't already under it and isn't immune (an elf against a ghoul's paralysis)."""
