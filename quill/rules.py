@@ -169,6 +169,7 @@ def combine(*sources: int) -> int:
 # fail_str_dex: it automatically fails STR and DEX saves
 # crit_near:   any hit from within 5 feet is a critical hit
 # speed0:      it can't move
+# str_test:    effect on its Strength checks, saves and attacks
 # Cover (2024): something solid between you and an attack. A bonus to AC and DEX saves against attacks and
 # effects from out of reach (someone who comes within reach has got round it). Total cover is the GM's: no line
 # of sight, no attack.
@@ -212,11 +213,16 @@ CONDITIONS: dict[str, dict] = {
     "restrained": {"attack": -1, "attacked": 1, "dex_save": -1, "speed0": True,
                    "desc": "Your speed is 0. Disadvantage on attacks and DEX saves, and attacks against you have "
                            "advantage."},
+    "slowed": {"desc": "You can't take reactions, your speed is halved, and on your turn you can take an action or "
+                       "a bonus action, not both. (A copper dragon's Slowing Breath.)"},
     "stunned": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
                 "desc": "You can't act. You fail STR and DEX saves, and attacks against you have advantage."},
     "unconscious": {"no_actions": True, "attacked": 1, "fail_str_dex": True, "crit_near": True, "speed0": True,
                     "desc": "You're knocked out: incapacitated and prone. You fail STR and DEX saves, attacks against "
                             "you have advantage, and hits from within 5 feet are critical hits."},
+    "weakened": {"str_test": -1,
+                 "desc": "Disadvantage on Strength checks, Strength saves and Strength attacks, and 1d4 comes off "
+                         "your damage rolls. (A gold dragon's Weakening Breath.)"},
 }
 
 

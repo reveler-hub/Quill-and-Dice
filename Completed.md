@@ -3,6 +3,12 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ Gold and copper dragon wyrmlings (139 monsters). The gold's Weakening Breath (STR save) leaves you weakened:
+  disadvantage on Strength checks, saves and attacks, and 1d4 off your damage rolls, with a save at the end of
+  each of your turns (a minute at most). The copper's Slowing Breath (CON save) leaves you slowed until the end
+  of your next turn: no reactions, and an action or a bonus action, not both. (Its "speed halved" is only in
+  the description: the fight's near/far map has no feet to halve.) Live: DeepSeek V4 Flash's gold wyrmling
+  breathed fire, then weakened the hero, whose Ray of Frost lost a point.
 - ✅ The sprite's Enchanting Bow charm lasts until the start of the sprite's next turn, as the rule says (it
   ended a little early, at the end of yours), and a harpy's Luring Song no longer works on a druid in a beast's
   shape (it lures only people and giants). Found by the check against the SRD PDF.

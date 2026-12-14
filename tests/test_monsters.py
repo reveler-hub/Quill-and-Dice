@@ -558,3 +558,39 @@ def test_a_harpys_song_doesnt_lure_a_druid_in_a_beasts_shape():
     s.character.effects.append("wild shape")
     assert s.character.form == "wolf"
     assert combat._choose_swap(s, enemy(s), False, instead=True) is None
+
+
+def _wyrmling_turn(kind, faces):
+    """Its fire or acid breath used up, so it uses its other breath."""
+    s, d = game(20, 1)
+    s.character.species = "human"
+    combat.start_combat(s, d, [{"kind": kind, "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    next(sp for sp in m.specials if sp.get("recharge"))["ready"] = False
+    d.rng.faces = list(faces)
+    return s, m, texts(combat.monster_turn(s, d, m))
+
+
+def test_a_gold_wyrmlings_weakening_breath_hampers_strength_and_takes_1d4_off_your_damage():
+    s, m, text = _wyrmling_turn("gold dragon wyrmling", [1, 1, 1])  # (no recharge; the STR save fails)
+    ch = s.character
+    assert "Weakening Breath" in text and "weakened" in ch.conditions
+    assert ch.condition_timers["weakened"]["save"] == "STR"
+    events, _ = actions.saving_throw(s, Dice(Scripted([15, 3])), "STR")
+    assert "disadvantage" in texts(events)
+    _players_turn(s)
+    s.encounter.action_used = False
+    hp = m.hp
+    text = texts(combat.player_attack(s, Dice(Scripted([19, 6, 3, 2])), m.name))  # a hit for 9 (Savage
+    assert "weakened: 1d4 off" in text and hp - m.hp == 7  # Attacker: 9 or 6), then 2 off
+
+
+def test_a_copper_wyrmlings_slowing_breath_takes_your_reaction_and_your_bonus_action():
+    s, _, text = _wyrmling_turn("copper dragon wyrmling", [1, 1, 1])
+    ch, enc = s.character, s.encounter
+    assert "Slowing Breath" in text and "slowed" in ch.conditions and enc.reaction_used
+    _players_turn(s)
+    combat._begin_player_turn(s)
+    assert enc.reaction_used and actions.spend(s, "action") is None
+    assert "not both" in actions.spend(s, "bonus")

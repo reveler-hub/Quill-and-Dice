@@ -964,6 +964,27 @@ MONSTERS: dict[str, dict] = {
         "specials": [{"name": "Luring Song", "instead": True, "once": True, "save": "WIS", "dc": 11, "reach": 300,
                       "condition": "charmed", "with": "incapacitated", "repeat": True, "lure": True}],
     },
+    "gold dragon wyrmling": {
+        "name": "Gold Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 60, "cr": "3", "fly": 60,
+        "multiattack": 2,
+        "abilities": _ab(19, 14, 17, 14, 11, 16), "saves": {"DEX": 4, "WIS": 2},
+        "attacks": [_atk("Rend", 6, "1d10+4", "slashing")],
+        "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 13,
+                      "area": "15-foot cone", "damage": "4d10", "type": "fire", "half": True},
+                     {"name": "Weakening Breath", "instead": True, "save": "STR", "dc": 13, "area": "15-foot cone",
+                      "condition": "weakened", "repeat": True, "rounds": 10}],
+        "immune": ["fire"],
+    },
+    "copper dragon wyrmling": {
+        "name": "Copper Dragon Wyrmling", "type": "dragon", "ac": 16, "hp": 22, "cr": "1", "fly": 60,
+        "abilities": _ab(15, 12, 13, 14, 11, 13), "saves": {"DEX": 3, "WIS": 2},
+        "attacks": [_atk("Rend", 4, "1d10+2", "slashing")],
+        "specials": [{"name": "Acid Breath", "recharge": 5, "save": "DEX", "dc": 11,
+                      "area": "20-foot line", "damage": "4d8", "type": "acid", "half": True},
+                     {"name": "Slowing Breath", "instead": True, "save": "CON", "dc": 11, "area": "15-foot cone",
+                      "condition": "slowed", "rounds": 1}],
+        "immune": ["acid"],
+    },
 }
 
 # Older names (and the 2014 versions) still work when the GM asks for them.

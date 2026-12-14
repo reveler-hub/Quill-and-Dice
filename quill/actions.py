@@ -156,6 +156,8 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         sources.append(1)  # Remarkable Athlete
     if ch.raging and bonus[0][0] == "STR":
         sources.append(1)  # Rage: Advantage on Strength checks
+    if bonus[0][0] == "STR":
+        sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     label = rules.stat_label(kind, key)
     guided = kind == "skill" and ch.guidance == key and ch.concentration == "guidance"
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
@@ -211,6 +213,8 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
             sources.append(1)  # Danger Sense
     if ab == "STR" and ch.raging:
         sources.append(1)  # Rage: Advantage on Strength saves
+    if ab == "STR":
+        sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     if ab in sp.get("save_adv", []):
         sources.append(1)  # Gnomish Cunning
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
@@ -587,6 +591,10 @@ def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
         return None
     if not enc.is_player_turn:
         return "It's not your turn."
+    slowed = "slowed" in state.character.conditions
+    if slowed and (enc.bonus_used if cost != "bonus" else enc.action_used):
+        return (f"You're slowed: an action or a bonus action this turn, not both, and you've used your "
+                f"{'bonus action' if cost != 'bonus' else 'action'}.")
     if cost == "bonus":
         if enc.bonus_used:
             return "You've already used your bonus action this turn."

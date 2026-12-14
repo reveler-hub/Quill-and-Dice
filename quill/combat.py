@@ -464,6 +464,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.extra_actions = 0
     enc.moved = enc.dodging = enc.steady_aim = enc.still = False
     enc.reckless = enc.exposed = enc.rage_fed = False
+    enc.reaction_used = "slowed" in state.character.conditions  # (a copper dragon's breath: no reactions)
     enc.smite = 0
     enc.spells_cast = []
     enc.player_turns += 1
@@ -819,6 +820,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         again = {"save": sp["save"], "dc": sp["dc"]} if sp.get("repeat") or sp.get("worse") else {}
         events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"), hold=False, **again)
         timer = ch.condition_timers.get(cond) if cond in ch.conditions else None
+        if cond == "slowed" and cond in ch.conditions:
+            state.encounter.reaction_used = True
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
             timer.update({k: sp[k] for k in ("worse", "with", "lure") if sp.get(k)})
@@ -1793,6 +1796,31 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     return events
 
 
+def _str_test(ch, ab: str) -> int:
+    """Disadvantage on a Strength roll while weakened (a gold dragon's Weakening Breath)."""
+    return rules.condition_effect(ch.conditions, "str_test") if ab == "STR" else 0
+
+
+def _weaken(state: GameState, dice: Dice, totals: dict[str, int]) -> str:
+    """Weakened (a gold dragon's breath): 1d4 off the hero's damage roll, taken from its biggest part."""
+    if "weakened" not in state.character.conditions or not totals:
+        return ""
+    r = dice.roll("1d4")
+    kind = max(totals, key=lambda k: totals[k])
+    totals[kind] = max(0, totals[kind] - r.total)
+    return f" − {r.total} [dim](weakened: 1d4 off)[/dim]"
+
+
+def _weaken_roll(state: GameState, dice: Dice, roll) -> str:
+    """The same, for a damage roll of a single type."""
+    if "weakened" not in state.character.conditions:
+        return ""
+    r = dice.roll("1d4")
+    cut = min(r.total, max(0, roll.total))
+    roll.modifier -= cut
+    return f" − {r.total} [dim](weakened: 1d4 off)[/dim]"
+
+
 def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, int], str]:
     """Roll damage parts [{expr, type, floor?, twice?}] into totals by type and a readable breakdown."""
     totals: dict[str, int] = {}
@@ -2248,6 +2276,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         ab = "STR"
     bonus = _weapon_parts(ch, wname, w, ab)
     sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t)]
+    if ab == "STR":
+        sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     if "reeling" in t.flags:  # (a Stunning Strike it shrugged off: the next attack has Advantage)
         del t.flags["reeling"]
         sources.append(1)
@@ -2336,7 +2366,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         parts.append(smite)
     hp_before = t.hp
     totals, detail = _roll_parts(dice, parts, crit)
-    events.append(Event("roll", f"   🎲 Damage · {detail}"))
+    events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}"))
     events += damage_monster(state, dice, t, totals, crit=crit, melee=not ranged and "ranged" not in props)
     dealt = t.hp < hp_before
     cunning = next((p["cunning"] for p in parts if p.get("cunning")), None)
@@ -2894,6 +2924,7 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     t, events = _redirect(state, t)
     enc.last_target = t.id
     sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, True), _outlined(t)]
+    sources.append(_str_test(ch, "STR"))  # (a beast's bite or claws are Strength attacks)
     why = []
     if "pack tactics" in form.get("traits", []) and enc.active_allies():
         sources.append(1)
@@ -2922,7 +2953,7 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
         parts.append({"expr": atk["poison"], "type": "poison"})
     parts += _on_hit_extras(state, t, {}, r, weapon=False)
     totals, detail = _roll_parts(dice, parts, crit)
-    events.append(Event("roll", f"   🎲 Damage · {detail}"))
+    events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}"))
     events += damage_monster(state, dice, t, totals, crit=crit, melee=True)  # (a beast's bite or claws)
     big = atk.get("prone")
     if big and t.active and SIZES.index(t.size if t.size in SIZES else "medium") <= SIZES.index(big) \
@@ -3172,7 +3203,7 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
         ab = "DEX" if "ranged" in w["props"] or ("finesse" in w["props"] and ch.mod("DEX") >= ch.mod("STR")) else "STR"
         bonus = _weapon_parts(ch, wname, w, ab)
         r, notes = d20_test(state, dice, bonus, rules.combine(rules.condition_effect(ch.conditions, "attack"), _off_balance(state),
-                                                            ch.armor_penalty(ab)),
+                                                            ch.armor_penalty(ab), _str_test(ch, ab)),
                             target=held["ac"], attack=True, label="Your attack on the web holding you",
                             stakes="If it stands, you miss and stay stuck.")
         hit = r.natural == 20 or (r.natural != 1 and r.total >= held["ac"])
@@ -3821,7 +3852,7 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
                     f"PC stunt: {what}" + (f", uses {item.name}" if item else ""))]
     shared = dice.roll(damage) if damage and resolve in ("auto", "save") else None
     if shared:
-        events.append(Event("roll", f"   🎲 Damage · {shared.detail()}"))
+        events.append(Event("roll", f"   🎲 Damage · {shared.detail()}{_weaken_roll(state, dice, shared)}"))
     dc = dc or 8 + ch.prof + max(ch.mod("STR"), ch.mod("DEX"))
     for t in chosen:
         success, amount, crit = True, shared.total if shared else 0, False
@@ -3829,7 +3860,8 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
             near = t.range == "close"
             ab = (ability or ("STR" if near else "DEX")).upper()[:3]
             adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), _off_balance(state), ch.armor_penalty(ab),
-                                rules.attacked_effect(t.conditions, near), _outlined(t), -1 if not near and _threatened(state) else 0)
+                                rules.attacked_effect(t.conditions, near), _outlined(t), -1 if not near and _threatened(state) else 0,
+                                _str_test(ch, ab))
             ac, covered = _ac_against(t)
             r, notes = d20_test(state, dice, [(ab, ch.mod(ab))], adv, target=ac, attack=True,
                                 label=f"Improvised attack on {t.name}")
@@ -3840,7 +3872,7 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
                                 gm_notes(f"{t.name}: {'crit' if crit else 'hit' if success else 'miss'}", notes)))
             if success and damage:
                 d = dice.roll(damage, crit=crit)
-                events.append(Event("roll", f"   🎲 Damage · {d.detail()}"))
+                events.append(Event("roll", f"   🎲 Damage · {d.detail()}{_weaken_roll(state, dice, d)}"))
                 amount = d.total
         elif resolve == "save":
             ev, saved = _monster_save(dice, t, save, dc, cover=True)
@@ -4134,6 +4166,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if dmg:
             _, note = _empower(dice, dmg, sp.get("empower", 0), sp.get("pay"))
             bonus = sp.pop("affinity", 0)
+            note += _weaken_roll(state, dice, dmg)
             events.append(Event("roll", f"   🎲 Damage · {dmg.detail()}{note}" + (
                 f" + {bonus} [dim]({sp.get('bonus_label', 'elemental affinity')})[/dim] = {dmg.total + bonus}"
                 if bonus else "")))
@@ -4363,7 +4396,7 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         parts += _on_hit_extras(state, t, {}, r, weapon=False)
         totals, detail = _roll_parts(dice, parts, crit)
         sp["empower"] = sp.get("empower", 0) - parts[0].get("empowered", 0)
-        events.append(Event("roll", f"   🎲 Damage · {detail}"))
+        events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}"))
         events += damage_monster(state, dice, t, totals, crit=crit)
         if sp.get("slow") and t.active:
             _flag(state, t, "slowed", "start")
