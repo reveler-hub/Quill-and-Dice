@@ -741,6 +741,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for i in range(count):
         want = plan[i] if i < len(plan) else ""
         near = m.range == "close"  # (a roper's Tentacle may have reeled you in)
+        if not want and i == 0 and near and victim is None:  # (a wererat swaps one attack for its cursed Bite)
+            want = next((a["name"] for a in m.ready_attacks if a.get("one") and _worth_one(state, m, a)), "")
         if victim is None and _holding(state, m) and any(a["name"] == want and a.get("not_vs_grappled")
                                                          for a in m.attacks):
             continue  # (its Tail can't reach the one held in its jaws)
@@ -907,6 +909,12 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         elif sp.get("invisible"):
             if "invisible" not in m.conditions and not m.concentrating and not _focus_spell_first(state, m):
                 return _use_swap(state, dice, m, sp)
+        elif sp.get("trample"):  # (a centaur's Trampling Charge: it runs you down, no opportunity attack)
+            if rules.cannot_move(m.conditions) or _holding(state, m) or "prone" in ch.conditions:
+                continue
+            m.range, m.cover = "close", ""
+            return [Event("combat", f"[#f7768e]{m.name} charges straight over you![/] [dim](its bonus action)[/dim]",
+                          f"{m.name} uses {sp['name']} (bonus action)")] + _use_swap(state, dice, m, sp)
         elif (_reaches(state, m, sp, m.range == "close") and sp.get("condition") not in ch.conditions
               and not _lulled(state, m)):  # (its Nightmare's damage would break its own Hypnotic Pattern)
             sp["ready"] = not sp.get("recharge")
@@ -1094,6 +1102,8 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
     for m in enc.active_enemies() if enc else []:
         for sp in m.specials:
             if not sp.get("aura") or _spent(m, sp) or ("beast" if ch.form else "humanoid") not in sp["types"]:
+                continue
+            if sp.get("near") and m.range != "close":  # (a ghast's Stench: within 5 feet)
                 continue
             events.append(info(f"[#f7768e]{m.name}'s {sp['name']}:[/] {sp['desc']}", f"{m.name}'s {sp['name']}"))
             ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=sp["condition"],
@@ -1850,6 +1860,13 @@ def _closing(m: Combatant, stood: bool, water: bool = False) -> str | None:
     return "dash" if speed and move + speed >= FAR_GAP else None
 
 
+def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
+    """Is its once-a-turn attack worth it: a wererat's Bite only on a humanoid not yet cursed (or shrugged it off)."""
+    curse = atk.get("on_hit", {}).get("curse")
+    ch = state.character
+    return not curse or not (ch.form or "cursed" in ch.conditions or f"{atk['name']} curse" in m.used)
+
+
 def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
     m.range, m.cover = "close", ""  # (round any cover)
     if dashed:
@@ -1874,6 +1891,7 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
         usable = [a for a in m.ready_attacks if a.get("ranged") or a.get("thrown") or a.get("reach", 0) >= FAR_GAP]
         adv = 0
     usable = [a for a in usable if (not a.get("instead") or a["name"] == want)  # (a ghoul's Claw: only by choice)
+              and (not a.get("one") or a["name"] == want)  # (a wererat's Bite: once, first)
               and not (a.get("not_vs_grappled") and _holding(state, m))]  # (a crocodile's Tail: not the one it holds)
     if not usable:
         return None, 0
@@ -2074,6 +2092,14 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events.append(Event("combat", f"   [#e0af68]{m.name} latches on to you![/] [dim](It drinks {on_hit['attach']} "
                                       "necrotic at the start of each of its turns. Pull it off with an action: "
                                       "/escape.)[/dim]", f"{m.name} attaches to the PC"))
+    if on_hit.get("curse") and _worth_one(state, m, atk):  # (a wererat's lycanthropy)
+        ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"], why=f"against {m.name}'s curse",
+                                      stakes="If it fails, you're cursed with lycanthropy.")
+        events += ev
+        if ok:
+            m.used.append(f"{atk['name']} curse")  # (immune to this one's curse for a day)
+        else:
+            events += actions.set_condition(state, "cursed", True, hold=False)
     cond = on_hit.get("condition")
     if cond and on_hit.get("save"):
         unless = on_hit.get("unless", "")
@@ -2520,6 +2546,12 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
         for c, t in list(ch.condition_timers.items()):
             if t.get("by") == m.id and t.get("its_turn_end") is not None and t["its_turn_end"] < state.encounter.round:
                 events += actions.set_condition(state, c, False)
+    if (state and dice and m.active and "fire aura" in m.traits and m.range == "close" and not m.ally
+            and not rules.cannot_act(m.conditions) and not state.character.death.dead):  # (an azer burns)
+        r = dice.roll("1d10")
+        events += [Event("roll", f"🔥 {m.name}'s Fire Aura scorches you · {r.detail()} fire",
+                         f"{m.name}'s Fire Aura: {r.total} fire to the PC")] + actions.damage_player(
+            state, dice, r.total, "fire")
     if state and dice and m.active:
         events += _spirit_guardians(state, dice, m)
         for cond, (ab, dc, spell) in list(m.save_ends.items()):
@@ -4709,6 +4741,8 @@ def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: b
                        adv: int, magic: bool) -> tuple[Event, bool]:
     ab = ability.upper()[:3]
     if magic and "magic resistance" in t.traits:
+        adv = rules.combine(adv, 1)
+    if "bloodied frenzy" in t.traits and t.bloodied:  # (a Bloodied berserker: Advantage on saves too)
         adv = rules.combine(adv, 1)
     if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
         return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False

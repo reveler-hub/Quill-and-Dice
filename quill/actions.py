@@ -333,6 +333,7 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                                     "PC drops to 0 HP, unconscious, making death saves" if state.encounter else
                                     "PC drops to 0 HP outside a fight, unconscious and dying: a companion can "
                                     "heal them now, otherwise call rest come_round, which rolls their death saves"))
+                events += _cursed_falls(state)
             if ch.hp <= 0 and ch.concentration:
                 events += drop_concentration(state)
         if ch.hp > 0 and ch.concentration:
@@ -430,6 +431,14 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                       f"PC's {spell} has expired")] + freed
     return [Event("info", f"[#bb9af7]Your concentration on {titled(spell)} breaks.[/]",
                   f"PC loses concentration on {spell}")] + freed
+
+
+def _cursed_falls(state: GameState) -> list[Event]:
+    """A hero cursed with lycanthropy dropping to 0 HP: the GM's to play out."""
+    if "cursed" not in state.character.conditions:
+        return []
+    return [info("", "PC is cursed with lycanthropy and just dropped to 0 HP: by the rules they turn into a "
+                     "wererat with 10 HP instead. Play out what that means for the story")]
 
 
 def drain_max_hp(state: GameState, amount: int, source: str, lasts: str = "until you finish a long rest") \

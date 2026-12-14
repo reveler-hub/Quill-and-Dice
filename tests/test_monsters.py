@@ -27,7 +27,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
-                                                 "by5", "burning", "disease", "corrode", "sap_str", "drain"}, key
+                                                 "by5", "burning", "disease", "corrode", "sap_str", "drain",
+                                                 "curse"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage"):
@@ -38,7 +39,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
                                             "freeze", "swarm", "bloodied fury", "bloodied frenzy",
-                                            "blurred form", "regrows", "corrosive form"}, key
+                                            "blurred form", "regrows", "corrosive form",
+                                            "fire aura"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -1749,3 +1751,50 @@ def test_a_shadows_drain_lands_on_the_blow_that_drops_you():
     strength = ch.abilities["STR"]
     combat._monster_attack(s, Dice(Scripted([15, 3, 2])), m, m.attacks[0])
     assert ch.hp == 0 and ch.abilities["STR"] == strength - 2
+
+
+def test_an_azer_scorches_you_at_the_end_of_its_turn():
+    s, _, text = _caster("azer sentinel", [1, 4], rng="close")  # a miss, then the aura: 4
+    assert "Fire Aura scorches you" in text and s.character.hp == 296
+
+
+def test_a_bloodied_berserker_has_advantage_on_saves():
+    _, m, _ = _caster("berserker", [1, 1], rng="close")
+    m.hp = 30
+    ev, _ = combat._roll_monster_save(Dice(Scripted([2, 18])), m, "DEX", 15, False, 0, False)
+    assert "18" in ev.text and "saves" in ev.text
+
+
+def test_a_centaur_tramples_you_from_afar():
+    s, m, text = _caster("centaur trooper", [1] * 9)
+    assert "charges straight over you" in text
+    s.character.conditions.remove("prone")
+    m.range = "far"
+    for sp in m.specials:
+        sp["ready"] = True
+    text = texts(combat._bonus_action(s, Dice(Scripted([3, 3, 1])), m))  # damage 3 + 4, the STR save: 1
+    assert "charges straight over you" in text and "prone" in s.character.conditions and m.range == "close"
+
+
+def test_a_ghasts_stench_only_reaches_beside_it():
+    s, m, _ = _caster("ghast", [1, 1])
+    m.range = "far"
+    assert "Stench" not in texts(combat._auras(s, Dice(Scripted([1]))))
+    m.range = "close"
+    combat._auras(s, Dice(Scripted([1])))
+    assert "poisoned" in s.character.conditions
+
+
+def test_a_wererat_bites_once_and_a_failed_save_curses_you():
+    s, m, text = _caster("wererat", [15, 3, 3, 1, 15, 3], rng="close")  # Bite hits, the curse save fails
+    assert "Bite" in text and "Scratch" in text and "cursed" in s.character.conditions
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 3, 15, 3])), m))
+    assert "Bite" not in text  # (already cursed: two Scratches)
+    s.character.hp = 1
+    text = " ".join(e.gm for e in actions.damage_player(s, Dice(), 5, "slashing"))
+    assert "lycanthropy" in text
+
+
+def test_an_ettercaps_web_strand_holds_you_in_a_web():
+    s, _, text = _caster("ettercap", [1])
+    assert "Web Strand" in text and "restrained" in s.character.conditions and s.character.grappled_by["web"] == 5

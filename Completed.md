@@ -3,6 +3,18 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 5: 8 at CR 2 (208 in all): an azer sentinel, a bandit captain, a berserker,
+  a centaur trooper, an ettercap, a ghast, a giant boar and a wererat.
+  - An azer's Fire Aura scorches you (1d10 fire) at the end of its turn if you're beside it.
+  - A bandit captain Parries. A Bloodied berserker gets Advantage on its attacks and its saves.
+  - A centaur's Trampling Charge (its bonus action) runs you down: a Strength save or damage and prone.
+  - An ettercap's Web Strand sticks you in a web from 30 feet; its bite poisons you until its next turn.
+  - A ghast's Stench sickens you (poisoned) at the start of your turn if you're beside it, until you pass the
+    save once; its claws can paralyse you.
+  - A giant boar charges and fights harder when Bloodied.
+  - A wererat bites once a turn: a failed save curses you with lycanthropy, and if you then drop to 0 HP the
+    GM plays out what happens.
+  - Live: DeepSeek V4 Flash's ghast reeked and a wererat bit, then scratched.
 - ✅ Gear-eater fixes (found by the check against the SRD PDF):
   - A darkmantle already clinging to you covers your head on any later hit with Advantage, and each time
     it covers you, you get a fresh breath to hold.

@@ -147,6 +147,14 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      A reaction with "ingenuity" (a sphinx of wonder's Burst of Ingenuity: +2 to its own failed save when that's
      enough). A spy's Cunning Action is "nimble escape". Left to the GM: an imp's or quasit's Shape-Shift, a
      sphinx helping others' rolls, a specter's Incorporeal Movement and Sunlight Sensitivity, a spy's climbing.
+     CR 2: the "fire aura" trait (an azer: 1d10 fire to the hero beside it at the end of its turns, unless it
+     can't act); "bloodied frenzy" also gives Advantage on its saves; a bonus action with "trample" (a centaur's
+     Trampling Charge: it runs at the hero, a save or the damage and prone); "near" on an "aura" (a ghast's
+     Stench: only beside it); "one" on an attack (it swaps one of its Multiattack's attacks for this, first,
+     when worth it) and on_hit "curse" (a wererat's Bite: a save or cursed with lycanthropy, which the GM plays
+     out if the hero drops to 0; a save made, and that wererat's curse can't take them this fight). Left to the
+     GM: an azer's light, an ettercap's Reel and Web Walker, climbing, a wererat's Shape-Shift (its Bite is
+     always there), Medium-or-Small sizes.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1564,6 +1572,63 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(10, 15, 10, 12, 14, 16), "traits": ["nimble escape"],
         "attacks": [_atk("Shortsword", 4, "1d6+2", "piercing", extra=[["2d6", "poison"]]),
                     _atk("Hand Crossbow", 4, "1d6+2", "piercing", True, extra=[["2d6", "poison"]])],
+    },
+    "azer sentinel": {
+        "name": "Azer Sentinel", "type": "elemental", "ac": 17, "hp": 39, "cr": "2",
+        "abilities": _ab(17, 12, 15, 12, 13, 10), "saves": {"CON": 4}, "immune": ["fire", "poison"],
+        "condition_immune": ["poisoned"], "traits": ["fire aura"],
+        "attacks": [_atk("Burning Hammer", 5, "1d10+3", "bludgeoning", extra=[["1d6", "fire"]])],
+    },
+    "bandit captain": {
+        "name": "Bandit Captain", "type": "humanoid", "ac": 15, "hp": 52, "cr": "2", "multiattack": 2,
+        "abilities": _ab(15, 16, 14, 14, 11, 14), "saves": {"STR": 4, "DEX": 5, "WIS": 2},
+        "attacks": [_atk("Scimitar", 5, "1d6+3", "slashing"), _atk("Pistol", 5, "1d10+3", "piercing", True)],
+        "specials": [PARRY],
+    },
+    "berserker": {
+        "name": "Berserker", "type": "humanoid", "ac": 13, "hp": 67, "cr": "2",
+        "abilities": _ab(16, 12, 17, 9, 11, 9), "traits": ["bloodied frenzy"],
+        "attacks": [_atk("Greataxe", 5, "1d12+3", "slashing")],
+    },
+    "centaur trooper": {
+        "name": "Centaur Trooper", "size": "large", "type": "fey", "ac": 16, "hp": 45, "cr": "2", "speed": 50,
+        "abilities": _ab(18, 14, 14, 9, 13, 11), "multiattack": 2,
+        "attacks": [_atk("Pike", 6, "1d10+4", "piercing", reach=10), _atk("Longbow", 4, "1d8+2", "piercing", True)],
+        "specials": [{"name": "Trampling Charge", "bonus": True, "trample": True, "recharge": 5, "save": "STR",
+                      "dc": 14, "damage": "1d6+4", "type": "bludgeoning", "condition": "prone", "reach": 5}],
+    },
+    "ettercap": {
+        "name": "Ettercap", "type": "monstrosity", "ac": 13, "hp": 44, "cr": "2",
+        "abilities": _ab(14, 15, 13, 7, 12, 8), "multiattack": 2, "sequence": ["Bite", "Claw"],
+        "attacks": [_atk("Bite", 4, "1d6+2", "piercing", extra=[["1d4", "poison"]],
+                         on_hit={"condition": "poisoned", "its_turn": True}),
+                    _atk("Claw", 4, "2d4+2", "slashing")],
+        "specials": [{"name": "Web Strand", "recharge": 5, "save": "DEX", "dc": 12, "reach": 30,
+                      "condition": "restrained", "web": {"ac": 10, "hp": 5}}],
+    },
+    "ghast": {
+        "name": "Ghast", "type": "undead", "ac": 13, "hp": 36, "cr": "2",
+        "abilities": _ab(16, 17, 10, 11, 10, 8), "saves": {"WIS": 2}, "resist": ["necrotic"], "immune": ["poison"],
+        "condition_immune": ["charmed", "exhaustion", "poisoned"],
+        "attacks": [_atk("Bite", 5, "1d8+3", "piercing", extra=[["2d8", "necrotic"]]),
+                    _atk("Claw", 5, "2d6+3", "slashing", on_hit={"condition": "paralyzed", "save": "CON", "dc": 10,
+                                                                 "rounds": 1})],
+        "specials": [{"name": "Stench", "aura": True, "near": True, "uses": 1, "save": "CON", "dc": 10,
+                      "condition": "poisoned", "types": ["beast", "humanoid"],
+                      "desc": "the reek of rotting flesh turns your stomach."}],
+    },
+    "giant boar": {
+        "name": "Giant Boar", "size": "large", "type": "beast", "ac": 13, "hp": 42, "cr": "2", "speed": 40,
+        "abilities": _ab(17, 10, 16, 2, 7, 5), "saves": {"STR": 5}, "traits": ["bloodied fury"],
+        "attacks": [_atk("Gore", 5, "2d6+3", "piercing", charge={"extra": "2d6", "type": "piercing",
+                                                                  "max_size": "large"})],
+    },
+    "wererat": {
+        "name": "Wererat", "type": "monstrosity", "ac": 13, "hp": 60, "cr": "2", "multiattack": 2,
+        "abilities": _ab(10, 16, 12, 11, 10, 8),
+        "attacks": [_atk("Scratch", 5, "1d6+3", "slashing"), _atk("Hand Crossbow", 5, "1d6+3", "piercing", True),
+                    {**_atk("Bite", 5, "2d4+3", "piercing", on_hit={"curse": "lycanthropy", "save": "CON", "dc": 11}),
+                     "one": True}],
     },
 }
 
