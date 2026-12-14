@@ -480,6 +480,20 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     return events
 
 
+def _lured(state: GameState) -> list[Event]:
+    """A harpy's Luring Song: on their turn the entranced hero walks toward the singer (unless it's up in the air,
+    or they can't move)."""
+    ch, enc = state.character, state.encounter
+    for c, t in ch.condition_timers.items():
+        singer = enc.get(t["by"]) if t.get("lure") and t.get("by") and c in ch.conditions else None
+        if (singer and singer.active and singer.range == "far" and not singer.aloft
+                and not rules.cannot_move(ch.conditions)):
+            singer.range = "close"
+            return [Event("combat", f"   Entranced, you walk toward {singer.name}.",
+                          f"PC walks toward {singer.name} (Luring Song)")]
+    return []
+
+
 def end_turn(state: GameState, dice: Dice) -> list[Event]:
     enc = state.encounter
     if not enc:
@@ -491,7 +505,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
             if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
                 del m.flags[name]
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
-    events = _keep_rage(state) + actions.end_of_turn_conditions(state, dice)
+    events = _lured(state) + _keep_rage(state) + actions.end_of_turn_conditions(state, dice)
     return events + _advance(enc) + _run_until_player(state, dice)
 
 
@@ -591,6 +605,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             special = None
     if special:
         return events + _use_special(state, dice, m, special) + _tick(m, state, dice)
+    move = _choose_swap(state, m, near, instead=True) if victim is None and not near else None
+    if move:  # (a whole-action move that reaches from afar, before any walking: a harpy's song)
+        return events + _use_swap(state, dice, m, move) + _tick(m, state, dice)
     if not near and m.melee_attack and (m.prefers == "melee" or not _choose_attack(state, m, False)[0]):
         how = _closing(m, stood)
         if how == "walk":  # it moves up and still attacks
@@ -718,6 +735,8 @@ def _reaches(state: GameState, m: Combatant, sp: dict, near: bool) -> bool:
     """The move can be used on the hero now: in range, the right size, holding them if it has to be."""
     ch = state.character
     limit = sp.get("max_size")
+    if sp.get("invisible"):  # (on itself)
+        return True
     return ((near or (sp.get("reach") or _area_feet(sp)) >= FAR_GAP)
             and not (limit and SIZES.index(ch.size) > SIZES.index(limit))
             and (not sp.get("needs_grappled") or _holding(state, m)))
@@ -730,6 +749,12 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
     ch = state.character
     for sp in m.specials:
         if not (sp.get("instead") if instead else sp.get("replaces")) or not _reaches(state, m, sp, near):
+            continue
+        if sp.get("once") and sp["name"] in m.used:  # (a harpy's Luring Song: once a fight)
+            continue
+        if sp.get("invisible"):  # (a sprite: invisible again after each attack)
+            if "invisible" not in m.conditions:
+                return sp
             continue
         if sp.get("push"):
             if near and not ch.grappled_by and (not instead or (m.bloodied and "prone" not in ch.conditions)):
@@ -748,6 +773,13 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     ch = state.character
     if sp.get("swallow"):
         return _swallow(state, dice, m, sp)
+    if sp.get("once"):
+        m.used.append(sp["name"])
+    if sp.get("invisible"):
+        _add_condition(m, "invisible")
+        return [Event("combat", f"[#f7768e]{m.name} turns invisible![/] [dim](Attacks against it have disadvantage "
+                                "and its own have advantage, until it attacks.)[/dim]",
+                      f"{m.name} turns invisible (until it attacks)")]
     events = [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}![/]", f"{m.name} uses {sp['name']}")]
     cond = sp.get("condition")
     rolled = dice.roll(sp["damage"]) if sp.get("damage") else None
@@ -784,7 +816,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         timer = ch.condition_timers.get(cond) if cond in ch.conditions else None
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
-            timer.update({k: sp[k] for k in ("worse", "with") if sp.get(k)})
+            timer.update({k: sp[k] for k in ("worse", "with", "lure") if sp.get(k)})
             if sp.get("worse"):
                 events[-1].text += (f" [dim](Save again at the end of your next turn: fail, and you're "
                                     f"{sp['worse']['condition']}.)[/dim]")
@@ -1001,6 +1033,8 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         del m.flags["sapped"]
         sources.append(-1)
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    if "invisible" in m.conditions:  # (attacking ends a monster's Invisibility: this attack still had advantage)
+        _clear_condition(m, "invisible")
     hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
     crit = hit and r.natural == 20
     events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] → [#9ece6a]{a.name}[/] · {atk['name']} · {r.detail()} vs AC {a.ac} · "
@@ -1060,6 +1094,8 @@ def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: 
     near = t.range == "close"
     sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t), adv]
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    if "invisible" in a.conditions:  # (attacking ends Invisibility: this attack still had advantage)
+        _clear_condition(a, "invisible")
     ac, covered = _ac_against(t)
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
     comp = state.companion(a.name)
@@ -1181,6 +1217,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         sources.append(-1)
         why.append("protection from evil and good")
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    if "invisible" in m.conditions:  # (attacking ends a monster's Invisibility: this attack still had advantage)
+        _clear_condition(m, "invisible")
     shelter = player_cover(state, m)
     cover = rules.COVER.get(shelter, 0)
     if shelter:
@@ -1272,6 +1310,8 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                 events += actions.set_condition(state, cond, True, rounds=rounds)
     elif cond and cond not in ch.conditions:
         events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"))
+    if cond and cond in ch.conditions and cond in ch.condition_timers:
+        ch.condition_timers[cond].setdefault("by", m.id)  # (charmed by a sprite's arrow: you can't attack it)
     if on_hit.get("grapple") and not ch.grappled_by:
         ch.grappled_by = {"id": m.id, "dc": on_hit["grapple"], "name": m.name}
         events += actions.set_condition(state, "grappled", True)
@@ -1733,6 +1773,9 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
         events += actions.release_grapple(state)
     if state.encounter and state.encounter.swallowed_by == m.id:
         events += free_swallowed(state, f"You crawl out of {m.name}.")
+    for c, t in list(ch.condition_timers.items()):  # (a harpy's song ends with the harpy)
+        if t.get("lure") and t.get("by") == m.id:
+            events += actions.set_condition(state, c, False)
     if ch.marked == m.id and ch.concentration in MARKS:
         events.append(info(f"[dim]Your {titled(ch.concentration)} can move to a new target: /cast "
                            f"{ch.concentration} at <enemy> "

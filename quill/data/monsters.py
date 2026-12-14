@@ -52,6 +52,11 @@ specials with "instead": its whole action in place of its attacks; with "also": 
      the turn it swallows too. On an attack, "reach" in feet (a roper's 60-foot Tentacle reaches from out of
      reach), damage "0" for one that only grabs, and on_hit "holds": a condition that lasts while it holds you
      (a roper's poison), with "pull": the grab reels you in. A roper's tentacle can't be hacked off.
+More "instead" specials: "invisible" (a sprite casts Invisibility on itself: until it attacks, attacks on it
+     have disadvantage and its own advantage); "once" (once a fight); "lure" (a harpy's Luring Song: charmed and
+     incapacitated, the hero walks toward it at the end of each of their turns, and it ends when the harpy does).
+     Not modelled: the song breaking when the harpy loses Concentration, or the hero's extra saves when something
+     else hurts them.
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -943,6 +948,20 @@ MONSTERS: dict[str, dict] = {
                     _atk("Tentacle", 7, "0", "bludgeoning", reach=60,
                          on_hit={"grapple": 14, "holds": "poisoned", "pull": True})],
         "sequence": ["Tentacle", "Tentacle", "Bite", "Bite"],
+    },
+    "sprite": {
+        "name": "Sprite", "size": "tiny", "type": "fey", "ac": 15, "hp": 10, "cr": "1/4", "speed": 10, "fly": 40,
+        "abilities": _ab(3, 18, 10, 14, 13, 11),
+        "attacks": [_atk("Needle Sword", 6, "1d4+4", "piercing"),
+                    _atk("Enchanting Bow", 6, "1", "piercing", True, on_hit={"condition": "charmed", "rounds": 1})],
+        "specials": [{"name": "Invisibility", "instead": True, "invisible": True}],
+    },
+    "harpy": {
+        "name": "Harpy", "type": "monstrosity", "ac": 11, "hp": 38, "cr": "1", "speed": 20, "fly": 40,
+        "abilities": _ab(12, 13, 12, 7, 10, 13),
+        "attacks": [_atk("Claw", 3, "2d4+1", "slashing")],
+        "specials": [{"name": "Luring Song", "instead": True, "once": True, "save": "WIS", "dc": 11, "reach": 300,
+                      "condition": "charmed", "with": "incapacitated", "repeat": True, "lure": True}],
     },
 }
 

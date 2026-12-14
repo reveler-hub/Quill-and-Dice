@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ 2 more monsters (137 in all). A sprite turns invisible (attacks on it have disadvantage, its own advantage,
+  until it attacks), and its Enchanting Bow charms you, so you can't attack it. A harpy's Luring Song, once a
+  fight, from up to 300 feet: fail the WIS save and you're charmed and incapacitated (a save at the end of each
+  of your turns), you walk toward the harpy, and it ends when the harpy dies. A monster now uses a move like that
+  from where it is before it walks anywhere. Live: DeepSeek V4 Flash picked the harpy itself, which sang first.
 - ✅ More monsters, stage 8, swallowing and reeling: 3 more (135 in all). A giant frog grabs a Small hero, swallows
   them and spits them out after a turn of stomach acid; a giant toad swallows up to Medium, and its acid burns at
   the end of each of its turns until it dies (then you crawl out, prone). Inside, you're blinded and restrained,

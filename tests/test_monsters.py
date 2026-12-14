@@ -37,7 +37,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "redirect attack", "flyby"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
-            assert sp.get("swallow") or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8), key
+            assert sp.get("swallow") or sp.get("invisible") or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8), key
             kinds = [2 <= sp.get("recharge", 0) <= 6, bool(sp.get("replaces")), bool(sp.get("instead")),
                      bool(sp.get("also"))]
             assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, or as well)
@@ -516,3 +516,32 @@ def test_a_ropers_tentacle_grabs_from_afar_poisons_reels_you_in_and_it_bites():
     _players_turn(s)
     combat.escape(s, Dice(Scripted([10])))
     assert not ch.grappled_by and "poisoned" not in ch.conditions
+
+
+def test_a_sprite_turns_invisible_then_its_arrow_charms_you_and_it_reappears():
+    s, m, text = _hit_by("sprite", [], rng="far", species="human")
+    assert "turns invisible" in text and "invisible" in m.conditions
+    text = texts(combat.monster_turn(s, Dice(Scripted([2, 15])), m))  # (with advantage: 2 and 15)
+    assert "Enchanting Bow" in text and "advantage" in text and "invisible" not in m.conditions
+    assert combat.condition_source(s.character, "charmed") == m.id
+    _players_turn(s)
+    assert "charmed by" in texts(combat.player_attack(s, Dice(Scripted([20, 5])), m.name))
+
+
+def test_a_harpys_song_entrances_you_you_walk_to_it_and_it_ends_when_the_harpy_dies():
+    s, d = game(20, 1)
+    s.character.species = "human"
+    combat.start_combat(s, d, [{"kind": "harpy", "range": "far"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    m.fly = 0  # (on the ground, not up in the air: you can walk to it)
+    d.rng.faces = [1]  # the WIS save fails
+    text = texts(combat.monster_turn(s, d, m))
+    assert "Luring Song" in text and {"charmed", "incapacitated"} <= set(ch.conditions) and m.range == "far"
+    _players_turn(s)
+    text = texts(combat.end_turn(s, Dice(Scripted([1] * 20))))  # (the save at the end of the turn fails again)
+    assert "Entranced, you walk toward Harpy" in text and m.range == "close"
+    assert "Luring Song" not in text.split("walk toward")[1]  # (once a fight: then it claws)
+    combat.damage_monster(s, Dice(), m, 100, "slashing")
+    assert "charmed" not in ch.conditions and "incapacitated" not in ch.conditions
