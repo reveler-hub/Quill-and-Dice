@@ -279,7 +279,7 @@ WILD_SHAPES = {
                      "attacks": [{"name": "Bite", "bonus": 3, "damage": "2d4+1", "type": "piercing"}]},
     "ape":          {"cr": 0.5, "ac": 12, "speed": 30, "abilities": (16, 14, 14),
                      "attacks": [{"name": "Fist", "bonus": 5, "damage": "1d4+3", "type": "bludgeoning"}] * 2},
-    "black bear":   {"cr": 0.5, "ac": 11, "speed": 30, "abilities": (15, 12, 14),
+    "black bear":   {"cr": 0.5, "ac": 11, "speed": 30, "swim": 30, "abilities": (15, 12, 14),
                      "attacks": [{"name": "Rend", "bonus": 4, "damage": "1d6+2", "type": "slashing"}] * 2},
     "brown bear":   {"cr": 1, "ac": 11, "speed": 40, "abilities": (17, 12, 15), "size": "large",
                      "attacks": [{"name": "Bite", "bonus": 5, "damage": "1d8+3", "type": "piercing"},

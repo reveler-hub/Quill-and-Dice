@@ -250,12 +250,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         return []
     ch = state.character
     aftermath: list[Event] = free_swallowed(state, "You struggle free of the creature that swallowed you.")
-    if enc.drowned:  # (once they can breathe again)
-        aftermath += actions._exhaustion(state, -enc.drowned)
-        aftermath.append(info(f"[dim]🌊 Once you can breathe again, the {enc.drowned} level"
-                              f"{'s' if enc.drowned > 1 else ''} of exhaustion from drowning fade.[/dim]",
-                              f"PC loses the {enc.drowned} exhaustion from drowning (once they breathe again)"))
-        enc.drowned = 0
+    aftermath += _breathe_again(state)  # (once the fight's over they can get to air)
     if ch.hp <= 0 and not ch.death.dead and not ch.death.stable:  # the fight is over but you're still dying
         helper = next((a.name for a in enc.active_allies()), None)
         if helper:
@@ -943,7 +938,8 @@ def _monster_heal(state: GameState, dice: Dice, m: Combatant, sp: dict, who: Com
 
 def hero_swims(ch) -> bool:
     """The hero has a swimming speed: a ranger's Roving (level 6), or Alter Self's gills and webbed hands."""
-    return (ch.cls == "ranger" and ch.level >= 6) or ch.concentration == "alter self"
+    return ((ch.cls == "ranger" and ch.level >= 6) or ch.concentration == "alter self"
+            or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
 
 
 def hero_breathes_water(ch) -> bool:
@@ -965,8 +961,8 @@ def drag_why(ranged: bool) -> str:
 def _dive(state: GameState, enc: Encounter) -> list[Event]:
     """An underwater fight begins: how long the hero can hold their breath, and what the water changes."""
     ch = state.character
-    enc.breath = 0 if hero_breathes_water(ch) else max(5, 10 * (1 + ch.mod("CON")))  # (1 + CON minutes; 30 s)
-    breath = ("You can breathe the water (Alter Self)." if not enc.breath else
+    enc.breath = max(5, 10 * (1 + ch.mod("CON")))  # (1 + CON minutes, at least 30 seconds)
+    breath = ("You can breathe the water (Alter Self)." if hero_breathes_water(ch) else
               f"You can hold your breath for {enc.breath} turns.")
     swim = ("You swim well." if hero_swims(ch) else
             "Swimming takes twice the movement (Dash, then move), and swinging a weapon drags: Disadvantage, except "
@@ -980,9 +976,11 @@ def _hold_breath(state: GameState) -> list[Event]:
     """The end of the hero's turn underwater: a turn of breath gone; out of breath (or inside a water elemental),
     a level of exhaustion each turn, until they can breathe again."""
     enc, ch = state.encounter, state.character
-    if not enc or not enc.underwater or hero_breathes_water(ch) or ch.hp <= 0 or ch.death.dead:
+    inside = (ch.grappled_by or {}).get("drowns")  # (Whelm drowns you on land too)
+    if not enc or not (enc.underwater or inside) or ch.hp <= 0 or ch.death.dead:
         return []
-    inside = (ch.grappled_by or {}).get("drowns")
+    if hero_breathes_water(ch):  # (Alter Self: breathing again ends the exhaustion from drowning)
+        return _breathe_again(state)
     if enc.breath > 0 and not inside:
         enc.breath -= 1
         if enc.breath in (1, 2):
@@ -993,6 +991,17 @@ def _hold_breath(state: GameState) -> list[Event]:
     why = "inside the water elemental, you can't breathe" if inside else "you're out of breath"
     return [info(f"[b #f7768e]🌊 You're drowning: {why}. One level of exhaustion.[/]",
                  "PC is drowning: +1 exhaustion (they lose it once they can breathe)")] + actions._exhaustion(state, 1)
+
+
+def _breathe_again(state: GameState) -> list[Event]:
+    """They can breathe again: the levels of exhaustion from drowning go."""
+    enc = state.encounter
+    if not enc or not enc.drowned:
+        return []
+    n, enc.drowned = enc.drowned, 0
+    return actions._exhaustion(state, -n) + [info(
+        f"[dim]🌊 You can breathe again: the {n} level{'s' if n > 1 else ''} of exhaustion from drowning fade.[/dim]",
+        f"PC loses the {n} exhaustion from drowning (breathing again)")]
 
 
 def _drowning_grip(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
@@ -1553,7 +1562,8 @@ def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None
 def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, adv: int, a: Combatant) -> list[Event]:
     near = m.range == "close"
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(a.conditions, near), adv,
-               _water_drag(state.encounter, bool(m.swim), bool(atk.get("ranged")), atk["type"]),
+               _water_drag(state.encounter, bool(m.swim), bool(atk.get("ranged") or (atk.get("thrown") and not near)),
+                           atk["type"]),
                1 if "blood frenzy" in m.traits and a.hp < a.hp_max else 0]
     if "sapped" in m.flags:
         del m.flags["sapped"]
@@ -1569,7 +1579,8 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         return events
     parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
-    total = sum(max(0, rr.total) for rr, _ in rolled)
+    wet = state.encounter.underwater  # (fire is halved underwater)
+    total = sum(max(0, rr.total) // (2 if wet and kind == "fire" else 1) for rr, kind in rolled)
     a.hp = max(0, a.hp - total)
     events.append(Event("roll", "   💥 " + " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled),
                         f"{a.name} takes {total} damage ({a.hp}/{a.hp_max} left)"))
@@ -1618,7 +1629,8 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
 def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: dict, adv: int) -> list[Event]:
     near = t.range == "close"
     sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t),
-               adv, _water_drag(state.encounter, bool(a.swim), bool(atk.get("ranged")), atk["type"])]
+               adv, _water_drag(state.encounter, bool(a.swim),
+                                bool(atk.get("ranged") or (atk.get("thrown") and not near)), atk["type"])]
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     _seen(a)  # (attacking ends Invisibility: this attack still had advantage)
     ac, covered = _ac_against(t)
@@ -1747,10 +1759,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "blood frenzy" in m.traits and ch.hp < ch.hp_max:
         sources.append(1)
         why.append("it smells your blood")
-    drag = _water_drag(enc, bool(m.swim), bool(atk.get("ranged")), atk["type"])
+    shot = bool(atk.get("ranged") or (atk.get("thrown") and not near))  # (a merfolk's spear, thrown)
+    drag = _water_drag(enc, bool(m.swim), shot, atk["type"])
     if drag:
         sources.append(drag)
-        why.append(drag_why(bool(atk.get("ranged"))))
+        why.append(drag_why(shot))
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     shelter = "" if atk.get("beside") else player_cover(state, m)
@@ -2918,7 +2931,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if "heavy" in props and ch.abilities["DEX" if "ranged" in props else "STR"] < 13:
         sources.append(-1)
         why.append("too heavy for you")
-    drag = _water_drag(enc, hero_swims(ch), ranged, w["type"])
+    drag = _water_drag(enc, hero_swims(ch), ranged, w["type"]) if w["base"] != "unarmed strike" else 0
     if drag:
         sources.append(drag)
         why.append(drag_why(ranged))
@@ -3556,6 +3569,10 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, True), _outlined(t)]
     sources.append(_str_test(ch, "STR"))  # (a beast's bite or claws are Strength attacks)
     why = []
+    drag = _water_drag(enc, hero_swims(ch), False, atk["type"])
+    if drag:
+        sources.append(drag)
+        why.append(drag_why(False))
     if "pack tactics" in form.get("traits", []) and enc.active_allies():
         sources.append(1)
         why.append("pack tactics")

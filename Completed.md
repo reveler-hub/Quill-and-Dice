@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ Water fixes (found by the check against the SRD PDF): a water elemental's Whelm drowns you on land too;
+  a merfolk's spear thrown underwater has Disadvantage; your Unarmed Strikes don't drag in the water (only
+  weapons do); a druid in black bear form swims (and a beast form's claws drag underwater if it can't);
+  companions take half damage from fire underwater; and once Alter Self lets you breathe, the exhaustion
+  from drowning goes at once (and if it ends, you start holding your breath, not drowning).
 - ✅ More monsters, stage 11, water: underwater fights, and 10 creatures of the sea (164 in all).
   - The GM can start a fight underwater. Then a swing with a weapon drags (Disadvantage) unless it's a stab
     (spear, dagger, rapier) or you can swim; every bow, crossbow and thrown weapon has Disadvantage; fire does

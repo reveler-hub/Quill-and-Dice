@@ -1232,3 +1232,37 @@ def test_cold_slows_a_water_elemental_until_the_end_of_its_next_turn():
     combat.monster_turn(s, Dice(Scripted([1] * 20)), m)
     combat._its_turn_over(s.encounter, m)
     assert "frozen" not in m.flags
+
+
+def test_whelm_drowns_you_even_on_land():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "water elemental"}])
+    s.character.grappled_by = {"id": enemy(s).id, "dc": 14, "name": "Water Elemental", "drowns": "2d8"}
+    assert "drowning" in texts(combat._hold_breath(s)) and s.character.exhaustion == 1
+
+
+def test_a_merfolk_spear_thrown_underwater_drags_and_a_punch_doesnt():
+    s, m = _wet("merfolk skirmisher", "far")
+    text = texts(combat._monster_attack(s, Dice(Scripted([15, 15, 3, 2])), m, m.attacks[0]))
+    assert "a shot slows" in text
+    m.range = "close"
+    text = texts(combat.player_attack(s, Dice(Scripted([15, 3, 4, 4])), m.name, unarmed="damage"))
+    assert "drags" not in text
+
+
+def test_a_druid_as_a_black_bear_swims():
+    s, _ = _wet("hunter shark")
+    s.character.shape = "black bear"
+    s.character.effects.append("wild shape")
+    assert combat.hero_swims(s.character)
+    s.character.shape = "wolf"
+    assert not combat.hero_swims(s.character)
+
+
+def test_breathing_again_with_alter_self_ends_the_drowning():
+    s, _ = _wet("hunter shark")
+    s.encounter.breath = 0
+    combat._hold_breath(s)
+    assert s.character.exhaustion == 1
+    s.character.concentration = "alter self"
+    assert "breathe again" in texts(combat._hold_breath(s)) and s.character.exhaustion == 0
