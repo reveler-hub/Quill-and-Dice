@@ -276,9 +276,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
     total = 0
     resisted = []
     for amt, kind in parts:
-        if kind and kind in ch.resist:
+        if (kind and kind in ch.resist) or "petrified" in ch.conditions:  # (stone resists everything)
             amt //= 2
-            resisted.append(kind)
+            resisted.append(kind or "all")
         total += max(0, amt)
     if resisted:
         events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage (halved).[/dim]"))
@@ -1144,7 +1144,7 @@ GRAPPLE_DC = 12  # escaping a hold the GM didn't give a DC for: a typical 2024 g
 
 def set_condition(state: GameState, condition: str, active: bool, rounds: int | None = None,
                   minutes: int | None = None, save: str | None = None, dc: int | None = None,
-                  escape_dc: int | None = None) -> list[Event]:
+                  escape_dc: int | None = None, hold: bool = True) -> list[Event]:
     """Add or remove a condition on the player. A new one can say how it ends: after some combat rounds,
     after some minutes of game time, and/or when the player succeeds on a save at the end of a turn.
     Grappled or restrained by something the app isn't tracking can be escaped (/escape) against escape_dc."""
@@ -1175,7 +1175,7 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
         if c in ch.conditions:
             return [info(f"[dim]You're still {c}{state.condition_note(c)}.[/dim]", f"PC still {c}")] if timer else []
         held = ""
-        if c in ("grappled", "restrained") and not ch.grappled_by:  # a hold from the story: /escape works on it
+        if c in ("grappled", "restrained") and not ch.grappled_by and hold:  # a hold from the story: /escape it
             ch.grappled_by = {"id": None, "dc": int(escape_dc or dc or GRAPPLE_DC), "name": "what's holding you",
                               "cond": c}
             held = f" [dim](escape DC {ch.grappled_by['dc']}: /escape)[/dim]"
@@ -1215,6 +1215,10 @@ def end_of_turn_conditions(state: GameState, dice: Dice) -> list[Event]:
             events += ev
             if ok:
                 events += set_condition(state, c, False)
+                continue
+            if t.get("worse"):  # (a cockatrice's bite: a second failed save turns restrained to stone)
+                events += set_condition(state, c, False)
+                events += set_condition(state, t["worse"], True, minutes=t.get("worse_minutes"))
                 continue
         if t.get("rounds"):
             t["rounds"] -= 1

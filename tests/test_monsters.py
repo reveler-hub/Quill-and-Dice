@@ -1,8 +1,8 @@
 """The monster list: every stat block works in a fight, and spot checks against the SRD 5.2.1 PDF."""
 from quill import actions, combat, gm_tools, rules
 from quill.data import monsters as M
-from quill.dice import parse
-from tests.test_engine import game
+from quill.dice import Dice, parse
+from tests.test_engine import Scripted, game
 from tests.test_tactics import enemy, texts
 
 DAMAGE_TYPES = {"acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
@@ -25,8 +25,13 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert set(m.get("sequence", [])) <= names and len(m.get("sequence", [])) in (0, m.get("multiattack", 1))
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
-                                                 "push", "pull", "max_size"}, key
-            if a.get("charge"):
+                                                 "push", "pull", "max_size", "off_balance", "marked", "worse",
+                                                 "worse_minutes"}, key
+            assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
+            assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
+            if a.get("bloodied_damage"):
+                parse(a["bloodied_damage"])
+            if (a.get("charge") or {}).get("extra"):
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack", "flyby"}, key
@@ -308,3 +313,73 @@ def test_a_bronze_dragon_mauls_you_then_its_breath_shoves_you_away():
     text = texts(combat.monster_turn(s, d, m))
     assert text.count("Rend") == 2 and text.index("Rend") < text.index("Repulsion Breath")
     assert m.range == "far" and "prone" in s.character.conditions
+
+
+# ── Stage 6: more effects on a hit ───────────────────────────────────────────
+
+def _players_turn(s):
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+
+
+def test_an_ettins_morningstar_puts_your_next_attack_at_disadvantage():
+    s, m, text = _hit_by("ettin", [1, 15, 1, 1])  # the Battleaxe misses, the Morningstar hits
+    assert s.encounter.off_balance and "reeling" in text
+    _players_turn(s)
+    text = texts(combat.player_attack(s, Dice(Scripted([20, 1, 1, 1, 1, 1])), m.name))
+    assert "disadvantage" in text and not s.encounter.off_balance
+
+
+def test_a_worgs_bite_leaves_you_open_to_the_next_attack():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "worg", "count": 2}])
+    s.character.hp = s.character.hp_max = 300
+    first, second = s.encounter.enemies()[:2]
+    d.rng.faces = [15, 2, 15, 15, 2]  # the first bites; the second rolls with advantage
+    combat.monster_turn(s, d, first)
+    assert s.encounter.marked_by == first.id
+    text = texts(combat.monster_turn(s, d, second))
+    assert "left you exposed" in text and s.encounter.marked_by == second.id  # (and it marks you again)
+
+
+def test_a_giant_crocodiles_tail_cant_hit_the_one_in_its_jaws():
+    s, _, text = _hit_by("giant crocodile", [15, 1, 1, 1, 30])  # the Bite grabs you; no Tail after
+    assert "grappled" in s.character.conditions and "Tail" not in text
+    s2, _, text2 = _hit_by("giant crocodile", [1, 15, 1, 1, 1])  # (the Bite misses: the Tail comes round)
+    assert "Tail" in text2 and "prone" in s2.character.conditions
+
+
+def test_an_allosaurus_pounces_knocks_you_down_and_bites():
+    s, _, text = _hit_by("allosaurus", [15, 1, 15, 1, 1], rng="far")
+    assert text.index("Claws") < text.index("Bite") and "prone" in s.character.conditions
+    _, _, text = _hit_by("allosaurus", [15, 1, 1])  # (no run-up: just a Bite)
+    assert "Bite" in text and "Claws" not in text
+
+
+def test_a_goat_rams_harder_with_a_run_up_but_doesnt_knock_you_down():
+    s, _, _ = _hit_by("goat", [15, 4], rng="far")
+    assert s.character.hp == 300 - 4 and "prone" not in s.character.conditions
+    s, _, _ = _hit_by("goat", [15])
+    assert s.character.hp == 300 - 1
+
+
+def test_a_blood_hawk_bites_harder_when_you_are_bloodied():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "blood hawk"}])
+    s.character.hp_max, s.character.hp = 300, 100
+    d.rng.faces = [15, 8]
+    combat.monster_turn(s, d, enemy(s))
+    assert s.character.hp == 100 - 10  # (1d8+2, not 1d4+2)
+
+
+def test_a_cockatrice_bite_restrains_then_turns_you_to_stone():
+    s, _, text = _hit_by("cockatrice", [15, 1, 1], species="human")  # it bites, the CON save fails
+    ch = s.character
+    assert "restrained" in ch.conditions and not ch.grappled_by and "Save again" in text
+    _players_turn(s)
+    combat.end_turn(s, Dice(Scripted([1] * 10)))
+    assert "petrified" in ch.conditions and "restrained" not in ch.conditions
+    assert ch.condition_timers["petrified"]["until"] == s.clock + 1440
+    s, _, _ = _hit_by("cockatrice", [15, 1, 1], species="human")
+    _players_turn(s)
+    combat.end_turn(s, Dice(Scripted([20] + [1] * 10)))  # (the second save succeeds: free)
+    assert "restrained" not in s.character.conditions and "petrified" not in s.character.conditions

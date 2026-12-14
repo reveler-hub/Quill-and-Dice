@@ -3,6 +3,14 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 6, more effects on a hit: 9 more (125 in all). An ettin's Morningstar leaves you reeling
+  (your next attack this turn has disadvantage); a worg's bite leaves you exposed (the next attack on you has
+  advantage); a giant crocodile's or tyrannosaurus's Tail can't hit the one held in its jaws; an allosaurus
+  pounces from a run, knocking you down, then bites; a goat rams harder with a run-up and a giant elk's charge
+  knocks you down; a blood hawk bites harder when you're Bloodied; a cockatrice's bite restrains you, and a
+  second failed save at the end of your next turn turns you to stone for 24 hours. Petrified is a condition now
+  (can't move or act, attacks on you have advantage, you fail STR and DEX saves, you resist all damage). Live:
+  DeepSeek V4 Flash picked the ettin itself; its Morningstar crit left the hero reeling.
 - ✅ More monsters, stage 5, choices: 5 more (116 in all) that pick their move each turn. A ghoul claws to paralyse
   you (unless you're an elf or already paralysed), otherwise bites twice; a lion roars to frighten you in place of
   one Rend; a pirate charms you from up to 30 feet in place of one Dagger; a wight's Life Drain takes the place of

@@ -35,6 +35,12 @@ specials with "damage": an area blast like a breath weapon ("area": "15-foot con
      only when its effect would land. specials with "replaces": n take the place of n of its attacks (a lion's
      Roar, a wight's Life Drain with "drain": max HP lost until a long rest, a dragon's "push" breath, made after
      its attacks), used when they'd do something; "reach" in feet (an "area" sets its own).
+More on a hit: "off_balance" (the hero's next attack this turn has disadvantage), "marked" (the next attack on
+     the hero has advantage, until the monster's next turn), "worse" with "worse_minutes" (a second failed save,
+     at the end of the hero's next turn, turns the condition into this one: a cockatrice's stone). On an attack:
+     "bloodied_damage" (its damage against a Bloodied hero), "not_vs_grappled" (a Tail that can't hit the one held
+     in its jaws). A "charge" can also have "damage" (in place of the usual), "prone": False, and "then" (another
+     attack it makes after the charging hit: an allosaurus pounces, then bites).
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -781,12 +787,73 @@ MONSTERS: dict[str, dict] = {
                       "push": True, "condition": "prone"}],
         "immune": ["lightning"],
     },
+    # ── Stage 6: more effects on a hit.
+    "goat": {
+        "name": "Goat", "type": "beast", "ac": 10, "hp": 4, "cr": "0", "speed": 40,
+        "abilities": _ab(11, 10, 11, 2, 10, 5), "saves": {"STR": 2},
+        "attacks": [_atk("Ram", 2, "1", "bludgeoning", charge={"damage": "1d4", "prone": False})],
+    },
+    "blood hawk": {
+        "name": "Blood Hawk", "size": "small", "type": "beast", "ac": 12, "hp": 7, "cr": "1/8", "speed": 10, "fly": 60,
+        "abilities": _ab(6, 14, 10, 3, 14, 5),
+        "attacks": [_atk("Beak", 4, "1d4+2", "piercing", bloodied_damage="1d8+2")],
+        "traits": ["pack tactics"],
+    },
+    "cockatrice": {
+        "name": "Cockatrice", "size": "small", "type": "monstrosity", "ac": 11, "hp": 22, "cr": "1/2", "speed": 20,
+        "fly": 40,
+        "abilities": _ab(6, 12, 12, 2, 13, 5),
+        "attacks": [_atk("Petrifying Bite", 3, "1d4+1", "piercing", on_hit={
+            "save": "CON", "dc": 11, "condition": "restrained", "worse": "petrified", "worse_minutes": 1440})],
+        "condition_immune": ["petrified"],
+    },
+    "worg": {
+        "name": "Worg", "size": "large", "type": "fey", "ac": 13, "hp": 26, "cr": "1/2", "speed": 50,
+        "abilities": _ab(16, 13, 13, 7, 11, 8),
+        "attacks": [_atk("Bite", 5, "1d8+3", "piercing", on_hit={"marked": True})],
+    },
+    "allosaurus": {
+        "name": "Allosaurus", "size": "large", "type": "beast", "ac": 13, "hp": 51, "cr": "2", "speed": 60,
+        "abilities": _ab(19, 13, 17, 2, 12, 5),
+        "attacks": [_atk("Bite", 6, "2d10+4", "piercing"),
+                    _atk("Claws", 6, "1d8+4", "slashing", charge={"then": "Bite"})],
+    },
+    "giant elk": {
+        "name": "Giant Elk", "size": "huge", "type": "celestial", "ac": 14, "hp": 42, "cr": "2", "speed": 60,
+        "abilities": _ab(19, 18, 14, 7, 14, 10), "saves": {"STR": 6, "DEX": 6},
+        "attacks": [_atk("Ram", 6, "2d6+4", "bludgeoning", extra=[("2d4", "radiant")],
+                         charge={"extra": "2d4", "type": "bludgeoning"})],
+        "resist": ["necrotic", "radiant"],
+    },
+    "ettin": {
+        "name": "Ettin", "size": "large", "type": "giant", "ac": 12, "hp": 85, "cr": "4", "speed": 40, "multiattack": 2,
+        "abilities": _ab(21, 8, 17, 6, 10, 8),
+        "attacks": [_atk("Battleaxe", 7, "2d8+5", "slashing", on_hit={"condition": "prone"}),
+                    _atk("Morningstar", 7, "2d8+5", "piercing", on_hit={"off_balance": True})],
+        "sequence": ["Battleaxe", "Morningstar"],
+        "condition_immune": ["blinded", "charmed", "deafened", "frightened", "stunned", "unconscious"],
+    },
+    "giant crocodile": {
+        "name": "Giant Crocodile", "size": "huge", "type": "beast", "ac": 14, "hp": 85, "cr": "5", "multiattack": 2,
+        "abilities": _ab(21, 9, 17, 2, 10, 7),
+        "attacks": [_atk("Bite", 8, "3d10+5", "piercing", on_hit={"grapple": 15, "restrains": True}),
+                    _atk("Tail", 8, "3d8+5", "bludgeoning", on_hit={"condition": "prone"}, not_vs_grappled=True)],
+        "sequence": ["Bite", "Tail"],
+    },
+    "tyrannosaurus rex": {
+        "name": "Tyrannosaurus Rex", "size": "huge", "type": "beast", "ac": 13, "hp": 136, "cr": "8", "speed": 50,
+        "multiattack": 2,
+        "abilities": _ab(25, 10, 19, 2, 12, 9), "saves": {"STR": 10, "WIS": 4},
+        "attacks": [_atk("Bite", 10, "4d12+7", "piercing", on_hit={"grapple": 17, "restrains": True}),
+                    _atk("Tail", 10, "4d8+7", "bludgeoning", on_hit={"condition": "prone"}, not_vs_grappled=True)],
+        "sequence": ["Bite", "Tail"],
+    },
 }
 
 # Older names (and the 2014 versions) still work when the GM asks for them.
 ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "bugbear warrior",
            "hobgoblin": "hobgoblin warrior", "gnoll": "gnoll warrior", "rat": "giant rat",
-           "spider": "giant spider", "thug": "tough"}
+           "spider": "giant spider", "thug": "tough", "tyrannosaurus": "tyrannosaurus rex", "t-rex": "tyrannosaurus rex"}
 
 
 def find(kind: str) -> str | None:

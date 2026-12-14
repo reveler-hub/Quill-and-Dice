@@ -490,6 +490,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         for name, (kind, n) in list(m.flags.items()):
             if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
                 del m.flags[name]
+    enc.off_balance = False  # (an ettin's Morningstar: only until the end of this turn)
     events = _keep_rage(state) + actions.end_of_turn_conditions(state, dice)
     return events + _advance(enc) + _run_until_player(state, dice)
 
@@ -520,6 +521,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     """One enemy's turn. Close enemies fight hand to hand; far ones shoot, or close in."""
     ch = state.character
     m.reaction_used = False
+    if state.encounter.marked_by == m.id:  # (a worg's mark lasts until the start of its next turn)
+        state.encounter.marked_by = ""
     events: list[Event] = []
     if "burning" in m.flags:
         r = dice.roll("1d4")
@@ -621,7 +624,11 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                         return events + _tick(m, state, dice)
     was_bloodied = ch.bloodied
     for i in range(count):
-        atk, adv = _choose_attack(state, m, near, plan[i] if i < len(plan) else "", charged)
+        want = plan[i] if i < len(plan) else ""
+        if victim is None and _holding(state, m) and any(a["name"] == want and a.get("not_vs_grappled")
+                                                         for a in m.attacks):
+            continue  # (its Tail can't reach the one held in its jaws)
+        atk, adv = _choose_attack(state, m, near, want, charged)
         if atk and atk.get("recharge"):
             atk["ready"] = False  # (used: it has to recharge)
         if not atk and i:  # (it threw its one rock: nothing else reaches from there)
@@ -662,6 +669,20 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events.append(Event("combat", f"{m.name} swoops back up into the air, out of reach (Flyby).",
                             f"{m.name} flies back out of reach (Flyby)"))
     return events + _tick(m, state, dice)
+
+
+def _off_balance(state: GameState) -> int:
+    """Disadvantage on the hero's next attack roll this turn (an ettin's Morningstar), used up by that roll."""
+    enc = state.encounter
+    if enc and enc.off_balance:
+        enc.off_balance = False
+        return -1
+    return 0
+
+
+def _holding(state: GameState, m: Combatant) -> bool:
+    ch = state.character
+    return bool(ch.grappled_by and ch.grappled_by.get("id") == m.id)
 
 
 def _instead_attack(state: GameState, m: Combatant, near: bool) -> dict | None:
@@ -1018,7 +1039,8 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
     else:
         usable = [a for a in m.ready_attacks if a.get("ranged") or a.get("thrown")]
         adv = 0
-    usable = [a for a in usable if not a.get("instead") or a["name"] == want]  # (a ghoul's Claw: only by choice)
+    usable = [a for a in usable if (not a.get("instead") or a["name"] == want)  # (a ghoul's Claw: only by choice)
+              and not (a.get("not_vs_grappled") and _holding(state, m))]  # (a crocodile's Tail: not the one it holds)
     if not usable:
         return None, 0
     named = next((a for a in usable if a["name"] == want), None)
@@ -1051,6 +1073,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         why.append("pack tactics")
     if atk.get("adv_vs_grappled") and ch.grappled_by and ch.grappled_by.get("id") == m.id:
         sources.append(1)
+    if enc.marked_by:
+        marker = enc.get(enc.marked_by)
+        enc.marked_by = ""
+        sources.append(1)
+        why.append(f"{marker.name if marker else 'a bite'} left you exposed")
     if "sapped" in m.flags:
         del m.flags["sapped"]
         sources.append(-1)
@@ -1087,10 +1114,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
                     f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")] + shield + cutting
     if not hit:
         return events
-    parts = [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
+    charge = atk.get("charge") if charged and atk.get("charge") is not None else None
+    base = (charge or {}).get("damage") or (atk.get("bloodied_damage") if ch.bloodied else None) or atk["damage"]
+    parts = [(base, atk["type"])] + [tuple(x) for x in atk.get("extra", [])]  # (a goat's run-up; a blood hawk)
     if atk.get("adv_extra") and r.advantage == 1:
         parts.append((atk["adv_extra"], atk["type"]))
-    charge = atk.get("charge") if charged and atk.get("charge") is not None else None
     if charge and charge.get("extra"):  # (rushing in: "the target takes an extra 3 (1d6) Piercing damage")
         parts.append((charge["extra"], charge.get("type", atk["type"])))
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
@@ -1130,7 +1158,7 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events.append(info(f"[dim]   You're too big for {m.name}'s {atk['name']} to {what}.[/dim]",
                            f"PC is too big ({ch.size}) for {m.name}'s {atk['name']} effect"))
         on_hit = {}
-    if charge is not None and "prone" not in ch.conditions:
+    if charge is not None and charge.get("prone", True) and "prone" not in ch.conditions:
         events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
         events += actions.set_condition(state, "prone", True)
     cond = on_hit.get("condition")
@@ -1146,7 +1174,13 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                           why=f"against {m.name}'s {atk['name']}",
                                           stakes=f"If it fails, you're {cond}{lasts}.")
             events += ev
-            if not ok and cond not in ch.conditions:
+            if not ok and cond not in ch.conditions and on_hit.get("worse"):  # (turning to stone: save again)
+                events += actions.set_condition(state, cond, True, save=on_hit["save"], dc=on_hit["dc"], hold=False)
+                if cond in ch.condition_timers:
+                    ch.condition_timers[cond].update(worse=on_hit["worse"], worse_minutes=on_hit.get("worse_minutes"))
+                    events[-1].text += (f" [dim](Save again at the end of your next turn: fail, and you're "
+                                        f"{on_hit['worse']}.)[/dim]")
+            elif not ok and cond not in ch.conditions:
                 events += actions.set_condition(state, cond, True, rounds=rounds)
     elif cond and cond not in ch.conditions:
         events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"))
@@ -1164,6 +1198,18 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     elif on_hit.get("pull") and m.range == "far":
         m.range = "close"
         events.append(Event("combat", f"   {m.name} drags you right up to it.", f"{m.name} pulls the PC close"))
+    if on_hit.get("off_balance") and state.encounter:
+        state.encounter.off_balance = True
+        events.append(Event("combat", "   The blow leaves you reeling: your next attack this turn has disadvantage.",
+                            f"{m.name} leaves the PC reeling (their next attack this turn has disadvantage)"))
+    if on_hit.get("marked") and state.encounter and ch.hp > 0:
+        state.encounter.marked_by = m.id
+        events.append(Event("combat", "   It leaves you exposed: the next attack against you has advantage.",
+                            f"{m.name} leaves the PC exposed (next attack on them has advantage)"))
+    if charge and charge.get("then") and ch.hp > 0 and m.active:  # (an allosaurus pounces, then bites)
+        follow = next((a for a in m.ready_attacks if a["name"] == charge["then"]), None)
+        if follow:
+            events += _monster_attack(state, dice, m, follow)
     return events
 
 
@@ -2050,7 +2096,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     else:
         ab = "STR"
     bonus = _weapon_parts(ch, wname, w, ab)
-    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t)]
+    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t)]
     if "reeling" in t.flags:  # (a Stunning Strike it shrugged off: the next attack has Advantage)
         del t.flags["reeling"]
         sources.append(1)
@@ -2696,7 +2742,7 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     atk = attacks[min(len(attacks) - 1, max(0, ch.attacks_per_action - 1 - enc.attacks_left))]
     t, events = _redirect(state, t)
     enc.last_target = t.id
-    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, True), _outlined(t)]
+    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, True), _outlined(t)]
     why = []
     if "pack tactics" in form.get("traits", []) and enc.active_allies():
         sources.append(1)
@@ -2974,7 +3020,7 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
         w = _weapon_stats(wname)
         ab = "DEX" if "ranged" in w["props"] or ("finesse" in w["props"] and ch.mod("DEX") >= ch.mod("STR")) else "STR"
         bonus = _weapon_parts(ch, wname, w, ab)
-        r, notes = d20_test(state, dice, bonus, rules.combine(rules.condition_effect(ch.conditions, "attack"),
+        r, notes = d20_test(state, dice, bonus, rules.combine(rules.condition_effect(ch.conditions, "attack"), _off_balance(state),
                                                             ch.armor_penalty(ab)),
                             target=held["ac"], attack=True, label="Your attack on the web holding you",
                             stakes="If it stands, you miss and stay stuck.")
@@ -3631,7 +3677,7 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
         if resolve == "attack":
             near = t.range == "close"
             ab = (ability or ("STR" if near else "DEX")).upper()[:3]
-            adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), ch.armor_penalty(ab),
+            adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), _off_balance(state), ch.armor_penalty(ab),
                                 rules.attacked_effect(t.conditions, near), _outlined(t), -1 if not near and _threatened(state) else 0)
             ac, covered = _ac_against(t)
             r, notes = d20_test(state, dice, [(ab, ch.mod(ab))], adv, target=ac, attack=True,
@@ -4138,7 +4184,7 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     ch, events = state.character, []
     near = t.range == "close"
     ranged = sp.get("ranged", True)
-    sources = [rules.condition_effect(ch.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t),
+    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t),
                -1 if ranged is True and _threatened(state) else 0,
                1 if "innate sorcery" in ch.effects and key in S.CLASS_SPELLS.get(ch.cls, []) else 0]
     for flag in ("vexed", "guided"):

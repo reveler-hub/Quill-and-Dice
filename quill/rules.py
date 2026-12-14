@@ -202,6 +202,9 @@ CONDITIONS: dict[str, dict] = {
     "paralyzed": {"no_actions": True, "attacked": 1, "fail_str_dex": True, "crit_near": True, "speed0": True,
                   "desc": "You can't move or act. You fail STR and DEX saves, attacks against you have advantage, "
                           "and hits from within 5 feet are critical hits."},
+    "petrified": {"no_actions": True, "attacked": 1, "fail_str_dex": True, "speed0": True,
+                  "desc": "You're turned to stone: you can't move or act. You fail STR and DEX saves, attacks "
+                          "against you have advantage, and you resist all damage."},
     "poisoned": {"attack": -1, "check": -1, "desc": "Disadvantage on attack rolls and ability checks."},
     "prone": {"attack": -1,
               "desc": "You're on the ground. Your attacks have disadvantage. Attacks against you have advantage "
