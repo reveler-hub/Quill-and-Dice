@@ -8,6 +8,12 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Medium
 
+- **The Goliath's Large Form does nothing yet.** The sheet lists it ("from level 5, once per long rest, a bonus
+  action to grow Large for 10 minutes"), but using it changes nothing. It should make the hero Large (so
+  "Medium or smaller" grabs and knockdowns stop working on them, as for a druid in Wild Shape), give its other
+  benefits (advantage on Strength checks and saves, extra damage and speed as the rules say: check the SRD
+  wording), last 10 minutes, and come back on a long rest.
+
 - **More API-key GMs (only if players ask).** OpenRouter is done the same way the local model works, so DeepSeek
   directly (cheapest) or an OpenAI API key would each be a preset in `gm_local.py`: an address, a key file, a
   key check and one real test each (prepaid credit: OpenAI $5 minimum).
