@@ -31,6 +31,10 @@ fly: flying speed in feet. A flyer that isn't within reach is up in the air: the
      the Fly spell gets them there), and knocked prone or held still it falls, unless it can "hover".
 specials with "damage": an area blast like a breath weapon ("area": "15-foot cone"): the hero saves for half
      (with Evasion, none on a success). Under 30 feet, the monster comes into reach to use it.
+"instead" on an attack: it makes that one attack in place of its whole Multiattack (a ghoul's paralysing Claw),
+     only when its effect would land. specials with "replaces": n take the place of n of its attacks (a lion's
+     Roar, a wight's Life Drain with "drain": max HP lost until a long rest, a dragon's "push" breath, made after
+     its attacks), used when they'd do something; "reach" in feet (an "area" sets its own).
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -731,6 +735,51 @@ MONSTERS: dict[str, dict] = {
         "specials": [{"name": "Acid Breath", "recharge": 5, "save": "DEX", "dc": 14,
                       "area": "30-foot line", "damage": "14d6", "type": "acid", "half": True}],
         "immune": ["acid"],
+    },
+    # ── Stage 5: choices. "instead": an attack it makes in place of its whole Multiattack, when its effect would
+    # land; "replaces": a move that takes the place of some of its attacks, when it would do something.
+    "ghoul": {
+        "name": "Ghoul", "type": "undead", "ac": 12, "hp": 22, "cr": "1", "multiattack": 2,
+        "abilities": _ab(13, 15, 10, 7, 10, 6),
+        "attacks": [_atk("Bite", 4, "1d6+2", "piercing", extra=[("1d6", "necrotic")]),
+                    _atk("Claw", 4, "1d4+2", "slashing", instead=True,
+                         on_hit={"save": "CON", "dc": 10, "condition": "paralyzed", "rounds": 1, "unless": "elf"})],
+        "immune": ["poison"], "condition_immune": ["charmed", "exhaustion", "poisoned"],
+    },
+    "lion": {
+        "name": "Lion", "size": "large", "type": "beast", "ac": 12, "hp": 22, "cr": "1", "speed": 50, "multiattack": 2,
+        "abilities": _ab(17, 15, 11, 3, 12, 8),
+        "attacks": [_atk("Rend", 5, "1d8+3", "slashing")],
+        "specials": [{"name": "Roar", "replaces": 1, "save": "WIS", "dc": 11, "condition": "frightened", "rounds": 1,
+                      "reach": 15}],
+        "traits": ["pack tactics"],
+    },
+    "pirate": {
+        "name": "Pirate", "type": "humanoid", "ac": 14, "hp": 33, "cr": "1", "multiattack": 2,
+        "abilities": _ab(10, 16, 12, 8, 12, 14), "saves": {"DEX": 5, "CHA": 4},
+        "attacks": [_atk("Dagger", 5, "1d4+3", "piercing", thrown=True)],
+        "specials": [{"name": "Enthralling Panache", "replaces": 1, "save": "WIS", "dc": 12, "condition": "charmed",
+                      "rounds": 1, "reach": 30}],
+    },
+    "wight": {
+        "name": "Wight", "type": "undead", "ac": 14, "hp": 82, "cr": "3", "multiattack": 2,
+        "abilities": _ab(15, 14, 16, 10, 13, 15),
+        "attacks": [_atk("Necrotic Sword", 4, "1d8+2", "slashing", extra=[("1d8", "necrotic")]),
+                    _atk("Necrotic Bow", 4, "1d8+2", "piercing", True, extra=[("1d8", "necrotic")])],
+        "specials": [{"name": "Life Drain", "replaces": 1, "save": "CON", "dc": 13, "damage": "1d8+2",
+                      "type": "necrotic", "drain": True, "reach": 5}],
+        "resist": ["necrotic"], "immune": ["poison"], "condition_immune": ["exhaustion", "poisoned"],
+    },
+    "young bronze dragon": {
+        "name": "Young Bronze Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 142, "cr": "8", "speed": 40,
+        "fly": 80, "multiattack": 3,
+        "abilities": _ab(21, 10, 19, 14, 13, 17), "saves": {"DEX": 3, "WIS": 4},
+        "attacks": [_atk("Rend", 8, "2d10+5", "slashing")],
+        "specials": [{"name": "Lightning Breath", "recharge": 5, "save": "DEX", "dc": 15,
+                      "area": "60-foot line", "damage": "9d10", "type": "lightning", "half": True},
+                     {"name": "Repulsion Breath", "replaces": 1, "save": "STR", "dc": 15, "area": "30-foot cone",
+                      "push": True, "condition": "prone"}],
+        "immune": ["lightning"],
     },
 }
 

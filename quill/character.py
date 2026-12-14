@@ -71,6 +71,7 @@ class Character:
     guidance: str | None = None  # the skill Guidance helps with
     concentration_slot: int = 0  # the slot level the concentration spell was cast with (for its damage)
     aid: int = 0  # extra max HP from the Aid spell
+    drained: int = 0  # max HP taken by a wight's Life Drain or the like, back after a long rest
     spell_swaps: int = 0  # prepared spells a cleric or ranger may still swap since their last long rest
     hide_invisible: bool = False  # the Invisible condition came from hiding, so it ends when the hiding does
     goodberries: list[list[int]] = field(default_factory=list)  # each casting: [when they wither (clock), left]

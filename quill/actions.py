@@ -408,6 +408,23 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                   f"PC loses concentration on {spell}")] + freed
 
 
+def drain_max_hp(state: GameState, amount: int, source: str) -> list[Event]:
+    """Lower the hero's max HP until their next long rest (a wight's Life Drain). At 0 they die."""
+    ch = state.character
+    if amount <= 0 or ch.death.dead:
+        return []
+    ch.hp_max -= amount
+    ch.drained += amount
+    ch.hp = min(ch.hp, max(0, ch.hp_max))
+    if ch.hp_max <= 0:
+        ch.death.dead = True
+        ch.hp = 0
+        return [Event("combat", f"[b #f7768e]💀 {source} drains the last of your life. You have died.[/]",
+                      f"PC died: {source} drained their max HP to 0")]
+    return [Event("combat", f"   💔 Your max HP drops by {amount}, to {ch.hp_max}, until you finish a long rest.",
+                  f"PC's max HP is down {amount} to {ch.hp_max} until a long rest ({source})")]
+
+
 def end_aid(state: GameState) -> None:
     """Aid wears off: the extra max HP goes (and any HP above the new maximum)."""
     ch = state.character
@@ -880,6 +897,8 @@ def long_rest(state: GameState) -> list[Event]:
         h, m = divmod(wait, 60)
         return [error(f"You can't take another long rest yet: you need 16 hours after the last one ends "
                       f"(another {h}h {m:02d}m). A short rest still works.")]
+    ch.hp_max += ch.drained  # (max HP lost to a Life Drain comes back)
+    ch.drained = 0
     ch.hp = ch.hp_max
     ch.temp_hp = 0
     ch.hit_dice = ch.level  # 2024: all spent Hit Point Dice come back

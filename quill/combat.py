@@ -567,7 +567,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     charged = False  # it rushed in this turn: a boar's Gore or a rhino's knocks you down
 
     victim = _pick_victim(state, dice, m)  # None: the player
-    special = next((s for s in m.specials if s["ready"] and not ch.grappled_by and victim is None), None)
+    special = next((s for s in m.specials if s["ready"] and not s.get("replaces") and not ch.grappled_by
+                    and victim is None), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
         if _closing(m, stood) == "walk" and not rules.cannot_move(m.conditions):
             events += _charge(m) + _spirit_guardians(state, dice, m)
@@ -604,9 +605,23 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 return events + _tick(m, state, dice)
             victim = others[dice.roll(f"1d{len(others)}").total - 1] if len(others) > 1 else others[0]
             events.append(Event("combat", f"   It turns on {victim.name} instead.", f"{m.name} attacks {victim.name}"))
+    count, plan, swap = max(1, m.multiattack), list(m.sequence), None
+    if victim is None:
+        instead = _instead_attack(state, m, near)
+        if instead:  # (a ghoul's paralysing Claw, in place of its two Bites)
+            count, plan = 1, [instead["name"]]
+        else:
+            swap = _choose_swap(state, m, near)
+            if swap:
+                count = max(0, count - swap["replaces"])
+                if not swap.get("push"):  # (a push comes after its attacks: it mauls you, then shoves you off)
+                    events += _use_swap(state, dice, m, swap)
+                    swap = None
+                    if ch.hp <= 0 or ch.death.dead:
+                        return events + _tick(m, state, dice)
     was_bloodied = ch.bloodied
-    for i in range(max(1, m.multiattack)):
-        atk, adv = _choose_attack(state, m, near, m.sequence[i] if i < len(m.sequence) else "", charged)
+    for i in range(count):
+        atk, adv = _choose_attack(state, m, near, plan[i] if i < len(plan) else "", charged)
         if atk and atk.get("recharge"):
             atk["ready"] = False  # (used: it has to recharge)
         if not atk and i:  # (it threw its one rock: nothing else reaches from there)
@@ -639,12 +654,87 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events += _monster_attack(state, dice, m, m.melee_attack)
             if ch.hp <= 0:
                 break
+    if swap and m.active and ch.hp > 0 and m.range == "close":
+        events += _use_swap(state, dice, m, swap)
     if ("flyby" in m.traits and m.fly and m.range == "close" and m.active and not rules.cannot_move(m.conditions)
             and not (ch.grappled_by and ch.grappled_by.get("id") == m.id) and "prone" not in m.conditions):
         m.range = "far"  # Flyby: it swoops back up without an opportunity attack
         events.append(Event("combat", f"{m.name} swoops back up into the air, out of reach (Flyby).",
                             f"{m.name} flies back out of reach (Flyby)"))
     return events + _tick(m, state, dice)
+
+
+def _instead_attack(state: GameState, m: Combatant, near: bool) -> dict | None:
+    """An attack it makes instead of its Multiattack ("instead": a ghoul's Claw), when its effect would land: the
+    hero isn't already under it and isn't immune (an elf against a ghoul's paralysis)."""
+    ch = state.character
+    for a in m.ready_attacks:
+        on = a.get("on_hit", {})
+        cond = on.get("condition")
+        if (not a.get("instead") or (not near and not a.get("ranged")) or (cond and cond in ch.conditions)
+                or (on.get("unless") and on["unless"] in ch.species.lower())):
+            continue
+        return a
+    return None
+
+
+def _choose_swap(state: GameState, m: Combatant, near: bool) -> dict | None:
+    """A move that replaces some of its Multiattack's attacks (a lion's Roar, a wight's Life Drain), when it
+    reaches and would do something: no Roar at someone already frightened."""
+    ch = state.character
+    for sp in m.specials:
+        if not sp.get("replaces") or not sp.get("ready", True):
+            continue
+        if (sp.get("reach") or _area_feet(sp)) < FAR_GAP and not near:
+            continue
+        if sp.get("push"):
+            if near and not ch.grappled_by:
+                return sp
+            continue
+        if sp.get("condition") in ch.conditions:
+            continue
+        return sp
+    return None
+
+
+def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """One of those moves: a saving throw, then damage (and a drain of max HP), a condition, or a push."""
+    ch = state.character
+    events = [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}![/]", f"{m.name} uses {sp['name']}")]
+    cond = sp.get("condition")
+    rolled = dice.roll(sp["damage"]) if sp.get("damage") else None
+    if rolled:
+        events.append(Event("roll", f"   💥 {sp['name']}: {rolled.detail()} {sp['type']}",
+                            f"{sp['name']}: {rolled.total} {sp['type']}"))
+    lasts = " until the end of your next turn" if sp.get("rounds") == 1 else ""
+    bad = [f"{rolled.total} {sp['type']} damage"] if rolled else []
+    bad += ["your max HP drops by as much"] if sp.get("drain") else []
+    bad += ["you're pushed out of its reach"] if sp.get("push") else []
+    bad += [f"you're {cond}{lasts}"] if cond else []
+    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
+                                  why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
+    events += ev
+    if ok:
+        return events
+    if rolled:
+        taken = rolled.total // 2 if sp["type"] in ch.resist else rolled.total
+        events += actions.damage_player(state, dice, [(rolled.total, sp["type"])])
+        if sp.get("drain"):
+            events += actions.drain_max_hp(state, taken, f"{m.name}'s {sp['name']}")
+    if sp.get("push") and m.range == "close" and not ch.grappled_by:
+        m.range = "far"
+        events.append(Event("combat", f"   The blast hurls you back, out of {m.name}'s reach.",
+                            f"{m.name} pushes the PC out of reach"))
+    if cond and cond not in ch.conditions and not ch.death.dead:
+        events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"))
+        if cond in ch.conditions and cond in ch.condition_timers:
+            ch.condition_timers[cond]["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
+    return events
+
+
+def condition_source(ch, condition: str) -> str | None:
+    """Who gave the hero this condition (a charmer, what they fear), if the game knows."""
+    return ch.condition_timers.get(condition, {}).get("by") if condition in ch.conditions else None
 
 
 def hero_flies(ch) -> bool:
@@ -928,6 +1018,7 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
     else:
         usable = [a for a in m.ready_attacks if a.get("ranged") or a.get("thrown")]
         adv = 0
+    usable = [a for a in usable if not a.get("instead") or a["name"] == want]  # (a ghoul's Claw: only by choice)
     if not usable:
         return None, 0
     named = next((a for a in usable if a["name"] == want), None)
@@ -1272,7 +1363,7 @@ def cloud_jaunt(state: GameState, dice: Dice, where: str | None = None) -> list[
         if not enc.close_enemies():
             return [error("No enemies are within reach, so there's nothing to get away from.")]
     else:
-        t = _target(state, q)
+        t = _target(state, q, hostile=False)
         if isinstance(t, Event):
             return [t]
         if t.range == "close":
@@ -1552,10 +1643,15 @@ def _empower(dice: Dice, r, budget: int, pay=None) -> tuple[int, str]:
 
 # ── Player attacks ──────────────────────────────────────────────────────────
 
-def _target(state: GameState, query: str | None) -> Combatant | Event:
+def _target(state: GameState, query: str | None, hostile: bool = True) -> Combatant | Event:
+    """The enemy (or ally) named. hostile: for an attack, a harmful spell or a stunt, which can't be aimed at
+    whoever charmed the hero."""
     enc = state.encounter
     t = enc.find(query)
     if t:
+        if hostile and condition_source(state.character, "charmed") == t.id:
+            return error(f"You're charmed by {t.name}: you can't attack it or aim anything harmful at it until the "
+                         "charm wears off.")
         return t
     names = ", ".join(e.name for e in enc.active_enemies())
     return error(f"Which target? {names}" if not query else f"No enemy called '{query}'. Enemies: {names}")
@@ -2652,7 +2748,7 @@ def lands_aid(state: GameState, dice: Dice, targets: list[str] | None = None, he
         return [error("Land's Aid is magic: return to your own form first.")]
     chosen = []
     for q in targets or []:
-        t = _target(state, q)
+        t = _target(state, q, hostile=False)
         if isinstance(t, Event):
             return [t]
         if t not in chosen:
@@ -2935,7 +3031,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error("You're on the ground. Stand up first (/stand), which uses your movement.")]
 
     if to == "close":
-        t = _target(state, target)
+        t = _target(state, target, hostile=False)
         if isinstance(t, Event):
             return [t]
         if t.range == "close":
@@ -2943,6 +3039,8 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         if t.aloft and not hero_flies(ch):
             return [error(f"{t.name} is up in the air, out of reach. Use a ranged attack or a spell, or wait for "
                           "it to swoop down to you.")]
+        if condition_source(ch, "frightened") == t.id:
+            return [error(f"You're too frightened of {t.name} to move any closer to it.")]
         events = _leave_reach(state, dice)
         if ch.hp > 0:
             t.range, t.cover = "close", ""  # (round any cover)
@@ -2990,7 +3088,7 @@ def set_cover(state: GameState, who: str, level: str, where: str = "") -> list[E
         return [error(f"Cover is none, half or three-quarters, not '{level}'.")]
     if who.strip().lower() in ("player", "pc", "you", state.character.name.lower()):
         return _take_cover(state, level, where)
-    t = _target(state, who)
+    t = _target(state, who, hostile=False)
     if isinstance(t, Event):
         return [t]
     if level and t.range == "close":

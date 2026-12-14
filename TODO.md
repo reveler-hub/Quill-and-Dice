@@ -21,11 +21,11 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **More monsters from the SRD, in stages (someday).** The game has 111 of the 330 stat blocks in the official
+- **More monsters from the SRD, in stages (someday).** The game has 116 of the 330 stat blocks in the official
   SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
   https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf). The GM can make up anything else,
   but a made-up monster only hits things: no special abilities, and its toughness is the AI's guess. Copy the
-  stats from the official PDF, never a fan copy. Stages 1 to 4 are done (see Completed.md); 159 more at CR 0 to
+  stats from the official PDF, never a fan copy. Stages 1 to 5 are done (see Completed.md); 154 more at CR 0 to
   8 wait on something the game can't do yet.
   - **One stage per new ability,** each with the monsters that need it, most useful first:
     - **Choosing an action:** a monster that picks between its Multiattack and something else (a ghoul's

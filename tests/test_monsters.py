@@ -1,5 +1,5 @@
 """The monster list: every stat block works in a fight, and spot checks against the SRD 5.2.1 PDF."""
-from quill import combat, gm_tools, rules
+from quill import actions, combat, gm_tools, rules
 from quill.data import monsters as M
 from quill.dice import parse
 from tests.test_engine import game
@@ -32,10 +32,12 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "redirect attack", "flyby"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
-            assert sp["save"] in rules.ABILITIES and sp["dc"] >= 8 and 2 <= sp["recharge"] <= 6, key
+            assert sp["save"] in rules.ABILITIES and sp["dc"] >= 8, key
+            assert (2 <= sp.get("recharge", 0) <= 6) != bool(sp.get("replaces")), key  # (one or the other)
+            assert not sp.get("replaces") or sp["replaces"] < m["multiattack"], key
             if sp.get("damage"):
                 parse(sp["damage"])
-                assert sp["type"] in DAMAGE_TYPES and combat._area_feet(sp), key
+                assert sp["type"] in DAMAGE_TYPES and (combat._area_feet(sp) or sp.get("reach")), key
         combat.make_monster(key, m["name"], "x")
 
 
@@ -240,3 +242,69 @@ def test_a_known_monster_keeps_its_real_stats_even_if_the_gm_makes_some_up():
     m = enemy(s)
     assert m.name == "the Minotaur" and [a["name"] for a in m.attacks] == ["Abyssal Glaive", "Gore"]
     assert any("real stats are used" in (e.gm or "") and not e.text for e in events)
+
+
+# ── Stage 5: choices ─────────────────────────────────────────────────────────
+
+def test_a_ghoul_claws_to_paralyse_then_bites_and_never_claws_an_elf():
+    s, _, text = _hit_by("ghoul", [15, 2, 1], species="human")  # Claw hits, the CON save fails
+    assert "Claw" in text and "Bite" not in text and "paralyzed" in s.character.conditions
+    _, _, text2 = _hit_by("ghoul", [15, 2, 2, 15, 2, 2], species="elf")  # (an elf can't be paralysed by it)
+    assert "Claw" not in text2 and text2.count("Bite") == 2
+
+
+def test_a_paralysed_hero_gets_bitten_instead():
+    s, d = game(20, 1)
+    s.character.species = "human"
+    combat.start_combat(s, d, [{"kind": "ghoul"}])
+    s.character.hp = s.character.hp_max = 300
+    s.character.conditions.append("paralyzed")
+    d.rng.faces = [15, 2, 2, 15, 2, 2]
+    text = texts(combat.monster_turn(s, d, enemy(s)))
+    assert "Claw" not in text and text.count("Bite") == 2
+
+
+def test_a_lions_roar_frightens_and_you_cant_walk_up_to_it():
+    s, m, text = _hit_by("lion", [1, 15, 3], species="human")  # the WIS save fails, then one Rend (not two)
+    assert "Roar" in text and text.count("Rend") == 1 and "frightened" in s.character.conditions
+    assert text.index("Roar") < text.index("Rend")
+    m.range = "far"
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    assert "too frightened" in texts(combat.move_player(s, combat.Dice(), "close", m.name))
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "lion"}])
+    s.character.hp = s.character.hp_max = 300
+    s.character.conditions.append("frightened")  # (no Roar at someone already frightened: two Rends)
+    d.rng.faces = [15, 3, 15, 3]
+    text = texts(combat.monster_turn(s, d, enemy(s)))
+    assert "Roar" not in text and text.count("Rend") == 2
+
+
+def test_a_pirate_charms_from_afar_and_you_cant_attack_it():
+    s, m, text = _hit_by("pirate", [1, 15, 2], rng="far", species="human")  # the WIS save fails, one Dagger
+    assert "Enthralling Panache" in text and text.count("Dagger") == 1
+    assert combat.condition_source(s.character, "charmed") == m.id
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    assert "charmed by" in texts(combat.player_attack(s, combat.Dice(), m.name))
+
+
+def test_a_wights_life_drain_lowers_max_hp_until_a_long_rest():
+    s, _, text = _hit_by("wight", [4, 1, 1])  # 1d8+2 = 6 necrotic, the CON save fails, then the Sword misses
+    ch = s.character
+    assert "Life Drain" in text and text.count("Necrotic Sword") == 1
+    assert (ch.hp, ch.hp_max, ch.drained) == (294, 294, 6)
+    s.encounter = None
+    actions.long_rest(s)
+    assert (ch.hp, ch.hp_max, ch.drained) == (300, 300, 0)
+
+
+def test_a_bronze_dragon_mauls_you_then_its_breath_shoves_you_away():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "young bronze dragon"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.specials[0]["ready"] = False  # (its Lightning Breath is spent: a 1 on the recharge roll)
+    d.rng.faces = [1, 15, 1, 1, 15, 1, 1, 1]  # two Rends hit, then the STR save fails
+    text = texts(combat.monster_turn(s, d, m))
+    assert text.count("Rend") == 2 and text.index("Rend") < text.index("Repulsion Breath")
+    assert m.range == "far" and "prone" in s.character.conditions

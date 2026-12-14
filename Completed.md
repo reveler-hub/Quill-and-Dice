@@ -3,6 +3,13 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 5, choices: 5 more (116 in all) that pick their move each turn. A ghoul claws to paralyse
+  you (unless you're an elf or already paralysed), otherwise bites twice; a lion roars to frighten you in place of
+  one Rend; a pirate charms you from up to 30 feet in place of one Dagger; a wight's Life Drain takes the place of
+  one attack and lowers your max HP until a long rest (at 0 you die); a young bronze dragon mauls you, then its
+  Repulsion Breath shoves you away and knocks you down. Charmed, you can't attack the one who charmed you or aim
+  anything harmful at it; frightened, you can't walk up to what you fear. Live: DeepSeek V4 Flash picked the wight
+  itself, which opened with Life Drain.
 - ✅ A known monster always fights with its real stats: when the GM also gave made-up ones (seen live: DeepSeek V4
   Flash gave the Minotaur of Baphomet a guessed "Greataxe" and "gore"), they're ignored and the GM is told.
 - ✅ 5 more monsters (111 in all): the ankheg's acid spray and the black and blue dragon wyrmlings' and young

@@ -61,7 +61,7 @@ class Combatant:
 
     @property
     def melee_attack(self) -> dict | None:
-        return next((a for a in self.ready_attacks if not a.get("ranged")), None)
+        return next((a for a in self.ready_attacks if not a.get("ranged") and not a.get("instead")), None)
 
     @property
     def ranged_attack(self) -> dict | None:
