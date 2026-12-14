@@ -35,6 +35,7 @@ class Combatant:
     saves: dict[str, int] = field(default_factory=dict)  # save bonuses that differ from the ability modifier
     traits: list[str] = field(default_factory=list)  # pack tactics, undead fortitude, rampage...
     specials: list[dict] = field(default_factory=list)  # recharge abilities like a spider's Web
+    sequence: list[str] = field(default_factory=list)  # a Multiattack's attacks in order ("one Bite and one Claw")
     condition_immune: list[str] = field(default_factory=list)
     person: str = ""  # their name on the People list, if this enemy is someone the player has met
     cover: str = ""  # "half" or "three-quarters": behind something solid, against attacks from out of reach

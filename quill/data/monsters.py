@@ -15,6 +15,8 @@ Attack fields:
   on_hit    {"condition": "prone"} or {"grapple": escape DC}
   adv_vs_grappled  advantage against a target this monster is grappling
 
+sequence: a Multiattack's attacks in order, when it names them ("one Bite attack and one Claw attack").
+
 Speed is 30 feet unless a block says otherwise.
 """
 
@@ -37,7 +39,7 @@ MONSTERS: dict[str, dict] = {
     "giant rat": {
         "name": "Giant Rat", "size": "small", "type": "beast", "ac": 13, "hp": 7, "cr": "1/8",
         "abilities": _ab(7, 16, 11, 2, 10, 4),
-        "attacks": [_atk("Bite", 5, "1d4+3", "piercing")],
+        "attacks": [_atk("Bite", 5, "1d4+3", "piercing")], "saves": {"DEX": 5},
         "traits": ["pack tactics"],
     },
     "bandit": {
@@ -110,6 +112,296 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Bite", 5, "1d8+3", "piercing", extra=[("2d6", "poison")])],
         "specials": [{"name": "Web", "recharge": 5, "save": "DEX", "dc": 13, "condition": "restrained",
                       "web": {"ac": 10, "hp": 5}}],
+    },
+    # ── More from the SRD (stage 1): monsters that need only what the game already does, CR 0 to 8, no flying.
+    # Read from the official SRD 5.2.1 PDF; traits that change nothing here (keen senses, swimming, climbing,
+    # sunlight sensitivity) are left out, as for the kobold above.
+    "awakened shrub": {
+        "name": "Awakened Shrub", "size": "small", "type": "plant", "ac": 9, "hp": 10, "cr": "0", "speed": 20,
+        "abilities": _ab(3, 8, 11, 10, 10, 6),
+        "attacks": [_atk("Rake", 1, "1", "slashing")],
+        "resist": ["piercing"], "vulnerable": ["fire"],
+    },
+    "baboon": {
+        "name": "Baboon", "size": "small", "type": "beast", "ac": 12, "hp": 3, "cr": "0",
+        "abilities": _ab(8, 14, 11, 4, 12, 6),
+        "attacks": [_atk("Bite", 1, "1d4-1", "piercing")],
+        "traits": ["pack tactics"],
+    },
+    "badger": {
+        "name": "Badger", "size": "tiny", "type": "beast", "ac": 11, "hp": 5, "cr": "0", "speed": 20,
+        "abilities": _ab(10, 11, 16, 2, 12, 5),
+        "attacks": [_atk("Bite", 2, "1", "piercing")],
+        "resist": ["poison"],
+    },
+    "crab": {
+        "name": "Crab", "size": "tiny", "type": "beast", "ac": 11, "hp": 3, "cr": "0", "speed": 20,
+        "abilities": _ab(6, 11, 12, 1, 8, 2),
+        "attacks": [_atk("Claw", 2, "1", "bludgeoning")],
+    },
+    "frog": {
+        "name": "Frog", "size": "tiny", "type": "beast", "ac": 11, "hp": 1, "cr": "0", "speed": 20,
+        "abilities": _ab(1, 13, 8, 1, 8, 3),
+        "attacks": [_atk("Bite", 3, "1", "piercing")],
+    },
+    "giant fire beetle": {
+        "name": "Giant Fire Beetle", "size": "small", "type": "beast", "ac": 13, "hp": 4, "cr": "0",
+        "abilities": _ab(8, 10, 12, 1, 7, 3),
+        "attacks": [_atk("Bite", 1, "1", "fire")],
+        "resist": ["fire"],
+    },
+    "hyena": {
+        "name": "Hyena", "type": "beast", "ac": 11, "hp": 5, "cr": "0", "speed": 50,
+        "abilities": _ab(11, 13, 12, 2, 12, 5),
+        "attacks": [_atk("Bite", 2, "1d6", "piercing")],
+        "traits": ["pack tactics"],
+    },
+    "lizard": {
+        "name": "Lizard", "size": "tiny", "type": "beast", "ac": 10, "hp": 2, "cr": "0", "speed": 20,
+        "abilities": _ab(2, 11, 10, 1, 8, 3),
+        "attacks": [_atk("Bite", 2, "1", "piercing")],
+    },
+    "scorpion": {
+        "name": "Scorpion", "size": "tiny", "type": "beast", "ac": 11, "hp": 1, "cr": "0", "speed": 10,
+        "abilities": _ab(2, 11, 8, 1, 8, 2),
+        "attacks": [_atk("Sting", 2, "1", "piercing", extra=[("1d6", "poison")])],
+    },
+    "spider": {
+        "name": "Spider", "size": "tiny", "type": "beast", "ac": 12, "hp": 1, "cr": "0", "speed": 20,
+        "abilities": _ab(2, 14, 8, 1, 10, 2),
+        "attacks": [_atk("Bite", 4, "1", "piercing", extra=[("1d4", "poison")])],
+    },
+    "weasel": {
+        "name": "Weasel", "size": "tiny", "type": "beast", "ac": 13, "hp": 1, "cr": "0",
+        "abilities": _ab(3, 16, 8, 2, 12, 3),
+        "attacks": [_atk("Bite", 5, "1", "piercing")],
+    },
+    "camel": {
+        "name": "Camel", "size": "large", "type": "beast", "ac": 10, "hp": 17, "cr": "1/8", "speed": 50,
+        "abilities": _ab(15, 8, 17, 2, 11, 5), "saves": {"CON": 5},
+        "attacks": [_atk("Bite", 4, "1d4+2", "bludgeoning")],
+    },
+    "cultist": {
+        "name": "Cultist", "type": "humanoid", "ac": 12, "hp": 9, "cr": "1/8",
+        "abilities": _ab(11, 12, 10, 10, 11, 10), "saves": {"WIS": 2},
+        "attacks": [_atk("Ritual Sickle", 3, "1d4+1", "slashing", extra=[("1", "necrotic")])],
+    },
+    "giant weasel": {
+        "name": "Giant Weasel", "type": "beast", "ac": 13, "hp": 9, "cr": "1/8", "speed": 40,
+        "abilities": _ab(11, 17, 10, 4, 12, 5),
+        "attacks": [_atk("Bite", 5, "1d4+3", "piercing")],
+    },
+    "goblin minion": {
+        "name": "Goblin Minion", "size": "small", "type": "fey", "ac": 12, "hp": 7, "cr": "1/8",
+        "abilities": _ab(8, 15, 10, 10, 8, 8),
+        "attacks": [_atk("Dagger", 4, "1d4+2", "piercing", thrown=True)],
+        "traits": ["nimble escape"],
+    },
+    "guard": {
+        "name": "Guard", "type": "humanoid", "ac": 16, "hp": 11, "cr": "1/8",
+        "abilities": _ab(13, 12, 12, 10, 11, 10),
+        "attacks": [_atk("Spear", 3, "1d6+1", "piercing", thrown=True)],
+    },
+    "mastiff": {
+        "name": "Mastiff", "type": "beast", "ac": 12, "hp": 5, "cr": "1/8", "speed": 40,
+        "abilities": _ab(13, 14, 12, 3, 12, 7), "saves": {"WIS": 3},
+        "attacks": [_atk("Bite", 3, "1d6+1", "piercing", on_hit={"condition": "prone"})],
+    },
+    "mule": {
+        "name": "Mule", "type": "beast", "ac": 10, "hp": 11, "cr": "1/8", "speed": 40,
+        "abilities": _ab(14, 10, 13, 2, 10, 5), "saves": {"STR": 4},
+        "attacks": [_atk("Hooves", 4, "1d4+2", "bludgeoning")],
+    },
+    "pony": {
+        "name": "Pony", "type": "beast", "ac": 10, "hp": 11, "cr": "1/8", "speed": 40,
+        "abilities": _ab(15, 10, 13, 2, 11, 7), "saves": {"STR": 4},
+        "attacks": [_atk("Hooves", 4, "1d4+2", "bludgeoning")],
+    },
+    "venomous snake": {
+        "name": "Venomous Snake", "size": "tiny", "type": "beast", "ac": 12, "hp": 5, "cr": "1/8",
+        "abilities": _ab(2, 15, 11, 1, 10, 3),
+        "attacks": [_atk("Bite", 4, "1d4+2", "piercing", extra=[("1d6", "poison")])],
+    },
+    "warrior infantry": {
+        "name": "Warrior Infantry", "type": "humanoid", "ac": 13, "hp": 9, "cr": "1/8",
+        "abilities": _ab(13, 11, 11, 8, 11, 8),
+        "attacks": [_atk("Spear", 3, "1d6+1", "piercing", thrown=True)],
+        "traits": ["pack tactics"],
+    },
+    "axe beak": {
+        "name": "Axe Beak", "size": "large", "type": "monstrosity", "ac": 11, "hp": 19, "cr": "1/4", "speed": 50,
+        "abilities": _ab(14, 12, 12, 2, 10, 5),
+        "attacks": [_atk("Beak", 4, "1d8+2", "slashing")],
+    },
+    "draft horse": {
+        "name": "Draft Horse", "size": "large", "type": "beast", "ac": 10, "hp": 15, "cr": "1/4", "speed": 40,
+        "abilities": _ab(18, 10, 15, 2, 11, 7),
+        "attacks": [_atk("Hooves", 6, "1d4+4", "bludgeoning")],
+    },
+    "giant badger": {
+        "name": "Giant Badger", "type": "beast", "ac": 13, "hp": 15, "cr": "1/4",
+        "abilities": _ab(13, 10, 17, 2, 12, 5),
+        "attacks": [_atk("Bite", 3, "2d4+1", "piercing")],
+        "resist": ["poison"],
+    },
+    "giant lizard": {
+        "name": "Giant Lizard", "size": "large", "type": "beast", "ac": 12, "hp": 19, "cr": "1/4", "speed": 40,
+        "abilities": _ab(15, 12, 13, 2, 10, 5), "saves": {"DEX": 3},
+        "attacks": [_atk("Bite", 4, "1d8+2", "piercing")],
+    },
+    "giant venomous snake": {
+        "name": "Giant Venomous Snake", "type": "beast", "ac": 14, "hp": 11, "cr": "1/4", "speed": 40,
+        "abilities": _ab(10, 18, 13, 2, 10, 3),
+        "attacks": [_atk("Bite", 6, "1d4+4", "piercing", extra=[("1d8", "poison")])],
+    },
+    "giant wolf spider": {
+        "name": "Giant Wolf Spider", "type": "beast", "ac": 13, "hp": 11, "cr": "1/4", "speed": 40,
+        "abilities": _ab(12, 16, 13, 3, 12, 4),
+        "attacks": [_atk("Bite", 5, "1d4+3", "piercing", extra=[("2d4", "poison")])],
+    },
+    "grimlock": {
+        "name": "Grimlock", "type": "aberration", "ac": 11, "hp": 11, "cr": "1/4",
+        "abilities": _ab(16, 12, 12, 9, 8, 6),
+        "attacks": [_atk("Bone Cudgel", 5, "1d6+3", "bludgeoning", extra=[("1d4", "psychic")])],
+    },
+    "panther": {
+        "name": "Panther", "type": "beast", "ac": 13, "hp": 13, "cr": "1/4", "speed": 50,
+        "abilities": _ab(14, 16, 10, 3, 14, 7),
+        "attacks": [_atk("Rend", 5, "1d6+3", "slashing")],
+        "traits": ["nimble escape"],
+    },
+    "riding horse": {
+        "name": "Riding Horse", "size": "large", "type": "beast", "ac": 11, "hp": 13, "cr": "1/4", "speed": 60,
+        "abilities": _ab(16, 13, 12, 2, 11, 7),
+        "attacks": [_atk("Hooves", 5, "1d8+3", "bludgeoning")],
+    },
+    "violet fungus": {
+        "name": "Violet Fungus", "type": "plant", "ac": 5, "hp": 18, "cr": "1/4", "speed": 5, "multiattack": 2,
+        "abilities": _ab(3, 1, 10, 1, 3, 1),
+        "attacks": [_atk("Rotting Touch", 2, "1d8", "necrotic")],
+        "condition_immune": ["blinded", "charmed", "deafened", "frightened"],
+    },
+    "ape": {
+        "name": "Ape", "type": "beast", "ac": 12, "hp": 19, "cr": "1/2", "multiattack": 2,
+        "abilities": _ab(16, 14, 14, 6, 12, 7),
+        "attacks": [_atk("Fist", 5, "1d4+3", "bludgeoning"), _atk("Rock", 5, "2d6+3", "bludgeoning", True)],
+    },
+    "black bear": {
+        "name": "Black Bear", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "multiattack": 2,
+        "abilities": _ab(15, 12, 14, 2, 12, 7),
+        "attacks": [_atk("Rend", 4, "1d6+2", "slashing")],
+    },
+    "reef shark": {
+        "name": "Reef Shark", "type": "beast", "ac": 12, "hp": 22, "cr": "1/2", "speed": 5,
+        "abilities": _ab(14, 15, 13, 1, 10, 4),
+        "attacks": [_atk("Bite", 4, "2d4+2", "piercing")],
+        "traits": ["pack tactics"],
+    },
+    "scout": {
+        "name": "Scout", "type": "humanoid", "ac": 13, "hp": 16, "cr": "1/2", "multiattack": 2,
+        "abilities": _ab(11, 14, 12, 11, 13, 11),
+        "attacks": [_atk("Shortsword", 4, "1d6+2", "piercing"), _atk("Longbow", 4, "1d8+2", "piercing", True)],
+    },
+    "animated armor": {
+        "name": "Animated Armor", "type": "construct", "ac": 18, "hp": 33, "cr": "1", "speed": 25, "multiattack": 2,
+        "abilities": _ab(14, 11, 13, 1, 3, 1),
+        "attacks": [_atk("Slam", 4, "1d6+2", "bludgeoning")],
+        "immune": ["poison", "psychic"],
+        "condition_immune": ["charmed", "deafened", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"],
+    },
+    "brown bear": {
+        "name": "Brown Bear", "size": "large", "type": "beast", "ac": 11, "hp": 22, "cr": "1",
+        "speed": 40, "multiattack": 2,
+        "abilities": _ab(17, 12, 15, 2, 13, 7),
+        "attacks": [_atk("Bite", 5, "1d8+3", "piercing"),
+                    _atk("Claw", 5, "1d4+3", "slashing", on_hit={"condition": "prone"})],
+        "sequence": ["Bite", "Claw"],
+    },
+    "dire wolf": {
+        "name": "Dire Wolf", "size": "large", "type": "beast", "ac": 14, "hp": 22, "cr": "1", "speed": 50,
+        "abilities": _ab(17, 15, 15, 3, 12, 7),
+        "attacks": [_atk("Bite", 5, "1d10+3", "piercing", on_hit={"condition": "prone"})],
+        "traits": ["pack tactics"],
+    },
+    "giant hyena": {
+        "name": "Giant Hyena", "size": "large", "type": "beast", "ac": 12, "hp": 45, "cr": "1", "speed": 50,
+        "abilities": _ab(16, 14, 14, 2, 12, 7),
+        "attacks": [_atk("Bite", 5, "2d6+3", "piercing")],
+        "traits": ["rampage"],
+    },
+    "tiger": {
+        "name": "Tiger", "size": "large", "type": "beast", "ac": 13, "hp": 30, "cr": "1", "speed": 40,
+        "abilities": _ab(17, 16, 14, 3, 12, 8),
+        "attacks": [_atk("Rend", 5, "2d6+3", "slashing", on_hit={"condition": "prone"})],
+        "traits": ["nimble escape"],
+    },
+    "awakened tree": {
+        "name": "Awakened Tree", "size": "huge", "type": "plant", "ac": 13, "hp": 59, "cr": "2", "speed": 20,
+        "abilities": _ab(19, 6, 15, 10, 10, 7),
+        "attacks": [_atk("Slam", 6, "3d6+4", "bludgeoning")],
+        "resist": ["bludgeoning", "piercing"], "vulnerable": ["fire"],
+    },
+    "ogre": {
+        "name": "Ogre", "size": "large", "type": "giant", "ac": 11, "hp": 68, "cr": "2", "speed": 40,
+        "abilities": _ab(19, 8, 16, 5, 7, 7),
+        "attacks": [_atk("Greatclub", 6, "2d8+4", "bludgeoning"), _atk("Javelin", 6, "2d6+4", "piercing", thrown=True)],
+    },
+    "ogre zombie": {
+        "name": "Ogre Zombie", "size": "large", "type": "undead", "ac": 8, "hp": 85, "cr": "2",
+        "abilities": _ab(19, 6, 18, 3, 6, 5), "saves": {"WIS": 0},
+        "attacks": [_atk("Slam", 6, "2d8+4", "bludgeoning")],
+        "traits": ["undead fortitude"], "immune": ["poison"], "condition_immune": ["exhaustion", "poisoned"],
+    },
+    "plesiosaurus": {
+        "name": "Plesiosaurus", "size": "large", "type": "beast", "ac": 13, "hp": 68, "cr": "2", "speed": 20,
+        "abilities": _ab(18, 15, 16, 2, 12, 5),
+        "attacks": [_atk("Bite", 6, "2d6+4", "piercing")],
+    },
+    "polar bear": {
+        "name": "Polar Bear", "size": "large", "type": "beast", "ac": 12, "hp": 42, "cr": "2",
+        "speed": 40, "multiattack": 2,
+        "abilities": _ab(20, 14, 16, 2, 13, 7),
+        "attacks": [_atk("Rend", 7, "1d8+5", "slashing")],
+        "resist": ["cold"],
+    },
+    "saber-toothed tiger": {
+        "name": "Saber-Toothed Tiger", "size": "large", "type": "beast", "ac": 13, "hp": 52, "cr": "2",
+        "speed": 40, "multiattack": 2,
+        "abilities": _ab(18, 17, 15, 3, 12, 8), "saves": {"STR": 6, "DEX": 5},
+        "attacks": [_atk("Rend", 6, "2d6+4", "slashing")],
+        "traits": ["nimble escape"],
+    },
+    "ankylosaurus": {
+        "name": "Ankylosaurus", "size": "huge", "type": "beast", "ac": 15, "hp": 68, "cr": "3", "multiattack": 2,
+        "abilities": _ab(19, 11, 15, 2, 12, 5), "saves": {"STR": 6},
+        "attacks": [_atk("Tail", 6, "1d10+4", "bludgeoning", on_hit={"condition": "prone"})],
+    },
+    "killer whale": {
+        "name": "Killer Whale", "size": "huge", "type": "beast", "ac": 12, "hp": 90, "cr": "3", "speed": 5,
+        "abilities": _ab(19, 14, 13, 3, 12, 7),
+        "attacks": [_atk("Bite", 6, "5d6+4", "piercing")],
+    },
+    "owlbear": {
+        "name": "Owlbear", "size": "large", "type": "monstrosity", "ac": 13, "hp": 59, "cr": "3",
+        "speed": 40, "multiattack": 2,
+        "abilities": _ab(20, 12, 17, 3, 12, 7),
+        "attacks": [_atk("Rend", 7, "2d8+5", "slashing")],
+    },
+    "archelon": {
+        "name": "Archelon", "size": "huge", "type": "beast", "ac": 17, "hp": 90, "cr": "4",
+        "speed": 20, "multiattack": 2,
+        "abilities": _ab(18, 16, 13, 4, 14, 6),
+        "attacks": [_atk("Bite", 6, "3d6+4", "piercing")],
+    },
+    "guard captain": {
+        "name": "Guard Captain", "type": "humanoid", "ac": 18, "hp": 75, "cr": "4", "multiattack": 2,
+        "abilities": _ab(18, 14, 16, 12, 14, 13),
+        "attacks": [_atk("Javelin", 6, "3d6+4", "piercing", thrown=True), _atk("Longsword", 6, "2d10+4", "slashing")],
+    },
+    "hippopotamus": {
+        "name": "Hippopotamus", "size": "large", "type": "beast", "ac": 14, "hp": 82, "cr": "4", "multiattack": 2,
+        "abilities": _ab(21, 7, 15, 2, 12, 4), "saves": {"STR": 7},
+        "attacks": [_atk("Bite", 7, "2d10+5", "piercing")],
     },
 }
 

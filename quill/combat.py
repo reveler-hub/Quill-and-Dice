@@ -105,6 +105,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         saves=dict(base.get("saves", {})),
         traits=list(base.get("traits", [])),
         specials=[{**s, "ready": True} for s in base.get("specials", [])],
+        sequence=list(base.get("sequence", [])),
         condition_immune=list(base.get("condition_immune", [])),
     )
 
@@ -589,8 +590,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             victim = others[dice.roll(f"1d{len(others)}").total - 1] if len(others) > 1 else others[0]
             events.append(Event("combat", f"   It turns on {victim.name} instead.", f"{m.name} attacks {victim.name}"))
     was_bloodied = ch.bloodied
-    for _ in range(max(1, m.multiattack)):
-        atk, adv = _choose_attack(state, m, near)
+    for i in range(max(1, m.multiattack)):
+        atk, adv = _choose_attack(state, m, near, m.sequence[i] if i < len(m.sequence) else "")
         if not atk:
             why = " (slowed)" if "slowed" in m.flags else ""
             events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
@@ -803,12 +804,15 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
     if "prone" in a.conditions and not rules.cannot_move(a.conditions):
         _clear_condition(a, "prone")
         events.append(Event("combat", f"[dim]{a.name} gets back on their feet.[/dim]", f"{a.name} stands up"))
-    for _ in range(max(1, a.multiattack)):
+    for i in range(max(1, a.multiattack)):
         foes = enc.active_enemies()
         close = [e for e in foes if e.range == "close"]
         if not foes:
             break
-        if close and a.melee_attack:
+        named = next((x for x in a.attacks if i < len(a.sequence) and x["name"] == a.sequence[i]), None)
+        if close and named and not named.get("ranged"):  # (its Multiattack's order: a Bite, then a Claw)
+            atk, pool, adv = named, close, 0
+        elif close and a.melee_attack:
             atk, pool, adv = a.melee_attack, close, 0
         elif a.ranged_attack:
             atk, pool = a.ranged_attack, foes
@@ -878,8 +882,9 @@ def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
     return [Event("combat", f"[#f7768e]{m.name} rushes in to fight you up close![/]", f"{m.name} moves to close range")]
 
 
-def _choose_attack(state: GameState, m: Combatant, near: bool) -> tuple[dict | None, int]:
-    """Pick the attack that fits the distance. Returns (attack, extra advantage)."""
+def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "") -> tuple[dict | None, int]:
+    """Pick the attack that fits the distance (the one named in its Multiattack, when it fits). Returns (attack,
+    extra advantage)."""
     ch = state.character
     if near:
         usable = [a for a in m.attacks if not a.get("ranged")]
@@ -892,6 +897,9 @@ def _choose_attack(state: GameState, m: Combatant, near: bool) -> tuple[dict | N
         adv = 0
     if not usable:
         return None, 0
+    named = next((a for a in usable if a["name"] == want), None)
+    if named:
+        return named, adv
     holding = bool(ch.grappled_by and ch.grappled_by.get("id") == m.id)
     if near and not ch.grappled_by:
         grab = next((a for a in usable if a.get("on_hit", {}).get("grapple")), None)
