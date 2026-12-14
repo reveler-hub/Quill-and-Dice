@@ -439,6 +439,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 if ch.death.stable:  # out cold, but your companions fight on
                     events.append(Event("combat", "[dim]You lie unconscious while your companions fight on.[/dim]",
                                         "PC is unconscious and stable; companions keep fighting"))
+                    events += _legendary(state, dice, None)
                 else:  # still dying: one death save a turn, so the story (and anyone nearby) can act in between
                     _begin_player_turn(state)
                     return events + [Event(
@@ -966,8 +967,8 @@ def _shimmer(state: GameState, dice: Dice, m: Combatant, la: dict, who: Combatan
     who.flags["ac_bonus"] = [f"by:{m.id}", la.get("ac", 0)]
     target = "itself" if who is m else who.name
     return [Event("combat", f"[#f7768e]{m.name} uses {la['name']}[/] on {target} [dim](a legendary action)[/dim]: "
-                            f"{r.detail()} temporary HP and +{la.get('ac', 0)} AC until the end of {m.name}'s next "
-                            "turn.", f"{m.name} uses {la['name']} on {target}: {who.temp_hp} temp HP, "
+                            f"{r.detail()} temporary HP, and +{la.get('ac', 0)} AC until the end of {m.name}'s "
+                            "next turn.", f"{m.name} uses {la['name']} on {target}: {who.temp_hp} temp HP, "
                                      f"+{la.get('ac', 0)} AC")]
 
 
@@ -2217,6 +2218,8 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     if state.encounter and state.encounter.swallowed_by == m.id:
         events += free_swallowed(state, f"You crawl out of {m.name}.")
     events += end_monster_concentration(state, m)
+    if state.encounter:  # (a Shimmering Shield it gave ends with it)
+        _its_turn_over(state.encounter, m)
     for c, t in list(ch.condition_timers.items()):  # (a harpy's song ends with the harpy)
         if ((t.get("lure") or t.get("its_turn") or (t.get("until_dies") and m.status == "dead"))
                 and t.get("by") == m.id):  # (an incubus's curse ends only when it dies, not if it flees)

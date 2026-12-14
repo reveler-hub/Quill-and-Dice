@@ -3,6 +3,9 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ Legendary fixes (found by the check against the SRD PDF): a Shimmering Shield's +2 AC on a friend ends if
+  the unicorn dies; a legendary monster still gets its action after your turn while you lie unconscious and
+  stable; and the Shimmering Shield line no longer reads as if the temporary HP wear off with the AC.
 - ✅ More monsters, stage 10, legendary monsters: the unicorn (154 in all), and the rules every legendary
   boss will use.
   - Legendary actions: right after each other creature's turn (yours, a companion's, another monster's), a

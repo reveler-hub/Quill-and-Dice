@@ -86,10 +86,11 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      other creature's turn (the hero's, a companion's, another monster's), while it can act, its uses back at
      the start of its own turn. An action is an attack ("attack": the name of one of its attacks; "move": the
      feet it moves first, so it can strike from far only if that's at least the far gap) or a shield
-     ("temp_hp" dice and "ac" more AC, on the most hurt Bloodied one of its side, or else itself, until the end
-     of its next turn; once between its turns). "legendary_resistance": N failed saves it turns into
-     successes in a fight. "others" on a "heal": never itself (a unicorn's Blessing). A unicorn's other
-     spells (Calm Emotions, Dispel Evil and Good, Pass without Trace, Word of Recall) are the GM's.
+     ("temp_hp" dice of temporary HP, which last until they're used up, and "ac" more AC until the end of its
+     next turn or its death, on the most hurt Bloodied one of its side, or else itself; once between its turns).
+     "legendary_resistance": N failed saves it turns into successes in a fight. "others" on a "heal": never itself
+     (a unicorn's Blessing). A unicorn's other spells (Calm Emotions, Dispel Evil and Good, Pass without Trace,
+     Word of Recall) are the GM's.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.

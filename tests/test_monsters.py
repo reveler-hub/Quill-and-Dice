@@ -1082,3 +1082,13 @@ def test_a_unicorns_blessing_heals_a_friend_but_never_itself():
     assert "Blessing" not in texts(combat._bonus_action(s, Dice(Scripted([4, 4])), u))
     b.hp = 2
     assert "Unicorn's Blessing" in texts(combat._bonus_action(s, Dice(Scripted([4, 4])), u)) and b.hp == b.hp_max
+
+
+
+def test_a_shimmering_shield_on_a_friend_ends_when_the_unicorn_dies():
+    s, u = _unicorn("close", {"kind": "bandit"})
+    b = next(e for e in s.encounter.enemies() if e.kind != "unicorn")
+    b.hp = 2
+    combat._legendary(s, Dice(Scripted([3, 3, 3])), None)
+    combat.damage_monster(s, Dice(), u, 500, "slashing")
+    assert u.status == "dead" and "ac_bonus" not in b.flags and b.temp_hp == 9
