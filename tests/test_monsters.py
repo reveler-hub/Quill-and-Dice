@@ -735,3 +735,64 @@ def test_a_green_hags_ray_of_sickness_poisons_you_until_the_end_of_its_next_turn
 def test_a_saved_phantasmal_killer_still_does_half_and_ends():
     s, m, _ = _caster("night hag", [5, 5, 5, 5, 20])  # 4d10 = 20, the WIS save succeeds
     assert s.character.hp == 290 and "haunted" not in s.character.conditions and not m.concentrating
+
+
+def test_your_shield_stops_a_night_hags_magic_missile(monkeypatch):
+    from quill.character import premade
+    from quill.state import GameState
+    from tests.test_rules2024 import _answer
+    s = GameState(premade("wizard"), location="Test")
+    if "shield" not in s.character.spells:
+        s.character.spells.append("shield")
+    combat.start_combat(s, Dice(Scripted([20, 1])), [{"kind": "night hag", "range": "far"}])
+    m = enemy(s)
+    m.used += ["Phantasmal Killer"] * 2
+    hp = s.character.hp
+    asked = _answer(monkeypatch, 0)  # cast Shield
+    text = texts(combat.monster_turn(s, Dice(Scripted([4] * 10)), m))
+    assert asked and "darts burst" in text and s.character.hp == hp and "shield spell" in s.character.effects
+
+
+def test_a_stunned_caster_loses_its_spell():
+    s, m, _ = _caster("spirit naga", [1])  # Hold Person: the save fails
+    assert "paralyzed" in s.character.conditions
+    combat._add_condition(m, "stunned", 1)
+    text = texts(combat._focus_check(s))
+    assert "can't keep its focus" in text and "paralyzed" not in s.character.conditions and not m.concentrating
+
+
+def test_a_caster_stops_concentrating_once_you_shake_off_its_spell():
+    s, m, _ = _caster("spirit naga", [1])
+    actions.end_of_turn_conditions(s, Dice(Scripted([20])))
+    assert "paralyzed" not in s.character.conditions
+    text = texts(combat.damage_monster(s, Dice(Scripted([1])), m, 30, "fire"))
+    assert "keep its" not in text and not m.concentrating
+
+
+def test_an_invisible_mage_that_casts_shield_can_be_seen_again():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "mage", "range": "close"}])
+    m = enemy(s)
+    combat._add_condition(m, "invisible")
+    m.concentrating = "Invisibility"
+    _players_turn(s)
+    s.encounter.action_used = False
+    text = texts(combat.player_attack(s, Dice(Scripted([19, 12, 5, 5])), m.name))  # (disadvantage: 12 + 5 = 17)
+    assert "casts Shield" in text and "invisible" not in m.conditions and not m.concentrating
+
+
+def test_no_counterspell_against_an_invisible_hero():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "mage", "range": "far"}])
+    s.character.conditions.append("invisible")
+    assert combat._counterspell(s, Dice(Scripted([1])), "fireball") == ([], False)
+
+
+def test_a_second_ray_of_sickness_keeps_you_poisoned_longer():
+    s, m, _ = _caster("green hag", [1] * 20)  # (it vanishes first)
+    combat.monster_turn(s, Dice(Scripted([10, 15, 2, 2, 2, 2])), m)
+    assert s.character.condition_timers["poisoned"]["its_turn_end"] == s.encounter.round
+    s.encounter.round += 1
+    m.range = "far"
+    combat.monster_turn(s, Dice(Scripted([15, 2, 2, 2, 2])), m)  # hit again: still poisoned after this turn
+    assert "poisoned" in s.character.conditions

@@ -3,6 +3,12 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ Spellcaster fixes (found by the check against the SRD PDF): your Shield stops a night hag's Magic Missile
+  (already up, or cast as a reaction when the darts come); a caster that's stunned, paralysed or otherwise
+  can't act loses its spell; casting Shield, Counterspell or Misty Step ends a caster's own Invisibility, as
+  attacking and casting already did; a second Ray of Sickness keeps you poisoned a round longer; a mage can't
+  Counterspell what it can't see (you're invisible); a caster no longer rolls to keep a spell you've already
+  shaken off; and Hold Person and Phantasmal Killer end after a minute.
 - ✅ More monsters, stage 9, spellcasters (part 1): 5 more (144 in all), and monsters can cast spells.
   - A mage casts Fireball (twice a fight) and Cone of Cold, turns invisible, Misty Steps out of your reach, and
     has 3 uses of Protective Magic between Shield (+5 AC against a hit, and your Magic Missile does nothing) and
