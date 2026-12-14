@@ -1222,6 +1222,8 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
     if linked and linked in ch.conditions:
         ch.conditions.remove(linked)
         ch.condition_timers.pop(linked, None)
+        if rules.one_action([linked]) and state.encounter:  # (a dretch's stench goes with the poison)
+            state.encounter.reaction_used = False
     if c in ch.conditions:
         ch.conditions.remove(c)
         if c in ("grappled", "restrained") and ch.grappled_by:

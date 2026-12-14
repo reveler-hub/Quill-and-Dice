@@ -28,7 +28,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
                                                  "by5"}, key
-            assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
+            assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage"):
                 if a.get(k):
@@ -1369,3 +1369,42 @@ def test_a_made_up_creature_named_after_a_known_monster_gets_its_real_stats():
     combat.start_combat(s, d, [{"kind": "custom", "name": "Stirge", "count": 2,
                                 "custom": {"ac": 14, "hp": 7, "attack_bonus": 5, "damage": "1d4"}}])
     assert [e.kind for e in s.encounter.enemies()] == ["stirge", "stirge"] and enemy(s).hp == 5
+
+
+def test_a_homunculus_bite_on_a_poisoned_hero_keeps_the_poison_going():
+    s, m, _ = _caster("homunculus", [15, 12], rng="close")  # (12 + 2 = 14: it saves the first bite)
+    ch = s.character
+    actions.set_condition(s, "poisoned", True)
+    ch.condition_timers["poisoned"] = {"its_turn_end": 0, "by": m.id}
+    text = texts(combat._monster_attack(s, Dice(Scripted([15, 9])), m, m.attacks[0]))  # save 9 + 2 = 11
+    assert "You stay poisoned" in text and ch.condition_timers["poisoned"]["its_turn_end"] == s.encounter.round
+    assert "unconscious" not in ch.conditions
+
+
+def test_the_fail_by_5_check_uses_the_poison_save_not_a_concentration_save():
+    s, m, _ = _caster("pseudodragon", [], rng="close")
+    ch = s.character
+    ch.concentration = "bless"
+    sp = combat._choose_swap(s, m, True, instead=True)
+    combat._use_swap(s, Dice(Scripted([4, 4, 1, 20])), m, sp)  # Sting save 1 + 2 = 3; concentration 20
+    assert "unconscious" in ch.conditions and ch.condition_timers["unconscious"].get("until")
+
+
+def test_the_dretch_stench_ends_with_the_poison_and_the_reaction_comes_back():
+    s, _, _ = _caster("dretch", [1], rng="close")
+    actions.set_condition(s, "poisoned", False)
+    assert "reeking" not in s.character.conditions and not s.encounter.reaction_used
+
+
+def test_an_attached_stirge_comes_along_without_a_swing():
+    s, m, _ = _caster("stirge", [15, 3], rng="close")
+    assert "attached" in m.flags
+    assert "Proboscis" not in texts(combat._leave_reach(s, Dice(Scripted([20, 6])))) and m.range == "close"
+
+
+def test_a_boar_charge_doesnt_bowl_over_a_large_hero():
+    s, m, _ = _caster("boar", [1, 1], rng="close")
+    s.character.shape = "brown bear"
+    s.character.effects.append("wild shape")
+    text = texts(combat._monster_attack(s, Dice(Scripted([15, 2, 2])), m, m.attacks[0], charged=True))
+    assert "prone" not in s.character.conditions and "knocks you flat" not in text

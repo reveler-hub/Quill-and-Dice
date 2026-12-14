@@ -15,6 +15,16 @@ Everything finished from the fix list (`TODO.md`), newest first.
   - "Rat" now means the tiny rat of the 2024 rules; ask for a giant rat by name.
   - If the GM makes up a creature but names it after a known monster ("Stirge"), the real stat block is used.
   - Live: DeepSeek V4 Flash's stirge latched on to the hero's neck with a critical hit.
+- ✅ Small-monster fixes (found by the check against the SRD PDF):
+  - A pseudodragon's "failed by 5" check now uses the Sting save itself, not a concentration save the damage
+    set off, and the sleep lasts as long as the poison (an hour), not just the fight.
+  - A homunculus biting a hero who's already poisoned keeps the poison going (and a bad fail still knocks
+    them out).
+  - When a dretch's poison wears off, the stench goes with it and the hero's reaction comes back at once.
+  - An attached stirge comes along when the hero moves away (no free swing) and drinks even from a hero at
+    0 HP.
+  - A noble can Parry a melee spell attack (Shocking Grasp) too, a Bloodied boar fights a companion with fury,
+    and its charge doesn't bowl over a Large hero (a druid as a bear).
 - ✅ Swarm fixes (found by the check against the SRD PDF): Turn Undead on crawling claws says they can't be
   turned (they know no fear) instead of claiming they flee; grabbing or shoving a swarm says it can't be
   done; and a companion that's a swarm can't be healed and bites less once Bloodied, like any swarm.

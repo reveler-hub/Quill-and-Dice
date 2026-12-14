@@ -574,7 +574,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if "frozen" in m.flags:  # (until the end of this turn)
         m.flags["frozen"][1] = 1
     events += _drowning_grip(state, dice, m)
-    if "attached" in m.flags and ch.hp > 0 and not rules.cannot_act(m.conditions):  # (a stirge drinks your blood)
+    if "attached" in m.flags and not ch.death.dead:  # (a stirge drinks your blood)
         r = dice.roll(_hurt(state, m.flags["attached"][1]))
         events.append(Event("roll", f"🦇 {m.name} drinks your blood · {r.detail()} necrotic",
                             f"{m.name} (attached) drains the PC: {r.total} necrotic"))
@@ -1168,11 +1168,12 @@ def _shield_up(m: Combatant, r, ac: int, hit: bool, crit: bool) -> tuple[bool, i
                                  f"{m.name} casts Shield (reaction): AC {ac + 5}, the attack misses")]
 
 
-def _failed_by_5(state: GameState, m: Combatant, spec: dict, dc: int, cond: str) -> list[Event]:
+def _failed_by_5(state: GameState, m: Combatant, spec: dict, total: int | None, cond: str) -> list[Event]:
     """Failed the save by 5 or more (a homunculus's or pseudodragon's poison): worse. "by5": {"rounds": a
-    longer hold, "with": a condition that comes with it (unconscious, and any damage wakes you)}."""
+    longer hold, "with": a condition that comes with it (unconscious, and any damage wakes you)}. total: that
+    save's roll (taken before any damage, whose concentration save would roll another)."""
     ch = state.character
-    worse, total = spec.get("by5"), actions.LAST_SAVE.get("total")
+    worse, dc = spec.get("by5"), spec["dc"]
     if not worse or total is None or dc - total < 5 or cond not in ch.conditions or ch.hp <= 0:
         return []
     events = [info("   [#e0af68]You failed by 5 or more: it's worse.[/]", "PC failed the save by 5+")]
@@ -1184,7 +1185,8 @@ def _failed_by_5(state: GameState, m: Combatant, spec: dict, dc: int, cond: str)
         timer["with"] = worse["with"]
         events += actions.set_condition(state, worse["with"], True, hold=False)
         if worse["with"] in ch.conditions:
-            ch.condition_timers[worse["with"]] = {"wakes": True, "by": m.id}
+            ch.condition_timers[worse["with"]] = {"wakes": True, "by": m.id,
+                                                  **({"until": timer["until"]} if timer.get("until") else {})}
             events[-1].text += f" [dim](While you're {cond}. Any damage wakes you.)[/dim]"
     return events
 
@@ -1334,12 +1336,13 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
                                   why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
     events += ev
+    total = actions.LAST_SAVE.get("total")
     if not ok and sp.get("by5") and cond:  # (a pseudodragon's Sting: badly failed, you pass out)
         if rolled:
             events += actions.damage_player(state, dice, [(rolled.total, sp["type"])])
         if cond not in ch.conditions and not ch.death.dead:
             events += actions.set_condition(state, cond, True, minutes=sp.get("minutes"), hold=False)
-        return events + _failed_by_5(state, m, sp, sp["dc"], cond)
+        return events + _failed_by_5(state, m, sp, total, cond)
     if not ok and sp.get("drops") and ch.hp <= sp["drops"]:  # (a Death Glare: worn down, you drop)
         events.append(Event("combat", f"[b #f7768e]{m.name}'s glare stops your heart: you drop to 0 HP.[/]",
                             f"{m.name}'s {sp['name']} drops the PC to 0 HP"))
@@ -1616,7 +1619,8 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(a.conditions, near), adv,
                _water_drag(state.encounter, bool(m.swim), bool(atk.get("ranged") or (atk.get("thrown") and not near)),
                            atk["type"]),
-               1 if "blood frenzy" in m.traits and a.hp < a.hp_max else 0]
+               1 if "blood frenzy" in m.traits and a.hp < a.hp_max else 0,
+               1 if m.bloodied and ("bloodied fury" in m.traits or "bloodied frenzy" in m.traits) else 0]
     if "sapped" in m.flags:
         del m.flags["sapped"]
         sources.append(-1)
@@ -1843,6 +1847,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if not hit:
         return events
     charge = atk.get("charge") if charged and atk.get("charge") is not None else None
+    if charge and charge.get("max_size") and SIZES.index(ch.size) > SIZES.index(charge["max_size"]):
+        charge = None  # (a boar's charge: "If the target is a Medium or smaller creature")
     base = ((charge or {}).get("damage") or (atk.get("bloodied_damage") if ch.bloodied else None)
             or (atk.get("weak_damage") if m.bloodied else None) or atk["damage"])  # (a Bloodied swarm bites less)
     parts = [(base, atk["type"])] + [tuple(x) for x in atk.get("extra", [])]  # (a goat's run-up; a blood hawk)
@@ -1910,7 +1916,14 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                           why=f"against {m.name}'s {atk['name']}",
                                           stakes=f"If it fails, you're {cond}{lasts}.")
             events += ev
-            if not ok and cond not in ch.conditions and on_hit.get("worse"):  # (turning to stone: save again)
+            total = actions.LAST_SAVE.get("total")
+            timer = ch.condition_timers.get(cond) or {}
+            if not ok and cond in ch.conditions and on_hit.get("its_turn") == "end" and "its_turn_end" in timer:
+                timer.update({"its_turn_end": state.encounter.round, "by": m.id})  # (bitten again: it lasts on)
+                events.append(Event("combat", f"   [#e0af68]You stay {cond}, until the end of {m.name}'s next turn.[/]",
+                                    f"PC stays {cond} (until the end of {m.name}'s next turn)"))
+                events += _failed_by_5(state, m, on_hit, total, cond)
+            elif not ok and cond not in ch.conditions and on_hit.get("worse"):  # (turning to stone: save again)
                 events += actions.set_condition(state, cond, True, save=on_hit["save"], dc=on_hit["dc"], hold=False)
                 if cond in ch.condition_timers:
                     ch.condition_timers[cond]["worse"] = on_hit["worse"]
@@ -1920,7 +1933,7 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                 events += actions.set_condition(state, cond, True, rounds=rounds)
                 if cond in ch.conditions and on_hit.get("its_turn") == "end":  # (until the end of ITS next turn)
                     ch.condition_timers[cond] = {"its_turn_end": state.encounter.round, "by": m.id}
-                events += _failed_by_5(state, m, on_hit, on_hit["dc"], cond)
+                events += _failed_by_5(state, m, on_hit, total, cond)
     elif cond and on_hit.get("its_turn") and (cond not in ch.conditions or any(
             k in ch.condition_timers.get(cond, {}) for k in ("its_turn", "its_turn_end"))):
         again = cond in ch.conditions  # (hit again while poisoned: it lasts a round longer)
@@ -4079,6 +4092,8 @@ def _leave_reach(state: GameState, dice: Dice) -> list[Event]:
     events: list[Event] = []
     safe = enc.disengaged or enc.tactical_shift
     for e in enc.close_enemies():
+        if "attached" in e.flags:  # (a stirge clinging to you comes along)
+            continue
         if not safe and ch.hp > 0:
             events += _opportunity_attack(state, dice, e)
         e.range = "far"
@@ -5165,6 +5180,9 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
     covered += " (Shield +5)" if shielded else ""
+    if ranged is not True:  # (a melee spell attack: a noble can Parry it)
+        hit, ac, parried = _parry(t, r, ac, hit, crit)
+        shielded += parried
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {ac}{covered} · "
                                            f"{CRIT if crit else HIT if hit else MISS}", notes),

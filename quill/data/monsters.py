@@ -117,7 +117,9 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      {"rounds": it lasts longer, "with": a condition that comes with it, unconscious, ended by damage}); a
      "reeking" hero (a dretch's Fetid Cloud) has an action or a bonus action, not both, and no reactions. Left
      to the GM: a blink dog's Teleport, a commoner's Training, a cat's or rat's climbing, a shrieker fungus and a
-     seahorse (no attack), a lemure's return in the Nine Hells.
+     seahorse (no attack), a lemure's return in the Nine Hells. A stirge latches on to the hero only (on a
+     companion it just bites), and /escape breaks a grapple before it pulls off a stirge. A charge can have
+     "max_size" (a boar's: only a Medium or smaller target).
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1388,7 +1390,8 @@ MONSTERS: dict[str, dict] = {
     "boar": {
         "name": "Boar", "type": "beast", "ac": 11, "hp": 13, "cr": "1/4", "speed": 40,
         "abilities": _ab(13, 11, 14, 2, 9, 5), "traits": ["bloodied fury"],
-        "attacks": [_atk("Gore", 3, "1d6+1", "piercing", charge={"extra": "1d6", "type": "piercing"})],
+        "attacks": [_atk("Gore", 3, "1d6+1", "piercing", charge={"extra": "1d6", "type": "piercing",
+                                                                  "max_size": "medium"})],
     },
     "dretch": {
         "name": "Dretch", "size": "small", "type": "fiend", "ac": 11, "hp": 18, "cr": "1/4", "speed": 20,
