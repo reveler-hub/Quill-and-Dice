@@ -106,7 +106,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         traits=list(base.get("traits", [])),
         specials=[{**s, "ready": True} for s in base.get("specials", [])],
         sequence=list(base.get("sequence", [])), fly=int(base.get("fly", 0)), hover=bool(base.get("hover")),
-        condition_immune=list(base.get("condition_immune", [])),
+        condition_immune=list(base.get("condition_immune", [])), regen=int(base.get("regenerates", 0)),
     )
 
 
@@ -591,7 +591,15 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
 
     if state.encounter.swallowed_by == m.id:  # (it can't bite while it has you inside: its stomach works on you)
         return events + _digest(state, dice, m) + _tick(m, state, dice)
-    events += _misty_step(state, m)
+    if m.regen and 0 < m.hp < m.hp_max:  # (an oni's Regeneration)
+        back = min(m.regen, m.hp_max - m.hp)
+        m.hp += back
+        events.append(Event("combat", f"   [#e0af68]{m.name} regenerates {back} HP.[/]",
+                            f"{m.name} regenerates {back} HP"))
+    standing = ch.hp > 0
+    events += _bonus_action(state, dice, m)
+    if standing and ch.hp <= 0:  # (its Nightmare dropped you)
+        return events + _tick(m, state, dice)
     victim = _pick_victim(state, dice, m)  # None: the player
     if victim is None and state.encounter.swallowed_by:  # (inside another monster: out of its reach)
         victim = next(iter(state.encounter.active_allies()), None)
@@ -601,7 +609,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                                 f"{m.name} can't reach the swallowed PC"))
             return events + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
-                    and victim is None), None)
+                    and victim is None and not s.get("bonus")), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
         if _closing(m, stood) == "walk" and not rules.cannot_move(m.conditions):
             events += _charge(m) + _spirit_guardians(state, dice, m)
@@ -658,6 +666,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                     swap = None
                     if ch.hp <= 0 or ch.death.dead:
                         return events + _tick(m, state, dice)
+    if victim is None and _lulled(state, m):  # (it lets its Sleep work: a blow would wake you)
+        events.append(Event("combat", f"[dim]{m.name} holds back, letting its magic take hold.[/dim]",
+                            f"{m.name} doesn't attack the PC, who would wake if hurt"))
+        return events + _tick(m, state, dice)
     was_bloodied = ch.bloodied
     for i in range(count):
         want = plan[i] if i < len(plan) else ""
@@ -781,12 +793,30 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
     return None
 
 
-def _misty_step(state: GameState, m: Combatant) -> list[Event]:
-    """A bonus action: a caster in the hero's reach teleports away (a mage's Misty Step)."""
-    sp = next((s for s in m.specials if s.get("teleport") and not _spent(m, s)), None)
-    if (not sp or m.range != "close" or rules.cannot_act(m.conditions) or state.encounter.swallowed_by
-            or _holding(state, m) or m.ally):
+def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Its bonus action, before its action: a mage's Misty Step out of reach, an oni turning invisible, an
+    incubus's Nightmare (Recharge 6)."""
+    if rules.cannot_act(m.conditions) or m.ally or state.encounter.swallowed_by:
         return []
+    ch = state.character
+    for sp in m.specials:
+        if not sp.get("bonus") or _spent(m, sp) or (sp.get("recharge") and not sp["ready"]):
+            continue
+        if sp.get("teleport"):
+            if m.range == "close" and not _holding(state, m):
+                return _misty_step(state, m, sp)
+        elif sp.get("invisible"):
+            if "invisible" not in m.conditions and not m.concentrating:  # (it would end its own Sleep)
+                return _use_swap(state, dice, m, sp)
+        elif (_reaches(state, m, sp, m.range == "close") and sp.get("condition") not in ch.conditions
+              and not _lulled(state, m)):  # (its Nightmare's damage would break its own Hypnotic Pattern)
+            sp["ready"] = not sp.get("recharge")
+            return _use_swap(state, dice, m, sp)
+    return []
+
+
+def _misty_step(state: GameState, m: Combatant, sp: dict) -> list[Event]:
+    """A caster in the hero's reach teleports away (a mage's Misty Step)."""
     m.used.append(sp["name"])
     m.range = "far"
     _seen(m)
@@ -864,6 +894,14 @@ def _focus_check(state: GameState) -> list[Event]:
     return events
 
 
+def _lulled(state: GameState, m: Combatant) -> bool:
+    """The hero is under its spell that any damage would break (Sleep, Hypnotic Pattern, a Nightmare): it holds
+    off for now, unless they're out cold (then it strikes: Advantage, and a critical hit from within 5 feet)."""
+    ch = state.character
+    return any(t.get("wakes") and t.get("by") == m.id and c in ch.conditions and c != "unconscious"
+               for c, t in ch.condition_timers.items())
+
+
 def _limited(sp: dict) -> int:
     """How many times a fight it can use this (0: as often as it likes)."""
     return sp.get("uses") or (1 if sp.get("once") else 0)
@@ -918,6 +956,11 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
                                   why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
     events += ev
+    if not ok and sp.get("hp_limit"):  # (a Nightmare: sleep if you're worn down, or the psychic damage)
+        if ch.hp > sp["hp_limit"]:
+            cond = None
+        else:
+            rolled = None
     if ok:
         if sp.get("concentration"):  # (the spell ends on a success)
             m.concentrating = ""
@@ -937,12 +980,20 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         ch.grappled_by = {"id": m.id, "dc": sp["grapple"], "name": m.name}
         events += actions.set_condition(state, "grappled", True)
         events[-1].text += f" [dim](escape DC {sp['grapple']}: /escape)[/dim]"
+        if sp.get("holds"):  # (a couatl's coils: restrained while it holds you)
+            ch.grappled_by["also"] = sp["holds"]
+            events += actions.set_condition(state, sp["holds"], True, hold=False)
+            events[-1].text += f" [dim](For as long as {m.name} holds you.)[/dim]"
     if cond and cond not in ch.conditions and not ch.death.dead:
         again = {"save": sp["save"], "dc": sp["dc"]} if sp.get("repeat") or sp.get("worse") else {}
-        events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"), hold=False, **again)
+        events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"), minutes=sp.get("minutes"),
+                                        hold=False, **again)
         timer = ch.condition_timers.get(cond) if cond in ch.conditions else None
         if cond == "slowed" and cond in ch.conditions:
             state.encounter.reaction_used = True
+        if sp.get("vines") and cond in ch.conditions and not ch.grappled_by:  # (Entangle: /escape the plants)
+            ch.grappled_by = {"id": None, "dc": sp["dc"], "name": "the vines", "cond": cond}
+            events[-1].text += f" [dim](Break free with an action: /escape, DC {sp['dc']}.)[/dim]"
         if cond in ch.conditions and (sp.get("concentration") or sp.get("wakes")) and timer is None:
             timer = ch.condition_timers[cond] = {}  # (no clock: it lasts as long as the caster keeps it going)
         if timer is not None:
@@ -1454,7 +1505,9 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             else:
                 events[-1].text += f" [dim]({lasts[0].upper() + lasts[1:]}.)[/dim]"
     elif cond and cond not in ch.conditions:
-        events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"))
+        events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"), minutes=on_hit.get("minutes"))
+        if on_hit.get("until_dies") and cond in ch.condition_timers:  # (an incubus's curse ends when it dies)
+            ch.condition_timers[cond]["until_dies"] = True
     if cond and cond in ch.conditions and cond in ch.condition_timers:
         ch.condition_timers[cond].setdefault("by", m.id)  # (charmed by a sprite's arrow: you can't attack it)
     if on_hit.get("grapple") and not ch.grappled_by:
@@ -1978,7 +2031,7 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
         events += free_swallowed(state, f"You crawl out of {m.name}.")
     events += end_monster_concentration(state, m)
     for c, t in list(ch.condition_timers.items()):  # (a harpy's song ends with the harpy)
-        if (t.get("lure") or t.get("its_turn")) and t.get("by") == m.id:
+        if (t.get("lure") or t.get("its_turn") or t.get("until_dies")) and t.get("by") == m.id:
             events += actions.set_condition(state, c, False)
     if ch.marked == m.id and ch.concentration in MARKS:
         events.append(info(f"[dim]Your {titled(ch.concentration)} can move to a new target: /cast "

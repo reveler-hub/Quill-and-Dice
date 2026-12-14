@@ -2,6 +2,24 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 15th December 2026
+- ✅ More monsters, stage 9, spellcasters (part 2): 5 more (149 in all).
+  - An oni regenerates 10 HP a turn, turns invisible before it strikes (a bonus action), fires a Nightmare Ray
+    that frightens you, and casts Sleep: you're incapacitated, then out cold if you fail again, and any harm
+    wakes you, so it holds off until you're out cold and then strikes (a critical hit). Elves can't be put to
+    sleep.
+  - A couatl casts Sleep too, bites (poisoned until the end of its next turn) and constricts (grabbed and
+    restrained).
+  - An incubus's Nightmare (a bonus action, Recharge 6) puts you to sleep if you have 20 HP or fewer, or deals
+    4d8 psychic; its Hypnotic Pattern leaves you charmed and incapacitated until you're hurt (it won't break
+    it itself); and its Restless Touch curses you: no benefit from short rests for 24 hours or until it dies.
+  - A lamia's Corrupting Touch charms and poisons you for an hour; a dryad's Entangle holds you in vines until
+    you break free (/escape), and it has Magic Resistance.
+  - Charm Person and Charm Monster are left to the GM (any harm ends them: they're for talking), with
+    Darkness, Gaseous Form, Shapechange and Divine Aid. Fixed on the way: a special's "minutes" was dropped.
+  - Live: DeepSeek V4 Flash's incubus used its Nightmare, then Hypnotic Pattern held the hero; the incubus then
+    broke its own pattern with another Nightmare, which is now fixed.
+
 ## 14th December 2026
 - ✅ Spellcaster fixes (found by the check against the SRD PDF): your Shield stops a night hag's Magic Missile
   (already up, or cast as a reaction when the darts come); a caster that's stunned, paralysed or otherwise

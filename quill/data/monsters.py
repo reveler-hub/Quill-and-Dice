@@ -67,8 +67,14 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      repeat save); "unless": a species it doesn't work on. "bonus" with "teleport": Misty Step, out of reach when
      the hero is in reach. "reaction" with "shield" (+5 AC against a hit, and Magic Missile does nothing) and
      "counterspell" (the hero's levelled spell: a CON save against "dc" or it fizzles, slot kept), sharing "uses".
-     On_hit "its_turn": "end": until the end of its next turn. Trait "magic resistance": Advantage on saves
-     against the hero's spells and magic.
+     On_hit "its_turn": "end": until the end of its next turn. "wakes": the condition ends if the hero is hurt
+     (Sleep, Hypnotic Pattern), and it holds off its attacks until it takes hold. "vines": the hero breaks free
+     of Entangle with /escape. "hp_limit": a Nightmare puts a hero with that many HP or fewer to sleep and
+     hurts anyone else. "holds" on a grapple: a condition while it holds you (a couatl's coils). On_hit
+     "minutes" and "until_dies" (an incubus's curse). "regenerates": HP back at the start of each of its turns.
+     Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
+     talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
+     Trait "magic resistance": Advantage on saves against the hero's spells and magic.
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -1052,6 +1058,61 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Lightning Bolt", "instead": True, "spell": True, "uses": 2, "save": "DEX", "dc": 14,
                       "area": "100-foot line", "damage": "9d6", "type": "lightning", "half": True}],
         "immune": ["poison"], "condition_immune": ["charmed", "poisoned"],
+    },
+    "dryad": {
+        "name": "Dryad", "type": "fey", "ac": 16, "hp": 22, "cr": "1",
+        "abilities": _ab(10, 12, 11, 14, 15, 18),
+        "attacks": [_atk("Vine Lash", 6, "1d8+4", "slashing", reach=10),
+                    _atk("Thorn Burst", 6, "1d6+4", "piercing", True)],
+        "specials": [{"name": "Entangle", "instead": True, "spell": True, "uses": 1, "save": "STR", "dc": 14,
+                      "reach": 90, "condition": "restrained", "vines": True, "concentration": True, "rounds": 10}],
+        "traits": ["magic resistance"],
+    },
+    "couatl": {
+        "name": "Couatl", "type": "celestial", "ac": 19, "hp": 60, "cr": "4", "fly": 90,
+        "abilities": _ab(16, 20, 17, 18, 20, 18), "saves": {"CON": 5, "WIS": 7},
+        "attacks": [_atk("Bite", 7, "1d12+5", "piercing", on_hit={"condition": "poisoned", "its_turn": "end"})],
+        "specials": [{"name": "Sleep", "instead": True, "spell": True, "uses": 1, "save": "WIS", "dc": 15, "reach": 60,
+                      "condition": "incapacitated", "wakes": True, "concentration": True, "unless": "elf",
+                      "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}},
+                     {"name": "Constrict", "instead": True, "save": "STR", "dc": 15, "damage": "1d6+5",
+                      "type": "bludgeoning", "grapple": 13, "holds": "restrained", "max_size": "medium", "reach": 5}],
+        "resist": ["bludgeoning", "piercing", "slashing"], "immune": ["psychic", "radiant"],
+    },
+    "incubus": {
+        "name": "Incubus", "type": "fiend", "ac": 15, "hp": 66, "cr": "4", "fly": 60, "multiattack": 2,
+        "abilities": _ab(8, 17, 13, 15, 12, 20),
+        "attacks": [_atk("Restless Touch", 7, "3d6+5", "psychic",
+                         on_hit={"condition": "restless", "minutes": 1440, "until_dies": True})],
+        "specials": [{"name": "Nightmare", "bonus": True, "recharge": 6, "save": "WIS", "dc": 15, "reach": 60,
+                      "damage": "4d8", "type": "psychic", "hp_limit": 20, "condition": "unconscious",
+                      "minutes": 60, "wakes": True},
+                     {"name": "Hypnotic Pattern", "instead": True, "spell": True, "uses": 1, "save": "WIS",
+                      "dc": 15, "reach": 120, "condition": "charmed", "with": "incapacitated", "wakes": True,
+                      "concentration": True, "rounds": 10}],
+        "resist": ["cold", "fire", "poison", "psychic"],
+    },
+    "lamia": {
+        "name": "Lamia", "size": "large", "type": "fiend", "ac": 13, "hp": 97, "cr": "4", "speed": 40,
+        "multiattack": 2, "abilities": _ab(16, 13, 15, 14, 15, 16),
+        "attacks": [_atk("Claw", 5, "1d8+3", "slashing", extra=[("2d6", "psychic")])],
+        "specials": [{"name": "Corrupting Touch", "replaces": 1, "save": "WIS", "dc": 13, "reach": 5,
+                      "damage": "3d8", "type": "psychic", "condition": "charmed", "with": "poisoned",
+                      "minutes": 60}],
+    },
+    "oni": {
+        "name": "Oni", "size": "large", "type": "fiend", "ac": 17, "hp": 119, "cr": "7", "fly": 30, "hover": True,
+        "multiattack": 2, "abilities": _ab(19, 11, 16, 14, 12, 15),
+        "saves": {"DEX": 3, "CON": 6, "WIS": 4, "CHA": 5},
+        "attacks": [_atk("Claw", 7, "1d12+4", "slashing", extra=[("2d8", "necrotic")], reach=10),
+                    _atk("Nightmare Ray", 5, "2d6+2", "psychic", True,
+                         on_hit={"condition": "frightened", "its_turn": True})],
+        "specials": [{"name": "Sleep", "replaces": 1, "spell": True, "uses": 1, "save": "WIS", "dc": 13, "reach": 60,
+                      "condition": "incapacitated", "wakes": True, "concentration": True, "unless": "elf",
+                      "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}},
+                     {"name": "Invisibility", "bonus": True, "spell": True, "invisible": True,
+                      "concentration": True}],
+        "resist": ["cold"], "regenerates": 10,
     },
 }
 

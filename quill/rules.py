@@ -217,6 +217,8 @@ CONDITIONS: dict[str, dict] = {
     "restrained": {"attack": -1, "attacked": 1, "dex_save": -1, "speed0": True,
                    "desc": "Your speed is 0. Disadvantage on attacks and DEX saves, and attacks against you have "
                            "advantage."},
+    "restless": {"desc": "Cursed: you get nothing from short rests (no hit dice, nothing back), for 24 hours or "
+                         "until the incubus that cursed you dies."},
     "slowed": {"desc": "You can't take reactions, your speed is halved, and on your turn you can take an action or "
                        "a bonus action, not both. (A copper dragon's Slowing Breath.)"},
     "stunned": {"no_actions": True, "attacked": 1, "fail_str_dex": True,

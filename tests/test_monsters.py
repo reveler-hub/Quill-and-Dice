@@ -26,7 +26,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
-                                                 "holds", "its_turn"}, key
+                                                 "holds", "its_turn", "minutes", "until_dies"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             if a.get("bloodied_damage"):
@@ -39,8 +39,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
-            kinds = [2 <= sp.get("recharge", 0) <= 6, bool(sp.get("replaces")), bool(sp.get("instead")),
-                     bool(sp.get("also")), bool(sp.get("bonus")), bool(sp.get("reaction"))]
+            kinds = [2 <= sp.get("recharge", 0) <= 6 and not sp.get("bonus"), bool(sp.get("replaces")),
+                     bool(sp.get("instead")), bool(sp.get("also")), bool(sp.get("bonus")), bool(sp.get("reaction"))]
             assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, as well,
             #                                       a bonus action, or a reaction)
             assert not sp.get("concentration") or sp.get("spell"), key
@@ -796,3 +796,80 @@ def test_a_second_ray_of_sickness_keeps_you_poisoned_longer():
     m.range = "far"
     combat.monster_turn(s, Dice(Scripted([15, 2, 2, 2, 2])), m)  # hit again: still poisoned after this turn
     assert "poisoned" in s.character.conditions
+
+
+
+def test_an_onis_regeneration_and_its_invisibility_before_it_strikes():
+    s, m, _ = _caster("oni", [20] * 30, rng="close")  # (the hero saves against its Sleep: it keeps attacking)
+    m.hp -= 30
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 30)), m))
+    assert "regenerates 10 HP" in text and m.hp == m.hp_max - 20
+    assert "casts Invisibility" in text
+
+
+def test_an_onis_sleep_then_it_holds_off_and_strikes_you_once_youre_out_cold():
+    s, m, text = _caster("oni", [1] * 30, rng="close")  # the WIS save fails
+    ch = s.character
+    assert "casts Sleep" in text and "incapacitated" in ch.conditions and "holds back" in text
+    actions.end_of_turn_conditions(s, Dice(Scripted([1])))  # fails again: out cold
+    assert "unconscious" in ch.conditions and ch.condition_timers["unconscious"].get("concentration")
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 15] + [4] * 20)), m))
+    assert "CRIT" in text and "unconscious" not in ch.conditions  # (the blow wakes you)
+
+
+def test_an_elf_cant_be_put_to_sleep():
+    s, d = game(20, 1)
+    s.character.species = "elf"
+    combat.start_combat(s, d, [{"kind": "couatl"}])
+    assert combat._choose_swap(s, enemy(s), True, instead=True)["name"] == "Constrict"
+
+
+def test_a_couatls_coils_grab_and_restrain_you():
+    s, m, _ = _caster("couatl", [20, 1, 3], rng="close")  # Sleep saved; then Constrict: STR save fails
+    m.used.append("Sleep")
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 3])), m))
+    ch = s.character
+    assert "Constrict" in text and ch.grappled_by["id"] == m.id and "restrained" in ch.conditions
+
+
+def test_an_incubus_nightmare_puts_a_worn_down_hero_to_sleep_and_its_curse_spoils_short_rests():
+    s, m, _ = _caster("incubus", [20] * 40, rng="close")  # (the hero saves against everything)
+    ch = s.character
+    ch.hp = 15
+    next(sp for sp in m.specials if sp["name"] == "Nightmare")["ready"] = True
+    m.used.append("Hypnotic Pattern")
+    text = texts(combat.monster_turn(s, Dice(Scripted([6, 1] + [1] * 20)), m))  # recharged; the save fails
+    assert "Nightmare" in text and "unconscious" in ch.conditions and ch.hp == 15
+    ch.condition_timers.pop("unconscious")
+    ch.conditions.remove("unconscious")
+    ch.hp = 100
+    combat.monster_turn(s, Dice(Scripted([1, 15, 2, 2, 2, 1])), m)  # no recharge; a Restless Touch hits
+    assert "restless" in ch.conditions
+    combat.damage_monster(s, Dice(), m, 100, "radiant")
+    assert "restless" not in ch.conditions
+
+
+def test_a_lamias_corrupting_touch_charms_and_poisons_you_for_an_hour():
+    s, m, text = _caster("lamia", [1] * 30, rng="close")
+    ch = s.character
+    assert "Corrupting Touch" in text and {"charmed", "poisoned"} <= set(ch.conditions)
+    assert combat.condition_source(ch, "charmed") == m.id
+
+
+def test_a_dryads_entangle_holds_you_until_you_break_free():
+    s, _, text = _caster("dryad", [1] * 10)
+    ch = s.character
+    assert "casts Entangle" in text and "restrained" in ch.conditions and ch.grappled_by["name"] == "the vines"
+    _players_turn(s)
+    combat.escape(s, Dice(Scripted([20])))
+    assert "restrained" not in ch.conditions and not ch.grappled_by
+
+
+
+def test_an_incubus_doesnt_break_its_own_hypnotic_pattern_with_a_nightmare():
+    s, m, text = _caster("incubus", [1] * 10, rng="close")  # no Nightmare yet (no recharge); the pattern holds
+    ch = s.character
+    assert "Hypnotic Pattern" in text and "charmed" in ch.conditions
+    next(sp for sp in m.specials if sp["name"] == "Nightmare")["ready"] = True
+    text = texts(combat.monster_turn(s, Dice(Scripted([6] + [1] * 20)), m))
+    assert "Nightmare" not in text and "charmed" in ch.conditions

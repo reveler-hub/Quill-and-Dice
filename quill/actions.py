@@ -756,6 +756,9 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
     end_hiding(state)  # an hour of rest: you're not crouched in the shadows any more
     state.advance(60)
     events += expire_conditions(state)
+    if "restless" in ch.conditions:  # (an incubus's curse)
+        return events + [info("   You rest, but the incubus's curse gives you no ease: nothing comes back.",
+                              "PC is cursed (restless): the short rest restores nothing")]
     for _ in range(spend_dice):
         if ch.hp >= ch.hp_max:
             break
@@ -1248,8 +1251,10 @@ def end_of_turn_conditions(state: GameState, dice: Dice) -> list[Event]:
                 again = {"save": t["save"], "dc": t["dc"]} if w.get("repeat") else {}
                 events += set_condition(state, w["condition"], True, minutes=w.get("minutes"), rounds=w.get("rounds"),
                                         hold=False, **again)
-                if w["condition"] in ch.condition_timers:
-                    ch.condition_timers[w["condition"]].update({k: True for k in ("wakes",) if w.get(k)})
+                if w["condition"] in ch.conditions:  # (a Sleep spell: still the caster's, while it concentrates)
+                    timer = ch.condition_timers.setdefault(w["condition"], {})
+                    timer.update({k: True for k in ("wakes",) if w.get(k)})
+                    timer.update({k: t[k] for k in ("by", "concentration") if t.get(k)})
                 continue
         if t.get("rounds"):
             t["rounds"] -= 1

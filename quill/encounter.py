@@ -45,6 +45,7 @@ class Combatant:
     save_ends: dict[str, list] = field(default_factory=dict)  # condition -> [ability, DC, spell]: repeat the save
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent
     concentrating: str = ""  # the spell it's keeping going (a spirit naga's Hold Person)
+    regen: int = 0  # Regeneration: HP back at the start of each of its turns (an oni: 10)
     ally: bool = False  # a companion fighting on the player's side; the app runs its turns
 
     @property
