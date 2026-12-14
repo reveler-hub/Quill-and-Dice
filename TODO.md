@@ -37,8 +37,8 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
       frightful presence, invisibility, legendary actions and resistances (bosses).
     - Hits that need more than stage 2 gave: curses (lycanthropy, a mummy's rot), draining maximum HP or
       Strength (specters, shadows), armour-eating oozes, creatures that attach (stirges), swarms.
-  - **Next, before many more:** the GM should look monsters up with an action instead of getting the whole
-    list every turn (80 add about 550 tokens a turn now).
+  - The GM's monster list is grouped by Challenge Rating (each CR's XP said once), about 280 tokens for 80
+    monsters; all 330 would be about 1,100. Only if it grows past that, a look-up action instead.
   - Each stage gets its tests and a real playtest fight before the next.
 
 - **New settings and stories (someday).** Adventures with a shape, and later whole new worlds.

@@ -32,7 +32,16 @@ CUSTOM_STATS = {"type": "object", "description": "Stats for a creature not in th
     "cr": {"type": "string"}, "speed": {"type": "integer", "description": "Feet; default 30."},
     "size": {"type": "string", "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"]}}}
 
-MONSTER_LIST = ", ".join(f"{k} (CR {m['cr']}, {rules.CR_XP[m['cr']]} XP)" for k, m in sorted(M.MONSTERS.items()))
+def _monster_list() -> str:
+    """The known monsters grouped by Challenge Rating, each CR's XP said once (it's in every request: short)."""
+    by_cr: dict[str, list[str]] = {}
+    for k, m in M.MONSTERS.items():
+        by_cr.setdefault(m["cr"], []).append(k)
+    order = sorted(by_cr, key=lambda c: rules.CR_XP[c])
+    return "; ".join(f"CR {c} ({rules.CR_XP[c]} XP each): {', '.join(sorted(by_cr[c]))}" for c in order)
+
+
+MONSTER_LIST = _monster_list()
 
 TOOLS: list[dict] = [
     {
@@ -326,8 +335,8 @@ TOOLS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "action": {"type": "string", "enum": ["join", "leave", "heal"]},
             "name": {"type": "string"},
-            "kind": {"type": "string", "description": f"For join: one of {', '.join(sorted(M.MONSTERS))}, or a "
-                                                      "made-up kind together with custom stats."},
+            "kind": {"type": "string", "description": "For join: a known monster (the list in start_combat), or "
+                                                      "a made-up kind together with custom stats."},
             "custom": CUSTOM_STATS,
             "dice": {"type": "string", "description": "For heal: dice to roll, e.g. 2d4+2."},
         }, "required": ["action", "name"]},

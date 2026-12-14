@@ -324,7 +324,7 @@ def test_fights_are_rated_against_the_2024_xp_budget():
     result, _ = gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "gnoll warrior", "count": 3}]})
     assert "Fight difficulty: Moderate (300 XP of enemies" in result
     assert "Fight XP budget" not in s.summary_for_gm()  # only between fights
-    assert "goblin warrior (CR 1/4, 50 XP)" in gm_tools.MONSTER_LIST
+    assert "goblin warrior" in gm_tools.MONSTER_LIST.split("CR 1/4 (50 XP each): ")[1].split(";")[0]
 
 
 def test_claude_code_login_drop_after_a_tool_ran_tells_the_gm_next_turn():

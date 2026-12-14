@@ -50,8 +50,14 @@ def test_a_multiattack_that_names_its_attacks_uses_them_in_order():
     assert text.index("Bite") < text.index("Claw")
 
 
-def test_the_gm_is_offered_the_new_monsters():
-    assert "brown bear (CR 1, 200 XP)" in gm_tools.MONSTER_LIST and "owlbear" in gm_tools.MONSTER_LIST
+def test_the_gm_gets_every_monster_once_grouped_by_challenge_rating():
+    listed = gm_tools.MONSTER_LIST
+    assert listed.startswith("CR 0 (10 XP each): ") and "; CR 1 (200 XP each): " in listed
+    assert all(listed.count(f" {k},") + listed.count(f" {k};") + listed.endswith(f" {k}") >= 1 for k in M.MONSTERS)
+    one = listed.split("; CR 1 (200 XP each): ")[1].split(";")[0]
+    assert "brown bear" in one and "owlbear" not in one  # (an owlbear is CR 3)
+    companion = next(t for t in gm_tools.TOOLS if t["name"] == "companion")
+    assert "brown bear" not in str(companion)  # (not repeated: it points to start_combat's list)
 
 
 def test_an_attack_that_recharges_is_used_once_then_waits():

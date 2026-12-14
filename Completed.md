@@ -3,6 +3,9 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ The GM's monster list is grouped by Challenge Rating with each CR's XP said once, and the companion action
+  no longer repeats it: two-thirds shorter (3,100 characters to 1,100) in every request. Live: DeepSeek V4 Flash
+  still sized a fight from it ("2 dire wolves, 200 XP each = 400 XP, Low").
 - ✅ More monsters, stage 2, effects on a hit: 15 more (80 in all). A hit can now poison until the end of your
   next turn (giant centipede, merrow, a hill giant's thrown trash), grab and hold you fast (a crocodile:
   grappled and restrained), knock you down when the monster rushed in (boar-like charges: elk, warhorse,
