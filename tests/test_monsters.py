@@ -24,7 +24,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert set(m.get("sequence", [])) <= names and len(m.get("sequence", [])) in (0, m.get("multiattack", 1))
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
-                                                 "push", "pull"}, key
+                                                 "push", "pull", "max_size"}, key
             if a.get("charge"):
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
@@ -128,3 +128,18 @@ def test_pushes_and_pulls_change_the_distance():
     assert m.range == "far" and "out of Tough Boss's reach" in text
     _, m, text = _hit_by("merrow", [15, 2, 2, 1], rng="far")  # the Harpoon drags you in
     assert m.range == "close" and "drags you right up to it" in text
+
+
+def test_a_large_hero_is_too_big_for_medium_sized_grabs_and_knockdowns():
+    for kind in ("wolf", "crocodile"):
+        s, d = game(20, 1)
+        ch = s.character
+        ch.shape, ch.effects = "brown bear", ch.effects + ["wild shape"]  # (a druid who has become a brown bear)
+        assert ch.size == "large"
+        combat.start_combat(s, d, [{"kind": kind}])
+        ch.hp = ch.hp_max = 300
+        d.rng.faces = [15, 2]
+        text = texts(combat.monster_turn(s, d, enemy(s)))
+        assert "too big" in text and not {"prone", "grappled", "restrained"} & set(ch.conditions)
+    s, _, _ = _hit_by("wolf", [15, 2])  # (in their own Medium body, the wolf still knocks them down)
+    assert "prone" in s.character.conditions

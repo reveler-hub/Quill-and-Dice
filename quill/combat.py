@@ -1005,6 +1005,12 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     on_hit = atk.get("on_hit", {})
     if ch.hp <= 0:
         return events
+    limit = on_hit.get("max_size")
+    if limit and SIZES.index(ch.size) > SIZES.index(limit):  # ("If the target is a Medium or smaller creature")
+        what = "grab" if on_hit.get("grapple") else "knock down"
+        events.append(info(f"[dim]   You're too big for {m.name}'s {atk['name']} to {what}.[/dim]",
+                           f"PC is too big ({ch.size}) for {m.name}'s {atk['name']} effect"))
+        on_hit = {}
     if charge is not None and "prone" not in ch.conditions:
         events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
         events += actions.set_condition(state, "prone", True)

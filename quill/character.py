@@ -124,6 +124,13 @@ class Character:
         return C.WILD_SHAPES.get(self.form) if self.form else None
 
     @property
+    def size(self) -> str:
+        """How big the hero is now: their species' size, or the beast's while in Wild Shape (a brown bear is
+        Large, so a wolf can't knock it down)."""
+        form = self.form_data
+        return (form or {}).get("size") or O.species(self.species).get("size", "medium")
+
+    @property
     def prof(self) -> int:
         return rules.proficiency_bonus(self.level)
 

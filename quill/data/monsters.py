@@ -19,6 +19,8 @@ Attack fields:
                                                         a save or the condition ("unless": a species it can't affect)
               {"grapple": escape DC, "restrains": True} grabbed, and also restrained while held (a crocodile)
               {"push": True} / {"pull": True}           out of its reach / right up to it
+              "max_size": "medium"                      only on a target that size or smaller (not a druid
+                                                        who has become a brown bear)
   charge    {"extra": dice, "type": damage type} or {}: if it rushed in this turn, the hit knocks you prone
             (and does the extra damage)
   adv_vs_grappled  advantage against a target this monster is grappling
@@ -74,7 +76,7 @@ MONSTERS: dict[str, dict] = {
     "wolf": {
         "name": "Wolf", "type": "beast", "ac": 12, "hp": 11, "cr": "1/4", "speed": 40,
         "abilities": _ab(14, 15, 12, 3, 12, 6),
-        "attacks": [_atk("Bite", 4, "1d6+2", "piercing", on_hit={"condition": "prone"})],
+        "attacks": [_atk("Bite", 4, "1d6+2", "piercing", on_hit={"condition": "prone", "max_size": "medium"})],
         "traits": ["pack tactics"],
     },
     "skeleton": {
@@ -112,7 +114,7 @@ MONSTERS: dict[str, dict] = {
     "bugbear warrior": {
         "name": "Bugbear Warrior", "type": "fey", "ac": 14, "hp": 33, "cr": "1", "prefers": "melee",
         "abilities": _ab(15, 14, 13, 8, 11, 9),
-        "attacks": [_atk("Grab", 4, "2d6+2", "bludgeoning", on_hit={"grapple": 12}),
+        "attacks": [_atk("Grab", 4, "2d6+2", "bludgeoning", on_hit={"grapple": 12, "max_size": "medium"}),
                     _atk("Light Hammer", 4, "3d4+2", "bludgeoning", thrown=True, adv_vs_grappled=True)],
     },
     "giant spider": {
@@ -214,7 +216,7 @@ MONSTERS: dict[str, dict] = {
     "mastiff": {
         "name": "Mastiff", "type": "beast", "ac": 12, "hp": 5, "cr": "1/8", "speed": 40,
         "abilities": _ab(13, 14, 12, 3, 12, 7), "saves": {"WIS": 3},
-        "attacks": [_atk("Bite", 3, "1d6+1", "piercing", on_hit={"condition": "prone"})],
+        "attacks": [_atk("Bite", 3, "1d6+1", "piercing", on_hit={"condition": "prone", "max_size": "medium"})],
     },
     "mule": {
         "name": "Mule", "type": "beast", "ac": 10, "hp": 11, "cr": "1/8", "speed": 40,
@@ -418,7 +420,7 @@ MONSTERS: dict[str, dict] = {
     "giant crab": {
         "name": "Giant Crab", "type": "beast", "ac": 15, "hp": 13, "cr": "1/8",
         "abilities": _ab(13, 13, 11, 1, 9, 3),
-        "attacks": [_atk("Claw", 3, "1d6+1", "bludgeoning", on_hit={"grapple": 11})],
+        "attacks": [_atk("Claw", 3, "1d6+1", "bludgeoning", on_hit={"grapple": 11, "max_size": "medium"})],
     },
     "elk": {
         "name": "Elk", "size": "large", "type": "beast", "ac": 10, "hp": 11, "cr": "1/4", "speed": 50,
@@ -433,7 +435,8 @@ MONSTERS: dict[str, dict] = {
     "crocodile": {
         "name": "Crocodile", "size": "large", "type": "beast", "ac": 12, "hp": 13, "cr": "1/2", "speed": 20,
         "abilities": _ab(15, 10, 13, 2, 10, 5), "saves": {"CON": 3},
-        "attacks": [_atk("Bite", 4, "1d8+2", "piercing", on_hit={"grapple": 12, "restrains": True})],
+        "attacks": [_atk("Bite", 4, "1d8+2", "piercing",
+                         on_hit={"grapple": 12, "restrains": True, "max_size": "medium"})],
     },
     "giant goat": {
         "name": "Giant Goat", "size": "large", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "speed": 40,
@@ -455,7 +458,7 @@ MONSTERS: dict[str, dict] = {
         "name": "Grick", "type": "aberration", "ac": 14, "hp": 54, "cr": "2", "multiattack": 2,
         "abilities": _ab(14, 14, 11, 3, 14, 5),
         "attacks": [_atk("Beak", 4, "2d6+2", "piercing"),
-                    _atk("Tentacles", 4, "1d10+2", "slashing", on_hit={"grapple": 12})],
+                    _atk("Tentacles", 4, "1d10+2", "slashing", on_hit={"grapple": 12, "max_size": "medium"})],
         "sequence": ["Beak", "Tentacles"],
     },
     "merrow": {
