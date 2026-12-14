@@ -578,6 +578,8 @@ def cant_act(state: GameState) -> str | None:
     stuck = [c for c in ch.conditions if rules.CONDITIONS.get(c, {}).get("no_actions")]
     if stuck:
         return f"You can't act right now: you're {', '.join(stuck)}."
+    if "commanded" in ch.conditions:  # (a Command to grovel: this turn is lost)
+        return "You're groveling (Command): this turn is lost. Type /end to move on."
     return None
 
 

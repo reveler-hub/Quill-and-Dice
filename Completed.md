@@ -3,6 +3,21 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 9, spellcasters (part 3): 4 more (153 in all), with spells that linger.
+  - A priest's Spirit Guardians burn you (a WIS save for half, once a turn) whenever you're within 15 feet of
+    it: when it comes close, when you do, and at the end of your turn there. A druid's Moonbeam burns where
+    you stand at the end of each of your turns; move and you step out of it, and the druid has to spend its
+    action moving it back onto you.
+  - A cultist fanatic's Spiritual Weapon strikes as a bonus action every turn while it concentrates, its
+    Command makes you grovel (prone, and your next turn is lost), and it casts Hold Person.
+  - A priest or acolyte heals the most hurt of its side with Healing Word. A druid also has Thunderwave
+    (pushes you away) and Entangle.
+  - A caster doesn't start a spell it has to keep going while it keeps one going (a druid won't drop its
+    Moonbeam for an Entangle), and doesn't start a bonus-action one (an oni's Invisibility, a Spiritual
+    Weapon) while it has an action one to cast first.
+  - Bless, Sanctuary, Dispel Magic and Lesser Restoration are the GM's. Live: DeepSeek V4 Flash's cultist
+    fanatic held the hero with Hold Person, summoned a Spiritual Weapon (turned by the hero's Shield), then
+    Commanded her to grovel and struck while she was down.
 - ✅ Spellcaster fixes, part 2 (found by the check against the SRD PDF): an oni regenerates even on a turn it
   can't act; an incubus's curse ends only when it dies (not when it flees), and a new hit starts its 24 hours
   over; the lamia's touch poisons you even if the charm doesn't take; waking from Sleep or a Nightmare leaves

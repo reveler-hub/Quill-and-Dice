@@ -506,7 +506,8 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
             if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
                 del m.flags[name]
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
-    events = _focus_check(state) + _lured(state) + _keep_rage(state) + actions.end_of_turn_conditions(state, dice)
+    events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state)
+    events += actions.end_of_turn_conditions(state, dice)
     return events + _advance(enc) + _run_until_player(state, dice)
 
 
@@ -608,11 +609,18 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events.append(Event("combat", f"[dim]{m.name} can't get at you inside {gulp.name if gulp else 'it'}.[/dim]",
                                 f"{m.name} can't reach the swallowed PC"))
             return events + _tick(m, state, dice)
+    beam = next((s for s in m.specials if s.get("zone") == "beam" and s["name"] == m.concentrating
+                 and s.get("dodged")), None)
+    if beam and victim is None:  # (you stepped out of its Moonbeam: it spends its action moving it back onto you)
+        beam["dodged"] = False
+        events.append(Event("combat", f"{m.name} moves its {beam['name']} back onto you.",
+                            f"{m.name} moves its {beam['name']} onto the PC (its action)"))
+        return events + _zone(state, dice, m) + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
                     and victim is None and not s.get("bonus")), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
         if _closing(m, stood) == "walk" and not rules.cannot_move(m.conditions):
-            events += _charge(m) + _spirit_guardians(state, dice, m)
+            events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
             near = True
             if not m.active:
                 return events
@@ -626,7 +634,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if not near and m.melee_attack and (m.prefers == "melee" or not _choose_attack(state, m, False)[0]):
         how = _closing(m, stood)
         if how == "walk":  # it moves up and still attacks
-            events += _charge(m) + _spirit_guardians(state, dice, m)
+            events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
             near = charged = True
             if not m.active:
                 return events
@@ -777,6 +785,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue
         if sp.get("sight") and "blinded" in ch.conditions:  # (a Hypnotic Pattern has to be seen)
             continue
+        if sp.get("concentration") and m.concentrating and not sp.get("invisible"):
+            continue  # (it keeps the spell it has going: a druid's Moonbeam, not an Entangle on top)
         if sp.get("spell") and not _limited(sp) and near and m.melee_attack and sp.get("damage"):
             continue  # (an at-will Magic Missile is for when you're out of its claws' reach)
         if sp.get("invisible"):  # (a sprite: invisible again after each attack)
@@ -802,19 +812,85 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return []
     ch = state.character
     for sp in m.specials:
+        if sp.get("weapon") and m.concentrating == sp["name"]:  # (its Spiritual Weapon strikes again)
+            return _spirit_blade(state, dice, m, sp)
         if not sp.get("bonus") or _spent(m, sp) or (sp.get("recharge") and not sp["ready"]):
+            continue
+        if sp.get("weapon"):
+            if not m.concentrating and not _focus_spell_first(state, m):
+                m.used.append(sp["name"])
+                m.concentrating = sp["name"]
+                return [Event("combat", f"[#f7768e]{m.name} casts {sp['name']}:[/] a spectral weapon of force "
+                                        "appears beside you.", f"{m.name} casts {sp['name']} (concentration)")] \
+                    + _spirit_blade(state, dice, m, sp)
+            continue
+        if sp.get("heal"):
+            hurt = sorted((e for e in state.encounter.active_enemies() if e.bloodied), key=lambda e: e.hp)
+            if hurt:
+                return _monster_heal(state, dice, m, sp, hurt[0])
             continue
         if sp.get("teleport"):
             if m.range == "close" and not _holding(state, m):
                 return _misty_step(state, m, sp)
         elif sp.get("invisible"):
-            if "invisible" not in m.conditions and not m.concentrating:  # (it would end its own Sleep)
+            if "invisible" not in m.conditions and not m.concentrating and not _focus_spell_first(state, m):
                 return _use_swap(state, dice, m, sp)
         elif (_reaches(state, m, sp, m.range == "close") and sp.get("condition") not in ch.conditions
               and not _lulled(state, m)):  # (its Nightmare's damage would break its own Hypnotic Pattern)
             sp["ready"] = not sp.get("recharge")
             return _use_swap(state, dice, m, sp)
     return []
+
+
+ZONE_TEXT = {"aura": "Spirits swirl around {m}: they burn anyone who comes within 15 feet or ends their turn "
+                     "there (a WIS save for half). Keep away, or break its focus.",
+             "beam": "A silvery beam of moonlight shines down on you: it burns you at the end of each turn you stay "
+                     "in it (a CON save for half). Move to step out of it."}
+
+
+def _zone(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Its lingering spell burns the hero, once a turn: Spirit Guardians if they're within its 15 feet, a
+    Moonbeam where they stand. A save for half."""
+    ch, enc = state.character, state.encounter
+    sp = next((s for s in m.specials if s.get("zone") and s["name"] == m.concentrating), None)
+    if not sp or not m.active or ch.hp <= 0 or ch.death.dead or (sp["zone"] == "aura" and m.range != "close"):
+        return []
+    stamp = [enc.round, enc.turn]
+    if sp.get("burned") == stamp:  # (only once a turn)
+        return []
+    sp["burned"], sp["dodged"] = stamp, False
+    return _breath(state, dice, m, {**sp, "half": True, "area": ""})
+
+
+def _zones_at_turn_end(state: GameState, dice: Dice) -> list[Event]:
+    """The end of the hero's turn: inside Spirit Guardians or a Moonbeam, it burns. Moving this turn takes them
+    out of a Moonbeam (the caster has to spend its action moving it back onto them)."""
+    enc, events = state.encounter, []
+    for m in enc.active_enemies():
+        sp = next((s for s in m.specials if s.get("zone") == "beam" and s["name"] == m.concentrating), None)
+        if sp and enc.moved:
+            sp["dodged"] = True
+            events.append(info(f"   You step out of {m.name}'s {sp['name']}.", f"PC moves out of {sp['name']}"))
+        else:
+            events += _zone(state, dice, m)
+    return events
+
+
+def _spirit_blade(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """Its Spiritual Weapon (a bonus action): a melee spell attack from the floating weapon."""
+    atk = {"name": sp["name"], "ranged": False, **sp["weapon"]}
+    return _monster_attack(state, dice, m, atk)
+
+
+def _monster_heal(state: GameState, dice: Dice, m: Combatant, sp: dict, who: Combatant) -> list[Event]:
+    """A Healing Word (a bonus action) for the most hurt of its side."""
+    m.used.append(sp["name"])
+    r = dice.roll(sp["heal"])
+    back = min(max(1, r.total), who.hp_max - who.hp)
+    who.hp += back
+    target = "itself" if who is m else who.name
+    return [Event("combat", f"[#f7768e]{m.name} casts {sp['name']}[/] on {target}: {r.detail()}, {back} HP back.",
+                  f"{m.name} casts {sp['name']} on {target}: +{back} HP ({who.hp}/{who.hp_max})")]
 
 
 def _misty_step(state: GameState, m: Combatant, sp: dict) -> list[Event]:
@@ -877,6 +953,21 @@ def _seen(m: Combatant) -> None:
         m.concentrating = ""
 
 
+def _lasting(m: Combatant) -> bool:
+    """Its spell goes on whatever the hero does: its own Invisibility, Spirit Guardians, a Moonbeam, a Spiritual
+    Weapon (not a spell that holds the hero, which ends when they shake it off)."""
+    sp = next((s for s in m.specials if s["name"] == m.concentrating), {})
+    return bool(sp.get("invisible") or sp.get("zone") or sp.get("weapon"))
+
+
+def _focus_spell_first(state: GameState, m: Combatant) -> bool:
+    """It has an action spell to keep going that it would cast now (an oni's Sleep, a cultist's Hold Person):
+    it doesn't start a bonus-action one (Invisibility, a Spiritual Weapon) that it would have to drop."""
+    near = m.range == "close"
+    return any(sp and sp.get("concentration") for sp in (_choose_swap(state, m, near, instead=True),
+                                                         _choose_swap(state, m, near)))
+
+
 def _focus_check(state: GameState) -> list[Event]:
     """A caster that can't act (stunned, paralysed...) loses its focus, and a caster's spell that has ended for
     the hero (a passed save) no longer needs it: keep what the hero is under in step with who's concentrating."""
@@ -889,7 +980,7 @@ def _focus_check(state: GameState) -> list[Event]:
             continue
         if not m.active or rules.cannot_act(m.conditions):
             events += end_monster_concentration(state, m, " (it can't keep its focus)" if m.active else "")
-        elif m.concentrating.lower() != "invisibility" and not any(
+        elif not _lasting(m) and not any(
                 t.get("concentration") and t.get("by") == m.id and c in ch.conditions
                 for c, t in ch.condition_timers.items()):
             m.concentrating = ""  # (the hero shook it off)
@@ -934,6 +1025,10 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
                                f"{m.name} turns invisible (until it attacks)")]
     verb = "casts" if sp.get("spell") else "uses"
     events.append(Event("combat", f"[#f7768e]{m.name} {verb} {sp['name']}![/]", f"{m.name} {verb} {sp['name']}"))
+    if sp.get("zone"):  # (Spirit Guardians around it, a Moonbeam on you: they burn on and on)
+        events.append(info(f"   [dim]{ZONE_TEXT[sp['zone']].format(m=m.name)}[/dim]", f"{m.name}'s {sp['name']}: "
+                           f"{ZONE_TEXT[sp['zone']].format(m=m.name)}"))
+        return events + _zone(state, dice, m)
     if sp.get("half"):  # (an area spell: a Fireball, a Lightning Bolt)
         return events + _breath(state, dice, m, sp)
     if sp.get("auto"):  # (Magic Missile: every dart hits)
@@ -3506,6 +3601,8 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error("It's not your turn.")]
     if ch.hp <= 0 or rules.cannot_act(ch.conditions):
         return [error("You can't move right now.")]
+    if "commanded" in ch.conditions:
+        return [error(actions.cant_act(state))]
     if enc.still:
         return [error("Steady Aim set your speed to 0 for the rest of this turn.")]
     if enc.moves_left <= 0:
@@ -3541,7 +3638,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
             t.range, t.cover = "close", ""  # (round any cover)
             enc.last_target = t.id
             events.append(info(f"🏃 You close in on {t.name}.", f"PC moves into reach of {t.name}"))
-            events += _spirit_guardians(state, dice, t)
+            events += _spirit_guardians(state, dice, t) + _zone(state, dice, t)
     elif to == "far":
         if not enc.close_enemies():  # moving about out of everyone's reach: behind a pillar, along a wall
             events = [info("🏃 You move, still out of every enemy's reach.",

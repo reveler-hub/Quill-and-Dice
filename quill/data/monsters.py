@@ -74,6 +74,14 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      puts a hero with that many HP or fewer to sleep and hurts anyone else. "holds" on a grapple: a condition
      while it holds you (a couatl's coils). On_hit
      "minutes" and "until_dies" (an incubus's curse). "regenerates": HP back at the start of each of its turns.
+     "zone": a spell that lingers while it concentrates: "aura" (Spirit Guardians: it burns the hero within 15
+     feet when it comes close, when they come close, and when they end their turn there) or "beam" (Moonbeam:
+     it burns where the hero stands at the end of each of their turns; moving steps out of it, and the caster
+     spends its action moving it back), a save for half, once a turn. Bonus actions: "weapon" (Spiritual Weapon:
+     a melee spell attack when cast and each later turn, while it concentrates) and "heal" (Healing Word, for
+     the most hurt of its side that's Bloodied). Command makes the hero grovel: prone, and their next turn is
+     lost. A caster doesn't start a new concentration spell while it keeps one going. Bless, Sanctuary, Dispel
+     Magic and Lesser Restoration (a priest's Divine Aid) are the GM's.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1117,13 +1125,54 @@ MONSTERS: dict[str, dict] = {
                       "concentration": True}],
         "resist": ["cold"], "regenerates": 10,
     },
+    "priest acolyte": {
+        "name": "Priest Acolyte", "type": "humanoid", "ac": 13, "hp": 11, "cr": "1/4",
+        "abilities": _ab(14, 10, 12, 10, 14, 11),
+        "attacks": [_atk("Mace", 4, "1d6+2", "bludgeoning", extra=[("1d4", "radiant")]),
+                    _atk("Radiant Flame", 4, "2d6", "radiant", True)],
+        "specials": [{"name": "Healing Word", "bonus": True, "spell": True, "uses": 1, "heal": "2d4+2"}],
+    },
+    "priest": {
+        "name": "Priest", "type": "humanoid", "ac": 13, "hp": 38, "cr": "2", "multiattack": 2,
+        "abilities": _ab(16, 10, 12, 13, 16, 13),
+        "attacks": [_atk("Mace", 5, "1d6+3", "bludgeoning", extra=[("2d4", "radiant")]),
+                    _atk("Radiant Flame", 5, "2d10", "radiant", True)],
+        "specials": [{"name": "Spirit Guardians", "instead": True, "spell": True, "uses": 1, "save": "WIS",
+                      "dc": 13, "zone": "aura", "area": "15-foot emanation", "damage": "3d8", "type": "radiant",
+                      "concentration": True},
+                     {"name": "Healing Word", "bonus": True, "spell": True, "uses": 3, "heal": "2d4+3"}],
+    },
+    "cultist fanatic": {
+        "name": "Cultist Fanatic", "type": "humanoid", "ac": 13, "hp": 44, "cr": "2",
+        "abilities": _ab(11, 14, 12, 10, 14, 13), "saves": {"WIS": 4},
+        "attacks": [_atk("Pact Blade", 4, "1d8+2", "slashing", extra=[("2d6", "necrotic")])],
+        "specials": [{"name": "Hold Person", "instead": True, "spell": True, "uses": 1, "save": "WIS", "dc": 12,
+                      "reach": 60, "condition": "paralyzed", "repeat": True, "concentration": True, "rounds": 10,
+                      "humanoid": True},
+                     {"name": "Command", "instead": True, "spell": True, "uses": 2, "save": "WIS", "dc": 12,
+                      "reach": 60, "condition": "commanded", "with": "prone", "both": True, "rounds": 1},
+                     {"name": "Spiritual Weapon", "bonus": True, "spell": True, "uses": 2, "concentration": True,
+                      "weapon": {"bonus": 4, "damage": "1d8+2", "type": "force"}}],
+    },
+    "druid": {
+        "name": "Druid", "type": "humanoid", "ac": 13, "hp": 44, "cr": "2", "multiattack": 2,
+        "abilities": _ab(10, 12, 13, 12, 16, 11),
+        "attacks": [_atk("Vine Staff", 5, "1d8+3", "bludgeoning", extra=[("1d4", "poison")]),
+                    _atk("Verdant Wisp", 5, "3d6", "radiant", True)],
+        "specials": [{"name": "Moonbeam", "instead": True, "spell": True, "uses": 1, "save": "CON", "dc": 13,
+                      "zone": "beam", "reach": 120, "damage": "2d10", "type": "radiant", "concentration": True},
+                     {"name": "Thunderwave", "instead": True, "spell": True, "uses": 2, "save": "CON", "dc": 13,
+                      "area": "15-foot cube", "damage": "2d8", "type": "thunder", "half": True, "push": True},
+                     {"name": "Entangle", "instead": True, "spell": True, "uses": 2, "save": "STR", "dc": 13,
+                      "reach": 90, "condition": "restrained", "vines": True, "concentration": True, "rounds": 10}],
+    },
 }
 
 # Older names (and the 2014 versions) still work when the GM asks for them.
 ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "bugbear warrior",
            "hobgoblin": "hobgoblin warrior", "gnoll": "gnoll warrior", "rat": "giant rat",
            "spider": "giant spider", "thug": "tough", "tyrannosaurus": "tyrannosaurus rex",
-           "t-rex": "tyrannosaurus rex"}
+           "t-rex": "tyrannosaurus rex", "acolyte": "priest acolyte"}
 
 
 def find(kind: str) -> str | None:
