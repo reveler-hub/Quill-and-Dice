@@ -35,9 +35,10 @@ specials with "damage": an area blast like a breath weapon ("area": "15-foot con
      only when its effect would land. specials with "replaces": n take the place of n of its attacks (a lion's
      Roar, a wight's Life Drain with "drain": max HP lost until a long rest, a dragon's "push" breath, made after
      its attacks), used when they'd do something; "reach" in feet (an "area" sets its own).
-More on a hit: "off_balance" (the hero's next attack this turn has disadvantage), "marked" (the next attack on
-     the hero has advantage, until the monster's next turn), "worse" with "worse_minutes" (a second failed save,
-     at the end of the hero's next turn, turns the condition into this one: a cockatrice's stone). On an attack:
+More on a hit: "off_balance" (the hero's next attack before the end of their next turn has disadvantage),
+     "marked" (the next attack on the hero has advantage, until the monster's next turn), "worse" with
+     "worse_minutes" (a second failed save, at the end of the hero's next turn, turns the condition into this
+     one: a cockatrice's stone). On an attack:
      "bloodied_damage" (its damage against a Bloodied hero), "not_vs_grappled" (a Tail that can't hit the one held
      in its jaws). A "charge" can also have "damage" (in place of the usual), "prone": False, and "then" (another
      attack it makes after the charging hit: an allosaurus pounces, then bites).
@@ -853,7 +854,8 @@ MONSTERS: dict[str, dict] = {
 # Older names (and the 2014 versions) still work when the GM asks for them.
 ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "bugbear warrior",
            "hobgoblin": "hobgoblin warrior", "gnoll": "gnoll warrior", "rat": "giant rat",
-           "spider": "giant spider", "thug": "tough", "tyrannosaurus": "tyrannosaurus rex", "t-rex": "tyrannosaurus rex"}
+           "spider": "giant spider", "thug": "tough", "tyrannosaurus": "tyrannosaurus rex",
+           "t-rex": "tyrannosaurus rex"}
 
 
 def find(kind: str) -> str | None:

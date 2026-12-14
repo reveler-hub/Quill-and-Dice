@@ -116,7 +116,7 @@ class Encounter:
     player_cover: str = ""  # "half" or "three-quarters": where the hero stands, until they move
     reckless: bool = False  # Reckless Attack this turn: Advantage on Strength attacks...
     exposed: bool = False  # ...and attacks against the hero have Advantage until their next turn
-    off_balance: bool = False  # the hero's next attack roll this turn has Disadvantage (an ettin's Morningstar)
+    off_balance: bool = False  # the hero's next attack roll before their next turn ends: Disadvantage (an ettin)
     marked_by: str = ""  # the next attack on the hero has Advantage, until this monster's next turn (a worg's Bite)
     rage_fed: bool = False  # the hero attacked or forced a save this turn, which keeps a Rage going
     spare: bool = False  # /spare: the hero fights to knock foes out; a melee hit that drops one leaves them out cold

@@ -490,7 +490,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         for name, (kind, n) in list(m.flags.items()):
             if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
                 del m.flags[name]
-    enc.off_balance = False  # (an ettin's Morningstar: only until the end of this turn)
+    enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
     events = _keep_rage(state) + actions.end_of_turn_conditions(state, dice)
     return events + _advance(enc) + _run_until_player(state, dice)
 
@@ -672,7 +672,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
 
 
 def _off_balance(state: GameState) -> int:
-    """Disadvantage on the hero's next attack roll this turn (an ettin's Morningstar), used up by that roll."""
+    """Disadvantage on the hero's next attack roll before the end of their next turn (an ettin's Morningstar),
+    used up by that roll."""
     enc = state.encounter
     if enc and enc.off_balance:
         enc.off_balance = False
@@ -1200,8 +1201,10 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events.append(Event("combat", f"   {m.name} drags you right up to it.", f"{m.name} pulls the PC close"))
     if on_hit.get("off_balance") and state.encounter:
         state.encounter.off_balance = True
-        events.append(Event("combat", "   The blow leaves you reeling: your next attack this turn has disadvantage.",
-                            f"{m.name} leaves the PC reeling (their next attack this turn has disadvantage)"))
+        events.append(Event("combat", "   The blow leaves you reeling: your next attack before the end of your "
+                                      "next turn has disadvantage.",
+                            f"{m.name} leaves the PC reeling (their next attack before the end of their next turn "
+                            "has disadvantage)"))
     if on_hit.get("marked") and state.encounter and ch.hp > 0:
         state.encounter.marked_by = m.id
         events.append(Event("combat", "   It leaves you exposed: the next attack against you has advantage.",
