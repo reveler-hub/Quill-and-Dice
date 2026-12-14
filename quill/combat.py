@@ -600,7 +600,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events.append(Event("combat", f"   It turns on {victim.name} instead.", f"{m.name} attacks {victim.name}"))
     was_bloodied = ch.bloodied
     for i in range(max(1, m.multiattack)):
-        atk, adv = _choose_attack(state, m, near, m.sequence[i] if i < len(m.sequence) else "")
+        atk, adv = _choose_attack(state, m, near, m.sequence[i] if i < len(m.sequence) else "", charged)
         if atk and atk.get("recharge"):
             atk["ready"] = False  # (used: it has to recharge)
         if not atk and i:  # (it threw its one rock: nothing else reaches from there)
@@ -908,9 +908,10 @@ def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
     return [Event("combat", f"[#f7768e]{m.name} rushes in to fight you up close![/]", f"{m.name} moves to close range")]
 
 
-def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "") -> tuple[dict | None, int]:
-    """Pick the attack that fits the distance (the one named in its Multiattack, when it fits). Returns (attack,
-    extra advantage)."""
+def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
+                   charging: bool = False) -> tuple[dict | None, int]:
+    """Pick the attack that fits the distance (the one named in its Multiattack, when it fits; one made for a
+    charge when it has just rushed in). Returns (attack, extra advantage)."""
     ch = state.character
     if near:
         usable = [a for a in m.ready_attacks if not a.get("ranged")]
@@ -926,6 +927,9 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "") -
     named = next((a for a in usable if a["name"] == want), None)
     if named:
         return named, adv
+    rush = next((a for a in usable if charging and a.get("charge") is not None and not a.get("ranged")), None)
+    if rush:
+        return rush, adv
     holding = bool(ch.grappled_by and ch.grappled_by.get("id") == m.id)
     if near and not ch.grappled_by:
         grab = next((a for a in usable if a.get("on_hit", {}).get("grapple")), None)

@@ -3,6 +3,9 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ 5 more monsters (111 in all): the ankheg's acid spray and the black and blue dragon wyrmlings' and young
+  black dragon's breath come out in a line, and the Minotaur of Baphomet's Gore recharges and, used when it
+  charges in, knocks you down for extra damage (a monster that has just rushed in now uses its charge attack).
 - ✅ More monsters, stage 4, breath weapons: 7 more (106 in all): green, white and red dragon wyrmlings, young
   white and green dragons, the hell hound and the winter wolf. The breath recharges on a 5 or 6; the hero saves
   for half and is told how much they took; a rogue or monk of level 7+ has Evasion (none on a success, half on a

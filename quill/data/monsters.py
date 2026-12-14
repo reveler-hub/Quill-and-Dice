@@ -691,6 +691,47 @@ MONSTERS: dict[str, dict] = {
                       "area": "30-foot cone", "damage": "12d6", "type": "poison", "half": True}],
         "immune": ["poison"], "condition_immune": ["poisoned"],
     },
+    "ankheg": {
+        "name": "Ankheg", "size": "large", "type": "monstrosity", "ac": 14, "hp": 45, "cr": "2",
+        "abilities": _ab(17, 11, 14, 1, 13, 6),
+        "attacks": [_atk("Bite", 5, "2d6+3", "slashing", extra=[("1d6", "acid")], on_hit={"grapple": 13},
+                         adv_vs_grappled=True)],
+        "specials": [{"name": "Acid Spray", "recharge": 6, "save": "DEX", "dc": 12,
+                      "area": "30-foot line", "damage": "4d6", "type": "acid", "half": True}],
+    },
+    "black dragon wyrmling": {
+        "name": "Black Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 33, "cr": "2", "fly": 60, "multiattack": 2,
+        "abilities": _ab(15, 14, 13, 10, 11, 13), "saves": {"DEX": 4, "WIS": 2},
+        "attacks": [_atk("Rend", 4, "1d6+2", "slashing", extra=[("1d4", "acid")])],
+        "specials": [{"name": "Acid Breath", "recharge": 5, "save": "DEX", "dc": 11,
+                      "area": "15-foot line", "damage": "5d8", "type": "acid", "half": True}],
+        "immune": ["acid"],
+    },
+    "blue dragon wyrmling": {
+        "name": "Blue Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 65, "cr": "3", "fly": 60, "multiattack": 2,
+        "abilities": _ab(17, 10, 15, 12, 11, 15), "saves": {"DEX": 2, "WIS": 2},
+        "attacks": [_atk("Rend", 5, "1d10+3", "slashing", extra=[("1d6", "lightning")])],
+        "specials": [{"name": "Lightning Breath", "recharge": 5, "save": "DEX", "dc": 12,
+                      "area": "30-foot line", "damage": "6d6", "type": "lightning", "half": True}],
+        "immune": ["lightning"],
+    },
+    # A recharging attack: the Minotaur of Baphomet's Gore (charging in, it knocks you down).
+    "minotaur of baphomet": {
+        "name": "Minotaur of Baphomet", "size": "large", "type": "monstrosity", "ac": 14, "hp": 85,
+        "cr": "3", "speed": 40,
+        "abilities": _ab(18, 11, 16, 6, 16, 9),
+        "attacks": [_atk("Abyssal Glaive", 6, "1d12+4", "slashing", extra=[("3d6", "necrotic")]),
+                    _atk("Gore", 6, "4d6+4", "piercing", recharge=5, charge={"extra": "3d6", "type": "piercing"})],
+    },
+    "young black dragon": {
+        "name": "Young Black Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 127, "cr": "7", "speed": 40,
+        "fly": 80, "multiattack": 3,
+        "abilities": _ab(19, 14, 17, 12, 11, 15), "saves": {"DEX": 5, "WIS": 3},
+        "attacks": [_atk("Rend", 7, "2d4+4", "slashing", extra=[("1d6", "acid")])],
+        "specials": [{"name": "Acid Breath", "recharge": 5, "save": "DEX", "dc": 14,
+                      "area": "30-foot line", "damage": "14d6", "type": "acid", "half": True}],
+        "immune": ["acid"],
+    },
 }
 
 # Older names (and the 2014 versions) still work when the GM asks for them.

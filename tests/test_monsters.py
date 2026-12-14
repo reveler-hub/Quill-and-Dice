@@ -21,6 +21,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                 assert kind in DAMAGE_TYPES, (key, kind)
             assert a["type"] in DAMAGE_TYPES, (key, a["type"])
         names = {a["name"] for a in m["attacks"]}
+        assert len(names) == len(m["attacks"]), key  # (each attack once: Multiattack says how many)
         assert set(m.get("sequence", [])) <= names and len(m.get("sequence", [])) in (0, m.get("multiattack", 1))
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
@@ -217,3 +218,17 @@ def test_evasion_takes_none_on_a_success_and_half_on_a_failure():
         d.rng.faces = [6, 6, 6, 6, 6, roll]
         text = texts(combat.monster_turn(s, d, enemy(s)))
         assert "Evasion" in text and s.character.hp == 300 - hurt
+
+
+def test_a_line_breath_reaches_like_a_cone():
+    s, m, text = _hit_by("black dragon wyrmling", [1] * 5 + [1], rng="far")  # a 15-foot line: it comes in first
+    assert m.range == "close" and "Acid Breath (15-foot line)" in text and s.character.hp == 300 - 5
+    s, m, text = _hit_by("blue dragon wyrmling", [1] * 6 + [1], rng="far")  # 30 feet: it breathes from there
+    assert m.range == "far" and s.character.hp == 300 - 6
+
+
+def test_a_recharging_charge_attack_is_used_when_it_rushes_in():
+    s, m, text = _hit_by("minotaur of baphomet", [15] + [3] * 7 + [1], rng="far")  # Gore: 4d6+4 and 3d6, prone
+    assert "Gore" in text and "prone" in s.character.conditions and s.character.hp == 300 - (12 + 4 + 9)
+    assert not next(a for a in m.attacks if a["name"] == "Gore")["ready"]  # (it has to recharge: 5 or 6)
+
