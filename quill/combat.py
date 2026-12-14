@@ -105,7 +105,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         saves=dict(base.get("saves", {})),
         traits=list(base.get("traits", [])),
         specials=[{**s, "ready": True} for s in base.get("specials", [])],
-        sequence=list(base.get("sequence", [])),
+        sequence=list(base.get("sequence", [])), fly=int(base.get("fly", 0)), hover=bool(base.get("hover")),
         condition_immune=list(base.get("condition_immune", [])),
     )
 
@@ -625,7 +625,17 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events += _monster_attack(state, dice, m, m.melee_attack)
             if ch.hp <= 0:
                 break
+    if ("flyby" in m.traits and m.fly and m.range == "close" and m.active and not rules.cannot_move(m.conditions)
+            and not (ch.grappled_by and ch.grappled_by.get("id") == m.id) and "prone" not in m.conditions):
+        m.range = "far"  # Flyby: it swoops back up without an opportunity attack
+        events.append(Event("combat", f"{m.name} swoops back up into the air, out of reach (Flyby).",
+                            f"{m.name} flies back out of reach (Flyby)"))
     return events + _tick(m, state, dice)
+
+
+def hero_flies(ch) -> bool:
+    """The hero can fly (the Fly spell), so a flyer in the air isn't out of their reach."""
+    return ch.concentration == "fly" or "fly" in ch.effects
 
 
 # ── Companions ──────────────────────────────────────────────────────────────
@@ -874,7 +884,7 @@ def _closing(m: Combatant, stood: bool) -> str | None:
     turn), or None (it can't). Slow takes 10 feet off its speed; standing up from prone costs half of it."""
     if rules.cannot_move(m.conditions):
         return None
-    speed = max(0, m.speed - (10 if "slowed" in m.flags else 0))
+    speed = max(0, max(m.speed, m.fly) - (10 if "slowed" in m.flags else 0))  # (a flyer swoops in)
     move = speed - (m.speed // 2 if stood else 0)
     if move >= FAR_GAP:
         return "walk"
@@ -1249,6 +1259,8 @@ def cloud_jaunt(state: GameState, dice: Dice, where: str | None = None) -> list[
             return [t]
         if t.range == "close":
             return [error(f"{t.name} is already within reach.")]
+        if t.aloft and not hero_flies(ch):
+            return [error(f"{t.name} is up in the air: you'd appear beside it and fall.")]
     err = _spend(state, "bonus")
     if err:
         return [error(err)]
@@ -2871,6 +2883,9 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
             return [t]
         if t.range == "close":
             return [error(f"{t.name} is already within reach.")]
+        if t.aloft and not hero_flies(ch):
+            return [error(f"{t.name} is up in the air, out of reach. Use a ranged attack or a spell, or wait for "
+                          "it to swoop down to you.")]
         events = _leave_reach(state, dice)
         if ch.hp > 0:
             t.range, t.cover = "close", ""  # (round any cover)

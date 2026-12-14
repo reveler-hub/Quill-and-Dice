@@ -36,6 +36,8 @@ class Combatant:
     traits: list[str] = field(default_factory=list)  # pack tactics, undead fortitude, rampage...
     specials: list[dict] = field(default_factory=list)  # recharge abilities like a spider's Web
     sequence: list[str] = field(default_factory=list)  # a Multiattack's attacks in order ("one Bite and one Claw")
+    fly: int = 0  # flying speed in feet (0: it can't fly)
+    hover: bool = False  # it stays up even when it can't move
     condition_immune: list[str] = field(default_factory=list)
     person: str = ""  # their name on the People list, if this enemy is someone the player has met
     cover: str = ""  # "half" or "three-quarters": behind something solid, against attacks from out of reach
@@ -43,6 +45,14 @@ class Combatant:
     save_ends: dict[str, list] = field(default_factory=dict)  # condition -> [ability, DC, spell]: repeat the save
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent
     ally: bool = False  # a companion fighting on the player's side; the app runs its turns
+
+    @property
+    def aloft(self) -> bool:
+        """Up in the air, out of reach of anyone on the ground: a flyer that isn't within reach. Knocked prone or
+        unable to move, it falls (unless it hovers)."""
+        from . import rules
+        grounded = not self.hover and ("prone" in self.conditions or rules.cannot_move(self.conditions))
+        return bool(self.fly) and self.range == "far" and not grounded
 
     @property
     def ready_attacks(self) -> list[dict]:

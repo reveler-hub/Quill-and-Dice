@@ -27,6 +27,10 @@ Attack fields:
   recharge  once used, it's back only on a d6 roll of this or more at the start of the monster's turn
 
 sequence: a Multiattack's attacks in order, when it names them ("one Bite attack and one Claw attack").
+fly: flying speed in feet. A flyer that isn't within reach is up in the air: the hero can't walk up to it (only
+     the Fly spell gets them there), and knocked prone or held still it falls, unless it can "hover".
+Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
+its attacks it flies back out of reach without an opportunity attack).
 
 Speed is 30 feet unless a block says otherwise.
 """
@@ -508,6 +512,123 @@ MONSTERS: dict[str, dict] = {
         "speed": 50, "multiattack": 2,
         "abilities": _ab(22, 9, 17, 2, 11, 5),
         "attacks": [_atk("Gore", 9, "2d12+6", "piercing", charge={"extra": "2d8", "type": "piercing"})],
+    },
+    # ── Stage 3: flying. Up in the air (far), a flyer is out of reach of anyone on the ground; it swoops in to bite.
+    "bat": {
+        "name": "Bat", "size": "tiny", "type": "beast", "ac": 12, "hp": 1, "cr": "0", "speed": 5, "fly": 30,
+        "abilities": _ab(2, 15, 8, 2, 12, 4),
+        "attacks": [_atk("Bite", 4, "1", "piercing")],
+    },
+    "eagle": {
+        "name": "Eagle", "size": "small", "type": "beast", "ac": 12, "hp": 4, "cr": "0", "speed": 10, "fly": 60,
+        "abilities": _ab(6, 15, 12, 2, 14, 7),
+        "attacks": [_atk("Talons", 4, "1d4+2", "slashing")],
+    },
+    "hawk": {
+        "name": "Hawk", "size": "tiny", "type": "beast", "ac": 13, "hp": 1, "cr": "0", "speed": 10, "fly": 60,
+        "abilities": _ab(5, 16, 8, 2, 14, 6),
+        "attacks": [_atk("Talons", 5, "1", "slashing")],
+    },
+    "owl": {
+        "name": "Owl", "size": "tiny", "type": "beast", "ac": 11, "hp": 1, "cr": "0", "speed": 5, "fly": 60,
+        "abilities": _ab(3, 13, 8, 2, 12, 7),
+        "attacks": [_atk("Talons", 3, "1", "slashing")],
+        "traits": ["flyby"],
+    },
+    "raven": {
+        "name": "Raven", "size": "tiny", "type": "beast", "ac": 12, "hp": 2, "cr": "0", "speed": 10, "fly": 50,
+        "abilities": _ab(2, 14, 10, 5, 13, 6),
+        "attacks": [_atk("Beak", 4, "1", "piercing")],
+    },
+    "vulture": {
+        "name": "Vulture", "type": "beast", "ac": 10, "hp": 5, "cr": "0", "speed": 10, "fly": 50,
+        "abilities": _ab(7, 10, 13, 2, 12, 4),
+        "attacks": [_atk("Beak", 2, "1d4", "piercing")],
+        "traits": ["pack tactics"],
+    },
+    "flying snake": {
+        "name": "Flying Snake", "size": "tiny", "type": "monstrosity", "ac": 14, "hp": 5, "cr": "1/8", "fly": 60,
+        "abilities": _ab(4, 15, 11, 2, 12, 5),
+        "attacks": [_atk("Bite", 4, "1", "piercing", extra=[("2d4", "poison")])],
+        "traits": ["flyby"],
+    },
+    "animated flying sword": {
+        "name": "Animated Flying Sword", "size": "small", "type": "construct", "ac": 17, "hp": 14, "cr": "1/4",
+        "speed": 5, "fly": 50, "hover": True,
+        "abilities": _ab(12, 15, 11, 1, 5, 1), "saves": {"DEX": 4},
+        "attacks": [_atk("Slash", 4, "1d8+2", "slashing")],
+        "immune": ["poison", "psychic"],
+        "condition_immune": ["charmed", "deafened", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"],
+    },
+    "giant bat": {
+        "name": "Giant Bat", "size": "large", "type": "beast", "ac": 13, "hp": 22, "cr": "1/4", "speed": 10, "fly": 60,
+        "abilities": _ab(15, 16, 11, 2, 12, 6),
+        "attacks": [_atk("Bite", 5, "1d6+3", "piercing")],
+    },
+    "pteranodon": {
+        "name": "Pteranodon", "type": "beast", "ac": 13, "hp": 13, "cr": "1/4", "speed": 10, "fly": 60,
+        "abilities": _ab(12, 15, 10, 2, 9, 5),
+        "attacks": [_atk("Bite", 4, "1d8+2", "piercing")],
+        "traits": ["flyby"],
+    },
+    "giant wasp": {
+        "name": "Giant Wasp", "type": "beast", "ac": 13, "hp": 22, "cr": "1/2", "speed": 10, "fly": 50,
+        "abilities": _ab(10, 14, 10, 1, 10, 3),
+        "attacks": [_atk("Sting", 4, "1d6+2", "piercing", extra=[("2d4", "poison")])],
+        "traits": ["flyby"],
+    },
+    "giant eagle": {
+        "name": "Giant Eagle", "size": "large", "type": "celestial", "ac": 13, "hp": 26, "cr": "1", "speed": 10,
+        "fly": 80, "multiattack": 2,
+        "abilities": _ab(16, 17, 13, 8, 14, 10),
+        "attacks": [_atk("Rend", 5, "1d4+3", "slashing", extra=[("1d6", "radiant")])],
+        "resist": ["necrotic", "radiant"],
+    },
+    "giant vulture": {
+        "name": "Giant Vulture", "size": "large", "type": "monstrosity", "ac": 10, "hp": 25, "cr": "1",
+        "speed": 10, "fly": 60,
+        "abilities": _ab(15, 10, 16, 6, 12, 7),
+        "attacks": [_atk("Gouge", 4, "2d6+2", "piercing", on_hit={"condition": "poisoned", "rounds": 1})],
+        "traits": ["pack tactics"], "resist": ["necrotic"],
+    },
+    "hippogriff": {
+        "name": "Hippogriff", "size": "large", "type": "monstrosity", "ac": 11, "hp": 26, "cr": "1", "speed": 40,
+        "fly": 60, "multiattack": 2,
+        "abilities": _ab(17, 13, 13, 2, 12, 8),
+        "attacks": [_atk("Rend", 5, "1d8+3", "slashing")],
+        "traits": ["flyby"],
+    },
+    "gargoyle": {
+        "name": "Gargoyle", "type": "elemental", "ac": 15, "hp": 67, "cr": "2", "fly": 60, "multiattack": 2,
+        "abilities": _ab(15, 11, 16, 6, 11, 7),
+        "attacks": [_atk("Claw", 4, "2d4+2", "slashing")],
+        "traits": ["flyby"], "immune": ["poison"], "condition_immune": ["exhaustion", "petrified", "poisoned"],
+    },
+    "griffon": {
+        "name": "Griffon", "size": "large", "type": "monstrosity", "ac": 12, "hp": 59, "cr": "2",
+        "fly": 80, "multiattack": 2,
+        "abilities": _ab(18, 15, 16, 2, 13, 8),
+        "attacks": [_atk("Rend", 6, "1d8+4", "piercing", on_hit={"grapple": 14})],
+    },
+    "pegasus": {
+        "name": "Pegasus", "size": "large", "type": "celestial", "ac": 12, "hp": 59, "cr": "2", "speed": 60, "fly": 90,
+        "abilities": _ab(18, 15, 16, 10, 15, 13), "saves": {"DEX": 4, "CON": 5, "WIS": 4, "CHA": 3},
+        "attacks": [_atk("Hooves", 6, "1d6+4", "bludgeoning", extra=[("2d4", "radiant")])],
+    },
+    "manticore": {
+        "name": "Manticore", "size": "large", "type": "monstrosity", "ac": 14, "hp": 68, "cr": "3",
+        "fly": 50, "multiattack": 3,
+        "abilities": _ab(17, 16, 17, 7, 12, 8),
+        "attacks": [_atk("Rend", 5, "1d8+3", "slashing"), _atk("Tail Spike", 5, "1d8+3", "piercing", True)],
+    },
+    "wyvern": {
+        "name": "Wyvern", "size": "large", "type": "dragon", "ac": 14, "hp": 127, "cr": "6",
+        "fly": 80, "multiattack": 2,
+        "abilities": _ab(19, 10, 16, 5, 12, 6),
+        "attacks": [_atk("Bite", 7, "2d8+4", "piercing"),
+                    _atk("Sting", 7, "2d6+4", "piercing", extra=[("7d6", "poison")],
+                         on_hit={"condition": "poisoned", "rounds": 1})],
+        "sequence": ["Bite", "Sting"],
     },
 }
 

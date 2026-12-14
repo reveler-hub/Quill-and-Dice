@@ -3,6 +3,13 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 3, flying: 19 more (99 in all): bats, eagles, hawks, owls, ravens, vultures, a flying
+  snake, a giant wasp, a pteranodon, gargoyles, a hippogriff, a griffon, a pegasus, the manticore, the wyvern and
+  an animated flying sword. A flyer out of reach is up in the air: the hero can't walk up to it (or Cloud's Jaunt
+  beside it) unless they have the Fly spell, so it takes a bow or a spell; it swoops in on its flying speed to
+  bite; knocked prone or held still, it falls (unless it hovers); with Flyby it flies back up after attacking. The
+  GM sees "far, in the air". Live: told a winged beast was diving at the hero, DeepSeek V4 Flash picked the
+  manticore, and when the hero ran at it with a staff, said it was circling sixty feet up and offered spells.
 - ✅ The GM's monster list is grouped by Challenge Rating with each CR's XP said once, and the companion action
   no longer repeats it: two-thirds shorter (3,100 characters to 1,100) in every request. Live: DeepSeek V4 Flash
   still sized a fight from it ("2 dire wolves, 200 XP each = 400 XP, Low").

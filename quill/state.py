@@ -292,7 +292,8 @@ class GameState:
             enc = self.encounter
             def foe(e):
                 cover = [f"{e.cover} cover"] if e.cover and e.range == "far" else []
-                bits = [e.health_word()] + ([e.range] + cover + e.conditions if e.active else [])
+                where = "far, in the air" if e.aloft else e.range
+                bits = [e.health_word()] + ([where] + cover + e.conditions if e.active else [])
                 return f"{e.name} ({', '.join(bits)})"
             foes = "; ".join(foe(e) for e in enc.enemies())
             if enc.is_player_turn:

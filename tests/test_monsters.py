@@ -28,7 +28,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
             if a.get("charge"):
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
-                                            "redirect attack"}, key
+                                            "redirect attack", "flyby"}, key
+        assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         combat.make_monster(key, m["name"], "x")
 
 
@@ -149,3 +150,39 @@ def test_a_large_hero_is_too_big_for_medium_sized_grabs_and_knockdowns():
         assert "too big" in text and not {"prone", "grappled", "restrained"} & set(ch.conditions)
     s, _, _ = _hit_by("wolf", [15, 2])  # (in their own Medium body, the wolf still knocks them down)
     assert "prone" in s.character.conditions
+
+
+# ── Stage 3: flying ──────────────────────────────────────────────────────────
+
+def test_a_flyer_in_the_air_is_out_of_reach_until_it_comes_down():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "giant eagle", "range": "far"}])
+    eagle = enemy(s)
+    assert eagle.aloft and "far, in the air" in s.summary_for_gm()
+    text = texts(combat.move_player(s, d, "close", eagle.name))
+    assert "up in the air, out of reach" in text and eagle.range == "far"
+    eagle.conditions.append("prone")  # (knocked down, it falls: now it can be reached)
+    assert not eagle.aloft
+    eagle.conditions.remove("prone")
+    s.character.concentration = "fly"  # (the Fly spell: the hero goes up after it)
+    assert "You close in" in texts(combat.move_player(s, d, "close", eagle.name)) and eagle.range == "close"
+
+
+def test_a_flyer_swoops_in_on_its_flying_speed():
+    _, m, text = _hit_by("giant bat", [15, 2], rng="far")  # walking speed 10, flying 60
+    assert m.range == "close" and "Bite" in text
+
+
+def test_flyby_swoops_in_attacks_and_flies_back_up():
+    _, m, text = _hit_by("hippogriff", [15, 2, 15, 2], rng="far")
+    assert "Flyby" in text and m.range == "far" and m.aloft
+    _, m, _ = _hit_by("giant eagle", [15, 2, 15, 2], rng="far")  # (no Flyby: it stays to fight)
+    assert m.range == "close"
+
+
+def test_a_hovering_flyer_stays_up_even_when_held():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "animated flying sword", "range": "far"}])
+    sword = enemy(s)
+    sword.conditions.append("restrained")
+    assert sword.aloft
