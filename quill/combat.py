@@ -542,8 +542,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     player_down = ch.hp <= 0 or ch.death.dead
     if not m.attacks or (player_down and not state.encounter.active_allies()):
         return events + _tick(m, state, dice)
-    for sp in m.specials:  # Recharge abilities roll a d6 at the start of the monster's turn
-        if not sp["ready"] and dice.roll("1d6").total >= sp.get("recharge", 6):
+    for sp in m.specials + [a for a in m.attacks if a.get("recharge")]:  # Recharge abilities roll a d6 at the
+        if not sp.get("ready", True) and dice.roll("1d6").total >= sp.get("recharge", 6):  # start of its turn
             sp["ready"] = True
     if "burning" in m.flags:  # it spends its action rolling on the ground to put the fire out
         del m.flags["burning"]
@@ -592,6 +592,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     was_bloodied = ch.bloodied
     for i in range(max(1, m.multiattack)):
         atk, adv = _choose_attack(state, m, near, m.sequence[i] if i < len(m.sequence) else "")
+        if atk and atk.get("recharge"):
+            atk["ready"] = False  # (used: it has to recharge)
+        if not atk and i:  # (it threw its one rock: nothing else reaches from there)
+            break
         if not atk:
             why = " (slowed)" if "slowed" in m.flags else ""
             events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
@@ -810,7 +814,7 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
         if not foes:
             break
         named = next((x for x in a.attacks if i < len(a.sequence) and x["name"] == a.sequence[i]), None)
-        if close and named and not named.get("ranged"):  # (its Multiattack's order: a Bite, then a Claw)
+        if close and named and not named.get("ranged") and named.get("ready", True):  # (its Multiattack's order)
             atk, pool, adv = named, close, 0
         elif close and a.melee_attack:
             atk, pool, adv = a.melee_attack, close, 0
@@ -823,6 +827,8 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
             break
         mark = enc.get(enc.last_target) if enc.last_target else None
         t = mark if mark in pool else min(pool, key=lambda e: e.hp)
+        if atk.get("recharge"):
+            atk["ready"] = False
         events += _ally_attack(state, dice, a, t, atk, adv)
     return events + _tick(a)
 
@@ -887,13 +893,13 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "") -
     extra advantage)."""
     ch = state.character
     if near:
-        usable = [a for a in m.attacks if not a.get("ranged")]
+        usable = [a for a in m.ready_attacks if not a.get("ranged")]
         adv = 0
         if not usable:  # only a bow: shooting with an enemy in reach has disadvantage
-            usable = [a for a in m.attacks if a.get("ranged")]
+            usable = [a for a in m.ready_attacks if a.get("ranged")]
             adv = 0 if rules.cannot_act(ch.conditions) else -1
     else:
-        usable = [a for a in m.attacks if a.get("ranged") or a.get("thrown")]
+        usable = [a for a in m.ready_attacks if a.get("ranged") or a.get("thrown")]
         adv = 0
     if not usable:
         return None, 0

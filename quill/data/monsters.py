@@ -14,6 +14,7 @@ Attack fields:
   adv_extra extra dice of the same type when the attack roll had advantage
   on_hit    {"condition": "prone"} or {"grapple": escape DC}
   adv_vs_grappled  advantage against a target this monster is grappling
+  recharge  once used, it's back only on a d6 roll of this or more at the start of the monster's turn
 
 sequence: a Multiattack's attacks in order, when it names them ("one Bite attack and one Claw attack").
 
@@ -284,7 +285,9 @@ MONSTERS: dict[str, dict] = {
     "ape": {
         "name": "Ape", "type": "beast", "ac": 12, "hp": 19, "cr": "1/2", "multiattack": 2,
         "abilities": _ab(16, 14, 14, 6, 12, 7),
-        "attacks": [_atk("Fist", 5, "1d4+3", "bludgeoning"), _atk("Rock", 5, "2d6+3", "bludgeoning", True)],
+        "attacks": [_atk("Fist", 5, "1d4+3", "bludgeoning"),
+                    _atk("Rock", 5, "2d6+3", "bludgeoning", True, recharge=6)],
+        "sequence": ["Fist", "Fist"],
     },
     "black bear": {
         "name": "Black Bear", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "multiattack": 2,

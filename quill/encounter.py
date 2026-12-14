@@ -45,12 +45,17 @@ class Combatant:
     ally: bool = False  # a companion fighting on the player's side; the app runs its turns
 
     @property
+    def ready_attacks(self) -> list[dict]:
+        """Its attacks, without one that has to recharge first (an ape's Rock)."""
+        return [a for a in self.attacks if a.get("ready", True)]
+
+    @property
     def melee_attack(self) -> dict | None:
-        return next((a for a in self.attacks if not a.get("ranged")), None)
+        return next((a for a in self.ready_attacks if not a.get("ranged")), None)
 
     @property
     def ranged_attack(self) -> dict | None:
-        return next((a for a in self.attacks if a.get("ranged") or a.get("thrown")), None)
+        return next((a for a in self.ready_attacks if a.get("ranged") or a.get("thrown")), None)
 
     def save_bonus(self, ability: str) -> int:
         return self.saves.get(ability, self.mods.get(ability, 0))

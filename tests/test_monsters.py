@@ -47,3 +47,21 @@ def test_a_multiattack_that_names_its_attacks_uses_them_in_order():
 
 def test_the_gm_is_offered_the_new_monsters():
     assert "brown bear (CR 1, 200 XP)" in gm_tools.MONSTER_LIST and "owlbear" in gm_tools.MONSTER_LIST
+
+
+def test_an_attack_that_recharges_is_used_once_then_waits():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "ape", "range": "far"}])
+    ape = enemy(s)
+    s.character.hp = s.character.hp_max = 200
+    d.rng.faces = [15, 3, 3]  # the Rock hits
+    first = texts(combat.monster_turn(s, d, ape))
+    assert first.count("Rock") == 1 and "can't reach" not in first  # (one throw, never two)
+    rock = next(a for a in ape.attacks if a["name"] == "Rock")
+    assert rock["ready"] is False
+    d.rng.faces = [1]  # no recharge (it needs a 6): it comes in to punch instead
+    second = texts(combat.monster_turn(s, d, ape))
+    assert "Rock" not in second and ape.range == "close"
+    d.rng.faces = [6]  # recharged at the start of its turn; up close it punches, so the Rock stays ready
+    combat.monster_turn(s, d, ape)
+    assert rock["ready"] is True
