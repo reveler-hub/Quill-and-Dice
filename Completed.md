@@ -3,6 +3,20 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 9, spellcasters (part 1): 5 more (144 in all), and monsters can cast spells.
+  - A mage casts Fireball (twice a fight) and Cone of Cold, turns invisible, Misty Steps out of your reach, and
+    has 3 uses of Protective Magic between Shield (+5 AC against a hit, and your Magic Missile does nothing) and
+    Counterspell (your spell fizzles on a failed CON save; you keep the slot).
+  - A spirit naga casts Hold Person and Lightning Bolt; a night hag, Phantasmal Killer (half on a save; fail,
+    and you're haunted, hurt again on each failed save) and Magic Missile when you're out of its claws' reach;
+    a green hag vanishes once and fires a Ray of Sickness (poisoned until the end of its next turn); a giant
+    owl.
+  - A caster keeps a spell like Hold Person going by concentrating: hurt it and it makes a CON save to hold on;
+    if it fails, dies or casts another, the spell ends on you. Magic Resistance (a night hag): Advantage on
+    saves against your spells.
+  - Story-only spells (Detect Magic, Disguise Self, Plane Shift) are the GM's. Live: DeepSeek V4 Flash's
+    night hag cast Phantasmal Killer twice, then Magic Missile; it twice made up its own "robed mage" rather
+    than use the CR 6 mage against a level 5 hero.
 - ✅ Weakened now takes 1d4 off all the hero's damage rolls, not just attacks and spells: Hellish Rebuke, a
   dragonborn's breath, Dragon's Breath, Divine Spark, Sear Undead, thrown flasks, Magic Missile darts, Potent
   Cantrip, Spirit Guardians, Searing Smite's burn, Land's Aid, Storm's Thunder and Deflect Attacks (the roll

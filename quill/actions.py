@@ -324,9 +324,12 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                 events += drop_concentration(state)
         if ch.hp > 0 and ch.concentration:
             events += _concentration_check(state, dice, total)
-        if ch.hp > 0 and ch.condition_timers.get("unconscious", {}).get("wakes"):  # (a dragon's Sleep Breath)
-            events.append(info("   The pain jolts you awake.", "PC wakes up (damage)"))
-            events += set_condition(state, "unconscious", False)
+        woken = [c for c, t in ch.condition_timers.items() if t.get("wakes") and c in ch.conditions]
+        if ch.hp > 0 and woken:  # (a dragon's Sleep Breath, a Hypnotic Pattern: damage snaps you out of it)
+            events.append(info("   The pain jolts you awake." if "unconscious" in woken else
+                               "   The pain snaps you out of it.", "PC snaps out of " + ", ".join(woken) + " (damage)"))
+            for c in woken:
+                events += set_condition(state, c, False)
     else:
         ch.death.stable = False
         ch.death.failures += 2 if crit else 1
@@ -1233,6 +1236,12 @@ def end_of_turn_conditions(state: GameState, dice: Dice) -> list[Event]:
             if ok:
                 events += set_condition(state, c, False)
                 continue
+            if t.get("sting"):  # (Phantasmal Killer: each failed save, the psychic damage again)
+                r = dice.roll(t["sting"]["damage"])
+                events.append(Event("roll", f"   🎲 {r.detail()} {t['sting']['type']}", f"{c}: {r.total} damage again"))
+                events += damage_player(state, dice, [(r.total, t["sting"]["type"])])
+                if c not in ch.conditions:
+                    continue
             if t.get("worse"):  # (a second failed save: a cockatrice's stone, a dragon's sleep or paralysis)
                 w = t["worse"]
                 events += set_condition(state, c, False)
@@ -1255,7 +1264,9 @@ def expire_conditions(state: GameState, end_of_combat: bool = False) -> list[Eve
     events: list[Event] = []
     for c, t in list(ch.condition_timers.items()):
         done = (t.get("until") is not None and state.clock >= t["until"]) or \
-               (end_of_combat and (t.get("rounds") or t.get("its_turn")) and t.get("until") is None)
+               (end_of_combat and any(t.get(k) is not None and t.get(k) is not False
+                                      for k in ("rounds", "its_turn", "its_turn_end", "concentration", "wakes"))
+                and t.get("until") is None)
         if done or c not in ch.conditions:
             events += set_condition(state, c, False)
     return events + expire_spells(state) + _wither_goodberries(state)

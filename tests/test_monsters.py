@@ -34,13 +34,17 @@ def test_every_monster_is_complete_and_its_numbers_work():
             if (a.get("charge") or {}).get("extra"):
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
-                                            "redirect attack", "flyby"}, key
+                                            "redirect attack", "flyby", "magic resistance"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
-            assert sp.get("swallow") or sp.get("invisible") or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8), key
+            assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction"))
+                    or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             kinds = [2 <= sp.get("recharge", 0) <= 6, bool(sp.get("replaces")), bool(sp.get("instead")),
-                     bool(sp.get("also"))]
-            assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, or as well)
+                     bool(sp.get("also")), bool(sp.get("bonus")), bool(sp.get("reaction"))]
+            assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, as well,
+            #                                       a bonus action, or a reaction)
+            assert not sp.get("concentration") or sp.get("spell"), key
+            assert not sp.get("sting") or (sp.get("repeat") and sp.get("concentration")), key
             assert not sp.get("worse") or set(sp["worse"]) <= {"condition", "rounds", "minutes", "repeat", "wakes"}
             assert not sp.get("replaces") or sp["replaces"] < m["multiattack"], key
             if sp.get("damage"):
@@ -612,3 +616,122 @@ def test_your_reaction_comes_back_when_slowed_ends_with_your_turn():
     assert s.encounter.reaction_used
     actions.end_of_turn_conditions(s, Dice(Scripted([10] * 5)))  # (the end of your next turn)
     assert "slowed" not in s.character.conditions and not s.encounter.reaction_used
+
+
+
+# ── Stage 9: spellcasters ─────────────────────────────────────────────────────
+
+def _caster(kind, faces, rng="far", species="human"):
+    s, d = game(20, 1)
+    s.character.species = species
+    combat.start_combat(s, d, [{"kind": kind, "range": rng}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    d.rng.faces = list(faces)
+    return s, m, texts(combat.monster_turn(s, d, m))
+
+
+def test_a_mage_casts_fireball_twice_then_cone_of_cold_then_falls_back_on_arcane_bursts():
+    s, m, text = _caster("mage", [6] * 9 + [1])  # 9d6 = 54, the DEX save fails
+    assert "casts Fireball" in text and s.character.hp == 300 - 54
+    combat.monster_turn(s, Dice(Scripted([1] * 20)), m)
+    text = texts(combat.monster_turn(s, Dice(Scripted([8] * 8 + [1])), m))
+    assert "casts Cone of Cold" in text and "64 cold" in text
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 20)), m))
+    assert "Fireball" not in text and "Cone" not in text
+
+
+def test_a_mage_in_your_reach_misty_steps_away():
+    _, m, text = _caster("mage", [1] * 30, rng="close")
+    assert "casts Misty Step" in text and m.range == "far" and m.used.count("Misty Step") == 1
+
+
+def test_a_mages_shield_turns_a_hit_and_counterspell_stops_a_spell():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "mage", "range": "close"}])
+    m = enemy(s)
+    _players_turn(s)
+    s.encounter.action_used = False
+    text = texts(combat.player_attack(s, Dice(Scripted([12, 5, 5])), m.name))  # 12 + 5 = 17 hits AC 15, not 20
+    assert "casts Shield" in text and "MISS" in text and "shield" in m.flags
+    assert m.used.count("Protective Magic") == 1
+
+
+def test_a_mages_counterspell_stops_your_spell_but_you_keep_the_slot():
+    from quill.character import premade
+    from quill.state import GameState
+    s = GameState(premade("wizard"), location="Test")
+    combat.start_combat(s, Dice(Scripted([20, 1])), [{"kind": "mage", "range": "far"}])
+    m = enemy(s)
+    _players_turn(s)
+    ch = s.character
+    spell = next(k for k in ch.spells if k == "magic missile")
+    used = list(ch.slots_used)
+    text = texts(combat.cast_spell(s, Dice(Scripted([1])), spell, [m.name]))  # the CON save fails
+    assert "casts Counterspell" in text and "fizzles" in text and ch.slots_used == used
+    assert s.encounter.action_used and m.used.count("Protective Magic") == 1
+
+
+def test_magic_resistance_gives_advantage_on_saves_against_spells():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "night hag"}])
+    m = enemy(s)
+    ev, _ = combat._monster_save(Dice(Scripted([3, 15])), m, "WIS", 14, magic=True)
+    assert "advantage" in ev.text
+    ev, _ = combat._monster_save(Dice(Scripted([3, 15])), m, "WIS", 14)
+    assert "advantage" not in ev.text
+
+
+def test_a_spirit_nagas_hold_person_lasts_while_it_concentrates_and_hurting_it_can_break_it():
+    s, m, text = _caster("spirit naga", [1])  # the WIS save fails
+    ch = s.character
+    assert "casts Hold Person" in text and "paralyzed" in ch.conditions and m.concentrating == "Hold Person"
+    text = texts(combat.damage_monster(s, Dice(Scripted([1])), m, 30, "fire"))  # DC 15 CON save: 1 + 5 fails
+    assert "loses its focus" in text and "paralyzed" not in ch.conditions and not m.concentrating
+
+
+def test_hold_person_doesnt_work_on_a_druid_in_a_beasts_shape():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "spirit naga", "range": "far"}])
+    s.character.shape = "wolf"
+    s.character.effects.append("wild shape")
+    sp = combat._choose_swap(s, enemy(s), False, instead=True)
+    assert sp["name"] == "Lightning Bolt"
+
+
+def test_a_night_hags_phantasmal_killer_hurts_again_on_each_failed_save():
+    s, _, text = _caster("night hag", [5, 5, 5, 5, 1])  # 4d10 = 20, the WIS save fails
+    ch = s.character
+    assert "casts Phantasmal Killer" in text and "haunted" in ch.conditions and ch.hp == 280
+    actions.end_of_turn_conditions(s, Dice(Scripted([1, 4, 4, 4, 4])))  # fails again: 16 more
+    assert ch.hp == 264 and "haunted" in ch.conditions
+    actions.end_of_turn_conditions(s, Dice(Scripted([20])))
+    assert "haunted" not in ch.conditions
+
+
+def test_a_night_hags_magic_missile_only_from_out_of_reach():
+    s, m, text = _caster("night hag", [1] * 30, rng="far")
+    m.used += ["Phantasmal Killer"] * 2
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 30)), m))
+    assert "casts Magic Missile" in text and "always hits" in text
+    m.range = "close"
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 30)), m))
+    assert "Magic Missile" not in text and "Claw" in text
+
+
+def test_a_green_hags_ray_of_sickness_poisons_you_until_the_end_of_its_next_turn():
+    s, m, text = _caster("green hag", [1] * 20)
+    assert "Invisibility" in text and "invisible" in m.conditions
+    text = texts(combat.monster_turn(s, Dice(Scripted([10, 15, 2, 2, 2, 2])), m))  # with advantage: a hit
+    ch = s.character
+    assert "Ray of Sickness" in text and "poisoned" in ch.conditions and "invisible" not in m.conditions
+    actions.end_of_turn_conditions(s, Dice(Scripted([20] * 5)))  # your turn ends: still poisoned
+    s.encounter.round += 1
+    assert "poisoned" in ch.conditions
+    combat.monster_turn(s, Dice(Scripted([1] * 20)), m)  # the end of its next turn
+    assert "poisoned" not in ch.conditions
+
+
+def test_a_saved_phantasmal_killer_still_does_half_and_ends():
+    s, m, _ = _caster("night hag", [5, 5, 5, 5, 20])  # 4d10 = 20, the WIS save succeeds
+    assert s.character.hp == 290 and "haunted" not in s.character.conditions and not m.concentrating

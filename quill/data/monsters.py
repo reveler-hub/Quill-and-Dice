@@ -58,6 +58,17 @@ More "instead" specials: "invisible" (a sprite casts Invisibility on itself: unt
      not on a druid in a beast's shape). On_hit "its_turn": the condition lasts until the start of its next turn.
      Not modelled: the song breaking when the harpy loses Concentration, or the hero's extra saves when something
      else hurts them.
+Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses" (times a fight; none: at
+     will, and an at-will damage spell only when the hero is out of reach of its claws), "reach" (its range).
+     "half": an area spell, a save for half (and "push" on a failed save); "auto": every dart hits (Magic Missile);
+     "concentration": it keeps the spell going, and the hero's condition ends if it loses its focus (a CON save
+     when it's hurt: DC 10 or half the damage), dies, or casts another; "humanoid": not on a druid in a beast's
+     shape; "half_on_save" and "sting" (Phantasmal Killer: half on a save, and the damage again on each failed
+     repeat save); "unless": a species it doesn't work on. "bonus" with "teleport": Misty Step, out of reach when
+     the hero is in reach. "reaction" with "shield" (+5 AC against a hit, and Magic Missile does nothing) and
+     "counterspell" (the hero's levelled spell: a CON save against "dc" or it fizzles, slot kept), sharing "uses".
+     On_hit "its_turn": "end": until the end of its next turn. Trait "magic resistance": Advantage on saves
+     against the hero's spells and magic.
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -984,6 +995,63 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Slowing Breath", "instead": True, "save": "CON", "dc": 11, "area": "15-foot cone",
                       "condition": "slowed", "rounds": 1}],
         "immune": ["acid"],
+    },
+    # ── Stage 9: spellcasters (their story spells, like Detect Magic, are the GM's) ─────────────────
+    "giant owl": {
+        "name": "Giant Owl", "size": "large", "type": "celestial", "ac": 12, "hp": 19, "cr": "1/4", "speed": 5,
+        "fly": 60, "abilities": _ab(13, 15, 12, 10, 14, 10), "saves": {"WIS": 4},
+        "attacks": [_atk("Talons", 4, "1d10+2", "slashing")],
+        "resist": ["necrotic", "radiant"], "traits": ["flyby"],
+    },
+    "green hag": {
+        "name": "Green Hag", "type": "fey", "ac": 17, "hp": 82, "cr": "3", "multiattack": 2,
+        "abilities": _ab(18, 12, 16, 13, 14, 14),
+        "attacks": [_atk("Claw", 6, "1d8+4", "slashing", extra=[("1d6", "poison")]),
+                    _atk("Ray of Sickness", 4, "4d8", "poison", True,
+                         on_hit={"condition": "poisoned", "its_turn": "end"})],
+        "sequence": ["Claw", "Claw"],
+        # Invisibility is at will; it vanishes once a fight here (or it would spend every other turn on it).
+        "specials": [{"name": "Invisibility", "instead": True, "spell": True, "invisible": True, "uses": 1,
+                      "concentration": True}],
+    },
+    "night hag": {
+        "name": "Night Hag", "type": "fiend", "ac": 17, "hp": 112, "cr": "5", "multiattack": 2,
+        "abilities": _ab(18, 15, 16, 16, 14, 16),
+        "attacks": [_atk("Claw", 7, "2d8+4", "slashing")],
+        "specials": [{"name": "Phantasmal Killer", "instead": True, "spell": True, "uses": 2, "save": "WIS",
+                      "dc": 14, "reach": 120, "damage": "4d10", "type": "psychic", "half_on_save": True,
+                      "condition": "haunted", "repeat": True, "concentration": True,
+                      "sting": {"damage": "4d10", "type": "psychic"}},
+                     {"name": "Magic Missile", "instead": True, "spell": True, "auto": True, "reach": 120,
+                      "damage": "6d4+6", "type": "force"}],
+        "resist": ["cold", "fire"], "condition_immune": ["charmed"], "traits": ["magic resistance"],
+    },
+    "mage": {
+        "name": "Mage", "type": "humanoid", "ac": 15, "hp": 81, "cr": "6", "multiattack": 3,
+        "abilities": _ab(9, 14, 11, 17, 12, 11), "saves": {"INT": 6, "WIS": 4},
+        "attacks": [_atk("Arcane Burst", 6, "3d8+3", "force", thrown=True)],
+        "specials": [{"name": "Fireball", "instead": True, "spell": True, "uses": 2, "save": "DEX", "dc": 14,
+                      "area": "20-foot-radius sphere", "reach": 150, "damage": "9d6", "type": "fire", "half": True},
+                     {"name": "Cone of Cold", "instead": True, "spell": True, "uses": 1, "save": "CON", "dc": 14,
+                      "area": "60-foot cone", "damage": "8d8", "type": "cold", "half": True},
+                     {"name": "Invisibility", "instead": True, "spell": True, "invisible": True, "uses": 2,
+                      "concentration": True},
+                     {"name": "Misty Step", "bonus": True, "spell": True, "teleport": True, "uses": 3},
+                     {"name": "Protective Magic", "reaction": True, "spell": True, "shield": True,
+                      "counterspell": True, "uses": 3, "dc": 14}],
+    },
+    "spirit naga": {
+        "name": "Spirit Naga", "size": "large", "type": "fiend", "ac": 17, "hp": 135, "cr": "8", "speed": 40,
+        "multiattack": 3, "abilities": _ab(18, 17, 14, 16, 15, 16),
+        "saves": {"DEX": 6, "CON": 5, "WIS": 5, "CHA": 6},
+        "attacks": [_atk("Bite", 7, "1d6+4", "piercing", extra=[("4d6", "poison")]),
+                    _atk("Necrotic Ray", 6, "6d6", "necrotic", True)],
+        "specials": [{"name": "Hold Person", "instead": True, "spell": True, "uses": 2, "save": "WIS", "dc": 14,
+                      "reach": 60, "condition": "paralyzed", "repeat": True, "concentration": True,
+                      "humanoid": True},
+                     {"name": "Lightning Bolt", "instead": True, "spell": True, "uses": 2, "save": "DEX", "dc": 14,
+                      "area": "100-foot line", "damage": "9d6", "type": "lightning", "half": True}],
+        "immune": ["poison"], "condition_immune": ["charmed", "poisoned"],
     },
 }
 
