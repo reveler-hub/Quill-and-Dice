@@ -608,7 +608,7 @@ MONSTERS: dict[str, dict] = {
         "name": "Griffon", "size": "large", "type": "monstrosity", "ac": 12, "hp": 59, "cr": "2",
         "fly": 80, "multiattack": 2,
         "abilities": _ab(18, 15, 16, 2, 13, 8),
-        "attacks": [_atk("Rend", 6, "1d8+4", "piercing", on_hit={"grapple": 14})],
+        "attacks": [_atk("Rend", 6, "1d8+4", "piercing", on_hit={"grapple": 14, "max_size": "medium"})],
     },
     "pegasus": {
         "name": "Pegasus", "size": "large", "type": "celestial", "ac": 12, "hp": 59, "cr": "2", "speed": 60, "fly": 90,
