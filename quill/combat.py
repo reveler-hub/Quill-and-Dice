@@ -549,7 +549,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         if not m.active:
             return events + _check_end(state)
     if "seared" in m.flags:  # Searing Smite: it burns, then tries to put the flames out
-        r = dice.roll(f"{m.flags['seared'][1]}d6")
+        r = dice.roll(_hurt(state, f"{m.flags['seared'][1]}d6"))
         events.append(Event("roll", f"🔥 {m.name} burns (Searing Smite) · {r.detail()}", f"{m.name} burns"))
         events += damage_monster(state, dice, m, {"fire": r.total})
         if not m.active:
@@ -1492,7 +1492,7 @@ def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> l
         enc.slot_spell_cast = enc.slot_spell_cast or enc.is_player_turn
     sp = S.SPELLS[key]
     dc = ch.species_spell_stats()[0] if key in ch.species_spells else ch.spell_dc
-    dmg = dice.roll(_scaled(sp, ch.level, max(0, slot - 1)))
+    dmg = dice.roll(_hurt(state, _scaled(sp, ch.level, max(0, slot - 1))))
     ev, ok = _monster_save(dice, m, "DEX", dc, cover=True)
     return [Event("info", f"   🔥 [#bb9af7]Hellish Rebuke![/] Flames engulf {m.name}.", f"PC casts Hellish Rebuke "
                                                                                        f"at {m.name}"),
@@ -1513,7 +1513,7 @@ def _storms_thunder(state: GameState, dice: Dice, m: Combatant, taken: int) -> l
         return []
     ch.spend_use("giant ancestry")
     enc.reaction_used = True
-    r = dice.roll("1d8")
+    r = dice.roll(_hurt(state, "1d8"))
     return [Event("roll", f"   ⚡ Storm's Thunder → {m.name} · {r.detail()} thunder", "PC uses Storm's Thunder")] + \
         damage_monster(state, dice, m, {"thunder": r.total})
 
@@ -1799,6 +1799,11 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
 def _str_test(ch, ab: str) -> int:
     """Disadvantage on a Strength roll while weakened (a gold dragon's Weakening Breath)."""
     return rules.condition_effect(ch.conditions, "str_test") if ab == "STR" else 0
+
+
+def _hurt(state: GameState, expr: str) -> str:
+    """The hero's damage dice, 1d4 less while weakened (shown in the roll: '3d6 [..] - 1d4 [..]')."""
+    return f"{expr}-1d4" if "weakened" in state.character.conditions else expr
 
 
 def _weaken(state: GameState, dice: Dice, totals: dict[str, int]) -> str:
@@ -2822,7 +2827,7 @@ def _deflect_attacks(state: GameState, dice: Dice, m: Combatant, atk: dict, deal
     events += [Event("combat", f"   🖐 You send the {atk['name'].lower()} back at {m.name} (1 Focus Point)",
                      f"PC spends a Focus Point to send {m.name}'s {atk['name'].lower()} back at it (DEX save)"), ev]
     if not ok:
-        back = dice.roll(f"2d{ch.ma_die}{signed(ch.mod('DEX'))}")
+        back = dice.roll(_hurt(state, f"2d{ch.ma_die}{signed(ch.mod('DEX'))}"))
         events.append(Event("roll", f"   🖐 You send it back · {back.detail()} {atk['type']}"))
         events += damage_monster(state, dice, m, {atk["type"]: max(0, back.total)})
     return events
@@ -2992,7 +2997,7 @@ def lands_aid(state: GameState, dice: Dice, targets: list[str] | None = None, he
         return [error(err)]
     ch.spend_use("wild shape")
     n = 2 + (ch.level >= 10) + (ch.level >= 14)
-    dmg = dice.roll(f"{n}d6")
+    dmg = dice.roll(_hurt(state, f"{n}d6"))
     events = [Event("info", f"🌸 [b]Land's Aid[/b] [dim](CON save DC {ch.spell_dc})[/dim]",
                     f"PC uses Land's Aid on {', '.join(t.name for t in chosen)}"),
               Event("roll", f"   🎲 Necrotic · {dmg.detail()}")]
@@ -3548,7 +3553,7 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     dtype = ch.species_data["ancestries"].get(ch.lineage or "", "fire")
     n = 1 + (ch.level >= 5) + (ch.level >= 11) + (ch.level >= 17)
     dc = 8 + ch.mod("CON") + ch.prof
-    r = dice.roll(f"{n}d10")
+    r = dice.roll(_hurt(state, f"{n}d10"))
     shape = "a 30-foot line" if far else "a 15-foot cone"
     events = [Event("roll", f"🐉 [b]Breath Weapon[/b] ({dtype}, {shape}) · {r.detail()} "
                             f"[dim](DEX save DC {dc})[/dim]", f"PC breathes {dtype} in {shape}")]
@@ -3581,7 +3586,7 @@ def _dragons_breath(state: GameState, dice: Dice, targets: list[str] | None = No
     dtype = ch.affinity or "fire"
     n = 3 + max(0, (ch.concentration_slot or 2) - 2)
     dc = ch.spell_dc
-    r = dice.roll(f"{n}d6")
+    r = dice.roll(_hurt(state, f"{n}d6"))
     events = [Event("roll", f"🐉 [b]Dragon's Breath[/b] ({dtype}, a 15-foot cone) · {r.detail()} "
                             f"[dim](DEX save DC {dc})[/dim]", f"PC exhales Dragon's Breath: {dtype} in a 15-foot cone")]
     for t in chosen:
@@ -3640,7 +3645,7 @@ def _channel_divinity(state: GameState, dice: Dice, power: str, target: str | No
                       f"PC uses Divine Spark to heal {ally.name}")] + heal_ally(state, ally, max(0, r.total))
     if power == "spark harm":
         n = 1 + (ch.level >= 7) + (ch.level >= 13) + (ch.level >= 18)
-        r = dice.roll(f"{n}d8{signed(ch.mod('WIS'))}")
+        r = dice.roll(_hurt(state, f"{n}d8{signed(ch.mod('WIS'))}"))
         ev, ok = _monster_save(dice, t, "CON", ch.spell_dc)
         dmg = r.total // 2 if ok else r.total
         return [Event("roll", f"✨ [b]Divine Spark[/b] → {t.name} · {r.detail()} radiant", "PC uses Divine Spark"), ev] + \
@@ -3665,7 +3670,7 @@ def _channel_divinity(state: GameState, dice: Dice, power: str, target: str | No
         u.flags["turned"] = ["until", 0]
         events.append(Event("combat", f"   {u.name} cowers and turns to flee.", f"{u.name} is turned"))
         if sear:
-            r = dice.roll(f"{sear}d8")
+            r = dice.roll(_hurt(state, f"{sear}d8"))
             events.append(Event("roll", f"   ☀ Sear Undead · {r.detail()}"))
             hp = u.hp
             events += damage_monster(state, dice, u, {"radiant": r.total})
@@ -3753,7 +3758,7 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
                                f"{t.name} is covered in oil")]
     if data.get("only") and t.ctype not in data["only"]:
         return events + [Event("combat", f"   It splashes over {t.name} harmlessly.", f"{item.name} has no effect")]
-    r = dice.roll(data["damage"])
+    r = dice.roll(_hurt(state, data["damage"]))
     events.append(Event("roll", f"   🎲 {r.detail()} {data['type']}"))
     events += damage_monster(state, dice, t, {data["type"]: r.total})
     if data.get("burning") and t.active:
@@ -3883,7 +3888,8 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
         elif resolve == "contest":
             mine, notes = d20_test(state, dice, ch.skill_parts(skill),
                                    rules.combine(rules.condition_effect(ch.conditions, "check"),
-                                                 ch.armor_penalty(rules.SKILLS[skill])),
+                                                 ch.armor_penalty(rules.SKILLS[skill]),
+                                                 _str_test(ch, rules.SKILLS[skill])),
                                    bless=False)
             theirs = dice.roll(f"1d20{signed(max(t.mods.get('STR', 0), t.mods.get('DEX', 0)))}")
             success = mine.total > theirs.total
@@ -4225,7 +4231,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 if not alive:
                     break
                 t = alive[0]
-            r = dice.roll(sp["damage"])
+            r = dice.roll(_hurt(state, sp["damage"]))
             n, note = _empower(dice, r, sp.get("empower", 0), sp.get("pay"))
             sp["empower"] = sp.get("empower", 0) - n
             events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}{note}"))
@@ -4421,7 +4427,7 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
             events.append(Event("combat", f"   ✨ {t.name} glows: the next attack against it has advantage.",
                                 f"{t.name} lit up by Guiding Bolt"))
     elif potent:
-        d = dice.roll(expr)
+        d = dice.roll(_hurt(state, expr))
         events.append(Event("roll", f"   🎲 Potent Cantrip: half damage on a miss · {d.detail()}"))
         events += damage_monster(state, dice, t, {sp["type"]: d.total // 2})
     return events
@@ -4545,7 +4551,7 @@ def _spirit_guardians(state: GameState, dice: Dice, m: Combatant) -> list[Event]
         return []
     m.flags["guarded"] = ["turn", now]
     sp = S.SPELLS["spirit guardians"]
-    dmg = dice.roll(_scaled(sp, ch.level, max(0, ch.concentration_slot - sp["level"])))
+    dmg = dice.roll(_hurt(state, _scaled(sp, ch.level, max(0, ch.concentration_slot - sp["level"]))))
     ev, ok = _monster_save(dice, m, "WIS", ch.spell_dc)
     amount = dmg.total // 2 if ok else dmg.total
     return [Event("combat", f"   👻 The guardian spirits strike {m.name}."), ev,

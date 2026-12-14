@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ Weakened now takes 1d4 off all the hero's damage rolls, not just attacks and spells: Hellish Rebuke, a
+  dragonborn's breath, Dragon's Breath, Divine Spark, Sear Undead, thrown flasks, Magic Missile darts, Potent
+  Cantrip, Spirit Guardians, Searing Smite's burn, Land's Aid, Storm's Thunder and Deflect Attacks (the roll
+  shows "- 1d4"). A stunt's Athletics contest has its disadvantage too. And when slowed ends with your turn,
+  your reaction comes straight back (it stayed blocked a round too long). Found by the check against the SRD PDF.
 - ✅ Gold and copper dragon wyrmlings (139 monsters). The gold's Weakening Breath (STR save) leaves you weakened:
   disadvantage on Strength checks, saves and attacks, and 1d4 off your damage rolls, with a save at the end of
   each of your turns (a minute at most). The copper's Slowing Breath (CON save) leaves you slowed until the end

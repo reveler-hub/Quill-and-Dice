@@ -594,3 +594,21 @@ def test_a_copper_wyrmlings_slowing_breath_takes_your_reaction_and_your_bonus_ac
     combat._begin_player_turn(s)
     assert enc.reaction_used and actions.spend(s, "action") is None
     assert "not both" in actions.spend(s, "bonus")
+
+
+def test_weakened_takes_1d4_off_a_thrown_vial_of_acid_too():
+    s, m, _ = _wyrmling_turn("gold dragon wyrmling", [1, 1, 1])
+    assert "weakened" in s.character.conditions
+    _players_turn(s)
+    s.encounter.action_used = False
+    s.character.add_item("vial of acid")
+    hp = m.hp
+    text = texts(combat.throw_item(s, Dice(Scripted([1, 4, 4, 3])), "vial of acid", m.name))
+    assert "- 1d4 [3]" in text and hp - m.hp == 5
+
+
+def test_your_reaction_comes_back_when_slowed_ends_with_your_turn():
+    s, _, _ = _wyrmling_turn("copper dragon wyrmling", [1, 1, 1])
+    assert s.encounter.reaction_used
+    actions.end_of_turn_conditions(s, Dice(Scripted([10] * 5)))  # (the end of your next turn)
+    assert "slowed" not in s.character.conditions and not s.encounter.reaction_used

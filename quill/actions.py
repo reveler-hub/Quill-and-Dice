@@ -1212,6 +1212,8 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                 ch.conditions.remove(also)
             if c == "grappled" or not also:
                 ch.grappled_by = None
+        if c == "slowed" and state.encounter:  # (it ends with your turn: your reaction is back)
+            state.encounter.reaction_used = False
         return [Event("info", f"[#9ece6a]You are no longer {c}.[/]", f"PC no longer {c}")]
     return []
 
