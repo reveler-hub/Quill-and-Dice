@@ -307,6 +307,7 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                                               "on your feet with 1 HP.[/]", "PC drops to 1 HP instead (Relentless Endurance)"))
             else:
                 ch.death.reset()
+                ch.condition_timers.pop("unconscious", None)  # (asleep, then down: no waking up from this)
                 for c in ("unconscious", "prone"):
                     if c not in ch.conditions:
                         ch.conditions.append(c)
@@ -319,6 +320,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                 events += drop_concentration(state)
         if ch.hp > 0 and ch.concentration:
             events += _concentration_check(state, dice, total)
+        if ch.hp > 0 and ch.condition_timers.get("unconscious", {}).get("wakes"):  # (a dragon's Sleep Breath)
+            events.append(info("   The pain jolts you awake.", "PC wakes up (damage)"))
+            events += set_condition(state, "unconscious", False)
     else:
         ch.death.stable = False
         ch.death.failures += 2 if crit else 1
@@ -1188,7 +1192,10 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
         if rules.cannot_act([c]) and ch.concentration:
             events += drop_concentration(state)  # Incapacitated ends Concentration
         return events
-    ch.condition_timers.pop(c, None)
+    linked = (ch.condition_timers.pop(c, None) or {}).get("with")  # (a chuul's poison: paralysed while it lasts)
+    if linked and linked in ch.conditions:
+        ch.conditions.remove(linked)
+        ch.condition_timers.pop(linked, None)
     if c in ch.conditions:
         ch.conditions.remove(c)
         if c in ("grappled", "restrained") and ch.grappled_by:
@@ -1216,9 +1223,14 @@ def end_of_turn_conditions(state: GameState, dice: Dice) -> list[Event]:
             if ok:
                 events += set_condition(state, c, False)
                 continue
-            if t.get("worse"):  # (a cockatrice's bite: a second failed save turns restrained to stone)
+            if t.get("worse"):  # (a second failed save: a cockatrice's stone, a dragon's sleep or paralysis)
+                w = t["worse"]
                 events += set_condition(state, c, False)
-                events += set_condition(state, t["worse"], True, minutes=t.get("worse_minutes"))
+                again = {"save": t["save"], "dc": t["dc"]} if w.get("repeat") else {}
+                events += set_condition(state, w["condition"], True, minutes=w.get("minutes"), rounds=w.get("rounds"),
+                                        hold=False, **again)
+                if w["condition"] in ch.condition_timers:
+                    ch.condition_timers[w["condition"]].update({k: True for k in ("wakes",) if w.get(k)})
                 continue
         if t.get("rounds"):
             t["rounds"] -= 1

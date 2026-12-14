@@ -570,7 +570,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     charged = False  # it rushed in this turn: a boar's Gore or a rhino's knocks you down
 
     victim = _pick_victim(state, dice, m)  # None: the player
-    special = next((s for s in m.specials if s["ready"] and not s.get("replaces") and not ch.grappled_by
+    special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
                     and victim is None), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
         if _closing(m, stood) == "walk" and not rules.cannot_move(m.conditions):
@@ -611,6 +611,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     count, plan, swap = max(1, m.multiattack), list(m.sequence), None
     if victim is None:
         instead = _instead_attack(state, m, near)
+        move = None if instead else _choose_swap(state, m, near, instead=True)
+        if move:  # (a constrictor snake's squeeze, a wyrmling's sleep breath: its whole action)
+            return events + _use_swap(state, dice, m, move) + _tick(m, state, dice)
         if instead:  # (a ghoul's paralysing Claw, in place of its two Bites)
             count, plan = 1, [instead["name"]]
         else:
@@ -663,6 +666,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 break
     if swap and m.active and ch.hp > 0 and m.range == "close":
         events += _use_swap(state, dice, m, swap)
+    for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
+        if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
+                and _reaches(state, m, move, m.range == "close")):
+            events += _use_swap(state, dice, m, move)
     if ("flyby" in m.traits and m.fly and m.range == "close" and m.active and not rules.cannot_move(m.conditions)
             and not (ch.grappled_by and ch.grappled_by.get("id") == m.id) and "prone" not in m.conditions):
         m.range = "far"  # Flyby: it swoops back up without an opportunity attack
@@ -700,20 +707,30 @@ def _instead_attack(state: GameState, m: Combatant, near: bool) -> dict | None:
     return None
 
 
-def _choose_swap(state: GameState, m: Combatant, near: bool) -> dict | None:
-    """A move that replaces some of its Multiattack's attacks (a lion's Roar, a wight's Life Drain), when it
-    reaches and would do something: no Roar at someone already frightened."""
+def _reaches(state: GameState, m: Combatant, sp: dict, near: bool) -> bool:
+    """The move can be used on the hero now: in range, the right size, holding them if it has to be."""
+    ch = state.character
+    limit = sp.get("max_size")
+    return ((near or (sp.get("reach") or _area_feet(sp)) >= FAR_GAP)
+            and not (limit and SIZES.index(ch.size) > SIZES.index(limit))
+            and (not sp.get("needs_grappled") or _holding(state, m)))
+
+
+def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = False) -> dict | None:
+    """A move that replaces some of its Multiattack's attacks (a lion's Roar, a wight's Life Drain), or with
+    instead its whole action (a snake's Constrict), when it reaches and would do something: no Roar at someone
+    already frightened, no squeeze on someone already held, a shove only to get away when it's Bloodied."""
     ch = state.character
     for sp in m.specials:
-        if not sp.get("replaces") or not sp.get("ready", True):
-            continue
-        if (sp.get("reach") or _area_feet(sp)) < FAR_GAP and not near:
+        if not (sp.get("instead") if instead else sp.get("replaces")) or not _reaches(state, m, sp, near):
             continue
         if sp.get("push"):
-            if near and not ch.grappled_by:
+            if near and not ch.grappled_by and (not instead or (m.bloodied and "prone" not in ch.conditions)):
                 return sp
             continue
-        if sp.get("condition") in ch.conditions:
+        if sp.get("grapple") and ch.grappled_by:
+            continue
+        if any(c in ch.conditions for c in (sp.get("condition"), (sp.get("worse") or {}).get("condition")) if c):
             continue
         return sp
     return None
@@ -732,7 +749,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     bad = [f"{rolled.total} {sp['type']} damage"] if rolled else []
     bad += ["your max HP drops by as much"] if sp.get("drain") else []
     bad += ["you're pushed out of its reach"] if sp.get("push") else []
-    bad += [f"you're {cond}{lasts}"] if cond else []
+    bad += ["you're grabbed"] if sp.get("grapple") and not ch.grappled_by else []
+    bad += [f"you're {cond}{lasts}" + (f" (and {sp['with']})" if sp.get("with") else "")] if cond else []
     ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
                                   why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
     events += ev
@@ -747,10 +765,24 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         m.range = "far"
         events.append(Event("combat", f"   The blast hurls you back, out of {m.name}'s reach.",
                             f"{m.name} pushes the PC out of reach"))
+    if sp.get("grapple") and not ch.grappled_by and ch.hp > 0:
+        ch.grappled_by = {"id": m.id, "dc": sp["grapple"], "name": m.name}
+        events += actions.set_condition(state, "grappled", True)
+        events[-1].text += f" [dim](escape DC {sp['grapple']}: /escape)[/dim]"
     if cond and cond not in ch.conditions and not ch.death.dead:
-        events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"))
-        if cond in ch.conditions and cond in ch.condition_timers:
-            ch.condition_timers[cond]["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
+        again = {"save": sp["save"], "dc": sp["dc"]} if sp.get("repeat") or sp.get("worse") else {}
+        events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"), hold=False, **again)
+        timer = ch.condition_timers.get(cond) if cond in ch.conditions else None
+        if timer is not None:
+            timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
+            timer.update({k: sp[k] for k in ("worse", "with") if sp.get(k)})
+            if sp.get("worse"):
+                events[-1].text += (f" [dim](Save again at the end of your next turn: fail, and you're "
+                                    f"{sp['worse']['condition']}.)[/dim]")
+        if sp.get("with") and cond in ch.conditions:
+            events += actions.set_condition(state, sp["with"], True, hold=False)
+            if sp["with"] in ch.conditions:
+                events[-1].text += f" [dim](For as long as you're {cond}.)[/dim]"
     return events
 
 
@@ -1178,9 +1210,9 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             if not ok and cond not in ch.conditions and on_hit.get("worse"):  # (turning to stone: save again)
                 events += actions.set_condition(state, cond, True, save=on_hit["save"], dc=on_hit["dc"], hold=False)
                 if cond in ch.condition_timers:
-                    ch.condition_timers[cond].update(worse=on_hit["worse"], worse_minutes=on_hit.get("worse_minutes"))
+                    ch.condition_timers[cond]["worse"] = on_hit["worse"]
                     events[-1].text += (f" [dim](Save again at the end of your next turn: fail, and you're "
-                                        f"{on_hit['worse']}.)[/dim]")
+                                        f"{on_hit['worse']['condition']}.)[/dim]")
             elif not ok and cond not in ch.conditions:
                 events += actions.set_condition(state, cond, True, rounds=rounds)
     elif cond and cond not in ch.conditions:

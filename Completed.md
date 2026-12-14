@@ -3,6 +3,13 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 7, special actions: 7 more (132 in all). A constrictor snake squeezes and grabs you (then
+  bites while it holds you); a giant constrictor snake bites and constricts every turn; a chuul grabs you with a
+  pincer, then its tentacles poison you, and you're paralysed for as long as the poison lasts (a CON save at the
+  end of each of your turns); a brass dragon wyrmling's Sleep Breath makes you incapacitated, and a second
+  failed save puts you to sleep until something hurts you; a silver wyrmling's breath paralyses on a second
+  failure; a bronze wyrmling shoves you away with its breath when it's Bloodied; and the jackal. Live: DeepSeek
+  V4 Flash picked the chuul itself, which grabbed and paralysed the hero.
 - ✅ More monsters, stage 6, more effects on a hit: 9 more (125 in all). An ettin's Morningstar leaves you reeling
   (your next attack this turn has disadvantage); a worg's bite leaves you exposed (the next attack on you has
   advantage); a giant crocodile's or tyrannosaurus's Tail can't hit the one held in its jaws; an allosaurus

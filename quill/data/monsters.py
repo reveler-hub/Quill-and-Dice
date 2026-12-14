@@ -36,12 +36,17 @@ specials with "damage": an area blast like a breath weapon ("area": "15-foot con
      Roar, a wight's Life Drain with "drain": max HP lost until a long rest, a dragon's "push" breath, made after
      its attacks), used when they'd do something; "reach" in feet (an "area" sets its own).
 More on a hit: "off_balance" (the hero's next attack before the end of their next turn has disadvantage),
-     "marked" (the next attack on the hero has advantage, until the monster's next turn), "worse" with
-     "worse_minutes" (a second failed save, at the end of the hero's next turn, turns the condition into this
-     one: a cockatrice's stone). On an attack:
+     "marked" (the next attack on the hero has advantage, until the monster's next turn), "worse" (see below:
+     a cockatrice's stone). On an attack:
      "bloodied_damage" (its damage against a Bloodied hero), "not_vs_grappled" (a Tail that can't hit the one held
      in its jaws). A "charge" can also have "damage" (in place of the usual), "prone": False, and "then" (another
      attack it makes after the charging hit: an allosaurus pounces, then bites).
+specials with "instead": its whole action in place of its attacks; with "also": used every turn after its
+     attacks. Either can have "grapple" (escape DC: it grabs on a failed save), "max_size", "needs_grappled" (only
+     on the one it holds), "repeat" (the hero saves again at the end of each turn), "with" (a second condition
+     that lasts as long as the first: a chuul's poison paralyses), and "worse" ({"condition", "rounds" or
+     "minutes", "repeat", "wakes"}: what a second failed save at the end of the hero's next turn turns it into;
+     "wakes": damage ends it, like sleep). The cockatrice's on-hit "worse" works the same way.
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -805,7 +810,7 @@ MONSTERS: dict[str, dict] = {
         "fly": 40,
         "abilities": _ab(6, 12, 12, 2, 13, 5),
         "attacks": [_atk("Petrifying Bite", 3, "1d4+1", "piercing", on_hit={
-            "save": "CON", "dc": 11, "condition": "restrained", "worse": "petrified", "worse_minutes": 1440})],
+            "save": "CON", "dc": 11, "condition": "restrained", "worse": {"condition": "petrified", "minutes": 1440}})],
         "condition_immune": ["petrified"],
     },
     "worg": {
@@ -848,6 +853,67 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Bite", 10, "4d12+7", "piercing", on_hit={"grapple": 17, "restrains": True}),
                     _atk("Tail", 10, "4d8+7", "bludgeoning", on_hit={"condition": "prone"}, not_vs_grappled=True)],
         "sequence": ["Bite", "Tail"],
+    },
+    # ── Stage 7: special actions. specials with "instead" are its whole action (used when they'd do something:
+    # a squeeze on someone not yet held, a breath on someone not yet under it, a shove to get away when Bloodied);
+    # "also" ones it uses every turn after its attacks ("...and uses Constrict").
+    "jackal": {
+        "name": "Jackal", "size": "small", "type": "beast", "ac": 12, "hp": 3, "cr": "0", "speed": 40,
+        "abilities": _ab(8, 15, 11, 3, 12, 6),
+        "attacks": [_atk("Bite", 1, "1d4-1", "piercing")],
+    },
+    "constrictor snake": {
+        "name": "Constrictor Snake", "size": "large", "type": "beast", "ac": 13, "hp": 13, "cr": "1/4",
+        "abilities": _ab(15, 14, 12, 1, 10, 3),
+        "attacks": [_atk("Bite", 4, "1d8+2", "piercing")],
+        "specials": [{"name": "Constrict", "instead": True, "save": "STR", "dc": 12, "damage": "3d4",
+                      "type": "bludgeoning", "grapple": 12, "max_size": "medium", "reach": 5}],
+    },
+    "brass dragon wyrmling": {
+        "name": "Brass Dragon Wyrmling", "type": "dragon", "ac": 15, "hp": 22, "cr": "1", "fly": 60,
+        "abilities": _ab(15, 10, 13, 10, 11, 13), "saves": {"DEX": 2, "WIS": 2},
+        "attacks": [_atk("Rend", 4, "1d10+2", "slashing")],
+        "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 11,
+                      "area": "20-foot line", "damage": "4d6", "type": "fire", "half": True},
+                     {"name": "Sleep Breath", "instead": True, "save": "CON", "dc": 11, "area": "15-foot cone",
+                      "condition": "incapacitated",
+                      "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}}],
+        "immune": ["fire"],
+    },
+    "bronze dragon wyrmling": {
+        "name": "Bronze Dragon Wyrmling", "type": "dragon", "ac": 15, "hp": 39, "cr": "2", "fly": 60, "multiattack": 2,
+        "abilities": _ab(17, 10, 15, 12, 11, 15), "saves": {"DEX": 2, "WIS": 2},
+        "attacks": [_atk("Rend", 5, "1d10+3", "slashing")],
+        "specials": [{"name": "Lightning Breath", "recharge": 5, "save": "DEX", "dc": 12,
+                      "area": "40-foot line", "damage": "3d10", "type": "lightning", "half": True},
+                     {"name": "Repulsion Breath", "instead": True, "save": "STR", "dc": 12, "area": "30-foot cone",
+                      "push": True, "condition": "prone"}],
+        "immune": ["lightning"],
+    },
+    "giant constrictor snake": {
+        "name": "Giant Constrictor Snake", "size": "huge", "type": "beast", "ac": 12, "hp": 60, "cr": "2",
+        "abilities": _ab(19, 14, 12, 1, 10, 3),
+        "attacks": [_atk("Bite", 6, "2d6+4", "piercing")],
+        "specials": [{"name": "Constrict", "also": True, "save": "STR", "dc": 14, "damage": "2d8+4",
+                      "type": "bludgeoning", "grapple": 14, "reach": 10}],
+    },
+    "silver dragon wyrmling": {
+        "name": "Silver Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 45, "cr": "2", "fly": 60, "multiattack": 2,
+        "abilities": _ab(19, 10, 17, 12, 11, 15), "saves": {"DEX": 2, "WIS": 2},
+        "attacks": [_atk("Rend", 6, "1d10+4", "piercing")],
+        "specials": [{"name": "Cold Breath", "recharge": 5, "save": "CON", "dc": 13,
+                      "area": "15-foot cone", "damage": "4d8", "type": "cold", "half": True},
+                     {"name": "Paralyzing Breath", "instead": True, "save": "CON", "dc": 13, "area": "15-foot cone",
+                      "condition": "incapacitated", "worse": {"condition": "paralyzed", "rounds": 10, "repeat": True}}],
+        "immune": ["cold"],
+    },
+    "chuul": {
+        "name": "Chuul", "size": "large", "type": "aberration", "ac": 16, "hp": 76, "cr": "4", "multiattack": 2,
+        "abilities": _ab(19, 10, 16, 5, 11, 5),
+        "attacks": [_atk("Pincer", 6, "1d10+4", "bludgeoning", on_hit={"grapple": 14})],
+        "specials": [{"name": "Paralyzing Tentacles", "also": True, "needs_grappled": True, "save": "CON", "dc": 13,
+                      "condition": "poisoned", "with": "paralyzed", "repeat": True, "rounds": 10, "reach": 10}],
+        "immune": ["poison"], "condition_immune": ["poisoned"],
     },
 }
 

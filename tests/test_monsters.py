@@ -25,8 +25,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert set(m.get("sequence", [])) <= names and len(m.get("sequence", [])) in (0, m.get("multiattack", 1))
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
-                                                 "push", "pull", "max_size", "off_balance", "marked", "worse",
-                                                 "worse_minutes"}, key
+                                                 "push", "pull", "max_size", "off_balance", "marked", "worse"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             if a.get("bloodied_damage"):
@@ -38,7 +37,10 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
             assert sp["save"] in rules.ABILITIES and sp["dc"] >= 8, key
-            assert (2 <= sp.get("recharge", 0) <= 6) != bool(sp.get("replaces")), key  # (one or the other)
+            kinds = [2 <= sp.get("recharge", 0) <= 6, bool(sp.get("replaces")), bool(sp.get("instead")),
+                     bool(sp.get("also"))]
+            assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, or as well)
+            assert not sp.get("worse") or set(sp["worse"]) <= {"condition", "rounds", "minutes", "repeat", "wakes"}
             assert not sp.get("replaces") or sp["replaces"] < m["multiattack"], key
             if sp.get("damage"):
                 parse(sp["damage"])
@@ -383,3 +385,77 @@ def test_a_cockatrice_bite_restrains_then_turns_you_to_stone():
     _players_turn(s)
     combat.end_turn(s, Dice(Scripted([20] + [1] * 10)))  # (the second save succeeds: free)
     assert "restrained" not in s.character.conditions and "petrified" not in s.character.conditions
+
+
+# ── Stage 7: special actions ─────────────────────────────────────────────────
+
+def test_a_constrictor_snake_squeezes_and_grabs_then_bites_the_one_it_holds():
+    s, m, text = _hit_by("constrictor snake", [2, 2, 2, 1], species="human")  # 3d4 = 6, the STR save fails
+    ch = s.character
+    assert "uses Constrict" in text and "· Bite ·" not in text and ch.grappled_by["id"] == m.id and ch.hp == 294
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 3])), m))  # (already held: it bites)
+    assert "· Bite ·" in text and "uses Constrict" not in text
+
+
+def test_a_giant_constrictor_snake_bites_and_constricts_every_turn():
+    s, m, text = _hit_by("giant constrictor snake", [15, 2, 2, 1, 1, 1], species="human")
+    assert text.index("· Bite ·") < text.index("uses Constrict") and s.character.grappled_by["id"] == m.id
+
+
+def test_a_chuul_grabs_then_its_tentacles_paralyse_while_the_poison_lasts():
+    s, _, text = _hit_by("chuul", [15, 1, 1, 1, 1], species="human")  # a Pincer grabs, the second misses, CON fails
+    ch = s.character
+    assert "Paralyzing Tentacles" in text and {"poisoned", "paralyzed"} <= set(ch.conditions)
+    assert "For as long as you're poisoned" in text
+    actions.end_of_turn_conditions(s, Dice(Scripted([20])))  # (the save at the end of your turn succeeds)
+    assert "poisoned" not in ch.conditions and "paralyzed" not in ch.conditions
+    _, _, text = _hit_by("chuul", [1, 1, 1, 1], species="human")  # (nobody held: no tentacles)
+    assert "Paralyzing Tentacles" not in text
+
+
+def test_a_brass_wyrmlings_sleep_breath_and_waking_up():
+    s, d = game(20, 1)
+    s.character.species = "human"
+    combat.start_combat(s, d, [{"kind": "brass dragon wyrmling"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.specials[0]["ready"] = False  # (its Fire Breath is spent)
+    d.rng.faces = [1, 1]  # no recharge; the CON save fails
+    text = texts(combat.monster_turn(s, d, m))
+    ch = s.character
+    assert "Sleep Breath" in text and "incapacitated" in ch.conditions
+    _players_turn(s)
+    combat.end_turn(s, Dice(Scripted([1] * 30)))  # the second save fails: asleep (and its Rend misses)
+    assert "unconscious" in ch.conditions and ch.condition_timers["unconscious"]["wakes"]
+    combat.monster_turn(s, Dice(Scripted([1, 15, 15, 5, 5])), m)  # (asleep: it just bites, and that wakes you)
+    assert "unconscious" not in ch.conditions and ch.hp < 300
+
+
+def test_a_silver_wyrmlings_breath_paralyses_on_a_second_failure():
+    s, d = game(20, 1)
+    s.character.species = "human"
+    combat.start_combat(s, d, [{"kind": "silver dragon wyrmling"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.specials[0]["ready"] = False
+    d.rng.faces = [1, 1]
+    combat.monster_turn(s, d, m)
+    _players_turn(s)
+    combat.end_turn(s, Dice(Scripted([1] * 30)))
+    t = s.character.condition_timers.get("paralyzed", {})
+    assert "paralyzed" in s.character.conditions and t.get("save") == "CON" and t.get("rounds")
+
+
+def test_a_bronze_wyrmling_only_shoves_you_away_when_bloodied():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "bronze dragon wyrmling"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.specials[0]["ready"] = False
+    d.rng.faces = [1, 15, 1, 15, 1]
+    assert "Repulsion" not in texts(combat.monster_turn(s, d, m))  # (two Rends)
+    m.hp = 10
+    m.range = "close"
+    d.rng.faces = [1, 1]  # no recharge; the STR save fails
+    text = texts(combat.monster_turn(s, d, m))
+    assert "Repulsion Breath" in text and m.range == "far" and "prone" in s.character.conditions
