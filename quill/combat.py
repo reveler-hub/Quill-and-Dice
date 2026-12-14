@@ -1533,6 +1533,10 @@ def find_ally(state: GameState, query: str | None) -> Combatant | Companion | No
 
 
 def heal_ally(state: GameState, ally: Combatant | Companion, amount: int) -> list[Event]:
+    traits = (ally.traits if isinstance(ally, Combatant)
+              else M.MONSTERS.get(M.find(ally.kind) or "", {}).get("traits", []))
+    if "swarm" in traits:
+        return [info(f"[dim]{ally.name} is a swarm: it can't regain HP.[/dim]", f"{ally.name} can't be healed (swarm)")]
     before = ally.hp
     ally.hp = min(ally.hp_max, ally.hp + max(0, amount))
     events = [Event("info", f"[#9ece6a]💚 {ally.name} regains {ally.hp - before} HP[/] ({ally.hp}/{ally.hp_max}).",
@@ -1656,7 +1660,8 @@ def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: 
         return events
     totals: dict[str, int] = {}
     details = []
-    for expr, kind in [(atk["damage"], atk["type"])] + [tuple(x) for x in atk.get("extra", [])]:
+    base = (atk.get("weak_damage") if a.bloodied else None) or atk["damage"]  # (a Bloodied swarm bites less)
+    for expr, kind in [(base, atk["type"])] + [tuple(x) for x in atk.get("extra", [])]:
         rr = dice.roll(expr, crit=crit)
         totals[kind] = totals.get(kind, 0) + max(0, rr.total)
         details.append(f"{rr.detail()} {kind}")
@@ -3834,9 +3839,14 @@ def unarmed_strike(state: GameState, dice: Dice, t: Combatant, option: str) -> l
         if _add_condition(t, "grappled"):
             events.append(Event("combat", f"   [#e0af68]You grab {t.name}! It's grappled and can't move away.[/]",
                                 f"{t.name} is grappled by the PC (escape DC {dc})"))
+        else:
+            events.append(Event("combat", f"   {t.name} can't be grabbed: there's nothing to get hold of.",
+                                f"{t.name} is immune to being grappled"))
     elif option == "shove":
         if _add_condition(t, "prone"):
             events.append(Event("combat", f"   [#e0af68]{t.name} is knocked prone.[/]", f"{t.name} is prone"))
+        else:
+            events.append(Event("combat", f"   {t.name} can't be knocked down.", f"{t.name} is immune to prone"))
     else:
         t.range = "far"
         events.append(Event("combat", f"   {t.name} stumbles back out of your reach.", f"{t.name} pushed away"))
@@ -4325,10 +4335,13 @@ def _channel_divinity(state: GameState, dice: Dice, power: str, target: str | No
         events.append(ev)
         if ok:
             continue
-        _add_condition(u, "frightened", 10)
-        _add_condition(u, "incapacitated", 10)
-        u.flags["turned"] = ["until", 0]
-        events.append(Event("combat", f"   {u.name} cowers and turns to flee.", f"{u.name} is turned"))
+        scared = _add_condition(u, "frightened", 10)
+        if _add_condition(u, "incapacitated", 10) or scared:
+            u.flags["turned"] = ["until", 0]
+            events.append(Event("combat", f"   {u.name} cowers and turns to flee.", f"{u.name} is turned"))
+        else:  # (crawling claws can't be frightened or stopped)
+            events.append(Event("combat", f"   {u.name} fails, but it can't be turned: it knows no fear.",
+                                f"{u.name} is immune to being turned"))
         if sear:
             r = dice.roll(_hurt(state, f"{sear}d8"))
             events.append(Event("roll", f"   ☀ Sear Undead · {r.detail()}"))

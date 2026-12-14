@@ -1297,3 +1297,17 @@ def test_a_raven_swarms_cacophony_deafens_and_rattles_you_until_its_next_turn():
     assert rules.condition_effect(ch.conditions, "attack") == -1
     combat.monster_turn(s, Dice(Scripted([1] * 10)), m)  # (the start of its next turn)
     assert "deafened" not in ch.conditions and "rattled" not in ch.conditions
+
+
+def test_crawling_claws_cant_be_turned_and_a_swarm_cant_be_grabbed():
+    from quill.character import premade
+    from quill.state import GameState
+    s = GameState(premade("cleric"), location="Test")
+    d = Dice(Scripted([20, 1]))
+    combat.start_combat(s, d, [{"kind": "crawling claws"}])
+    m = enemy(s)
+    text = texts(combat.channel_divinity(s, Dice(Scripted([1, 1])), "turn undead"))
+    assert "can't be turned" in text and "turned" not in m.flags
+    s.encounter.action_used = False
+    text = texts(combat.unarmed_strike(s, Dice(Scripted([1, 1, 1])), m, "grapple"))
+    assert "can't be grabbed" in text

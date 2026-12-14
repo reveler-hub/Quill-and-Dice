@@ -3,6 +3,9 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ Swarm fixes (found by the check against the SRD PDF): Turn Undead on crawling claws says they can't be
+  turned (they know no fear) instead of claiming they flee; grabbing or shoving a swarm says it can't be
+  done; and a companion that's a swarm can't be healed and bites less once Bloodied, like any swarm.
 - ✅ More monsters, stage 12, swarms: 7 of them (171 in all): bats, rats, ravens, insects, piranhas, venomous
   snakes and crawling claws (the GM can also say "rat swarm", "bat swarm" and so on).
   - A swarm resists weapon blows (bludgeoning, piercing and slashing: half damage), can't be grabbed, knocked
