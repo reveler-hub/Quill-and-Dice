@@ -120,6 +120,17 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      seahorse (no attack), a lemure's return in the Nine Hells. A stirge latches on to the hero only (on a
      companion it just bites), and /escape breaks a grapple before it pulls off a stirge. A charge can have
      "max_size" (a boar's: only a Medium or smaller target).
+     "death_burst" (a mephit, a magmin: it explodes when it dies, a save for half if the hero is beside it);
+     "blurred form" trait (attacks on it have Disadvantage unless it's Incapacitated); "steam" on a breath (water
+     doesn't dampen it); "its_turn": "end" on a special (until the end of its next turn); "afar" (used only when
+     the hero is out of reach: a satyr's Mockery); on_hit "burning" (the hero catches fire: 1d4 fire at the start
+     of each of their turns, until they drop and roll with /escape, or the fight ends); the "regrows" trait (a
+     troll: acid or fire stops its Regeneration for a turn, and at 0 HP it isn't dead: it rises on its turn
+     unless burned first, and acid or fire on it then finishes it); on_hit "disease" (a death dog: poisoned with
+     no end, a CON save at each long rest to shake it off, and while sick the max HP lost doesn't come back;
+     bitten and failing again, max HP drops by that roll). Left to the GM: a steam mephit's breath slowing,
+     a dust mephit's Sleep on more than one, an ice mephit's Fog Cloud, a magmin's light, a satyr's Mockery
+     target needing to hear it, a troll limb turning into a troll.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1406,6 +1417,70 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Bite", 4, "1d4+2", "piercing")],
         "specials": [{"name": "Sting", "instead": True, "save": "CON", "dc": 12, "reach": 5, "damage": "2d4",
                       "type": "poison", "condition": "poisoned", "minutes": 60, "by5": {"with": "unconscious"}}],
+    },
+    "steam mephit": {
+        "name": "Steam Mephit", "size": "small", "type": "elemental", "ac": 10, "hp": 17, "cr": "1/4", "fly": 30,
+        "abilities": _ab(5, 11, 10, 11, 10, 12), "immune": ["fire", "poison"],
+        "condition_immune": ["exhaustion", "poisoned"], "traits": ["blurred form"],
+        "death_burst": {"save": "DEX", "dc": 10, "damage": "2d4", "type": "fire", "area": "5-foot emanation"},
+        "attacks": [_atk("Claw", 2, "1d4", "slashing", extra=[["1d4", "fire"]])],
+        "specials": [{"name": "Steam Breath", "recharge": 6, "save": "CON", "dc": 10, "area": "15-foot cone",
+                      "damage": "2d4", "type": "fire", "half": True, "steam": True}],
+    },
+    "dust mephit": {
+        "name": "Dust Mephit", "size": "small", "type": "elemental", "ac": 12, "hp": 17, "cr": "1/2", "fly": 30,
+        "abilities": _ab(5, 14, 10, 9, 11, 10), "vulnerable": ["fire"], "immune": ["poison"],
+        "condition_immune": ["exhaustion", "poisoned"],
+        "death_burst": {"save": "DEX", "dc": 10, "damage": "2d4", "type": "bludgeoning", "area": "5-foot emanation"},
+        "attacks": [_atk("Claw", 4, "1d4+2", "slashing")],
+        "specials": [{"name": "Blinding Breath", "instead": True, "recharge": 6, "save": "DEX", "dc": 10,
+                      "area": "15-foot cone", "condition": "blinded", "its_turn": "end"},
+                     {"name": "Sleep", "instead": True, "spell": True, "uses": 1, "save": "WIS", "dc": 10, "reach": 60,
+                      "condition": "incapacitated", "wakes": True, "concentration": True, "unless": "elf",
+                      "worse": {"condition": "unconscious", "rounds": 9, "wakes": True}}],
+    },
+    "ice mephit": {
+        "name": "Ice Mephit", "size": "small", "type": "elemental", "ac": 11, "hp": 21, "cr": "1/2", "fly": 30,
+        "abilities": _ab(7, 13, 10, 9, 11, 12), "vulnerable": ["fire"], "immune": ["cold", "poison"],
+        "condition_immune": ["exhaustion", "poisoned"],
+        "death_burst": {"save": "CON", "dc": 10, "damage": "2d4", "type": "cold", "area": "5-foot emanation"},
+        "attacks": [_atk("Claw", 3, "1d4+1", "slashing", extra=[["1d4", "cold"]])],
+        "specials": [{"name": "Frost Breath", "recharge": 6, "save": "CON", "dc": 10, "area": "15-foot cone",
+                      "damage": "3d4", "type": "cold", "half": True}],
+    },
+    "magma mephit": {
+        "name": "Magma Mephit", "size": "small", "type": "elemental", "ac": 11, "hp": 18, "cr": "1/2", "fly": 30,
+        "abilities": _ab(8, 12, 12, 7, 10, 10), "vulnerable": ["cold"], "immune": ["fire", "poison"],
+        "condition_immune": ["exhaustion", "poisoned"],
+        "death_burst": {"save": "DEX", "dc": 11, "damage": "2d6", "type": "fire", "area": "5-foot emanation"},
+        "attacks": [_atk("Claw", 3, "1d4+1", "slashing", extra=[["1d6", "fire"]])],
+        "specials": [{"name": "Fire Breath", "recharge": 6, "save": "DEX", "dc": 11, "area": "15-foot cone",
+                      "damage": "2d6", "type": "fire", "half": True}],
+    },
+    "magmin": {
+        "name": "Magmin", "size": "small", "type": "elemental", "ac": 14, "hp": 13, "cr": "1/2",
+        "abilities": _ab(7, 15, 12, 8, 11, 10), "immune": ["fire"],
+        "death_burst": {"save": "DEX", "dc": 11, "damage": "2d6", "type": "fire", "area": "10-foot emanation"},
+        "attacks": [_atk("Touch", 4, "2d4+2", "fire", on_hit={"burning": True})],
+    },
+    "satyr": {
+        "name": "Satyr", "type": "fey", "ac": 13, "hp": 31, "cr": "1/2", "speed": 40,
+        "abilities": _ab(12, 16, 11, 12, 10, 14), "traits": ["magic resistance"],
+        "attacks": [_atk("Hooves", 5, "1d4+3", "bludgeoning", on_hit={"push": True, "max_size": "medium"})],
+        "specials": [{"name": "Mockery", "instead": True, "afar": True, "save": "WIS", "dc": 12, "reach": 90,
+                      "damage": "1d6+2", "type": "psychic"}],
+    },
+    "troll limb": {
+        "name": "Troll Limb", "size": "small", "type": "giant", "ac": 13, "hp": 14, "cr": "1/2", "speed": 20,
+        "abilities": _ab(18, 12, 10, 1, 9, 1), "regenerates": 5, "traits": ["regrows"],
+        "attacks": [_atk("Rend", 6, "2d4+4", "slashing")],
+    },
+    "death dog": {
+        "name": "Death Dog", "type": "monstrosity", "ac": 12, "hp": 39, "cr": "1", "speed": 40,
+        "abilities": _ab(15, 14, 14, 3, 13, 6), "multiattack": 2,
+        "condition_immune": ["blinded", "charmed", "deafened", "frightened", "stunned", "unconscious"],
+        "attacks": [_atk("Bite", 4, "1d4+2", "piercing", on_hit={"condition": "poisoned", "save": "CON", "dc": 12,
+                                                                 "disease": "1d10"})],
     },
 }
 

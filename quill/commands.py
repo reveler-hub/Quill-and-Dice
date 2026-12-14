@@ -731,7 +731,7 @@ def c_rest(state, dice, arg):
                              f"if so call rest ({how}); if not, narrate what stops them or interrupts the rest.")],
                        narrate=True)
     if words[0] == "long":
-        events = actions.long_rest(state)
+        events = actions.long_rest(state, dice)
     else:
         n = int(words[1]) if len(words) > 1 and words[1].isdigit() else 1
         events = actions.short_rest(state, dice, n)

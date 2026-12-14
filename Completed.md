@@ -3,6 +3,19 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 2: 8 more (191 in all): steam, dust, ice and magma mephits, a magmin, a
+  satyr, a troll limb and a death dog.
+  - Mephits and magmins explode when they die: a save for half if you're beside them.
+  - A steam mephit is a blur: attacks on it have Disadvantage unless it can't act. Its steam isn't dampened
+    underwater the way fire is.
+  - A dust mephit's Blinding Breath blinds you until the end of its next turn; it can cast Sleep once.
+  - A magmin's touch sets you on fire: 1d4 fire at the start of each of your turns, until you drop and roll
+    (/escape, your action) or the fight ends.
+  - A satyr mocks you from afar (psychic damage) and kicks you away up close.
+  - A troll limb regrows: at 0 HP it isn't dead, and gets back up on its turn, unless acid or fire stops it.
+  - A death dog's bite brings a sickness that outlasts the fight: a save at each long rest to shake it off,
+    and until then lost max HP doesn't come back.
+  - Live: DeepSeek V4 Flash's magmin set the hero on fire, and Fire Bolt stopped a troll limb regrowing.
 - ✅ More monsters, stage 13, part 1: 12 small ones (183 in all): a cat, a commoner, a deer, a homunculus, a
   lemure, a rat, a noble, a stirge, a blink dog, a boar, a dretch and a pseudodragon.
   - A noble Parries: +2 AC against one melee hit a round (knights and veterans will too).

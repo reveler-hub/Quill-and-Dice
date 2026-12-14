@@ -288,6 +288,11 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
         if (kind and kind in ch.resist) or "petrified" in ch.conditions:  # (stone resists everything)
             amt //= 2
             resisted.append(kind or "all")
+        elif kind == "steam":  # (a steam mephit's breath: fire, which water doesn't dampen)
+            kind = "fire"
+            if kind in ch.resist:
+                amt //= 2
+                resisted.append(kind)
         elif kind == "fire" and state.encounter and state.encounter.underwater:  # (the water dampens it)
             amt //= 2
             resisted.append("fire (underwater)")
@@ -911,7 +916,7 @@ def come_round(state: GameState, dice: Dice) -> list[Event]:
 LONG_REST_GAP = 16 * 60  # 2024: after a long rest ends, wait at least 16 hours before the next one
 
 
-def long_rest(state: GameState) -> list[Event]:
+def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
     ch = state.character
     if rest_problem(state):
         return [error(rest_problem(state))]
@@ -925,8 +930,17 @@ def long_rest(state: GameState) -> list[Event]:
         h, m = divmod(wait, 60)
         return [error(f"You can't take another long rest yet: you need 16 hours after the last one ends "
                       f"(another {h}h {m:02d}m). A short rest still works.")]
-    ch.hp_max += ch.drained  # (max HP lost to a Life Drain comes back)
-    ch.drained = 0
+    sick, sick_events = (ch.condition_timers.get("poisoned") or {}).get("disease"), []
+    if sick and "poisoned" in ch.conditions:  # (a death dog's disease: a save each day to shake it off)
+        sick_events, ok = saving_throw(state, dice or Dice(), sick["save"], sick["dc"],
+                                       why="to shake off the sickness", stakes="If it fails, you stay sick, "
+                                                                               "and your max HP doesn't come back.")
+        if ok:
+            sick_events += set_condition(state, "poisoned", False)
+            sick = None
+    if not sick:
+        ch.hp_max += ch.drained  # (max HP lost to a Life Drain comes back)
+        ch.drained = 0
     ch.hp = ch.hp_max
     ch.temp_hp = 0
     ch.hit_dice = ch.level  # 2024: all spent Hit Point Dice come back
@@ -972,7 +986,10 @@ def long_rest(state: GameState) -> list[Event]:
     state.advance(8 * 60)
     state.last_long_rest = state.clock
     expired = expire_conditions(state)
-    return [Event("info", f"🌙 [b]Long rest[/b]: {', '.join(notes)}.", "PC takes a long rest (8h), fully restored")] + expired
+    if sick:
+        notes.append(f"but you're still sick: your max HP stays {ch.hp_max}")
+    return [Event("info", f"🌙 [b]Long rest[/b]: {', '.join(notes)}.", "PC takes a long rest (8h), fully restored")] \
+        + sick_events + expired
 
 
 def gain_xp(state: GameState, amount: int, reason: str = "") -> list[Event]:

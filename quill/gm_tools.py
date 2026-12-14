@@ -197,7 +197,8 @@ TOOLS: list[dict] = [
         "name": "player_action",
         "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth; only when they're heavily obscured "
                        "or behind solid cover and out of every enemy's sight), escape (break a "
-                       "grapple or web, or pull off an attached stirge: no roll), and features: second_wind, "
+                       "grapple or web, pull off an attached stirge, or put out the flames on a burning player: "
+                       "they drop prone and roll), and features: second_wind, "
                        "action_surge, steady_aim, adrenaline_rush, "
                        "breath_weapon, divine_spark (radiant damage to an enemy, or healing for a companion; never the player), "
                        "turn_undead, preserve_life, rage (barbarian, a bonus action), reckless_attack (barbarian, "
@@ -322,7 +323,8 @@ TOOLS: list[dict] = [
                        "can remove it: rounds (in a fight), minutes (game time, e.g. 60 for an hour), and/or save "
                        "+ dc (the player repeats the save at the end of each turn; success ends it). Prone, "
                        "grappled and restrained end on their own (standing, or /escape against escape_dc, 12 if "
-                       "you don't say). For exhaustion, active "
+                       "you don't say). Burning ends when the player puts it out (player_action escape: their "
+                       "action, and they drop prone), never for free. For exhaustion, active "
                        "true adds one level and false removes one.",
         "input_schema": {"type": "object", "properties": {
             "condition": {"type": "string", "enum": sorted(rules.CONDITIONS)}, "active": {"type": "boolean"},
@@ -1131,7 +1133,7 @@ def _teach_spell(state, dice, a):
 def _rest(state, dice, a):
     if a.get("kind") == "long":
         state.gm_reply["rested"] = True  # (so moving on in the same reply keeps the spell swaps for the player)
-        return actions.long_rest(state)
+        return actions.long_rest(state, dice)
     if a.get("kind") == "come_round":
         return actions.come_round(state, dice)
     return actions.short_rest(state, dice, int(a.get("hit_dice", 1)))

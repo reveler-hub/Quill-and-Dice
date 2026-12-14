@@ -199,6 +199,11 @@ CONDITIONS: dict[str, dict] = {
     "reeking": {"one_action": True,
                 "desc": "Sickened by a dretch's stench: on your turn, an action or a bonus action, not both, and no "
                         "reactions."},
+    "blurred": {"attacked": -1,
+                "desc": "A steam mephit's Blurred Form: attacks against it have Disadvantage, unless it's "
+                        "Incapacitated."},
+    "burning": {"desc": "On fire: 1d4 fire damage at the start of each of your turns. Put it out with an action "
+                        "(/escape: you drop prone and roll on the ground); water puts it out too."},
     "rattled": {"attack": -1, "check": -1,
                 "desc": "Deafened by a swarm's racket: Disadvantage on attack rolls and ability checks while it "
                         "lasts."},
@@ -251,6 +256,8 @@ def attacked_effect(conditions: list[str], near: bool) -> int:
     for c in conditions:
         if c in ("prone", "unconscious"):
             vals.append(1 if near else -1)
+        if c == "blurred" and cannot_act(conditions):  # (a mephit that can't act stops blurring)
+            continue
         if c != "prone":
             vals.append(CONDITIONS.get(c, {}).get("attacked", 0))
     return combine(*vals)

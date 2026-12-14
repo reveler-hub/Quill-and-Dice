@@ -27,7 +27,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
-                                                 "by5"}, key
+                                                 "by5", "burning", "disease"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage"):
@@ -37,7 +37,12 @@ def test_every_monster_is_complete_and_its_numbers_work():
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
-                                            "freeze", "swarm", "bloodied fury", "bloodied frenzy"}, key
+                                            "freeze", "swarm", "bloodied fury", "bloodied frenzy",
+                                            "blurred form", "regrows"}, key
+        assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
+        burst = m.get("death_burst")
+        assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
+                             and combat._area_feet(burst) and parse(burst["damage"])), key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
@@ -1408,3 +1413,96 @@ def test_a_boar_charge_doesnt_bowl_over_a_large_hero():
     s.character.effects.append("wild shape")
     text = texts(combat._monster_attack(s, Dice(Scripted([15, 2, 2])), m, m.attacks[0], charged=True))
     assert "prone" not in s.character.conditions and "knocks you flat" not in text
+
+
+def test_a_mephit_explodes_when_it_dies_beside_you():
+    s, m, _ = _caster("magma mephit", [1] * 9, rng="close")
+    ch = s.character
+    hp = ch.hp
+    text = texts(combat.damage_monster(s, Dice(Scripted([6, 6, 1])), m, 99, "slashing"))  # 2d6 = 12; the save: 1
+    assert "explodes" in text and ch.hp == hp - 12
+
+
+def test_a_steam_mephit_is_blurred_unless_it_cant_act():
+    _, m, _ = _caster("steam mephit", [1] * 9, rng="close")
+    assert rules.attacked_effect(m.conditions, True) == -1
+    assert rules.attacked_effect(m.conditions + ["paralyzed"], True) == 1
+
+
+def test_steam_isnt_dampened_underwater_but_fire_is():
+    s, _, _ = _caster("steam mephit", [1] * 9, rng="close")
+    ch = s.character
+    s.encounter.underwater = True
+    hp = ch.hp
+    actions.damage_player(s, Dice(), 8, "steam")
+    assert ch.hp == hp - 8
+    hp = ch.hp
+    actions.damage_player(s, Dice(), 8, "fire")
+    assert ch.hp == hp - 4
+
+
+def test_a_magmin_sets_you_on_fire_and_you_drop_and_roll():
+    s, _, text = _caster("magmin", [15, 2, 2], rng="close")
+    ch = s.character
+    assert "catch fire" in text and "burning" in ch.conditions
+    _players_turn(s)
+    hp = ch.hp
+    text = texts(combat._auras(s, Dice(Scripted([3]))))
+    assert "on fire" in text and ch.hp == hp - 3
+    s.encounter.action_used = False
+    combat.escape(s, Dice())
+    assert "burning" not in ch.conditions and "prone" in ch.conditions
+
+
+def test_a_satyr_mocks_from_afar_and_kicks_up_close():
+    _, _, text = _caster("satyr", [1, 4])
+    assert "Mockery" in text
+    _, _, text = _caster("satyr", [15, 2])
+    assert "Hooves" in text or "Mockery" in text
+    _, _, text = _caster("satyr", [15, 2], rng="close")
+    assert "Hooves" in text and "Mockery" not in text
+
+
+def test_a_troll_limb_wont_stay_down_unless_its_burned():
+    s, m, _ = _caster("troll limb", [1, 1, 1], rng="close")
+    text = texts(combat.damage_monster(s, Dice(), m, 99, "slashing"))
+    assert m.active and m.hp == 0 and "unconscious" in m.conditions and "knitting" in text
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+    assert "rises again" in text and m.hp == 5 and "unconscious" not in m.conditions
+    combat.damage_monster(s, Dice(), m, 99, "slashing")
+    combat.damage_monster(s, Dice(), m, 3, "fire")
+    assert m.status == "dead"
+
+
+def test_fire_stops_a_troll_limb_regrowing_for_a_turn():
+    s, m, _ = _caster("troll limb", [1, 1, 1], rng="close")
+    combat.damage_monster(s, Dice(), m, 5, "fire")
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+    assert "can't regenerate" in text and m.hp == 9
+    combat.damage_monster(s, Dice(), m, 4, "acid")
+    combat.damage_monster(s, Dice(), m, 99, "slashing")
+    assert m.status == "dead"  # (burned, then cut down: it can't regrow, so it's dead now)
+
+
+def test_a_death_dogs_bite_brings_a_sickness_that_lasts():
+    s, m, _ = _caster("death dog", [15, 2, 1, 1], rng="close")  # bite, poisoned (1 + 2), then a miss
+    ch = s.character
+    assert "poisoned" in ch.conditions and ch.condition_timers["poisoned"].get("disease")
+    combat._monster_attack(s, Dice(Scripted([15, 2, 1, 7])), m, m.attacks[0])  # fails again: 7 off max HP
+    assert ch.hp_max == 293
+    combat.end_combat(s, "victory")
+    assert "poisoned" in ch.conditions
+    s.last_long_rest = None
+    actions.long_rest(s, Dice(Scripted([2])))  # (2 + 2: still sick)
+    assert ch.hp_max == 293 and "poisoned" in ch.conditions
+    s.last_long_rest = -10_000
+    actions.long_rest(s, Dice(Scripted([18])))
+    assert ch.hp_max == 300 and "poisoned" not in ch.conditions
+
+
+def test_a_dust_mephits_blinding_breath_lasts_until_the_end_of_its_next_turn():
+    s, m, _ = _caster("dust mephit", [], rng="close")
+    sp = next(x for x in m.specials if x["name"] == "Blinding Breath")
+    combat._use_swap(s, Dice(Scripted([1])), m, sp)
+    ch = s.character
+    assert "blinded" in ch.conditions and "its_turn_end" in ch.condition_timers["blinded"]

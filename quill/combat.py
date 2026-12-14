@@ -111,6 +111,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         legendary_uses=int((base.get("legendary") or {}).get("uses", 0)),
         legendary_left=int((base.get("legendary") or {}).get("uses", 0)),
         resist_left=int(base.get("legendary_resistance", 0)), swim=int(base.get("swim", 0)),
+        conditions=["blurred"] if "blurred form" in base.get("traits", []) else [],
     )
 
 
@@ -253,6 +254,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     ch = state.character
     aftermath: list[Event] = free_swallowed(state, "You struggle free of the creature that swallowed you.")
     aftermath += _breathe_again(state)  # (once the fight's over they can get to air)
+    if "burning" in ch.conditions:  # (with no one to fight, they put the fire out)
+        aftermath += actions.set_condition(state, "burning", False)
     if ch.hp <= 0 and not ch.death.dead and not ch.death.stable:  # the fight is over but you're still dying
         helper = next((a.name for a in enc.active_allies()), None)
         if helper:
@@ -582,11 +585,24 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for la in m.legendary:
         la.pop("spent", None)
     events += _focus_check(state)
-    if m.regen and 0 < m.hp < m.hp_max:  # (an oni's Regeneration)
+    if m.regen and m.hp < m.hp_max and m.flags.pop("no_regen", None):  # (burned: no regrowing this turn)
+        if m.hp == 0:  # (it can't come back now)
+            m.status = "dead"
+            _clear_condition(m, "unconscious")
+            events.append(Event("combat", f"[b #9ece6a]☠ {m.name} can't regenerate, and it dies![/]",
+                                f"{m.name} dies (acid or fire stopped its Regeneration)"))
+            return events + _monster_gone(state, m) + _check_end(state)
+        events.append(Event("combat", f"   [dim]{m.name} can't regenerate this turn (acid or fire).[/dim]",
+                            f"{m.name} doesn't regenerate (acid or fire)"))
+    elif m.regen and (0 < m.hp or "regrows" in m.traits) and m.hp < m.hp_max:  # (an oni's, a troll's Regeneration)
+        up = m.hp == 0
         back = min(m.regen, m.hp_max - m.hp)
         m.hp += back
         events.append(Event("combat", f"   [#e0af68]{m.name} regenerates {back} HP.[/]",
                             f"{m.name} regenerates {back} HP"))
+        if up:
+            _clear_condition(m, "unconscious")
+            events[-1].text += " [#f7768e]It rises again![/]"
     for c, t in list(ch.condition_timers.items()):  # (a sprite's charm lasts until the start of its next turn)
         if t.get("its_turn") and t.get("by") == m.id:
             events += actions.set_condition(state, c, False)
@@ -830,7 +846,7 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue
         if sp.get("concentration") and m.concentrating and not sp.get("invisible"):
             continue  # (it keeps the spell it has going: a druid's Moonbeam, not an Entangle on top)
-        if sp.get("spell") and not _limited(sp) and near and m.melee_attack and sp.get("damage"):
+        if (sp.get("spell") or sp.get("afar")) and not _limited(sp) and near and m.melee_attack and sp.get("damage"):
             continue  # (an at-will Magic Missile is for when you're out of its claws' reach)
         if sp.get("invisible"):  # (a sprite: invisible again after each attack)
             if "invisible" not in m.conditions:
@@ -1051,6 +1067,10 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
     """The start of the hero's turn: a sea hag's Vile Appearance. A save or frightened until the start of their
     next turn; a success and they're used to it."""
     ch, enc, events = state.character, state.encounter, []
+    if "burning" in ch.conditions and ch.hp > 0:  # (on fire: it burns at the start of your turn)
+        r = dice.roll("1d4")
+        events += [Event("roll", f"🔥 You're on fire · {r.detail()} fire [dim](put it out: /escape)[/dim]",
+                         f"PC burns: {r.total} fire")] + actions.damage_player(state, dice, r.total, "fire")
     for c, t in list(ch.condition_timers.items()):
         if t.get("aura"):
             events += actions.set_condition(state, c, False)
@@ -1395,6 +1415,9 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
             timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn")
                           if sp.get(k)})  # (its_turn: until the start of its next turn)
+            if sp.get("its_turn") == "end":  # (until the END of its next turn)
+                del timer["its_turn"]
+                timer["its_turn_end"] = state.encounter.round
             if sp.get("with") and not sp.get("both"):
                 timer["with"] = sp["with"]
             if sp.get("concentration"):
@@ -1898,6 +1921,14 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     if charge is not None and charge.get("prone", True) and "prone" not in ch.conditions:
         events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
         events += actions.set_condition(state, "prone", True)
+    if on_hit.get("burning") and "burning" not in ch.conditions and ch.hp > 0:
+        if state.encounter.underwater:
+            events.append(info("   [dim]The water puts out the flames at once.[/dim]", "PC doesn't catch fire "
+                                                                                      "(underwater)"))
+        else:  # (a magmin's Touch)
+            events += actions.set_condition(state, "burning", True, hold=False)
+            events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
+                               "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
     if on_hit.get("attach") and ch.hp > 0:  # (a stirge latches on)
         m.flags["attached"] = ["attached", on_hit["attach"]]
         events.append(Event("combat", f"   [#e0af68]{m.name} latches on to you![/] [dim](It drinks {on_hit['attach']} "
@@ -1918,7 +1949,15 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             events += ev
             total = actions.LAST_SAVE.get("total")
             timer = ch.condition_timers.get(cond) or {}
-            if not ok and cond in ch.conditions and on_hit.get("its_turn") == "end" and "its_turn_end" in timer:
+            if not ok and on_hit.get("disease") and cond in ch.conditions:  # (a death dog: sick already, worse)
+                timer = ch.condition_timers.setdefault(cond, {})
+                if timer.get("disease"):
+                    r = dice.roll(on_hit["disease"])
+                    events.append(Event("roll", f"   🦠 The sickness deepens · {r.detail()} off your max HP",
+                                        f"PC's disease worsens: max HP -{r.total}"))
+                    events += actions.drain_max_hp(state, r.total, f"{m.name}'s disease")
+                timer["disease"] = {"save": on_hit["save"], "dc": on_hit["dc"]}
+            elif not ok and cond in ch.conditions and on_hit.get("its_turn") == "end" and "its_turn_end" in timer:
                 timer.update({"its_turn_end": state.encounter.round, "by": m.id})  # (bitten again: it lasts on)
                 events.append(Event("combat", f"   [#e0af68]You stay {cond}, until the end of {m.name}'s next turn.[/]",
                                     f"PC stays {cond} (until the end of {m.name}'s next turn)"))
@@ -1931,6 +1970,10 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                         f"{on_hit['worse']['condition']}.)[/dim]")
             elif not ok and cond not in ch.conditions:
                 events += actions.set_condition(state, cond, True, rounds=rounds)
+                if cond in ch.conditions and on_hit.get("disease"):  # (it lingers: a save at each long rest)
+                    ch.condition_timers[cond] = {"disease": {"save": on_hit["save"], "dc": on_hit["dc"]}}
+                    events[-1].text += (" [dim](A sickness: it lasts after the fight. Each long rest you save "
+                                        "again to shake it off; until then your max HP doesn't come back.)[/dim]")
                 if cond in ch.conditions and on_hit.get("its_turn") == "end":  # (until the end of ITS next turn)
                     ch.condition_timers[cond] = {"its_turn_end": state.encounter.round, "by": m.id}
                 events += _failed_by_5(state, m, on_hit, total, cond)
@@ -2313,7 +2356,7 @@ def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
     events.append(Event("combat", f"   You take {amount} {kind} damage{why}." if amount else "   You take no damage.",
                         f"PC takes {amount} {kind} damage from {sp['name']}"))
     if amount:
-        events += actions.damage_player(state, dice, [(amount, kind)])
+        events += actions.damage_player(state, dice, [(amount, "steam" if sp.get("steam") else kind)])
     if not ok and sp.get("push") and m.range == "close" and not ch.grappled_by and ch.hp > 0:
         m.range = "far"
         events.append(Event("combat", f"   The blast hurls you back, out of {m.name}'s reach.",
@@ -2461,6 +2504,17 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         events.append(Event("roll", ev.text.replace("save ·", f"save to keep its {m.concentrating} going ·"), ev.gm))
         if not ok:
             events += end_monster_concentration(state, m, " (it loses its focus)")
+    if m.regen and "regrows" in m.traits and any(parts.get(k) for k in ("acid", "fire")):
+        m.flags["no_regen"] = ["until", 0]  # (acid or fire: a troll can't regenerate on its next turn)
+    if m.hp == 0 and "regrows" in m.traits and "no_regen" not in m.flags and not (melee and enc and enc.spare):
+        if "unconscious" not in m.conditions:  # (a troll at 0 HP isn't dead yet: it regrows on its turn)
+            _add_condition(m, "unconscious")
+            events.append(Event("combat", f"[b #e0af68]{m.name} collapses, but its flesh is already knitting back "
+                                          "together![/] [dim](It gets up on its turn unless acid or fire stops it "
+                                          "regenerating: burn it now to finish it.)[/dim]",
+                                f"{m.name} is at 0 HP but not dead: it regenerates on its turn unless it takes "
+                                "acid or fire damage first"))
+        return events
     if m.hp == 0:
         ch = state.character
         enc = state.encounter
@@ -2477,6 +2531,10 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
             npc.dead = True
             events.append(info("", f"{npc.name} is dead, and marked so on the People list"))
         events += _monster_gone(state, m)
+        burst = (M.MONSTERS.get(m.kind) or {}).get("death_burst")
+        if burst and not spared and m.range == "close" and not ch.death.dead and not m.ally:  # (a mephit explodes)
+            events.append(Event("combat", f"[b #f7768e]{m.name} explodes as it dies![/]", f"{m.name} explodes"))
+            events += _breath(state, dice, m, {"name": "Death Burst", "half": True, **burst})
     return events
 
 
@@ -3933,6 +3991,15 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
     held = ch.grappled_by
     leech = next((e for e in state.encounter.active_enemies() if "attached" in e.flags), None) \
         if state.encounter else None
+    if not held and not leech and "burning" in ch.conditions:  # (stop, drop and roll)
+        err = _spend(state, "action")
+        if err:
+            return [error(err)]
+        events = actions.set_condition(state, "burning", False)
+        if "prone" not in ch.conditions:
+            ch.conditions.append("prone")
+        return [Event("combat", "You throw yourself down and roll, smothering the flames. [dim](Prone: standing "
+                                "takes half your movement.)[/dim]", "PC puts out the fire (now prone)")] + events
     if not held and leech:  # (pulling a stirge off: an action, no roll)
         err = _spend(state, "action")
         if err:
