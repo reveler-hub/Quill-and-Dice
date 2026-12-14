@@ -105,6 +105,11 @@ TOOLS: list[dict] = [
             }, "required": ["kind"]}},
             "surprise": {"type": "string", "enum": ["none", "enemies_surprised", "player_surprised"],
                          "description": "Whoever is caught unawares rolls initiative with disadvantage."},
+            "underwater": {"type": "boolean", "description": "True if the fight is in the water, the player swimming "
+                                                             "or submerged (a sunken wreck, a flooded cave, a lake). "
+                                                             "Weapons drag, fire is weak, the player holds their "
+                                                             "breath. Sharks, piranhas and other water-only "
+                                                             "creatures can only fight this way."},
             "cover": {"type": "boolean", "description": "True if the battlefield has places to hide (darkness, "
                                                         "brush, pillars...)."},
             "quest": {"type": "string", "description": "Optional: the title of the quest this fight is part of. "
@@ -683,7 +688,7 @@ def _start_combat(state, dice, a):
         state.cover = bool(a["cover"])
     budget, who = state.fight_budget()  # before the fight: companions who join are counted
     enemies, people = _people_in_fight(state, a["enemies"])
-    events = combat.start_combat(state, dice, enemies, a.get("surprise", "none"))
+    events = combat.start_combat(state, dice, enemies, a.get("surprise", "none"), bool(a.get("underwater")))
     if state.encounter and not any(e.kind == "error" for e in events):
         q = state.quest_for(str(a.get("quest") or ""))
         if q and not state.encounter.quest:

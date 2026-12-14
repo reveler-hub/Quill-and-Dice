@@ -46,6 +46,7 @@ class Combatant:
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent
     concentrating: str = ""  # the spell it's keeping going (a spirit naga's Hold Person)
     regen: int = 0  # Regeneration: HP back at the start of each of its turns (an oni: 10)
+    swim: int = 0  # swimming speed in feet (0: it swims at half its speed, and fights clumsily underwater)
     temp_hp: int = 0  # temporary HP (a unicorn's Shimmering Shield): lost first
     legendary: list[dict] = field(default_factory=list)  # legendary actions, one after another creature's turn
     legendary_uses: int = 0  # how many a round (regained at the start of its turn)
@@ -109,6 +110,9 @@ class Encounter:
     surprised: list[str] = field(default_factory=list)
     last_target: str | None = None
     moves_left: int = 1
+    underwater: bool = False  # a fight in the water: weapons drag, fire is weak, the hero holds their breath
+    breath: int = 0  # (underwater) the hero's turns of breath left before they start to drown
+    drowned: int = 0  # exhaustion levels from drowning, gone once they can breathe again
     disengaged: bool = False
     tactical_shift: bool = False  # Fighter level 5: the next move after Second Wind provokes no opportunity attacks
     reaction_used: bool = False

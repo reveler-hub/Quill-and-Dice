@@ -110,19 +110,26 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         legendary=[dict(a) for a in (base.get("legendary") or {}).get("actions", [])],
         legendary_uses=int((base.get("legendary") or {}).get("uses", 0)),
         legendary_left=int((base.get("legendary") or {}).get("uses", 0)),
-        resist_left=int(base.get("legendary_resistance", 0)),
+        resist_left=int(base.get("legendary_resistance", 0)), swim=int(base.get("swim", 0)),
     )
 
 
-def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: str = "none") -> list[Event]:
+def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: str = "none",
+                 underwater: bool = False) -> list[Event]:
     """enemies: [{"kind": "goblin warrior", "count": 2, "name"?: str, "range"?: "close"|"far", "custom"?: {...}}]
 
-    2024 surprise: whoever is caught unawares rolls initiative with disadvantage.
+    2024 surprise: whoever is caught unawares rolls initiative with disadvantage. underwater: a fight in the
+    water (a new fight only: monsters joining one keep it as it is).
     """
     enc = state.encounter
     joining = enc is not None
     if enc is None:
-        enc = Encounter()
+        enc = Encounter(underwater=underwater)
+    for spec in enemies:  # (a shark can't fight on land)
+        kind = M.find(spec.get("kind", "")) if not spec.get("custom") else None
+        if kind and M.MONSTERS[kind].get("water_only") and not enc.underwater:
+            return [error(f"A {M.MONSTERS[kind]['name'].lower()} can only live underwater. Start the fight with "
+                          "underwater: true (the player is in the water with it), or use another creature.")]
     new: list[Combatant] = []
     real_stats: list[Event] = []
     for spec in enemies:
@@ -150,6 +157,8 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
             n = existing + i + 1
             name = display if count == 1 and existing == 0 else f"{display} {n}"
             m = make_monster(kind, name, f"{kind.replace(' ', '-')}-{n}", custom)
+            if enc.underwater:  # (no flying underwater)
+                m.fly, m.hover = 0, False
             m.range, m.person = rng, spec.get("person", "") if count == 1 else ""
             m.cover = spec.get("cover", "") if rng == "far" and spec.get("cover") in rules.COVER else ""
             new.append(m)
@@ -182,6 +191,8 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
         surprised = " [dim](surprised!)[/dim]" if surprise == "player_surprised" else ""
         events.append(Event("roll", with_notes(f"🎲 [b]Initiative[/b] · {r.detail()}{surprised}", notes)))
         events += _uncanny_metabolism(state, dice)
+        if enc.underwater:
+            events += _dive(state, enc)
     if not joining:
         for i, comp in enumerate(c for c in state.companions if not c.down):
             ally = _ally_combatant(comp, i + 1)
@@ -239,6 +250,12 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         return []
     ch = state.character
     aftermath: list[Event] = free_swallowed(state, "You struggle free of the creature that swallowed you.")
+    if enc.drowned:  # (once they can breathe again)
+        aftermath += actions._exhaustion(state, -enc.drowned)
+        aftermath.append(info(f"[dim]🌊 Once you can breathe again, the {enc.drowned} level"
+                              f"{'s' if enc.drowned > 1 else ''} of exhaustion from drowning fade.[/dim]",
+                              f"PC loses the {enc.drowned} exhaustion from drowning (once they breathe again)"))
+        enc.drowned = 0
     if ch.hp <= 0 and not ch.death.dead and not ch.death.stable:  # the fight is over but you're still dying
         helper = next((a.name for a in enc.active_allies()), None)
         if helper:
@@ -448,7 +465,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                         "PC's turn: dying at 0 HP (one death save a turn). Before the next, someone in the scene "
                         "could stabilize_player or heal_player them; the player presses /end to go on")]
             else:
-                events += _begin_player_turn(state)
+                events += _begin_player_turn(state) + _auras(state, dice)
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
             events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
@@ -521,7 +538,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
                 del m.flags[name]
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
     events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state)
-    events += actions.end_of_turn_conditions(state, dice)
+    events += actions.end_of_turn_conditions(state, dice) + _hold_breath(state) + _ink_near(state)
     events += _legendary(state, dice, None)
     return events + _advance(enc) + _run_until_player(state, dice)
 
@@ -557,6 +574,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     events: list[Event] = []
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
     m.legendary_left = m.legendary_uses  # (its legendary actions come back)
+    if "frozen" in m.flags:  # (until the end of this turn)
+        m.flags["frozen"][1] = 1
+    events += _drowning_grip(state, dice, m)
     for la in m.legendary:
         la.pop("spent", None)
     events += _focus_check(state)
@@ -635,9 +655,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                             f"{m.name} moves its {beam['name']} onto the PC (its action)"))
         return events + _zone(state, dice, m) + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
-                    and victim is None and not s.get("bonus")), None)
+                    and victim is None and not s.get("bonus") and not s.get("instead") and not s.get("replaces")
+                    and not s.get("aura")), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
-        if _closing(m, stood) == "walk" and not rules.cannot_move(m.conditions):
+        if _closing(m, stood, state.encounter.underwater) == "walk" and not rules.cannot_move(m.conditions):
             events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
             near = True
             if not m.active:
@@ -650,7 +671,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if move:  # (a whole-action move that reaches from afar, before any walking: a harpy's song)
         return events + _use_swap(state, dice, m, move) + _tick(m, state, dice)
     if not near and m.melee_attack and (m.prefers == "melee" or not _choose_attack(state, m, False)[0]):
-        how = _closing(m, stood)
+        how = _closing(m, stood, state.encounter.underwater)
         if how == "walk":  # it moves up and still attacks
             events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
             near = charged = True
@@ -795,8 +816,10 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
     for sp in m.specials:
         if not (sp.get("instead") if instead else sp.get("replaces")) or not _reaches(state, m, sp, near):
             continue
-        if _spent(m, sp):  # (a harpy's Luring Song: once a fight; a mage's Fireball: twice)
-            continue
+        if _spent(m, sp) or (sp.get("recharge") and not sp.get("ready", True)):  # (a harpy's Luring Song: once a
+            continue  # fight; a mage's Fireball: twice; a water elemental's Whelm: when it recharges)
+        if sp.get("needs_condition") and sp["needs_condition"] not in ch.conditions:
+            continue  # (a sea hag's Death Glare: only on someone frightened)
         if (sp.get("lure") or sp.get("humanoid")) and ch.form:  # (people only: not a druid in a beast's shape)
             continue
         if sp.get("unless") and sp["unless"] in ch.species.lower():  # (an elf can't be put to sleep)
@@ -841,6 +864,12 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 return [Event("combat", f"[#f7768e]{m.name} casts {sp['name']}:[/] a spectral weapon of force "
                                         "appears beside you.", f"{m.name} casts {sp['name']} (concentration)")] \
                     + _spirit_blade(state, dice, m, sp)
+            continue
+        if sp.get("swim_charge"):  # (a sahuagin's Aquatic Charge: it swims straight at you)
+            if state.encounter.underwater and m.range == "far" and not rules.cannot_move(m.conditions):
+                _charge(m)
+                return [Event("combat", f"[#f7768e]{m.name} swims straight at you![/] [dim](its bonus action)[/dim]",
+                              f"{m.name} swims to close range (Aquatic Charge)")]
             continue
         if sp.get("heal"):
             hurt = sorted((e for e in state.encounter.active_enemies() if e.bloodied
@@ -912,8 +941,127 @@ def _monster_heal(state: GameState, dice: Dice, m: Combatant, sp: dict, who: Com
                   f"{m.name} casts {sp['name']} on {target}: +{back} HP ({who.hp}/{who.hp_max})")]
 
 
+def hero_swims(ch) -> bool:
+    """The hero has a swimming speed: a ranger's Roving (level 6), or Alter Self's gills and webbed hands."""
+    return (ch.cls == "ranger" and ch.level >= 6) or ch.concentration == "alter self"
+
+
+def hero_breathes_water(ch) -> bool:
+    return ch.concentration == "alter self"
+
+
+def _water_drag(enc: Encounter | None, swims: bool, ranged: bool, dtype: str) -> int:
+    """Underwater, a weapon drags: Disadvantage (-1) on a ranged weapon attack, and on a melee one that isn't a
+    stab (piercing) by someone without a swimming speed. Magic (fire, radiant, force...) isn't slowed."""
+    if not enc or not enc.underwater or dtype not in ("bludgeoning", "piercing", "slashing"):
+        return 0
+    return -1 if ranged or (not swims and dtype != "piercing") else 0
+
+
+def drag_why(ranged: bool) -> str:
+    return "underwater: a shot slows in the water" if ranged else "underwater: a swing drags in the water"
+
+
+def _dive(state: GameState, enc: Encounter) -> list[Event]:
+    """An underwater fight begins: how long the hero can hold their breath, and what the water changes."""
+    ch = state.character
+    enc.breath = 0 if hero_breathes_water(ch) else max(5, 10 * (1 + ch.mod("CON")))  # (1 + CON minutes; 30 s)
+    breath = ("You can breathe the water (Alter Self)." if not enc.breath else
+              f"You can hold your breath for {enc.breath} turns.")
+    swim = ("You swim well." if hero_swims(ch) else
+            "Swimming takes twice the movement (Dash, then move), and swinging a weapon drags: Disadvantage, except "
+            "with stabbing weapons (spears, daggers, rapiers...).")
+    return [info(f"🌊 [b]Underwater![/b] {swim} Bows, crossbows and thrown weapons have Disadvantage. Fire does "
+                 f"half damage to everyone. {breath}",
+                 f"Underwater fight: {swim} {breath} Ranged weapons have disadvantage; fire is halved")]
+
+
+def _hold_breath(state: GameState) -> list[Event]:
+    """The end of the hero's turn underwater: a turn of breath gone; out of breath (or inside a water elemental),
+    a level of exhaustion each turn, until they can breathe again."""
+    enc, ch = state.encounter, state.character
+    if not enc or not enc.underwater or hero_breathes_water(ch) or ch.hp <= 0 or ch.death.dead:
+        return []
+    inside = (ch.grappled_by or {}).get("drowns")
+    if enc.breath > 0 and not inside:
+        enc.breath -= 1
+        if enc.breath in (1, 2):
+            return [info(f"[#e0af68]🌊 Your lungs burn: {enc.breath} more turn{'s' if enc.breath > 1 else ''} of "
+                         "breath.[/]", f"PC has {enc.breath} turns of breath left")]
+        return []
+    enc.drowned += 1
+    why = "inside the water elemental, you can't breathe" if inside else "you're out of breath"
+    return [info(f"[b #f7768e]🌊 You're drowning: {why}. One level of exhaustion.[/]",
+                 "PC is drowning: +1 exhaustion (they lose it once they can breathe)")] + actions._exhaustion(state, 1)
+
+
+def _drowning_grip(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """A water elemental holding the hero inside it (Whelm) pounds them at the start of each of its turns."""
+    ch = state.character
+    grip = ch.grappled_by or {}
+    if grip.get("id") != m.id or not grip.get("drowns") or ch.hp <= 0:
+        return []
+    r = dice.roll(grip["drowns"])
+    return [Event("roll", f"🌊 {m.name}'s churning water pounds you · {r.detail()} bludgeoning",
+                  f"{m.name}'s Whelm pounds the PC: {r.total}")] + actions.damage_player(state, dice, r.total,
+                                                                                       "bludgeoning")
+
+
+def _ink(state: GameState, m: Combatant, sp: dict) -> list[Event]:
+    """An octopus's Ink Cloud: it lets go, jets out of reach and hides in the ink until it attacks again."""
+    m.used.append(sp["name"])
+    m.reaction_used = True
+    events = actions.release_grapple(state) if _holding(state, m) else []
+    m.range = "far"
+    _add_condition(m, "invisible")
+    return [Event("combat", f"[#f7768e]{m.name} squirts a cloud of ink and jets away![/] [dim](Out of reach and "
+                            "hidden in the ink: attacks against it have Disadvantage until it attacks.)[/dim]",
+                  f"{m.name} uses {sp['name']}: out of reach, unseen until it attacks")] + events
+
+
+def _ink_near(state: GameState) -> list[Event]:
+    """An octopus inks when someone ends their turn beside it."""
+    enc, events = state.encounter, []
+    if not enc or not enc.underwater:
+        return []
+    for m in enc.active_enemies():
+        ink = _reaction_magic(m, "ink")
+        if ink and ink["ink"] == "near" and m.range == "close":
+            events += _ink(state, m, ink)
+    return events
+
+
+def _auras(state: GameState, dice: Dice) -> list[Event]:
+    """The start of the hero's turn: a sea hag's Vile Appearance. A save or frightened until the start of their
+    next turn; a success and they're used to it."""
+    ch, enc, events = state.character, state.encounter, []
+    for c, t in list(ch.condition_timers.items()):
+        if t.get("aura"):
+            events += actions.set_condition(state, c, False)
+    if ch.hp <= 0 or "blinded" in ch.conditions:
+        return events
+    for m in enc.active_enemies() if enc else []:
+        for sp in m.specials:
+            if not sp.get("aura") or _spent(m, sp) or ("beast" if ch.form else "humanoid") not in sp["types"]:
+                continue
+            events.append(info(f"[#f7768e]{m.name}'s {sp['name']}:[/] {sp['desc']}", f"{m.name}'s {sp['name']}"))
+            ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=sp["condition"],
+                                          why=f"against {m.name}'s {sp['name']}",
+                                          stakes=f"If it fails, you're {sp['condition']} of it this turn.")
+            events += ev
+            if ok:
+                m.used.append(sp["name"])  # (used to it: immune for a day)
+                continue
+            events += actions.set_condition(state, sp["condition"], True)
+            if sp["condition"] in ch.conditions:
+                ch.condition_timers[sp["condition"]] = {"by": m.id, "aura": True}
+    return events
+
+
 def _its_turn_over(enc: Encounter, m: Combatant) -> None:
-    """The end of its turn: a Shimmering Shield it gave (itself or a friend) ends."""
+    """The end of its turn: a Shimmering Shield it gave (itself or a friend) ends, and so does any freeze."""
+    if m.flags.get("frozen", [0, 0])[1]:
+        del m.flags["frozen"]
     for e in enc.combatants:
         if e.flags.get("ac_bonus", [""])[0] == f"by:{m.id}":
             del e.flags["ac_bonus"]
@@ -1090,6 +1238,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         return _swallow(state, dice, m, sp)
     if _limited(sp):
         m.used.append(sp["name"])
+    if sp.get("recharge"):
+        sp["ready"] = False
     if sp.get("spell") and not sp.get("invisible"):
         _seen(m)  # (casting a spell ends Invisibility)
     events = []
@@ -1129,9 +1279,15 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     bad += ["you're pushed out of its reach"] if sp.get("push") else []
     bad += ["you're grabbed"] if sp.get("grapple") and not ch.grappled_by else []
     bad += [f"you're {cond}{lasts}" + (f" (and {sp['with']})" if sp.get("with") else "")] if cond else []
+    if sp.get("drops") and ch.hp <= sp["drops"]:
+        bad = ["you drop to 0 HP"]
     ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
                                   why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
     events += ev
+    if not ok and sp.get("drops") and ch.hp <= sp["drops"]:  # (a Death Glare: worn down, you drop)
+        events.append(Event("combat", f"[b #f7768e]{m.name}'s glare stops your heart: you drop to 0 HP.[/]",
+                            f"{m.name}'s {sp['name']} drops the PC to 0 HP"))
+        return events + actions.damage_player(state, dice, ch.hp + ch.temp_hp)
     if not ok and sp.get("hp_limit"):  # (a Nightmare: sleep if you're worn down, or the psychic damage)
         if ch.hp > sp["hp_limit"]:
             cond = None
@@ -1156,6 +1312,9 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         ch.grappled_by = {"id": m.id, "dc": sp["grapple"], "name": m.name}
         events += actions.set_condition(state, "grappled", True)
         events[-1].text += f" [dim](escape DC {sp['grapple']}: /escape)[/dim]"
+        if sp.get("drowns"):  # (a water elemental's Whelm: inside it, you drown)
+            ch.grappled_by["drowns"] = sp["drowns"]
+            events[-1].text += " [dim](You can't breathe in there.)[/dim]"
         if sp.get("holds"):  # (a couatl's coils: restrained while it holds you)
             ch.grappled_by["also"] = sp["holds"]
             events += actions.set_condition(state, sp["holds"], True, hold=False)
@@ -1393,7 +1552,9 @@ def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None
 
 def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, adv: int, a: Combatant) -> list[Event]:
     near = m.range == "close"
-    sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(a.conditions, near), adv]
+    sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(a.conditions, near), adv,
+               _water_drag(state.encounter, bool(m.swim), bool(atk.get("ranged")), atk["type"]),
+               1 if "blood frenzy" in m.traits and a.hp < a.hp_max else 0]
     if "sapped" in m.flags:
         del m.flags["sapped"]
         sources.append(-1)
@@ -1456,7 +1617,8 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
 
 def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: dict, adv: int) -> list[Event]:
     near = t.range == "close"
-    sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t), adv]
+    sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t),
+               adv, _water_drag(state.encounter, bool(a.swim), bool(atk.get("ranged")), atk["type"])]
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     _seen(a)  # (attacking ends Invisibility: this attack still had advantage)
     ac, covered = _ac_against(t)
@@ -1489,13 +1651,16 @@ def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: 
 FAR_GAP = 30  # feet: how far a "far" enemy has to move to reach you
 
 
-def _closing(m: Combatant, stood: bool) -> str | None:
+def _closing(m: Combatant, stood: bool, water: bool = False) -> str | None:
     """How a monster at range gets to you: 'walk' (a normal move, so it can still attack), 'dash' (its whole
-    turn), or None (it can't). Slow takes 10 feet off its speed; standing up from prone costs half of it."""
+    turn), or None (it can't). Slow takes 10 feet off its speed; standing up from prone costs half of it.
+    water: underwater, it swims (at half its speed if it has no swimming speed). Frozen (a water elemental hit
+    by cold) takes 20 feet off."""
     if rules.cannot_move(m.conditions):
         return None
-    speed = max(0, max(m.speed, m.fly) - (10 if "slowed" in m.flags else 0))  # (a flyer swoops in)
-    move = speed - (m.speed // 2 if stood else 0)
+    base = (m.swim or m.speed // 2) if water else max(m.speed, m.fly)  # (a flyer swoops in)
+    speed = max(0, base - (10 if "slowed" in m.flags else 0) - (20 if "frozen" in m.flags else 0))
+    move = speed - (base // 2 if stood else 0)
     if move >= FAR_GAP:
         return "walk"
     return "dash" if speed and move + speed >= FAR_GAP else None
@@ -1579,6 +1744,13 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "protection from evil and good" in ch.effects and m.ctype in PROTECTED_FROM:
         sources.append(-1)
         why.append("protection from evil and good")
+    if "blood frenzy" in m.traits and ch.hp < ch.hp_max:
+        sources.append(1)
+        why.append("it smells your blood")
+    drag = _water_drag(enc, bool(m.swim), bool(atk.get("ranged")), atk["type"])
+    if drag:
+        sources.append(drag)
+        why.append(drag_why(bool(atk.get("ranged"))))
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     shelter = "" if atk.get("beside") else player_cover(state, m)
@@ -2155,6 +2327,14 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
             amount *= 2
             notes.append(f"vulnerable to {kind}: double")
         total += amount
+    enc = state.encounter
+    if parts.get("fire") and enc and enc.underwater and "fire" not in m.immune + m.resist:  # (water dampens it)
+        cut = parts["fire"] - parts["fire"] // 2
+        total -= cut * (2 if "fire" in m.vulnerable else 1)
+        notes.append("fire halved underwater")
+    if parts.get("cold") and "freeze" in m.traits:  # (a water elemental slows as it freezes)
+        m.flags["frozen"] = ["frozen", 0]
+        notes.append("it starts to freeze: 20 feet slower")
     if "fire" in parts and "oiled" in m.flags:
         del m.flags["oiled"]
         total += 5
@@ -2179,6 +2359,10 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
             events.append(Event("combat", f"[#e0af68]{m.name} refuses to stay down (Undead Fortitude)![/]",
                                 f"{m.name} drops to 1 HP instead (Undead Fortitude)"))
     events += _focus_check(state)
+    if m.hp and total and enc and enc.underwater:  # (a giant octopus squirts ink and jets away)
+        ink = _reaction_magic(m, "ink")
+        if ink and ink["ink"] == "hurt":
+            events += _ink(state, m, ink)
     if m.hp and total and m.concentrating:  # (a caster keeping a spell going: a CON save to hold on to it)
         dc = min(30, max(10, total // 2))  # (no Legendary Resistance spent on this: it's saved for worse)
         ev, ok = _roll_monster_save(dice, m, "CON", dc, False, 0, False)
@@ -2734,6 +2918,10 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if "heavy" in props and ch.abilities["DEX" if "ranged" in props else "STR"] < 13:
         sources.append(-1)
         why.append("too heavy for you")
+    drag = _water_drag(enc, hero_swims(ch), ranged, w["type"])
+    if drag:
+        sources.append(drag)
+        why.append(drag_why(ranged))
     for flag, label in (("vexed", "vex"), ("guided", "guiding bolt")):
         if flag in t.flags:
             del t.flags[flag]
@@ -3706,6 +3894,10 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error(f"You're held fast and can't move.{hint}")]
     if "prone" in ch.conditions:
         return [error("You're on the ground. Stand up first (/stand), which uses your movement.")]
+    swimming = enc.underwater and not hero_swims(ch)  # (each foot of swimming costs 2)
+    if swimming and enc.moves_left < 2:
+        return [error("Swimming takes twice the movement, so one move isn't enough to get there. Dash first "
+                      "(/dash), then move.")]
 
     if to == "close":
         t = _target(state, target, hostile=False)
@@ -3736,7 +3928,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
                 events.append(info("🏃 You back away, out of reach.", "PC moves out of reach of all enemies"))
     else:
         return [error("Move where? Use close (up to an enemy), far (away from them) or stand.")]
-    enc.moves_left -= 1
+    enc.moves_left -= 2 if swimming else 1
     enc.moved = True
     if ch.hp > 0:
         events += _take_cover(state, cover if cover in rules.COVER else "")

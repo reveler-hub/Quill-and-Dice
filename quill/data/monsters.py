@@ -91,6 +91,20 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      "legendary_resistance": N failed saves it turns into successes in a fight. "others" on a "heal": never itself
      (a unicorn's Blessing). A unicorn's other spells (Calm Emotions, Dispel Evil and Good, Pass without Trace,
      Word of Recall) are the GM's.
+     Water (stage 11): "swim" (its swimming speed: underwater it swims at that speed and fights freely; with
+     none it swims at half its speed, and a swing that isn't a stab drags), "water_only" (it can breathe only
+     underwater: it can't fight on land). "blood frenzy": Advantage on attacks against someone missing some HP
+     (sharks, piranhas, sahuagin). "ink" on a reaction (an octopus's Ink Cloud, once: "near" when the hero ends
+     their turn beside it, "hurt" when it takes damage; underwater only): it lets go, jets out of reach and is
+     unseen until it attacks. "swim_charge" on a bonus action (a sahuagin's Aquatic Charge): underwater, it
+     swims straight in from afar. "aura" (a sea hag's Vile Appearance): a save at the start of each of the hero's
+     turns ("types": beast or humanoid), or "condition" until the start of their next turn; a success and they're
+     used to it. "needs_condition" (a Death Glare only on someone frightened) and "drops" (worn down to that many
+     HP or fewer, a failed save drops them to 0 instead of the damage). "drowns" on a grab (a water elemental's
+     Whelm): the hero can't breathe while held and takes that damage at the start of each of its turns. "freeze"
+     trait: cold damage takes 20 feet off its speed until the end of its next turn. An "instead" special can have
+     a "recharge". Left to the GM: a seahorse (it has no attack), Bubble Dash, the merfolk spear's slowing, a
+     sahuagin's Shark Telepathy, a sea hag's Coven Magic and Illusory Appearance, pulling someone out of Whelm.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -215,12 +229,12 @@ MONSTERS: dict[str, dict] = {
         "resist": ["poison"],
     },
     "crab": {
-        "name": "Crab", "size": "tiny", "type": "beast", "ac": 11, "hp": 3, "cr": "0", "speed": 20,
+        "name": "Crab", "size": "tiny", "type": "beast", "ac": 11, "hp": 3, "cr": "0", "speed": 20, "swim": 20,
         "abilities": _ab(6, 11, 12, 1, 8, 2),
         "attacks": [_atk("Claw", 2, "1", "bludgeoning")],
     },
     "frog": {
-        "name": "Frog", "size": "tiny", "type": "beast", "ac": 11, "hp": 1, "cr": "0", "speed": 20,
+        "name": "Frog", "size": "tiny", "type": "beast", "ac": 11, "hp": 1, "cr": "0", "speed": 20, "swim": 20,
         "abilities": _ab(1, 13, 8, 1, 8, 3),
         "attacks": [_atk("Bite", 3, "1", "piercing")],
     },
@@ -298,7 +312,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Hooves", 4, "1d4+2", "bludgeoning")],
     },
     "venomous snake": {
-        "name": "Venomous Snake", "size": "tiny", "type": "beast", "ac": 12, "hp": 5, "cr": "1/8",
+        "name": "Venomous Snake", "size": "tiny", "type": "beast", "ac": 12, "hp": 5, "cr": "1/8", "swim": 30,
         "abilities": _ab(2, 15, 11, 1, 10, 3),
         "attacks": [_atk("Bite", 4, "1d4+2", "piercing", extra=[("1d6", "poison")])],
     },
@@ -330,7 +344,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Bite", 4, "1d8+2", "piercing")],
     },
     "giant venomous snake": {
-        "name": "Giant Venomous Snake", "type": "beast", "ac": 14, "hp": 11, "cr": "1/4", "speed": 40,
+        "name": "Giant Venomous Snake", "type": "beast", "ac": 14, "hp": 11, "cr": "1/4", "speed": 40, "swim": 40,
         "abilities": _ab(10, 18, 13, 2, 10, 3),
         "attacks": [_atk("Bite", 6, "1d4+4", "piercing", extra=[("1d8", "poison")])],
     },
@@ -369,12 +383,13 @@ MONSTERS: dict[str, dict] = {
         "sequence": ["Fist", "Fist"],
     },
     "black bear": {
-        "name": "Black Bear", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "multiattack": 2,
+        "name": "Black Bear", "type": "beast", "ac": 11, "hp": 19, "cr": "1/2", "swim": 30, "multiattack": 2,
         "abilities": _ab(15, 12, 14, 2, 12, 7),
         "attacks": [_atk("Rend", 4, "1d6+2", "slashing")],
     },
     "reef shark": {
         "name": "Reef Shark", "type": "beast", "ac": 12, "hp": 22, "cr": "1/2", "speed": 5,
+        "swim": 30, "water_only": True,
         "abilities": _ab(14, 15, 13, 1, 10, 4),
         "attacks": [_atk("Bite", 4, "2d4+2", "piercing")],
         "traits": ["pack tactics"],
@@ -436,11 +451,12 @@ MONSTERS: dict[str, dict] = {
     },
     "plesiosaurus": {
         "name": "Plesiosaurus", "size": "large", "type": "beast", "ac": 13, "hp": 68, "cr": "2", "speed": 20,
+        "swim": 40,
         "abilities": _ab(18, 15, 16, 2, 12, 5),
         "attacks": [_atk("Bite", 6, "2d6+4", "piercing")],
     },
     "polar bear": {
-        "name": "Polar Bear", "size": "large", "type": "beast", "ac": 12, "hp": 42, "cr": "2",
+        "name": "Polar Bear", "size": "large", "type": "beast", "ac": 12, "hp": 42, "cr": "2", "swim": 40,
         "speed": 40, "multiattack": 2,
         "abilities": _ab(20, 14, 16, 2, 13, 7),
         "attacks": [_atk("Rend", 7, "1d8+5", "slashing")],
@@ -459,7 +475,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Tail", 6, "1d10+4", "bludgeoning", on_hit={"condition": "prone"})],
     },
     "killer whale": {
-        "name": "Killer Whale", "size": "huge", "type": "beast", "ac": 12, "hp": 90, "cr": "3", "speed": 5,
+        "name": "Killer Whale", "size": "huge", "type": "beast", "ac": 12, "hp": 90, "cr": "3", "speed": 5, "swim": 60,
         "abilities": _ab(19, 14, 13, 3, 12, 7),
         "attacks": [_atk("Bite", 6, "5d6+4", "piercing")],
     },
@@ -470,7 +486,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Rend", 7, "2d8+5", "slashing")],
     },
     "archelon": {
-        "name": "Archelon", "size": "huge", "type": "beast", "ac": 17, "hp": 90, "cr": "4",
+        "name": "Archelon", "size": "huge", "type": "beast", "ac": 17, "hp": 90, "cr": "4", "swim": 80,
         "speed": 20, "multiattack": 2,
         "abilities": _ab(18, 16, 13, 4, 14, 6),
         "attacks": [_atk("Bite", 6, "3d6+4", "piercing")],
@@ -481,13 +497,14 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Javelin", 6, "3d6+4", "piercing", thrown=True), _atk("Longsword", 6, "2d10+4", "slashing")],
     },
     "hippopotamus": {
-        "name": "Hippopotamus", "size": "large", "type": "beast", "ac": 14, "hp": 82, "cr": "4", "multiattack": 2,
+        "name": "Hippopotamus", "size": "large", "type": "beast", "ac": 14, "hp": 82, "cr": "4",
+        "swim": 30, "multiattack": 2,
         "abilities": _ab(21, 7, 15, 2, 12, 4), "saves": {"STR": 7},
         "attacks": [_atk("Bite", 7, "2d10+5", "piercing")],
     },
     # ── Stage 2: effects on a hit (poison until its next turn, a save or be paralyzed, held fast, charges, pushes).
     "giant crab": {
-        "name": "Giant Crab", "type": "beast", "ac": 15, "hp": 13, "cr": "1/8",
+        "name": "Giant Crab", "type": "beast", "ac": 15, "hp": 13, "cr": "1/8", "swim": 30,
         "abilities": _ab(13, 13, 11, 1, 9, 3),
         "attacks": [_atk("Claw", 3, "1d6+1", "bludgeoning", on_hit={"grapple": 11, "max_size": "medium"})],
     },
@@ -502,7 +519,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Bite", 4, "1d4+2", "piercing", on_hit={"condition": "poisoned", "rounds": 1})],
     },
     "crocodile": {
-        "name": "Crocodile", "size": "large", "type": "beast", "ac": 12, "hp": 13, "cr": "1/2", "speed": 20,
+        "name": "Crocodile", "size": "large", "type": "beast", "ac": 12, "hp": 13, "cr": "1/2", "speed": 20, "swim": 30,
         "abilities": _ab(15, 10, 13, 2, 10, 5), "saves": {"CON": 3},
         "attacks": [_atk("Bite", 4, "1d8+2", "piercing",
                          on_hit={"grapple": 12, "restrains": True, "max_size": "medium"})],
@@ -531,7 +548,7 @@ MONSTERS: dict[str, dict] = {
         "sequence": ["Beak", "Tentacles"],
     },
     "merrow": {
-        "name": "Merrow", "size": "large", "type": "monstrosity", "ac": 13, "hp": 45, "cr": "2",
+        "name": "Merrow", "size": "large", "type": "monstrosity", "ac": 13, "hp": 45, "cr": "2", "swim": 40,
         "speed": 10, "multiattack": 2,
         "abilities": _ab(18, 15, 15, 8, 10, 9),
         "attacks": [_atk("Bite", 6, "1d4+4", "piercing", on_hit={"condition": "poisoned", "rounds": 1}),
@@ -612,7 +629,8 @@ MONSTERS: dict[str, dict] = {
         "traits": ["pack tactics"],
     },
     "flying snake": {
-        "name": "Flying Snake", "size": "tiny", "type": "monstrosity", "ac": 14, "hp": 5, "cr": "1/8", "fly": 60,
+        "name": "Flying Snake", "size": "tiny", "type": "monstrosity", "ac": 14, "hp": 5, "cr": "1/8",
+        "swim": 30, "fly": 60,
         "abilities": _ab(4, 15, 11, 2, 12, 5),
         "attacks": [_atk("Bite", 4, "1", "piercing", extra=[("2d4", "poison")])],
         "traits": ["flyby"],
@@ -697,7 +715,8 @@ MONSTERS: dict[str, dict] = {
     },
     # ── Stage 4: breath weapons. A recharging blast: the hero saves for half (a 15-foot one needs the monster close).
     "green dragon wyrmling": {
-        "name": "Green Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 38, "cr": "2", "fly": 60, "multiattack": 2,
+        "name": "Green Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 38, "cr": "2",
+        "swim": 30, "fly": 60, "multiattack": 2,
         "abilities": _ab(15, 12, 13, 14, 11, 13), "saves": {"DEX": 3, "WIS": 2},
         "attacks": [_atk("Rend", 4, "1d10+2", "slashing", extra=[("1d6", "poison")])],
         "specials": [{"name": "Poison Breath", "recharge": 5, "save": "CON", "dc": 11,
@@ -705,7 +724,8 @@ MONSTERS: dict[str, dict] = {
         "immune": ["poison"], "condition_immune": ["poisoned"],
     },
     "white dragon wyrmling": {
-        "name": "White Dragon Wyrmling", "type": "dragon", "ac": 16, "hp": 32, "cr": "2", "fly": 60, "multiattack": 2,
+        "name": "White Dragon Wyrmling", "type": "dragon", "ac": 16, "hp": 32, "cr": "2",
+        "swim": 30, "fly": 60, "multiattack": 2,
         "abilities": _ab(14, 10, 14, 5, 10, 11), "saves": {"DEX": 2, "WIS": 2},
         "attacks": [_atk("Rend", 4, "1d8+2", "slashing", extra=[("1d4", "cold")])],
         "specials": [{"name": "Cold Breath", "recharge": 5, "save": "CON", "dc": 12,
@@ -738,6 +758,7 @@ MONSTERS: dict[str, dict] = {
     },
     "young white dragon": {
         "name": "Young White Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 123, "cr": "6", "speed": 40,
+        "swim": 40,
         "fly": 80, "multiattack": 3,
         "abilities": _ab(18, 10, 18, 6, 11, 12), "saves": {"DEX": 3, "WIS": 3},
         "attacks": [_atk("Rend", 7, "2d4+4", "slashing", extra=[("1d4", "cold")])],
@@ -747,6 +768,7 @@ MONSTERS: dict[str, dict] = {
     },
     "young green dragon": {
         "name": "Young Green Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 136, "cr": "8", "speed": 40,
+        "swim": 40,
         "fly": 80, "multiattack": 3,
         "abilities": _ab(19, 12, 17, 16, 13, 15), "saves": {"DEX": 4, "WIS": 4},
         "attacks": [_atk("Rend", 7, "2d6+4", "slashing", extra=[("2d6", "poison")])],
@@ -763,7 +785,8 @@ MONSTERS: dict[str, dict] = {
                       "area": "30-foot line", "damage": "4d6", "type": "acid", "half": True}],
     },
     "black dragon wyrmling": {
-        "name": "Black Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 33, "cr": "2", "fly": 60, "multiattack": 2,
+        "name": "Black Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 33, "cr": "2",
+        "swim": 30, "fly": 60, "multiattack": 2,
         "abilities": _ab(15, 14, 13, 10, 11, 13), "saves": {"DEX": 4, "WIS": 2},
         "attacks": [_atk("Rend", 4, "1d6+2", "slashing", extra=[("1d4", "acid")])],
         "specials": [{"name": "Acid Breath", "recharge": 5, "save": "DEX", "dc": 11,
@@ -788,6 +811,7 @@ MONSTERS: dict[str, dict] = {
     },
     "young black dragon": {
         "name": "Young Black Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 127, "cr": "7", "speed": 40,
+        "swim": 40,
         "fly": 80, "multiattack": 3,
         "abilities": _ab(19, 14, 17, 12, 11, 15), "saves": {"DEX": 5, "WIS": 3},
         "attacks": [_atk("Rend", 7, "2d4+4", "slashing", extra=[("1d6", "acid")])],
@@ -831,6 +855,7 @@ MONSTERS: dict[str, dict] = {
     },
     "young bronze dragon": {
         "name": "Young Bronze Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 142, "cr": "8", "speed": 40,
+        "swim": 40,
         "fly": 80, "multiattack": 3,
         "abilities": _ab(21, 10, 19, 14, 13, 17), "saves": {"DEX": 3, "WIS": 4},
         "attacks": [_atk("Rend", 8, "2d10+5", "slashing")],
@@ -887,7 +912,8 @@ MONSTERS: dict[str, dict] = {
         "condition_immune": ["blinded", "charmed", "deafened", "frightened", "stunned", "unconscious"],
     },
     "giant crocodile": {
-        "name": "Giant Crocodile", "size": "huge", "type": "beast", "ac": 14, "hp": 85, "cr": "5", "multiattack": 2,
+        "name": "Giant Crocodile", "size": "huge", "type": "beast", "ac": 14, "hp": 85, "cr": "5",
+        "swim": 50, "multiattack": 2,
         "abilities": _ab(21, 9, 17, 2, 10, 7),
         "attacks": [_atk("Bite", 8, "3d10+5", "piercing", on_hit={"grapple": 15, "restrains": True}),
                     _atk("Tail", 8, "3d8+5", "bludgeoning", on_hit={"condition": "prone"}, not_vs_grappled=True)],
@@ -910,7 +936,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Bite", 1, "1d4-1", "piercing")],
     },
     "constrictor snake": {
-        "name": "Constrictor Snake", "size": "large", "type": "beast", "ac": 13, "hp": 13, "cr": "1/4",
+        "name": "Constrictor Snake", "size": "large", "type": "beast", "ac": 13, "hp": 13, "cr": "1/4", "swim": 30,
         "abilities": _ab(15, 14, 12, 1, 10, 3),
         "attacks": [_atk("Bite", 4, "1d8+2", "piercing")],
         "specials": [{"name": "Constrict", "instead": True, "save": "STR", "dc": 12, "damage": "3d4",
@@ -928,7 +954,8 @@ MONSTERS: dict[str, dict] = {
         "immune": ["fire"],
     },
     "bronze dragon wyrmling": {
-        "name": "Bronze Dragon Wyrmling", "type": "dragon", "ac": 15, "hp": 39, "cr": "2", "fly": 60, "multiattack": 2,
+        "name": "Bronze Dragon Wyrmling", "type": "dragon", "ac": 15, "hp": 39, "cr": "2",
+        "swim": 30, "fly": 60, "multiattack": 2,
         "abilities": _ab(17, 10, 15, 12, 11, 15), "saves": {"DEX": 2, "WIS": 2},
         "attacks": [_atk("Rend", 5, "1d10+3", "slashing")],
         "specials": [{"name": "Lightning Breath", "recharge": 5, "save": "DEX", "dc": 12,
@@ -938,7 +965,7 @@ MONSTERS: dict[str, dict] = {
         "immune": ["lightning"],
     },
     "giant constrictor snake": {
-        "name": "Giant Constrictor Snake", "size": "huge", "type": "beast", "ac": 12, "hp": 60, "cr": "2",
+        "name": "Giant Constrictor Snake", "size": "huge", "type": "beast", "ac": 12, "hp": 60, "cr": "2", "swim": 30,
         "abilities": _ab(19, 14, 12, 1, 10, 3),
         "attacks": [_atk("Bite", 6, "2d6+4", "piercing")],
         "specials": [{"name": "Constrict", "also": True, "save": "STR", "dc": 14, "damage": "2d8+4",
@@ -955,7 +982,8 @@ MONSTERS: dict[str, dict] = {
         "immune": ["cold"],
     },
     "chuul": {
-        "name": "Chuul", "size": "large", "type": "aberration", "ac": 16, "hp": 76, "cr": "4", "multiattack": 2,
+        "name": "Chuul", "size": "large", "type": "aberration", "ac": 16, "hp": 76, "cr": "4",
+        "swim": 30, "multiattack": 2,
         "abilities": _ab(19, 10, 16, 5, 11, 5),
         "attacks": [_atk("Pincer", 6, "1d10+4", "bludgeoning", on_hit={"grapple": 14})],
         "specials": [{"name": "Paralyzing Tentacles", "also": True, "needs_grappled": True, "save": "CON", "dc": 13,
@@ -963,14 +991,14 @@ MONSTERS: dict[str, dict] = {
         "immune": ["poison"], "condition_immune": ["poisoned"],
     },
     "giant frog": {
-        "name": "Giant Frog", "type": "beast", "ac": 11, "hp": 18, "cr": "1/4",
+        "name": "Giant Frog", "type": "beast", "ac": 11, "hp": 18, "cr": "1/4", "swim": 30,
         "abilities": _ab(12, 13, 11, 2, 10, 3),
         "attacks": [_atk("Bite", 3, "1d6+2", "piercing", on_hit={"grapple": 11, "max_size": "medium"})],
         "specials": [{"name": "Swallow", "instead": True, "needs_grappled": True, "max_size": "small",
                       "swallow": {"acid": "2d4", "disgorge": True}}],
     },
     "giant toad": {
-        "name": "Giant Toad", "size": "large", "type": "beast", "ac": 11, "hp": 39, "cr": "1",
+        "name": "Giant Toad", "size": "large", "type": "beast", "ac": 11, "hp": 39, "cr": "1", "swim": 30,
         "abilities": _ab(15, 13, 13, 2, 10, 3),
         "attacks": [_atk("Bite", 4, "1d6+2", "piercing", extra=[("2d4", "poison")],
                          on_hit={"grapple": 12, "max_size": "medium"})],
@@ -1001,7 +1029,7 @@ MONSTERS: dict[str, dict] = {
                       "condition": "charmed", "with": "incapacitated", "repeat": True, "lure": True}],
     },
     "gold dragon wyrmling": {
-        "name": "Gold Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 60, "cr": "3", "fly": 60,
+        "name": "Gold Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 60, "cr": "3", "swim": 30, "fly": 60,
         "multiattack": 2,
         "abilities": _ab(19, 14, 17, 14, 11, 16), "saves": {"DEX": 4, "WIS": 2},
         "attacks": [_atk("Rend", 6, "1d10+4", "slashing")],
@@ -1029,7 +1057,7 @@ MONSTERS: dict[str, dict] = {
         "resist": ["necrotic", "radiant"], "traits": ["flyby"],
     },
     "green hag": {
-        "name": "Green Hag", "type": "fey", "ac": 17, "hp": 82, "cr": "3", "multiattack": 2,
+        "name": "Green Hag", "type": "fey", "ac": 17, "hp": 82, "cr": "3", "swim": 30, "multiattack": 2,
         "abilities": _ab(18, 12, 16, 13, 14, 14),
         "attacks": [_atk("Claw", 6, "1d8+4", "slashing", extra=[("1d6", "poison")]),
                     _atk("Ray of Sickness", 4, "4d8", "poison", True,
@@ -1188,6 +1216,71 @@ MONSTERS: dict[str, dict] = {
         "legendary": {"uses": 3, "actions": [{"name": "Charging Horn", "attack": "Radiant Horn", "move": 25},
                                              {"name": "Shimmering Shield", "temp_hp": "3d6", "ac": 2}]},
         "legendary_resistance": 3,
+    },
+    "octopus": {
+        "name": "Octopus", "size": "small", "type": "beast", "ac": 12, "hp": 3, "cr": "0", "speed": 5, "swim": 30,
+        "water_only": True, "abilities": _ab(4, 15, 11, 3, 10, 4),
+        "attacks": [_atk("Tentacles", 4, "1", "bludgeoning")],
+        "specials": [{"name": "Ink Cloud", "reaction": True, "ink": "near", "uses": 1}],
+    },
+    "giant octopus": {
+        "name": "Giant Octopus", "size": "large", "type": "beast", "ac": 11, "hp": 45, "cr": "1", "speed": 10,
+        "swim": 60, "abilities": _ab(17, 13, 13, 5, 10, 4),
+        "attacks": [_atk("Tentacles", 5, "2d6+3", "bludgeoning",
+                         on_hit={"grapple": 13, "restrains": True, "max_size": "medium"})],
+        "specials": [{"name": "Ink Cloud", "reaction": True, "ink": "hurt", "uses": 1}],
+    },
+    "giant seahorse": {
+        "name": "Giant Seahorse", "size": "large", "type": "beast", "ac": 14, "hp": 16, "cr": "1/2", "speed": 5,
+        "swim": 40, "water_only": True, "abilities": _ab(15, 12, 11, 2, 12, 5),
+        "attacks": [_atk("Ram", 4, "2d6+2", "bludgeoning", charge={"damage": "2d8+2", "prone": False})],
+    },
+    "piranha": {
+        "name": "Piranha", "size": "tiny", "type": "beast", "ac": 13, "hp": 1, "cr": "0", "speed": 5, "swim": 40,
+        "water_only": True, "abilities": _ab(2, 16, 9, 1, 7, 2), "traits": ["blood frenzy"],
+        "attacks": [_atk("Bite", 5, "1", "piercing")],
+    },
+    "hunter shark": {
+        "name": "Hunter Shark", "size": "large", "type": "beast", "ac": 12, "hp": 45, "cr": "2", "speed": 5,
+        "swim": 40, "water_only": True, "abilities": _ab(18, 14, 15, 1, 10, 4), "traits": ["blood frenzy"],
+        "attacks": [_atk("Bite", 6, "3d6+4", "piercing")],
+    },
+    "giant shark": {
+        "name": "Giant Shark", "size": "huge", "type": "beast", "ac": 13, "hp": 92, "cr": "5", "speed": 5,
+        "swim": 60, "water_only": True, "abilities": _ab(23, 11, 21, 1, 10, 5), "traits": ["blood frenzy"],
+        "multiattack": 2, "attacks": [_atk("Bite", 9, "3d10+6", "piercing")],
+    },
+    "merfolk skirmisher": {
+        "name": "Merfolk Skirmisher", "type": "elemental", "ac": 11, "hp": 11, "cr": "1/8", "speed": 10, "swim": 40,
+        "abilities": _ab(10, 13, 12, 11, 14, 12),
+        "attacks": [_atk("Ocean Spear", 2, "1d6", "piercing", thrown=True, extra=[("1d4", "cold")])],
+    },
+    "sahuagin warrior": {
+        "name": "Sahuagin Warrior", "type": "fiend", "ac": 12, "hp": 22, "cr": "1/2", "speed": 30, "swim": 40,
+        "abilities": _ab(13, 11, 12, 12, 13, 9), "resist": ["acid", "cold"], "traits": ["blood frenzy"],
+        "multiattack": 2, "attacks": [_atk("Claw", 3, "1d6+1", "slashing")],
+        "specials": [{"name": "Aquatic Charge", "bonus": True, "swim_charge": True}],
+    },
+    "sea hag": {
+        "name": "Sea Hag", "type": "fey", "ac": 14, "hp": 52, "cr": "2", "speed": 30, "swim": 40,
+        "abilities": _ab(16, 13, 16, 12, 12, 13),
+        "attacks": [_atk("Claw", 5, "2d6+3", "slashing")],
+        "specials": [{"name": "Vile Appearance", "aura": True, "uses": 1, "save": "WIS", "dc": 11,
+                      "condition": "frightened", "types": ["beast", "humanoid"],
+                      "desc": "its true form is so hideous that it can freeze you with horror."},
+                     {"name": "Death Glare", "instead": True, "recharge": 5, "save": "WIS", "dc": 11, "reach": 30,
+                      "damage": "3d8", "type": "psychic", "needs_condition": "frightened", "drops": 20}],
+    },
+    "water elemental": {
+        "name": "Water Elemental", "size": "large", "type": "elemental", "ac": 14, "hp": 114, "cr": "5",
+        "speed": 30, "swim": 90, "abilities": _ab(18, 14, 18, 5, 10, 8),
+        "resist": ["acid", "fire"], "immune": ["poison"],
+        "condition_immune": ["exhaustion", "grappled", "paralyzed", "petrified", "poisoned", "prone", "restrained",
+                             "unconscious"], "traits": ["freeze"], "multiattack": 2,
+        "attacks": [_atk("Slam", 7, "2d8+4", "bludgeoning", on_hit={"condition": "prone", "max_size": "medium"})],
+        "specials": [{"name": "Whelm", "instead": True, "recharge": 4, "save": "STR", "dc": 15, "reach": 5,
+                      "damage": "4d8+4", "type": "bludgeoning", "half_on_save": True, "grapple": 14,
+                      "holds": "restrained", "drowns": "2d8"}],
     },
 }
 

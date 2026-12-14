@@ -3,6 +3,21 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 11, water: underwater fights, and 10 creatures of the sea (164 in all).
+  - The GM can start a fight underwater. Then a swing with a weapon drags (Disadvantage) unless it's a stab
+    (spear, dagger, rapier) or you can swim; every bow, crossbow and thrown weapon has Disadvantage; fire does
+    half damage to everyone; swimming takes twice the movement (Dash, then move); and you hold your breath
+    (1 + your CON modifier minutes, at least 30 seconds). Out of breath, you gain a level of exhaustion each
+    turn, gone once you can breathe again. A ranger from level 6 (Roving) swims well, and Alter Self lets you
+    swim and breathe water. Monsters follow the same rules: one that can't swim moves at half speed.
+  - Sharks (hunter and giant), piranhas, octopuses (giant ones grab you and squirt ink to escape), a giant
+    seahorse that rams harder on a charge, a merfolk skirmisher, a sahuagin warrior (swims straight at you),
+    a sea hag (its hideous face frightens you each turn until you shrug it off, and its Death Glare drops a
+    frightened hero with 20 HP or fewer), and a water elemental (Whelm swallows you into it to drown, and cold
+    slows it). Sharks, piranhas and sahuagin fight harder against anyone already bleeding, and the ones that
+    breathe only water can't be put in a fight on land. 31 monsters already in the game swim now.
+  - Live: DeepSeek V4 Flash put a hunter shark in an underwater fight by itself. Fire Bolt did half
+    damage, the shark swam in from far off, and it bit harder once it smelled blood.
 - ✅ Legendary fixes (found by the check against the SRD PDF): a Shimmering Shield's +2 AC on a friend ends if
   the unicorn dies; a legendary monster still gets its action after your turn while you lie unconscious and
   stable; and the Shimmering Shield line no longer reads as if the temporary HP wear off with the AC.

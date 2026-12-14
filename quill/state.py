@@ -309,7 +309,8 @@ class GameState:
                 turn = f"{enc.current().name}'s turn"
             if enc.player_cover:
                 turn += f"; the player is in {enc.player_cover} cover"
-            lines.append(f"COMBAT round {enc.round}, {turn}: {foes}")
+            water = ", underwater" if enc.underwater else ""
+            lines.append(f"COMBAT round {enc.round}{water}, {turn}: {foes}")
         if self.companions:
             allies = {a.name: a for a in self.encounter.allies()} if self.encounter else {}
             def mate(c):
@@ -489,7 +490,7 @@ class GameState:
                 fresh = combat.make_monster(m.kind, m.name, m.id, custom)
                 for key in ("hp_max", "ac", "mods", "attacks", "multiattack", "resist", "immune", "vulnerable",
                             "saves", "traits", "condition_immune", "speed", "size", "ctype", "prefers",
-                            "legendary", "legendary_uses"):
+                            "legendary", "legendary_uses", "swim"):
                     setattr(m, key, getattr(fresh, key))
                 if not m.ally:
                     m.xp = fresh.xp

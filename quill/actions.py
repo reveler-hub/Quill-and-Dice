@@ -283,6 +283,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
         if (kind and kind in ch.resist) or "petrified" in ch.conditions:  # (stone resists everything)
             amt //= 2
             resisted.append(kind or "all")
+        elif kind == "fire" and state.encounter and state.encounter.underwater:  # (the water dampens it)
+            amt //= 2
+            resisted.append("fire (underwater)")
         total += max(0, amt)
     if resisted:
         events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage (halved).[/dim]"))

@@ -34,13 +34,17 @@ def test_every_monster_is_complete_and_its_numbers_work():
             if (a.get("charge") or {}).get("extra"):
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
-                                            "redirect attack", "flyby", "magic resistance"}, key
+                                            "redirect attack", "flyby", "magic resistance", "blood frenzy",
+                                            "freeze"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
-            assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon"))
+            assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
+                                                "swim_charge"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
-            kinds = [2 <= sp.get("recharge", 0) <= 6 and not sp.get("bonus"), bool(sp.get("replaces")),
-                     bool(sp.get("instead")), bool(sp.get("also")), bool(sp.get("bonus")), bool(sp.get("reaction"))]
+            whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces")
+            kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole,
+                     bool(sp.get("replaces")), bool(sp.get("instead")), bool(sp.get("also")), bool(sp.get("bonus")),
+                     bool(sp.get("reaction")), bool(sp.get("aura"))]
             assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, as well,
             #                                       a bonus action, or a reaction)
             assert not sp.get("concentration") or sp.get("spell"), key
@@ -1092,3 +1096,139 @@ def test_a_shimmering_shield_on_a_friend_ends_when_the_unicorn_dies():
     combat._legendary(s, Dice(Scripted([3, 3, 3])), None)
     combat.damage_monster(s, Dice(), u, 500, "slashing")
     assert u.status == "dead" and "ac_bonus" not in b.flags and b.temp_hp == 9
+
+
+def _wet(kind, rng="close", *others):
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": kind, "range": rng}, *others], underwater=True)
+    m = next(e for e in s.encounter.enemies() if e.kind == kind)
+    s.character.hp = s.character.hp_max = 300
+    return s, m
+
+
+def test_a_shark_can_only_fight_underwater():
+    s, d = game(20, 1)
+    assert "only live underwater" in texts(combat.start_combat(s, d, [{"kind": "hunter shark"}]))
+    s, d = game(20, 1)
+    events = gm_tools._start_combat(s, d, {"enemies": [{"kind": "hunter shark"}], "underwater": True})
+    assert s.encounter.underwater and "Underwater!" in texts(events)
+    assert "hold your breath for 30 turns" in texts(events)
+    assert "underwater" in s.summary_for_gm()
+
+
+def test_underwater_a_swing_drags_but_a_stab_and_magic_dont():
+    s, m = _wet("hunter shark")
+    enc = s.encounter
+    assert combat._water_drag(enc, False, False, "slashing") == -1  # (a scimitar)
+    assert combat._water_drag(enc, False, False, "piercing") == 0  # (a spear)
+    assert combat._water_drag(enc, True, False, "slashing") == 0  # (a swimmer)
+    assert combat._water_drag(enc, True, True, "piercing") == -1  # (any shot)
+    assert combat._water_drag(enc, False, True, "radiant") == 0  # (magic)
+    text = texts(combat.player_attack(s, Dice(Scripted([15, 3, 4, 4])), m.name, "scimitar"))
+    assert "a swing drags" in text and "disadvantage" in text
+
+
+def test_fire_is_halved_underwater_for_everyone():
+    s, m = _wet("hunter shark")
+    combat.damage_monster(s, Dice(), m, {"fire": 10})
+    assert m.hp == 40
+    actions.damage_player(s, Dice(), 10, "fire")
+    assert s.character.hp == 295
+
+
+def test_swimming_takes_twice_the_movement():
+    s, m = _wet("hunter shark")
+    s.character.level = 3  # (no Roving yet: a ranger swims from level 6)
+    s.encounter.moves_left = 1
+    assert "Dash first" in texts(combat.move_player(s, Dice(), "far"))
+    s.encounter.moves_left = 2
+    combat.move_player(s, Dice(Scripted([1] * 5)), "far")
+    assert m.range == "far" and s.encounter.moves_left == 0
+
+
+def test_you_hold_your_breath_then_drown_until_you_can_breathe_again():
+    s, _ = _wet("hunter shark")
+    s.encounter.breath = 1
+    assert combat._hold_breath(s) == [] or s.encounter.breath == 0
+    assert "drowning" in texts(combat._hold_breath(s)) and s.character.exhaustion == 1
+    combat.end_combat(s, "victory")
+    assert s.character.exhaustion == 0
+
+
+def test_a_shark_smells_blood_and_swims_in_fast():
+    s, m = _wet("hunter shark", "far")
+    s.character.hp = 299
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 15, 3, 3, 3])), m))
+    assert "rushes in" in text and "smells your blood" in text and "advantage" in text
+
+
+def test_a_landlubber_swims_slowly_and_swings_clumsily_underwater():
+    s, _ = _wet("hunter shark", "close", {"kind": "bandit", "range": "far"})
+    b = next(e for e in s.encounter.enemies() if e.kind == "bandit")
+    assert combat._closing(b, False, True) == "dash" and combat._closing(b, False, False) == "walk"
+    b.range = "close"
+    assert "swing drags" in texts(combat._monster_attack(s, Dice(Scripted([10, 10, 3])), b, b.attacks[0]))
+
+
+def test_a_giant_octopus_squirts_ink_and_lets_go_when_hurt():
+    s, m = _wet("giant octopus")
+    s.character.grappled_by = {"id": m.id, "dc": 13, "name": m.name}
+    s.character.conditions += ["grappled", "restrained"]
+    text = texts(combat.damage_monster(s, Dice(), m, 5, "slashing"))
+    assert "ink" in text and m.range == "far" and "invisible" in m.conditions and not s.character.grappled_by
+    assert combat.damage_monster(s, Dice(), m, 5, "slashing") and m.used.count("Ink Cloud") == 1
+
+
+def test_an_octopus_inks_when_you_end_your_turn_beside_it():
+    s, m = _wet("octopus")
+    assert "ink" in texts(combat._ink_near(s)) and m.range == "far"
+
+
+def test_a_sahuagin_swims_straight_in_with_its_bonus_action():
+    s, m = _wet("sahuagin warrior", "far")
+    assert "swims straight at you" in texts(combat._bonus_action(s, Dice(), m)) and m.range == "close"
+
+
+def test_a_sea_hags_vile_appearance_frightens_you_each_turn_until_you_shrug_it_off():
+    s, m = _wet("sea hag")
+    ch = s.character
+    m.used = []  # (it was rolled once already, as your first turn began)
+    combat._auras(s, Dice(Scripted([1])))
+    assert "frightened" in ch.conditions and combat.condition_source(ch, "frightened") == m.id
+    combat._auras(s, Dice(Scripted([20])))
+    assert "frightened" not in ch.conditions and "Vile Appearance" in m.used
+    assert combat._auras(s, Dice(Scripted([1]))) == []
+
+
+def test_a_sea_hags_death_glare_drops_a_frightened_worn_down_hero():
+    s, m = _wet("sea hag")
+    ch = s.character
+    assert combat._choose_swap(s, m, True, instead=True) is None  # (not frightened: no glare)
+    ch.conditions.append("frightened")
+    ch.hp = 15
+    text = texts(combat._use_swap(s, Dice(Scripted([4, 4, 4, 1])), m, combat._choose_swap(s, m, True, instead=True)))
+    assert "stops your heart" in text and ch.hp == 0
+    assert not m.specials[1]["ready"]
+
+
+def test_a_water_elementals_whelm_holds_you_inside_it_to_drown():
+    s, m = _wet("water elemental")
+    ch = s.character
+    sp = combat._choose_swap(s, m, True, instead=True)
+    text = texts(combat._use_swap(s, Dice(Scripted([5, 5, 5, 5, 1])), m, sp))
+    assert ch.hp == 300 - 24 and {"grappled", "restrained"} <= set(ch.conditions) and "can't breathe" in text
+    assert "drowning" in texts(combat._hold_breath(s)) and s.encounter.breath == 30
+    assert "pounds you" in texts(combat._drowning_grip(s, Dice(Scripted([4, 4])), m)) and ch.hp == 268
+    assert combat._choose_swap(s, m, True, instead=True) is None  # (it has to recharge)
+
+
+def test_cold_slows_a_water_elemental_until_the_end_of_its_next_turn():
+    s, m = _wet("water elemental", "far")
+    s.encounter.underwater = False
+    combat.damage_monster(s, Dice(), m, 5, "cold")
+    assert "frozen" in m.flags and combat._closing(m, False, False) is None  # (30 - 20 = 10 feet: not enough)
+    combat._its_turn_over(s.encounter, m)
+    assert "frozen" in m.flags  # (not its next turn yet)
+    combat.monster_turn(s, Dice(Scripted([1] * 20)), m)
+    combat._its_turn_over(s.encounter, m)
+    assert "frozen" not in m.flags
