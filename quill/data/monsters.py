@@ -110,6 +110,14 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      fewer of them left to bite). Swarms resist bludgeoning, piercing and slashing and shrug off most conditions.
      "its_turn" on a special: the condition lasts until the start of its next turn (a raven swarm's
      Cacophony: deafened, and "rattled" with it, Disadvantage on attacks and checks).
+     The rest (stage 13): "parry" on a reaction (+2 AC against one melee hit, not a natural 20: a noble, a
+     knight); "bloodied fury" / "bloodied frenzy" traits (Advantage on attacks while it's Bloodied); "attach" on a
+     hit (a stirge latches on: it drinks that much necrotic at the start of each of its turns instead of
+     attacking, until the hero pulls it off with an action, /escape); "by5" on a save (failed by 5 or more:
+     {"rounds": it lasts longer, "with": a condition that comes with it, unconscious, ended by damage}); a
+     "reeking" hero (a dretch's Fetid Cloud) has an action or a bonus action, not both, and no reactions. Left
+     to the GM: a blink dog's Teleport, a commoner's Training, a cat's or rat's climbing, a shrieker fungus and a
+     seahorse (no attack), a lemure's return in the Nine Hells.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -130,6 +138,8 @@ def _ab(s, d, c, i, w, ch):
 
 BPS = ["bludgeoning", "piercing", "slashing"]  # (a swarm shrugs off most of a weapon's blows)
 SWARM_IMMUNE = ["charmed", "frightened", "grappled", "paralyzed", "petrified", "prone", "restrained", "stunned"]
+
+PARRY = {"name": "Parry", "reaction": True, "parry": 2}  # (+2 AC against one melee hit: a knight, a noble)
 
 MONSTERS: dict[str, dict] = {
     "kobold warrior": {
@@ -1331,11 +1341,74 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Swarm of Grasping Hands", 4, "4d8+2", "necrotic", weak_damage="2d8+2",
                          on_hit={"condition": "prone", "max_size": "medium"})],
     },
+    "cat": {
+        "name": "Cat", "size": "tiny", "type": "beast", "ac": 12, "hp": 2, "cr": "0", "speed": 40,
+        "abilities": _ab(3, 15, 10, 3, 12, 7), "saves": {"DEX": 4}, "attacks": [_atk("Scratch", 4, "1", "slashing")],
+    },
+    "commoner": {
+        "name": "Commoner", "type": "humanoid", "ac": 10, "hp": 4, "cr": "0",
+        "abilities": _ab(10, 10, 10, 10, 10, 10), "attacks": [_atk("Club", 2, "1d4", "bludgeoning")],
+    },
+    "deer": {
+        "name": "Deer", "type": "beast", "ac": 13, "hp": 4, "cr": "0", "speed": 50,
+        "abilities": _ab(11, 16, 11, 2, 14, 5), "attacks": [_atk("Ram", 2, "1d4", "bludgeoning")],
+    },
+    "homunculus": {
+        "name": "Homunculus", "size": "tiny", "type": "construct", "ac": 13, "hp": 4, "cr": "0", "speed": 20,
+        "fly": 40, "abilities": _ab(4, 15, 14, 10, 10, 7), "saves": {"WIS": 2, "CHA": 0}, "immune": ["poison"],
+        "condition_immune": ["charmed", "poisoned"],
+        "attacks": [_atk("Bite", 4, "1", "piercing", on_hit={"condition": "poisoned", "save": "CON", "dc": 12,
+                                                             "its_turn": "end",
+                                                             "by5": {"rounds": 10, "with": "unconscious"}})],
+    },
+    "lemure": {
+        "name": "Lemure", "type": "fiend", "ac": 9, "hp": 9, "cr": "0", "speed": 20,
+        "abilities": _ab(10, 5, 11, 1, 11, 3), "resist": ["cold"], "immune": ["fire", "poison"],
+        "condition_immune": ["charmed", "frightened", "poisoned"],
+        "attacks": [_atk("Vile Slime", 2, "1d4", "poison")],
+    },
+    "rat": {
+        "name": "Rat", "size": "tiny", "type": "beast", "ac": 10, "hp": 1, "cr": "0", "speed": 20,
+        "abilities": _ab(2, 11, 9, 2, 10, 4), "attacks": [_atk("Bite", 2, "1", "piercing")],
+    },
+    "noble": {
+        "name": "Noble", "type": "humanoid", "ac": 15, "hp": 9, "cr": "1/8",
+        "abilities": _ab(11, 12, 11, 12, 14, 16), "attacks": [_atk("Rapier", 3, "1d8+1", "piercing")],
+        "specials": [PARRY],
+    },
+    "stirge": {
+        "name": "Stirge", "size": "tiny", "type": "monstrosity", "ac": 13, "hp": 5, "cr": "1/8", "speed": 10,
+        "fly": 40, "abilities": _ab(4, 16, 11, 2, 8, 6),
+        "attacks": [_atk("Proboscis", 5, "1d6+3", "piercing", on_hit={"attach": "2d4"})],
+    },
+    "blink dog": {
+        "name": "Blink Dog", "type": "fey", "ac": 13, "hp": 22, "cr": "1/4", "speed": 40,
+        "abilities": _ab(12, 17, 12, 10, 13, 11), "attacks": [_atk("Bite", 5, "1d4+3", "piercing")],
+    },
+    "boar": {
+        "name": "Boar", "type": "beast", "ac": 11, "hp": 13, "cr": "1/4", "speed": 40,
+        "abilities": _ab(13, 11, 14, 2, 9, 5), "traits": ["bloodied fury"],
+        "attacks": [_atk("Gore", 3, "1d6+1", "piercing", charge={"extra": "1d6", "type": "piercing"})],
+    },
+    "dretch": {
+        "name": "Dretch", "size": "small", "type": "fiend", "ac": 11, "hp": 18, "cr": "1/4", "speed": 20,
+        "abilities": _ab(12, 11, 12, 5, 8, 3), "resist": ["cold", "fire", "lightning"], "immune": ["poison"],
+        "condition_immune": ["poisoned"], "attacks": [_atk("Rend", 3, "1d6+1", "slashing")],
+        "specials": [{"name": "Fetid Cloud", "instead": True, "uses": 1, "save": "CON", "dc": 11,
+                      "area": "10-foot emanation", "condition": "poisoned", "with": "reeking", "rounds": 1}],
+    },
+    "pseudodragon": {
+        "name": "Pseudodragon", "size": "tiny", "type": "dragon", "ac": 14, "hp": 10, "cr": "1/4", "speed": 15,
+        "fly": 60, "abilities": _ab(6, 15, 13, 10, 12, 10), "traits": ["magic resistance"], "multiattack": 2,
+        "attacks": [_atk("Bite", 4, "1d4+2", "piercing")],
+        "specials": [{"name": "Sting", "instead": True, "save": "CON", "dc": 12, "reach": 5, "damage": "2d4",
+                      "type": "poison", "condition": "poisoned", "minutes": 60, "by5": {"with": "unconscious"}}],
+    },
 }
 
 # Older names (and the 2014 versions) still work when the GM asks for them.
 ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "bugbear warrior",
-           "hobgoblin": "hobgoblin warrior", "gnoll": "gnoll warrior", "rat": "giant rat",
+           "hobgoblin": "hobgoblin warrior", "gnoll": "gnoll warrior",
            "spider": "giant spider", "thug": "tough", "tyrannosaurus": "tyrannosaurus rex",
            "t-rex": "tyrannosaurus rex", "acolyte": "priest acolyte",
            "rat swarm": "swarm of rats", "bat swarm": "swarm of bats", "raven swarm": "swarm of ravens",

@@ -191,6 +191,9 @@ def _tactical_mind(state: GameState, dice: Dice, label: str, r: Roll, dc: int | 
     return extra.total
 
 
+LAST_SAVE: dict = {"total": None}  # the last save's total, for "failed by 5 or more"
+
+
 def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = None,
                  adv: int = 0, vs_condition: str | None = None, why: str = "", label: str = "",
                  stakes: str = "", cover: str = "") -> tuple[list[Event], bool | None]:
@@ -224,6 +227,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
     r, notes = d20_test(state, dice, parts, rules.combine(*sources), dc,
                         label=label + (f": {why}" if why else ""), stakes=stakes)
     events, ok = _resolve_d20(label, r, dc, notes)
+    LAST_SAVE["total"] = r.total
     enc = state.encounter
     if (ok is False and vs_condition in ("charmed", "frightened") and ch.cls == "bard" and ch.level >= 7
             and not (enc and enc.reaction_used) and not rules.cannot_act(ch.conditions)
@@ -234,6 +238,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         events.append(info("🎵 Countercharm! A few notes of power, and you try again.", "PC uses Countercharm"))
         r, notes = d20_test(state, dice, parts, rules.combine(*sources, 1), dc, label=label, stakes=stakes)
         more, ok = _resolve_d20(label, r, dc, notes)
+        LAST_SAVE["total"] = r.total
         events += more
     return events, ok
 
@@ -599,9 +604,9 @@ def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
         return None
     if not enc.is_player_turn:
         return "It's not your turn."
-    slowed = "slowed" in state.character.conditions
+    slowed = rules.one_action(state.character.conditions)
     if slowed and (enc.bonus_used if cost != "bonus" else enc.action_used):
-        return (f"You're slowed: an action or a bonus action this turn, not both, and you've used your "
+        return (f"You can take an action or a bonus action this turn, not both, and you've used your "
                 f"{'bonus action' if cost != 'bonus' else 'action'}.")
     if cost == "bonus":
         if enc.bonus_used:
@@ -1225,7 +1230,7 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                 ch.conditions.remove(also)
             if c == "grappled" or not also:
                 ch.grappled_by = None
-        if c == "slowed" and state.encounter:  # (it ends with your turn: your reaction is back)
+        if rules.one_action([c]) and state.encounter:  # (it ends with your turn: your reaction is back)
             state.encounter.reaction_used = False
         return [Event("info", f"[#9ece6a]You are no longer {c}.[/]", f"PC no longer {c}")]
     return []

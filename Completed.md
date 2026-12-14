@@ -3,6 +3,18 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 1: 12 small ones (183 in all): a cat, a commoner, a deer, a homunculus, a
+  lemure, a rat, a noble, a stirge, a blink dog, a boar, a dretch and a pseudodragon.
+  - A noble Parries: +2 AC against one melee hit a round (knights and veterans will too).
+  - A stirge latches on and drinks your blood (2d4 necrotic) at the start of each of its turns; pull it off
+    with an action (/escape), no roll needed.
+  - A homunculus's bite or a pseudodragon's sting poisons you, and failing the save by 5 or more knocks you
+    out until you take damage.
+  - A Bloodied boar fights with fury (Advantage on its attacks). A dretch's Fetid Cloud sickens you: an action
+    or a bonus action on your turn, not both, and no reactions.
+  - "Rat" now means the tiny rat of the 2024 rules; ask for a giant rat by name.
+  - If the GM makes up a creature but names it after a known monster ("Stirge"), the real stat block is used.
+  - Live: DeepSeek V4 Flash's stirge latched on to the hero's neck with a critical hit.
 - ✅ Swarm fixes (found by the check against the SRD PDF): Turn Undead on crawling claws says they can't be
   turned (they know no fear) instead of claiming they flee; grabbing or shoving a swarm says it can't be
   done; and a companion that's a swarm can't be healed and bites less once Bloodied, like any swarm.

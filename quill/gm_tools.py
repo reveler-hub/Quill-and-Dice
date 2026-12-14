@@ -197,7 +197,8 @@ TOOLS: list[dict] = [
         "name": "player_action",
         "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth; only when they're heavily obscured "
                        "or behind solid cover and out of every enemy's sight), escape (break a "
-                       "grapple or web), and features: second_wind, action_surge, steady_aim, adrenaline_rush, "
+                       "grapple or web, or pull off an attached stirge: no roll), and features: second_wind, "
+                       "action_surge, steady_aim, adrenaline_rush, "
                        "breath_weapon, divine_spark (radiant damage to an enemy, or healing for a companion; never the player), "
                        "turn_undead, preserve_life, rage (barbarian, a bonus action), reckless_attack (barbarian, "
                        "before their first attack of the turn), divine_smite (paladin: call it before player_attack "

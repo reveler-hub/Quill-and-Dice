@@ -196,6 +196,9 @@ CONDITIONS: dict[str, dict] = {
     "grappled": {"speed0": True,
                  "desc": "Your speed is 0, and you have disadvantage on attacks against anyone except the grappler. "
                          "Spend your action to escape with an Athletics or Acrobatics check."},
+    "reeking": {"one_action": True,
+                "desc": "Sickened by a dretch's stench: on your turn, an action or a bonus action, not both, and no "
+                        "reactions."},
     "rattled": {"attack": -1, "check": -1,
                 "desc": "Deafened by a swarm's racket: Disadvantage on attack rolls and ability checks while it "
                         "lasts."},
@@ -224,7 +227,8 @@ CONDITIONS: dict[str, dict] = {
                            "advantage."},
     "restless": {"desc": "Cursed: you get nothing from short rests (no hit dice, nothing back), for 24 hours or "
                          "until the incubus that cursed you dies."},
-    "slowed": {"desc": "You can't take reactions, your speed is halved, and on your turn you can take an action or "
+    "slowed": {"one_action": True,
+               "desc": "You can't take reactions, your speed is halved, and on your turn you can take an action or "
                        "a bonus action, not both. (A copper dragon's Slowing Breath.)"},
     "stunned": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
                 "desc": "You can't act. You fail STR and DEX saves, and attacks against you have advantage."},
@@ -250,6 +254,11 @@ def attacked_effect(conditions: list[str], near: bool) -> int:
         if c != "prone":
             vals.append(CONDITIONS.get(c, {}).get("attacked", 0))
     return combine(*vals)
+
+
+def one_action(conditions: list[str]) -> bool:
+    """Slowed, or sickened by a dretch: an action or a bonus action a turn, not both, and no reactions."""
+    return any(CONDITIONS.get(c, {}).get("one_action") for c in conditions)
 
 
 def cannot_act(conditions: list[str]) -> bool:

@@ -134,6 +134,8 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
     real_stats: list[Event] = []
     for spec in enemies:
         custom = spec.get("custom")
+        if custom and not M.find(spec.get("kind", "")) and M.find(spec.get("name", "")):  # (kind "custom", name
+            spec = {**spec, "kind": spec["name"]}  # "Stirge": it's a known monster all the same)
         if custom and M.find(spec.get("kind", "")):  # (a known monster: its real stat block, not a guess)
             custom = None
             real_stats.append(Event("info", "", f"{spec['kind']} is a known monster: its real stats are used and the "
@@ -485,7 +487,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.extra_actions = 0
     enc.moved = enc.dodging = enc.steady_aim = enc.still = False
     enc.reckless = enc.exposed = enc.rage_fed = False
-    enc.reaction_used = "slowed" in state.character.conditions  # (a copper dragon's breath: no reactions)
+    enc.reaction_used = rules.one_action(state.character.conditions)  # (a copper dragon's breath: no reactions)
     enc.smite = 0
     enc.spells_cast = []
     enc.player_turns += 1
@@ -572,6 +574,11 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if "frozen" in m.flags:  # (until the end of this turn)
         m.flags["frozen"][1] = 1
     events += _drowning_grip(state, dice, m)
+    if "attached" in m.flags and ch.hp > 0 and not rules.cannot_act(m.conditions):  # (a stirge drinks your blood)
+        r = dice.roll(_hurt(state, m.flags["attached"][1]))
+        events.append(Event("roll", f"🦇 {m.name} drinks your blood · {r.detail()} necrotic",
+                            f"{m.name} (attached) drains the PC: {r.total} necrotic"))
+        return events + actions.damage_player(state, dice, r.total, "necrotic") + _tick(m, state, dice)
     for la in m.legendary:
         la.pop("spent", None)
     events += _focus_check(state)
@@ -1161,6 +1168,38 @@ def _shield_up(m: Combatant, r, ac: int, hit: bool, crit: bool) -> tuple[bool, i
                                  f"{m.name} casts Shield (reaction): AC {ac + 5}, the attack misses")]
 
 
+def _failed_by_5(state: GameState, m: Combatant, spec: dict, dc: int, cond: str) -> list[Event]:
+    """Failed the save by 5 or more (a homunculus's or pseudodragon's poison): worse. "by5": {"rounds": a
+    longer hold, "with": a condition that comes with it (unconscious, and any damage wakes you)}."""
+    ch = state.character
+    worse, total = spec.get("by5"), actions.LAST_SAVE.get("total")
+    if not worse or total is None or dc - total < 5 or cond not in ch.conditions or ch.hp <= 0:
+        return []
+    events = [info("   [#e0af68]You failed by 5 or more: it's worse.[/]", "PC failed the save by 5+")]
+    timer = ch.condition_timers.setdefault(cond, {})
+    timer.pop("its_turn_end", None)
+    if worse.get("rounds"):
+        timer["rounds"] = worse["rounds"]
+    if worse.get("with"):
+        timer["with"] = worse["with"]
+        events += actions.set_condition(state, worse["with"], True, hold=False)
+        if worse["with"] in ch.conditions:
+            ch.condition_timers[worse["with"]] = {"wakes": True, "by": m.id}
+            events[-1].text += f" [dim](While you're {cond}. Any damage wakes you.)[/dim]"
+    return events
+
+
+def _parry(m: Combatant, r, ac: int, hit: bool, crit: bool) -> tuple[bool, int, list[Event]]:
+    """A melee hit it can turn with Parry (its reaction): +2 AC against that attack. Not a natural 20."""
+    sp = _reaction_magic(m, "parry")
+    if not sp or not hit or crit or r.total >= ac + sp["parry"]:
+        return hit, ac, []
+    m.reaction_used = True
+    return False, ac + sp["parry"], [Event("combat", f"   ⚔ [#f7768e]{m.name} parries![/] +{sp['parry']} AC against "
+                                                     f"this attack ({ac + sp['parry']}), so it misses.",
+                                           f"{m.name} parries (reaction): AC {ac + sp['parry']}, the attack misses")]
+
+
 def _counterspell(state: GameState, dice: Dice, key: str) -> tuple[list[Event], bool]:
     """A caster tries to stop the hero's spell (a mage's Counterspell): the hero makes a CON save. If it fails,
     the spell fizzles: the action is spent, but not the spell slot. True if it was stopped."""
@@ -1295,6 +1334,12 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
                                   why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
     events += ev
+    if not ok and sp.get("by5") and cond:  # (a pseudodragon's Sting: badly failed, you pass out)
+        if rolled:
+            events += actions.damage_player(state, dice, [(rolled.total, sp["type"])])
+        if cond not in ch.conditions and not ch.death.dead:
+            events += actions.set_condition(state, cond, True, minutes=sp.get("minutes"), hold=False)
+        return events + _failed_by_5(state, m, sp, sp["dc"], cond)
     if not ok and sp.get("drops") and ch.hp <= sp["drops"]:  # (a Death Glare: worn down, you drop)
         events.append(Event("combat", f"[b #f7768e]{m.name}'s glare stops your heart: you drop to 0 HP.[/]",
                             f"{m.name}'s {sp['name']} drops the PC to 0 HP"))
@@ -1335,7 +1380,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"), minutes=sp.get("minutes"),
                                         hold=False, **again)
         timer = ch.condition_timers.get(cond) if cond in ch.conditions else None
-        if cond == "slowed" and cond in ch.conditions:
+        if rules.one_action([cond, sp.get("with") or ""]) and cond in ch.conditions:
             state.encounter.reaction_used = True
         if sp.get("vines") and cond in ch.conditions and not ch.grappled_by:  # (Entangle: /escape the plants)
             ch.grappled_by = {"id": None, "dc": sp["dc"], "name": "the vines", "cond": cond, "athletics": True}
@@ -1765,6 +1810,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "protection from evil and good" in ch.effects and m.ctype in PROTECTED_FROM:
         sources.append(-1)
         why.append("protection from evil and good")
+    if m.bloodied and ("bloodied fury" in m.traits or "bloodied frenzy" in m.traits):
+        sources.append(1)
+        why.append("bloodied fury")
     if "blood frenzy" in m.traits and ch.hp < ch.hp_max:
         sources.append(1)
         why.append("it smells your blood")
@@ -1844,6 +1892,11 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     if charge is not None and charge.get("prone", True) and "prone" not in ch.conditions:
         events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
         events += actions.set_condition(state, "prone", True)
+    if on_hit.get("attach") and ch.hp > 0:  # (a stirge latches on)
+        m.flags["attached"] = ["attached", on_hit["attach"]]
+        events.append(Event("combat", f"   [#e0af68]{m.name} latches on to you![/] [dim](It drinks {on_hit['attach']} "
+                                      "necrotic at the start of each of its turns. Pull it off with an action: "
+                                      "/escape.)[/dim]", f"{m.name} attaches to the PC"))
     cond = on_hit.get("condition")
     if cond and on_hit.get("save"):
         unless = on_hit.get("unless", "")
@@ -1865,6 +1918,9 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                         f"{on_hit['worse']['condition']}.)[/dim]")
             elif not ok and cond not in ch.conditions:
                 events += actions.set_condition(state, cond, True, rounds=rounds)
+                if cond in ch.conditions and on_hit.get("its_turn") == "end":  # (until the end of ITS next turn)
+                    ch.condition_timers[cond] = {"its_turn_end": state.encounter.round, "by": m.id}
+                events += _failed_by_5(state, m, on_hit, on_hit["dc"], cond)
     elif cond and on_hit.get("its_turn") and (cond not in ch.conditions or any(
             k in ch.condition_timers.get(cond, {}) for k in ("its_turn", "its_turn_end"))):
         again = cond in ch.conditions  # (hit again while poisoned: it lasts a round longer)
@@ -2967,6 +3023,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
     covered += " (Shield +5)" if shielded else ""
+    if not ranged:
+        hit, ac, parried = _parry(t, r, ac, hit, crit)
+        shielded += parried
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
     label = titled(wname) + (f" ({tag})" if tag else "") + (" (thrown)" if ranged and "ranged" not in props else "")
@@ -3598,6 +3657,8 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
     covered += " (Shield +5)" if shielded else ""
+    hit, ac, parried = _parry(t, r, ac, hit, crit)
+    shielded += parried
     crit = crit or (hit and rules.auto_crit(t.conditions, True))
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
     events.append(Event("roll", with_notes(f"🐾 [b]{atk['name']}[/b] → {t.name} · {r.detail()} vs AC {ac}{covered} · "
@@ -3857,6 +3918,14 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
     """Break a grapple (action: Athletics or Acrobatics vs the escape DC) or hack out of a web (an attack)."""
     ch = state.character
     held = ch.grappled_by
+    leech = next((e for e in state.encounter.active_enemies() if "attached" in e.flags), None) \
+        if state.encounter else None
+    if not held and leech:  # (pulling a stirge off: an action, no roll)
+        err = _spend(state, "action")
+        if err:
+            return [error(err)]
+        del leech.flags["attached"]
+        return [Event("combat", f"You tear {leech.name} off you.", f"PC pulls {leech.name} off (no longer attached)")]
     if not held:
         return [error("Nothing is holding you.")]
     if "web" in held:

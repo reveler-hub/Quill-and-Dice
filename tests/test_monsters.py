@@ -26,7 +26,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for a in m["attacks"]:
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
-                                                 "holds", "its_turn", "minutes", "until_dies"}, key
+                                                 "holds", "its_turn", "minutes", "until_dies", "attach",
+                                                 "by5"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage"):
@@ -36,11 +37,11 @@ def test_every_monster_is_complete_and_its_numbers_work():
                 parse(a["charge"]["extra"])
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
-                                            "freeze", "swarm"}, key
+                                            "freeze", "swarm", "bloodied fury", "bloodied frenzy"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
-                                                "swim_charge"))
+                                                "swim_charge", "parry"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole,
@@ -1311,3 +1312,60 @@ def test_crawling_claws_cant_be_turned_and_a_swarm_cant_be_grabbed():
     s.encounter.action_used = False
     text = texts(combat.unarmed_strike(s, Dice(Scripted([1, 1, 1])), m, "grapple"))
     assert "can't be grabbed" in text
+
+
+def test_a_noble_parries_one_melee_hit_a_round():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "noble"}])
+    m = enemy(s)
+    text = texts(combat.player_attack(s, Dice(Scripted([11, 4, 4])), m.name, "scimitar"))  # 11 + 5 = 16 vs AC 15 + 2
+    assert "parries" in text and m.hp == 9 and m.reaction_used
+
+
+def test_a_stirge_latches_on_drinks_each_turn_and_can_be_pulled_off():
+    s, m, text = _caster("stirge", [15, 3], rng="close")
+    ch = s.character
+    assert "latches on" in text and "attached" in m.flags and ch.hp == 300 - 6
+    text = texts(combat.monster_turn(s, Dice(Scripted([2, 2])), m))
+    assert "drinks your blood" in text and ch.hp == 290 and "Proboscis" not in text
+    _players_turn(s)
+    s.encounter.action_used = False
+    assert "tear" in texts(combat.escape(s, Dice())) and "attached" not in m.flags
+
+
+def test_a_homunculus_bite_poisons_and_a_bad_fail_knocks_you_out():
+    s, _, text = _caster("homunculus", [15, 5], rng="close")  # the CON save: 5 + 2 = 7, 5 short of DC 12
+    ch = s.character
+    assert "poisoned" in ch.conditions and "unconscious" in ch.conditions and "worse" in text
+    actions.damage_player(s, Dice(), 1, "slashing")
+    assert "unconscious" not in ch.conditions and "poisoned" in ch.conditions
+
+
+def test_a_pseudodragon_sting_poisons_and_a_bad_fail_puts_you_to_sleep():
+    s, m, _ = _caster("pseudodragon", [], rng="close")
+    ch = s.character
+    sp = combat._choose_swap(s, m, True, instead=True)
+    combat._use_swap(s, Dice(Scripted([2, 2, 9])), m, sp)  # 9 + 2 = 11 vs DC 12: poisoned, not asleep
+    assert "poisoned" in ch.conditions and "unconscious" not in ch.conditions and ch.hp == 296
+
+
+def test_a_bloodied_boar_fights_with_fury():
+    s, m, _ = _caster("boar", [1, 1], rng="close")
+    m.hp = 5
+    assert "bloodied fury" in texts(combat._monster_attack(s, Dice(Scripted([1, 1, 1])), m, m.attacks[0]))
+
+
+def test_a_dretchs_fetid_cloud_leaves_you_one_action_and_no_reactions():
+    s, _, text = _caster("dretch", [1], rng="close")
+    ch = s.character
+    assert "Fetid Cloud" in text and {"poisoned", "reeking"} <= set(ch.conditions) and s.encounter.reaction_used
+    _players_turn(s)
+    s.encounter.action_used, s.encounter.bonus_used = True, False
+    assert "not both" in (actions.spend(s, "bonus") or "")
+
+
+def test_a_made_up_creature_named_after_a_known_monster_gets_its_real_stats():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "custom", "name": "Stirge", "count": 2,
+                                "custom": {"ac": 14, "hp": 7, "attack_bonus": 5, "damage": "1d4"}}])
+    assert [e.kind for e in s.encounter.enemies()] == ["stirge", "stirge"] and enemy(s).hp == 5
