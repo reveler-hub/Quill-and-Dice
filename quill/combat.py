@@ -107,6 +107,10 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         specials=[{**s, "ready": True} for s in base.get("specials", [])],
         sequence=list(base.get("sequence", [])), fly=int(base.get("fly", 0)), hover=bool(base.get("hover")),
         condition_immune=list(base.get("condition_immune", [])), regen=int(base.get("regenerates", 0)),
+        legendary=[dict(a) for a in (base.get("legendary") or {}).get("actions", [])],
+        legendary_uses=int((base.get("legendary") or {}).get("uses", 0)),
+        legendary_left=int((base.get("legendary") or {}).get("uses", 0)),
+        resist_left=int(base.get("legendary_resistance", 0)),
     )
 
 
@@ -447,6 +451,9 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
             events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
+            _its_turn_over(enc, c)
+            if enc.active_enemies() and state.encounter:
+                events += _legendary(state, dice, c)
             if not enc.active_enemies():  # the last enemy fell (to an ally, or Storm's Thunder)
                 return events + end_combat(state, "victory")
         events += _advance(enc)
@@ -514,6 +521,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
     events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state)
     events += actions.end_of_turn_conditions(state, dice)
+    events += _legendary(state, dice, None)
     return events + _advance(enc) + _run_until_player(state, dice)
 
 
@@ -547,6 +555,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         state.encounter.marked_by = ""
     events: list[Event] = []
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
+    m.legendary_left = m.legendary_uses  # (its legendary actions come back)
+    for la in m.legendary:
+        la.pop("spent", None)
     events += _focus_check(state)
     if m.regen and 0 < m.hp < m.hp_max:  # (an oni's Regeneration)
         back = min(m.regen, m.hp_max - m.hp)
@@ -831,7 +842,8 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                     + _spirit_blade(state, dice, m, sp)
             continue
         if sp.get("heal"):
-            hurt = sorted((e for e in state.encounter.active_enemies() if e.bloodied), key=lambda e: e.hp)
+            hurt = sorted((e for e in state.encounter.active_enemies() if e.bloodied
+                           and not (sp.get("others") and e is m)), key=lambda e: e.hp)
             if hurt:
                 return _monster_heal(state, dice, m, sp, hurt[0])
             continue
@@ -897,6 +909,66 @@ def _monster_heal(state: GameState, dice: Dice, m: Combatant, sp: dict, who: Com
     target = "itself" if who is m else who.name
     return [Event("combat", f"[#f7768e]{m.name} casts {sp['name']}[/] on {target}: {r.detail()}, {back} HP back.",
                   f"{m.name} casts {sp['name']} on {target}: +{back} HP ({who.hp}/{who.hp_max})")]
+
+
+def _its_turn_over(enc: Encounter, m: Combatant) -> None:
+    """The end of its turn: a Shimmering Shield it gave (itself or a friend) ends."""
+    for e in enc.combatants:
+        if e.flags.get("ac_bonus", [""])[0] == f"by:{m.id}":
+            del e.flags["ac_bonus"]
+
+
+def _legendary(state: GameState, dice: Dice, after: Combatant | None) -> list[Event]:
+    """Right after another creature's turn (after: None for the hero), each legendary monster that can still
+    act takes one legendary action, if it has a use left this round."""
+    enc, events = state.encounter, []
+    for m in list(enc.active_enemies()) if enc else []:
+        if m is after or not m.legendary or m.legendary_left <= 0 or rules.cannot_act(m.conditions):
+            continue
+        done = _legendary_action(state, dice, m)
+        if done:
+            m.legendary_left -= 1
+            events += done
+        if not state.encounter or state.character.hp <= 0:
+            break
+    return events
+
+
+def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Which legendary action: shield the most hurt of its side if one is Bloodied, else strike if it can reach
+    the hero, else shield itself."""
+    ch, enc = state.character, state.encounter
+    shields = [la for la in m.legendary if la.get("temp_hp") and not la.get("spent")]
+    hurt = sorted((e for e in enc.active_enemies() if e.bloodied and "ac_bonus" not in e.flags), key=lambda e: e.hp)
+    if shields and hurt:
+        return _shimmer(state, dice, m, shields[0], hurt[0])
+    for la in m.legendary:
+        atk = next((a for a in m.attacks if a["name"] == la.get("attack")), None)
+        if not atk or ch.hp <= 0 or enc.swallowed_by:
+            continue
+        if m.range == "far" and la.get("move", 0) < FAR_GAP:
+            continue
+        head = [Event("combat", f"[#f7768e]{m.name} uses {la['name']}[/] [dim](a legendary action)[/dim]",
+                      f"{m.name} uses {la['name']} (a legendary action)")]
+        if m.range == "far":
+            head += _charge(m)
+        return head + _monster_attack(state, dice, m, atk)
+    if shields and "ac_bonus" not in m.flags:
+        return _shimmer(state, dice, m, shields[0], m)
+    return []
+
+
+def _shimmer(state: GameState, dice: Dice, m: Combatant, la: dict, who: Combatant) -> list[Event]:
+    """A Shimmering Shield: temporary HP and more AC until the end of its next turn."""
+    la["spent"] = True  # (not again until the start of its next turn)
+    r = dice.roll(la["temp_hp"])
+    who.temp_hp = max(who.temp_hp, r.total)
+    who.flags["ac_bonus"] = [f"by:{m.id}", la.get("ac", 0)]
+    target = "itself" if who is m else who.name
+    return [Event("combat", f"[#f7768e]{m.name} uses {la['name']}[/] on {target} [dim](a legendary action)[/dim]: "
+                            f"{r.detail()} temporary HP and +{la.get('ac', 0)} AC until the end of {m.name}'s next "
+                            "turn.", f"{m.name} uses {la['name']} on {target}: {who.temp_hp} temp HP, "
+                                     f"+{la.get('ac', 0)} AC")]
 
 
 def _misty_step(state: GameState, m: Combatant, sp: dict) -> list[Event]:
@@ -2090,7 +2162,11 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         del m.flags["turned"]
         for c in ("frightened", "incapacitated"):
             _clear_condition(m, c)
-    m.hp = max(0, m.hp - total)
+    soak = min(m.temp_hp, total)
+    if soak:  # (temporary HP go first)
+        m.temp_hp -= soak
+        notes.append(f"{soak} taken off its temporary HP")
+    m.hp = max(0, m.hp - total + soak)
     kinds = "/".join(k for k in parts if parts[k]) or "no"
     note = f" ({'; '.join(notes)})" if notes else ""
     events = [Event("roll", f"   💥 [b]{total}[/b] {kinds} damage to {m.name}{note}", f"{m.name} takes {total} {kinds}{note}")]
@@ -2103,8 +2179,8 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
                                 f"{m.name} drops to 1 HP instead (Undead Fortitude)"))
     events += _focus_check(state)
     if m.hp and total and m.concentrating:  # (a caster keeping a spell going: a CON save to hold on to it)
-        dc = min(30, max(10, total // 2))
-        ev, ok = _monster_save(dice, m, "CON", dc)
+        dc = min(30, max(10, total // 2))  # (no Legendary Resistance spent on this: it's saved for worse)
+        ev, ok = _roll_monster_save(dice, m, "CON", dc, False, 0, False)
         events.append(Event("roll", ev.text.replace("save ·", f"save to keep its {m.concentrating} going ·"), ev.gm))
         if not ok:
             events += end_monster_concentration(state, m, " (it loses its focus)")
@@ -4071,14 +4147,29 @@ def _ac_against(t: Combatant) -> tuple[int, str]:
     """An enemy's AC against the hero's attack, with cover, and a note for the roll line ("" if none)."""
     cover = enemy_cover(t)
     shield = 5 if "shield" in t.flags else 0  # (a mage's Shield spell)
-    return (t.ac + rules.COVER.get(cover, 0) + shield,
-            (f" ({rules.cover_label(cover)})" if cover else "") + (" (Shield +5)" if shield else ""))
+    shimmer = t.flags["ac_bonus"][1] if "ac_bonus" in t.flags else 0  # (a unicorn's Shimmering Shield)
+    return (t.ac + rules.COVER.get(cover, 0) + shield + shimmer,
+            (f" ({rules.cover_label(cover)})" if cover else "") + (" (Shield +5)" if shield else "")
+            + (f" (Shimmering Shield +{shimmer})" if shimmer else ""))
 
 
 def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool = False,
                   adv: int = 0, magic: bool = False) -> tuple[Event, bool]:
     """cover: an effect from the hero's side that cover can block (a spell, a thrown flask, a breath).
-    adv: -1 for Disadvantage (Heightened Spell). magic: a spell or other magic (Magic Resistance: Advantage)."""
+    adv: -1 for Disadvantage (Heightened Spell). magic: a spell or other magic (Magic Resistance: Advantage).
+    A legendary monster turns a failed save into a success while its Legendary Resistance lasts."""
+    ev, ok = _roll_monster_save(dice, t, ability, dc, cover, adv, magic)
+    if ok or t.resist_left <= 0 or not t.active:
+        return ev, ok
+    t.resist_left -= 1
+    left = f"{t.resist_left} more this fight" if t.resist_left else "its last"
+    return Event("roll", f"{ev.text} [#e0af68]… but {t.name} chooses to succeed instead (Legendary Resistance: "
+                         f"{left}).[/]", f"{ev.gm}, but succeeds instead (Legendary Resistance, "
+                                         f"{t.resist_left} left)"), True
+
+
+def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool,
+                       adv: int, magic: bool) -> tuple[Event, bool]:
     ab = ability.upper()[:3]
     if magic and "magic resistance" in t.traits:
         adv = rules.combine(adv, 1)

@@ -3,6 +3,19 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 10, legendary monsters: the unicorn (154 in all), and the rules every legendary
+  boss will use.
+  - Legendary actions: right after each other creature's turn (yours, a companion's, another monster's), a
+    legendary monster takes one extra action, up to 3 a round, all back at the start of its own turn, and
+    none while it can't act. A unicorn's Charging Horn strikes you with its horn when it's beside you; its
+    Shimmering Shield gives the most hurt of its side (or itself) 3d6 temporary HP and +2 AC until the end of
+    its next turn.
+  - Legendary Resistance: 3 times a fight it turns a failed save into a success (not to keep a spell going:
+    it saves those for worse).
+  - Monsters can have temporary HP now, lost before their real HP.
+  - A unicorn also casts Entangle, heals a hurt friend (never itself) with Unicorn's Blessing, and has Magic
+    Resistance. Its other spells are the GM's. Live: DeepSeek V4 Flash's unicorn entangled the hero from
+    afar, shielded itself, charged in, and dropped her with a Charging Horn right after her turn.
 - ✅ Spellcaster fixes, part 3 (found by the check against the SRD PDF): Command's grovel happens on your next
   turn (you're not prone before then); a Spiritual Weapon strikes from beside you (a critical hit on a
   paralysed hero, Advantage on a prone one) wherever the cultist stands; Spirit Guardians don't burn you the

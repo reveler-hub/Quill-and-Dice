@@ -46,6 +46,11 @@ class Combatant:
     used: list[str] = field(default_factory=list)  # once-per-day abilities spent
     concentrating: str = ""  # the spell it's keeping going (a spirit naga's Hold Person)
     regen: int = 0  # Regeneration: HP back at the start of each of its turns (an oni: 10)
+    temp_hp: int = 0  # temporary HP (a unicorn's Shimmering Shield): lost first
+    legendary: list[dict] = field(default_factory=list)  # legendary actions, one after another creature's turn
+    legendary_uses: int = 0  # how many a round (regained at the start of its turn)
+    legendary_left: int = 0
+    resist_left: int = 0  # Legendary Resistance: fails it can turn into successes this fight
     ally: bool = False  # a companion fighting on the player's side; the app runs its turns
 
     @property

@@ -1018,3 +1018,67 @@ def test_no_entangle_on_a_hero_already_held():
     combat.start_combat(s, d, [{"kind": "dryad", "range": "far"}])
     s.character.grappled_by = {"id": "x", "dc": 10, "name": "a bear"}
     assert combat._choose_swap(s, enemy(s), False, instead=True) is None
+
+
+def _unicorn(rng="close", *others):
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "unicorn", "range": rng}, *others])
+    u = next(e for e in s.encounter.enemies() if e.kind == "unicorn")
+    s.character.hp = s.character.hp_max = 300
+    return s, u
+
+
+def test_a_unicorn_strikes_with_its_horn_right_after_your_turn():
+    s, u = _unicorn()
+    _players_turn(s)
+    text = texts(combat.end_turn(s, Dice(Scripted([15, 5] + [1] * 40))))
+    assert text.index("Charging Horn") < text.index("Unicorn casts Entangle")  # (before its own turn)
+    assert u.legendary_left == 3  # (and none after its own turn)
+
+
+def test_legendary_actions_run_out_come_back_at_its_turn_and_stop_while_it_cant_act():
+    s, u = _unicorn()
+    for _ in range(3):
+        assert "Charging Horn" in texts(combat._legendary(s, Dice(Scripted([1])), None))
+    assert u.legendary_left == 0 and combat._legendary(s, Dice(Scripted([1])), None) == []
+    combat.monster_turn(s, Dice(Scripted([1] * 40)), u)
+    assert u.legendary_left == 3
+    u.conditions.append("stunned")
+    assert combat._legendary(s, Dice(Scripted([1])), None) == []
+    assert combat._legendary(s, Dice(Scripted([1])), u) == []
+
+
+def test_a_unicorns_shimmering_shield_guards_its_hurt_friend_until_its_next_turn_ends():
+    s, u = _unicorn("close", {"kind": "bandit"})
+    b = next(e for e in s.encounter.enemies() if e.kind != "unicorn")
+    b.hp = 2
+    text = texts(combat._legendary(s, Dice(Scripted([3, 3, 3])), None))
+    assert "Shimmering Shield" in text and b.temp_hp == 9 and combat._ac_against(b)[0] == b.ac + 2
+    assert "Charging Horn" in texts(combat._legendary(s, Dice(Scripted([1])), None))  # (the shield: once a round)
+    combat.damage_monster(s, Dice(), b, 10, "slashing")
+    assert b.temp_hp == 0 and b.hp == 1
+    combat._its_turn_over(s.encounter, u)
+    assert "ac_bonus" not in b.flags
+
+
+def test_a_unicorn_shields_itself_when_it_cant_reach_you():
+    s, u = _unicorn("far")
+    assert "on itself" in texts(combat._legendary(s, Dice(Scripted([3, 3, 3])), None))
+    assert u.temp_hp == 9 and combat._legendary(s, Dice(Scripted([1])), None) == []
+
+
+def test_legendary_resistance_turns_three_failed_saves_into_successes():
+    _, u = _unicorn()
+    for _ in range(3):
+        ev, ok = combat._monster_save(Dice(Scripted([1])), u, "CON", 20)
+        assert ok and "Legendary Resistance" in ev.text
+    assert combat._monster_save(Dice(Scripted([1])), u, "CON", 20)[1] is False
+
+
+def test_a_unicorns_blessing_heals_a_friend_but_never_itself():
+    s, u = _unicorn("close", {"kind": "bandit"})
+    b = next(e for e in s.encounter.enemies() if e.kind != "unicorn")
+    u.hp = 10
+    assert "Blessing" not in texts(combat._bonus_action(s, Dice(Scripted([4, 4])), u))
+    b.hp = 2
+    assert "Unicorn's Blessing" in texts(combat._bonus_action(s, Dice(Scripted([4, 4])), u)) and b.hp == b.hp_max

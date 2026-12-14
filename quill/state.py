@@ -488,7 +488,8 @@ class GameState:
             if custom or m.kind in M.MONSTERS:
                 fresh = combat.make_monster(m.kind, m.name, m.id, custom)
                 for key in ("hp_max", "ac", "mods", "attacks", "multiattack", "resist", "immune", "vulnerable",
-                            "saves", "traits", "condition_immune", "speed", "size", "ctype", "prefers"):
+                            "saves", "traits", "condition_immune", "speed", "size", "ctype", "prefers",
+                            "legendary", "legendary_uses"):
                     setattr(m, key, getattr(fresh, key))
                 if not m.ally:
                     m.xp = fresh.xp

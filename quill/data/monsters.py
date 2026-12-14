@@ -82,6 +82,14 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      the most hurt of its side that's Bloodied). Command makes the hero grovel on their next turn: prone, and
      that turn is lost. A caster doesn't start a new concentration spell while it keeps one going. Bless,
      Sanctuary, Dispel Magic and Lesser Restoration (a priest's Divine Aid) are the GM's.
+     Legendary monsters (stage 10): "legendary": {"uses": N, "actions": [...]}, one action right after each
+     other creature's turn (the hero's, a companion's, another monster's), while it can act, its uses back at
+     the start of its own turn. An action is an attack ("attack": the name of one of its attacks; "move": the
+     feet it moves first, so it can strike from far only if that's at least the far gap) or a shield
+     ("temp_hp" dice and "ac" more AC, on the most hurt Bloodied one of its side, or else itself, until the end
+     of its next turn; once between its turns). "legendary_resistance": N failed saves it turns into
+     successes in a fight. "others" on a "heal": never itself (a unicorn's Blessing). A unicorn's other
+     spells (Calm Emotions, Dispel Evil and Good, Pass without Trace, Word of Recall) are the GM's.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1165,6 +1173,20 @@ MONSTERS: dict[str, dict] = {
                       "area": "15-foot cube", "damage": "2d8", "type": "thunder", "half": True, "push": True},
                      {"name": "Entangle", "instead": True, "spell": True, "uses": 2, "save": "STR", "dc": 13,
                       "reach": 90, "condition": "restrained", "vines": True, "concentration": True, "rounds": 10}],
+    },
+    "unicorn": {
+        "name": "Unicorn", "size": "large", "type": "celestial", "ac": 12, "hp": 97, "cr": "5", "speed": 50,
+        "abilities": _ab(18, 14, 15, 11, 17, 16), "immune": ["poison"],
+        "condition_immune": ["charmed", "paralyzed", "poisoned"], "traits": ["magic resistance"],
+        "multiattack": 2, "sequence": ["Hooves", "Radiant Horn"],
+        "attacks": [_atk("Hooves", 7, "2d6+4", "bludgeoning"), _atk("Radiant Horn", 7, "1d10+4", "radiant")],
+        "specials": [{"name": "Entangle", "instead": True, "spell": True, "uses": 1, "save": "STR", "dc": 14,
+                      "reach": 90, "condition": "restrained", "vines": True, "concentration": True, "rounds": 10},
+                     {"name": "Unicorn's Blessing", "bonus": True, "spell": True, "uses": 3, "heal": "2d8+3",
+                      "others": True}],
+        "legendary": {"uses": 3, "actions": [{"name": "Charging Horn", "attack": "Radiant Horn", "move": 25},
+                                             {"name": "Shimmering Shield", "temp_hp": "3d6", "ac": 2}]},
+        "legendary_resistance": 3,
     },
 }
 
