@@ -29,6 +29,8 @@ Attack fields:
 sequence: a Multiattack's attacks in order, when it names them ("one Bite attack and one Claw attack").
 fly: flying speed in feet. A flyer that isn't within reach is up in the air: the hero can't walk up to it (only
      the Fly spell gets them there), and knocked prone or held still it falls, unless it can "hover".
+specials with "damage": an area blast like a breath weapon ("area": "15-foot cone"): the hero saves for half
+     (with Evasion, none on a success). Under 30 feet, the monster comes into reach to use it.
 Traits the game runs: pack tactics, nimble escape, rampage, undead fortitude, redirect attack, and flyby (after
 its attacks it flies back out of reach without an opportunity attack).
 
@@ -629,6 +631,65 @@ MONSTERS: dict[str, dict] = {
                     _atk("Sting", 7, "2d6+4", "piercing", extra=[("7d6", "poison")],
                          on_hit={"condition": "poisoned", "rounds": 1})],
         "sequence": ["Bite", "Sting"],
+    },
+    # ── Stage 4: breath weapons. A recharging blast: the hero saves for half (a 15-foot one needs the monster close).
+    "green dragon wyrmling": {
+        "name": "Green Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 38, "cr": "2", "fly": 60, "multiattack": 2,
+        "abilities": _ab(15, 12, 13, 14, 11, 13), "saves": {"DEX": 3, "WIS": 2},
+        "attacks": [_atk("Rend", 4, "1d10+2", "slashing", extra=[("1d6", "poison")])],
+        "specials": [{"name": "Poison Breath", "recharge": 5, "save": "CON", "dc": 11,
+                      "area": "15-foot cone", "damage": "6d6", "type": "poison", "half": True}],
+        "immune": ["poison"], "condition_immune": ["poisoned"],
+    },
+    "white dragon wyrmling": {
+        "name": "White Dragon Wyrmling", "type": "dragon", "ac": 16, "hp": 32, "cr": "2", "fly": 60, "multiattack": 2,
+        "abilities": _ab(14, 10, 14, 5, 10, 11), "saves": {"DEX": 2, "WIS": 2},
+        "attacks": [_atk("Rend", 4, "1d8+2", "slashing", extra=[("1d4", "cold")])],
+        "specials": [{"name": "Cold Breath", "recharge": 5, "save": "CON", "dc": 12,
+                      "area": "15-foot cone", "damage": "5d8", "type": "cold", "half": True}],
+        "immune": ["cold"],
+    },
+    "hell hound": {
+        "name": "Hell Hound", "type": "fiend", "ac": 15, "hp": 58, "cr": "3", "speed": 50, "multiattack": 2,
+        "abilities": _ab(17, 12, 14, 6, 13, 6),
+        "attacks": [_atk("Bite", 5, "1d8+3", "piercing", extra=[("1d6", "fire")])],
+        "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 12,
+                      "area": "15-foot cone", "damage": "5d6", "type": "fire", "half": True}],
+        "traits": ["pack tactics"], "immune": ["fire"],
+    },
+    "winter wolf": {
+        "name": "Winter Wolf", "size": "large", "type": "monstrosity", "ac": 13, "hp": 75, "cr": "3", "speed": 50,
+        "abilities": _ab(18, 13, 14, 7, 12, 8),
+        "attacks": [_atk("Bite", 6, "2d6+4", "piercing", on_hit={"condition": "prone"})],
+        "specials": [{"name": "Cold Breath", "recharge": 5, "save": "CON", "dc": 12,
+                      "area": "15-foot cone", "damage": "4d8", "type": "cold", "half": True}],
+        "traits": ["pack tactics"], "immune": ["cold"],
+    },
+    "red dragon wyrmling": {
+        "name": "Red Dragon Wyrmling", "type": "dragon", "ac": 17, "hp": 75, "cr": "4", "fly": 60, "multiattack": 2,
+        "abilities": _ab(19, 10, 17, 12, 11, 15), "saves": {"DEX": 2, "WIS": 2},
+        "attacks": [_atk("Rend", 6, "1d10+4", "slashing", extra=[("1d6", "fire")])],
+        "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 13,
+                      "area": "15-foot cone", "damage": "7d6", "type": "fire", "half": True}],
+        "immune": ["fire"],
+    },
+    "young white dragon": {
+        "name": "Young White Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 123, "cr": "6", "speed": 40,
+        "fly": 80, "multiattack": 3,
+        "abilities": _ab(18, 10, 18, 6, 11, 12), "saves": {"DEX": 3, "WIS": 3},
+        "attacks": [_atk("Rend", 7, "2d4+4", "slashing", extra=[("1d4", "cold")])],
+        "specials": [{"name": "Cold Breath", "recharge": 5, "save": "CON", "dc": 15,
+                      "area": "30-foot cone", "damage": "9d8", "type": "cold", "half": True}],
+        "immune": ["cold"],
+    },
+    "young green dragon": {
+        "name": "Young Green Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 136, "cr": "8", "speed": 40,
+        "fly": 80, "multiattack": 3,
+        "abilities": _ab(19, 12, 17, 16, 13, 15), "saves": {"DEX": 4, "WIS": 4},
+        "attacks": [_atk("Rend", 7, "2d6+4", "slashing", extra=[("2d6", "poison")])],
+        "specials": [{"name": "Poison Breath", "recharge": 5, "save": "CON", "dc": 14,
+                      "area": "30-foot cone", "damage": "12d6", "type": "poison", "half": True}],
+        "immune": ["poison"], "condition_immune": ["poisoned"],
     },
 }
 

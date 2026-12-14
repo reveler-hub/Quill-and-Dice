@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 14th December 2026
+- ✅ More monsters, stage 4, breath weapons: 7 more (106 in all): green, white and red dragon wyrmlings, young
+  white and green dragons, the hell hound and the winter wolf. The breath recharges on a 5 or 6; the hero saves
+  for half and is told how much they took; a rogue or monk of level 7+ has Evasion (none on a success, half on a
+  failure). A 15-foot breath needs the monster close, so it comes in first; a 30-foot one reaches from out of
+  reach. Live: DeepSeek V4 Flash picked the red dragon wyrmling itself, which breathed fire twice in two rounds.
 - ✅ More monsters, stage 3, flying: 19 more (99 in all): bats, eagles, hawks, owls, ravens, vultures, a flying
   snake, a giant wasp, a pteranodon, gargoyles, a hippogriff, a griffon, a pegasus, the manticore, the wyvern and
   an animated flying sword. A flyer out of reach is up in the air: the hero can't walk up to it (or Cloud's Jaunt

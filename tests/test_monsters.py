@@ -30,6 +30,11 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert set(m.get("traits", [])) <= {"pack tactics", "nimble escape", "rampage", "undead fortitude",
                                             "redirect attack", "flyby"}, key
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
+        for sp in m.get("specials", []):
+            assert sp["save"] in rules.ABILITIES and sp["dc"] >= 8 and 2 <= sp["recharge"] <= 6, key
+            if sp.get("damage"):
+                parse(sp["damage"])
+                assert sp["type"] in DAMAGE_TYPES and combat._area_feet(sp), key
         combat.make_monster(key, m["name"], "x")
 
 
@@ -186,3 +191,29 @@ def test_a_hovering_flyer_stays_up_even_when_held():
     sword = enemy(s)
     sword.conditions.append("restrained")
     assert sword.aloft
+
+
+# ── Stage 4: breath weapons ──────────────────────────────────────────────────
+
+def test_a_short_breath_weapon_comes_close_first_then_save_for_half():
+    s, m, text = _hit_by("hell hound", [6, 6, 6, 6, 6, 1], rng="far")  # 30 fire, the DEX save fails
+    assert m.range == "close" and "Fire Breath" in text and s.character.hp == 300 - 30
+    assert not m.specials[0]["ready"]  # (it has to recharge: 5 or 6 on a d6)
+    s, m, text = _hit_by("hell hound", [6, 6, 6, 6, 6, 20])
+    assert s.character.hp == 300 - 15 and "You take 15 fire damage (half, for the save)." in text
+
+
+def test_a_long_breath_weapon_reaches_from_out_of_reach():
+    s, m, text = _hit_by("young white dragon", [1] * 9 + [1], rng="far")  # a 30-foot cone: 9 cold
+    assert m.range == "far" and "Cold Breath (30-foot cone)" in text and s.character.hp == 300 - 9
+
+
+def test_evasion_takes_none_on_a_success_and_half_on_a_failure():
+    for roll, hurt in ((20, 0), (1, 15)):
+        s, d = game(20, 1)
+        s.character.cls, s.character.level = "rogue", 7
+        combat.start_combat(s, d, [{"kind": "hell hound"}])
+        s.character.hp = s.character.hp_max = 300
+        d.rng.faces = [6, 6, 6, 6, 6, roll]
+        text = texts(combat.monster_turn(s, d, enemy(s)))
+        assert "Evasion" in text and s.character.hp == 300 - hurt

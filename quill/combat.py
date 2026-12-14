@@ -562,6 +562,14 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
 
     victim = _pick_victim(state, dice, m)  # None: the player
     special = next((s for s in m.specials if s["ready"] and not ch.grappled_by and victim is None), None)
+    if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
+        if _closing(m, stood) == "walk" and not rules.cannot_move(m.conditions):
+            events += _charge(m) + _spirit_guardians(state, dice, m)
+            near = True
+            if not m.active:
+                return events
+        else:
+            special = None
     if special:
         return events + _use_special(state, dice, m, special) + _tick(m, state, dice)
     if not near and m.melee_attack and (m.prefers == "melee" or not _choose_attack(state, m, False)[0]):
@@ -1308,6 +1316,8 @@ def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]],
 def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     sp["ready"] = False
     events = [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}![/]", f"{m.name} uses {sp['name']}")]
+    if sp.get("damage"):
+        return events + _breath(state, dice, m, sp)
     save_events, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=sp.get("condition"),
                                            cover=player_cover(state, m))
     events += save_events
@@ -1317,6 +1327,43 @@ def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[E
         if sp.get("web"):
             ch.grappled_by = {"web": sp["web"]["hp"], "ac": sp["web"]["ac"], "name": "the web"}
             events[-1].text += " [dim](Stuck in a web: /escape attacks the web, AC 10, 5 HP.)[/dim]"
+    return events
+
+
+def _area_feet(sp: dict) -> int:
+    """How far an area ability reaches ("15-foot cone": 15), or 0."""
+    found = re.match(r"(\d+)-foot", sp.get("area", ""))
+    return int(found.group(1)) if found else 0
+
+
+def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """A breath weapon (or any area blast): the hero saves for half damage. Evasion (a level 7+ rogue or monk, on
+    a DEX save): none on a success, half on a failure."""
+    ch = state.character
+    rolled = dice.roll(sp["damage"])
+    kind = sp["type"]
+    area = f" ({sp['area']})" if sp.get("area") else ""
+    events = [Event("roll", f"   💥 {sp['name']}{area}: {rolled.detail()} {kind}",
+                    f"{sp['name']}: {rolled.total} {kind}")]
+    save_events, ok = actions.saving_throw(
+        state, dice, sp["save"], sp["dc"], why=f"against {m.name}'s {sp['name']}",
+        stakes=f"{rolled.total} {kind} damage, half if you succeed.",
+        cover=player_cover(state, m) if sp["save"] == "DEX" else "")
+    events += save_events
+    evasion = (sp["save"] == "DEX" and ch.cls in ("rogue", "monk") and ch.level >= 7
+               and not rules.cannot_act(ch.conditions))
+    amount = rolled.total
+    if ok:
+        amount = 0 if evasion else (amount // 2 if sp.get("half") else 0)
+    elif evasion:
+        amount //= 2
+    if evasion:
+        events.append(info("   🌀 Evasion: you twist out of the worst of it.", "PC used Evasion"))
+    why = " (half, for the save)" if amount and amount < rolled.total else ""
+    events.append(Event("combat", f"   You take {amount} {kind} damage{why}." if amount else "   You take no damage.",
+                        f"PC takes {amount} {kind} damage from {sp['name']}"))
+    if amount:
+        events += actions.damage_player(state, dice, [(amount, kind)])
     return events
 
 
