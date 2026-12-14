@@ -69,8 +69,10 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      "counterspell" (the hero's levelled spell: a CON save against "dc" or it fizzles, slot kept), sharing "uses".
      On_hit "its_turn": "end": until the end of its next turn. "wakes": the condition ends if the hero is hurt
      (Sleep, Hypnotic Pattern), and it holds off its attacks until it takes hold. "vines": the hero breaks free
-     of Entangle with /escape. "hp_limit": a Nightmare puts a hero with that many HP or fewer to sleep and
-     hurts anyone else. "holds" on a grapple: a condition while it holds you (a couatl's coils). On_hit
+     of Entangle with /escape. "both" with "with": two separate conditions (a lamia's charm and
+     poison), not one that lasts as long as the other. "sight": not on a blinded hero. "hp_limit": a Nightmare
+     puts a hero with that many HP or fewer to sleep and hurts anyone else. "holds" on a grapple: a condition
+     while it holds you (a couatl's coils). On_hit
      "minutes" and "until_dies" (an incubus's curse). "regenerates": HP back at the start of each of its turns.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
@@ -1074,7 +1076,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Bite", 7, "1d12+5", "piercing", on_hit={"condition": "poisoned", "its_turn": "end"})],
         "specials": [{"name": "Sleep", "instead": True, "spell": True, "uses": 1, "save": "WIS", "dc": 15, "reach": 60,
                       "condition": "incapacitated", "wakes": True, "concentration": True, "unless": "elf",
-                      "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}},
+                      "worse": {"condition": "unconscious", "rounds": 9, "wakes": True}},
                      {"name": "Constrict", "instead": True, "save": "STR", "dc": 15, "damage": "1d6+5",
                       "type": "bludgeoning", "grapple": 13, "holds": "restrained", "max_size": "medium", "reach": 5}],
         "resist": ["bludgeoning", "piercing", "slashing"], "immune": ["psychic", "radiant"],
@@ -1089,6 +1091,7 @@ MONSTERS: dict[str, dict] = {
                       "minutes": 60, "wakes": True},
                      {"name": "Hypnotic Pattern", "instead": True, "spell": True, "uses": 1, "save": "WIS",
                       "dc": 15, "reach": 120, "condition": "charmed", "with": "incapacitated", "wakes": True,
+                      "sight": True,
                       "concentration": True, "rounds": 10}],
         "resist": ["cold", "fire", "poison", "psychic"],
     },
@@ -1098,7 +1101,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Claw", 5, "1d8+3", "slashing", extra=[("2d6", "psychic")])],
         "specials": [{"name": "Corrupting Touch", "replaces": 1, "save": "WIS", "dc": 13, "reach": 5,
                       "damage": "3d8", "type": "psychic", "condition": "charmed", "with": "poisoned",
-                      "minutes": 60}],
+                      "both": True, "minutes": 60}],
     },
     "oni": {
         "name": "Oni", "size": "large", "type": "fiend", "ac": 17, "hp": 119, "cr": "7", "fly": 30, "hover": True,
@@ -1109,7 +1112,7 @@ MONSTERS: dict[str, dict] = {
                          on_hit={"condition": "frightened", "its_turn": True})],
         "specials": [{"name": "Sleep", "replaces": 1, "spell": True, "uses": 1, "save": "WIS", "dc": 13, "reach": 60,
                       "condition": "incapacitated", "wakes": True, "concentration": True, "unless": "elf",
-                      "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}},
+                      "worse": {"condition": "unconscious", "rounds": 9, "wakes": True}},
                      {"name": "Invisibility", "bonus": True, "spell": True, "invisible": True,
                       "concentration": True}],
         "resist": ["cold"], "regenerates": 10,

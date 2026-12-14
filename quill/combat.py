@@ -541,6 +541,11 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     events: list[Event] = []
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
     events += _focus_check(state)
+    if m.regen and 0 < m.hp < m.hp_max:  # (an oni's Regeneration)
+        back = min(m.regen, m.hp_max - m.hp)
+        m.hp += back
+        events.append(Event("combat", f"   [#e0af68]{m.name} regenerates {back} HP.[/]",
+                            f"{m.name} regenerates {back} HP"))
     for c, t in list(ch.condition_timers.items()):  # (a sprite's charm lasts until the start of its next turn)
         if t.get("its_turn") and t.get("by") == m.id:
             events += actions.set_condition(state, c, False)
@@ -591,11 +596,6 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
 
     if state.encounter.swallowed_by == m.id:  # (it can't bite while it has you inside: its stomach works on you)
         return events + _digest(state, dice, m) + _tick(m, state, dice)
-    if m.regen and 0 < m.hp < m.hp_max:  # (an oni's Regeneration)
-        back = min(m.regen, m.hp_max - m.hp)
-        m.hp += back
-        events.append(Event("combat", f"   [#e0af68]{m.name} regenerates {back} HP.[/]",
-                            f"{m.name} regenerates {back} HP"))
     standing = ch.hp > 0
     events += _bonus_action(state, dice, m)
     if standing and ch.hp <= 0:  # (its Nightmare dropped you)
@@ -774,6 +774,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
         if (sp.get("lure") or sp.get("humanoid")) and ch.form:  # (people only: not a druid in a beast's shape)
             continue
         if sp.get("unless") and sp["unless"] in ch.species.lower():  # (an elf can't be put to sleep)
+            continue
+        if sp.get("sight") and "blinded" in ch.conditions:  # (a Hypnotic Pattern has to be seen)
             continue
         if sp.get("spell") and not _limited(sp) and near and m.melee_attack and sp.get("damage"):
             continue  # (an at-will Magic Missile is for when you're out of its claws' reach)
@@ -992,23 +994,27 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if cond == "slowed" and cond in ch.conditions:
             state.encounter.reaction_used = True
         if sp.get("vines") and cond in ch.conditions and not ch.grappled_by:  # (Entangle: /escape the plants)
-            ch.grappled_by = {"id": None, "dc": sp["dc"], "name": "the vines", "cond": cond}
+            ch.grappled_by = {"id": None, "dc": sp["dc"], "name": "the vines", "cond": cond, "athletics": True}
             events[-1].text += f" [dim](Break free with an action: /escape, DC {sp['dc']}.)[/dim]"
         if cond in ch.conditions and (sp.get("concentration") or sp.get("wakes")) and timer is None:
             timer = ch.condition_timers[cond] = {}  # (no clock: it lasts as long as the caster keeps it going)
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
-            timer.update({k: sp[k] for k in ("worse", "with", "lure", "wakes", "concentration", "sting")
+            timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting")
                           if sp.get(k)})
+            if sp.get("with") and not sp.get("both"):
+                timer["with"] = sp["with"]
             if sp.get("concentration"):
                 events[-1].text += f" [dim](While {m.name} keeps the spell going: hurt it to break its focus.)[/dim]"
             if sp.get("worse"):
                 events[-1].text += (f" [dim](Save again at the end of your next turn: fail, and you're "
                                     f"{sp['worse']['condition']}.)[/dim]")
-        if sp.get("with") and cond in ch.conditions:
+        if sp.get("with") and cond in ch.conditions and not sp.get("both"):
             events += actions.set_condition(state, sp["with"], True, hold=False)
             if sp["with"] in ch.conditions:
                 events[-1].text += f" [dim](For as long as you're {cond}.)[/dim]"
+    if sp.get("both") and sp.get("with") not in ch.conditions and not ch.death.dead:  # (a lamia: charmed AND
+        events += actions.set_condition(state, sp["with"], True, minutes=sp.get("minutes"), hold=False)  # poisoned)
     return events
 
 
@@ -1504,6 +1510,10 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                     f"PC stays {cond}, now {lasts}"))
             else:
                 events[-1].text += f" [dim]({lasts[0].upper() + lasts[1:]}.)[/dim]"
+    elif cond and cond in ch.conditions and on_hit.get("minutes") and cond in ch.condition_timers:
+        ch.condition_timers[cond]["until"] = state.clock + on_hit["minutes"]  # (hit again: the curse starts over)
+        events.append(Event("combat", f"   [#e0af68]You stay {cond}, for another {on_hit['minutes'] // 60} hours.[/]",
+                            f"PC's {cond} starts over"))
     elif cond and cond not in ch.conditions:
         events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"), minutes=on_hit.get("minutes"))
         if on_hit.get("until_dies") and cond in ch.condition_timers:  # (an incubus's curse ends when it dies)
@@ -2031,7 +2041,8 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
         events += free_swallowed(state, f"You crawl out of {m.name}.")
     events += end_monster_concentration(state, m)
     for c, t in list(ch.condition_timers.items()):  # (a harpy's song ends with the harpy)
-        if (t.get("lure") or t.get("its_turn") or t.get("until_dies")) and t.get("by") == m.id:
+        if ((t.get("lure") or t.get("its_turn") or (t.get("until_dies") and m.status == "dead"))
+                and t.get("by") == m.id):  # (an incubus's curse ends only when it dies, not if it flees)
             events += actions.set_condition(state, c, False)
     if ch.marked == m.id and ch.concentration in MARKS:
         events.append(info(f"[dim]Your {titled(ch.concentration)} can move to a new target: /cast "
@@ -3475,6 +3486,8 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
         return [error(err)]
     skill = "athletics" if ch.skill_bonus("athletics") >= ch.skill_bonus("acrobatics") else "acrobatics"
     adv = 1 if ch.species_data.get("escape_adv") else 0  # Powerful Build
+    if held.get("athletics"):  # (Entangle's vines: Strength, and they restrain, they don't grapple)
+        skill, adv = "athletics", 0
     events, ok = actions.ability_check(state, dice, skill, held["dc"], adv)
     if ok:
         events += actions.release_grapple(state)

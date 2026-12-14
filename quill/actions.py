@@ -1198,6 +1198,8 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                               "cond": c}
             held = f" [dim](escape DC {ch.grappled_by['dc']}: /escape)[/dim]"
         ch.conditions.append(c)
+        if c == "unconscious" and "prone" not in ch.conditions:  # (out cold: you fall, and stay down on waking)
+            ch.conditions.append("prone")
         events = [Event("info", f"[#e0af68]⚠ You are {c}{state.condition_note(c)}.[/] "
                                 f"[dim]{rules.CONDITIONS[c]['desc']}[/dim]{held}",
                         f"PC is now {c}{state.condition_note(c)}")]

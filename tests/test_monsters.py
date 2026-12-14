@@ -873,3 +873,58 @@ def test_an_incubus_doesnt_break_its_own_hypnotic_pattern_with_a_nightmare():
     next(sp for sp in m.specials if sp["name"] == "Nightmare")["ready"] = True
     text = texts(combat.monster_turn(s, Dice(Scripted([6] + [1] * 20)), m))
     assert "Nightmare" not in text and "charmed" in ch.conditions
+
+
+
+def test_an_oni_regenerates_even_on_a_turn_it_cant_act():
+    s, m, _ = _caster("oni", [20] * 30, rng="close")
+    m.hp -= 30
+    combat._add_condition(m, "stunned", 2)
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 10)), m))
+    assert "regenerates 10 HP" in text
+
+
+def test_an_incubus_curse_lasts_if_it_flees_and_starts_over_on_a_new_hit():
+    s, m, _ = _caster("incubus", [20] * 40, rng="close")
+    ch = s.character
+    m.used.append("Hypnotic Pattern")
+    combat.monster_turn(s, Dice(Scripted([1, 15, 2, 2, 2, 1])), m)  # a Restless Touch hits
+    assert "restless" in ch.conditions
+    s.advance(600)
+    combat.monster_turn(s, Dice(Scripted([1, 15, 2, 2, 2, 1])), m)  # hit again: 24 hours from now
+    assert ch.condition_timers["restless"]["until"] == s.clock + 1440
+    m.status = "fled"
+    combat._monster_gone(s, m)
+    assert "restless" in ch.conditions
+
+
+def test_a_lamias_poison_lands_even_if_the_charm_doesnt():
+    s, d = game(20, 1)
+    s.character.species = "human"
+    combat.start_combat(s, d, [{"kind": "lamia"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    s.character.condition_timers["charmed"] = {}
+    s.character.conditions.append("charmed")  # (already charmed: the touch adds the poison anyway)
+    sp = m.specials[0]
+    combat._use_swap(s, Dice(Scripted([1] * 10)), m, sp)
+    assert "poisoned" in s.character.conditions and "poisoned" not in s.character.condition_timers.get(
+        "charmed", {}).get("with", "")
+
+
+def test_waking_from_sleep_leaves_you_prone_and_vines_need_athletics():
+    s, _, _ = _caster("oni", [1] * 30, rng="close")
+    actions.end_of_turn_conditions(s, Dice(Scripted([1])))
+    ch = s.character
+    assert {"unconscious", "prone"} <= set(ch.conditions)
+    actions.damage_player(s, Dice(), [(5, "slashing")])
+    assert "unconscious" not in ch.conditions and "prone" in ch.conditions
+    s2, _, _ = _caster("dryad", [1] * 10)
+    assert s2.character.grappled_by.get("athletics")
+
+
+def test_hypnotic_pattern_cant_take_a_blinded_hero():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "incubus", "range": "far"}])
+    s.character.conditions.append("blinded")
+    assert combat._choose_swap(s, enemy(s), False, instead=True) is None

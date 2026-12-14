@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ Spellcaster fixes, part 2 (found by the check against the SRD PDF): an oni regenerates even on a turn it
+  can't act; an incubus's curse ends only when it dies (not when it flees), and a new hit starts its 24 hours
+  over; the lamia's touch poisons you even if the charm doesn't take; waking from Sleep or a Nightmare leaves
+  you prone, as being unconscious does; Sleep's second stage lasts what's left of its minute; you break out of
+  Entangle's vines with Athletics only; and Hypnotic Pattern can't take a blinded hero.
 - ✅ More monsters, stage 9, spellcasters (part 2): 5 more (149 in all).
   - An oni regenerates 10 HP a turn, turns invisible before it strikes (a bonus action), fires a Nightmare Ray
     that frightens you, and casts Sleep: you're incapacitated, then out cold if you fail again, and any harm
