@@ -3,6 +3,13 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ Gear-eater fixes (found by the check against the SRD PDF):
+  - A darkmantle already clinging to you covers your head on any later hit with Advantage, and each time
+    it covers you, you get a fresh breath to hold.
+  - Mending takes a minute to cast, as the rules say, so it can't fix rusted gear mid-fight.
+  - A rust monster's antennae lash out when a spell attack hits it too (Shocking Grasp), and a thrown dagger
+    that hits a gray ooze corrodes.
+  - A shadow's Strength drain, and an ooze's acid on your armor, land even on the blow that drops you.
 - ✅ More monsters, stage 13, part 4: the rest of CR 1 (200 in all): an imp, a quasit, a specter, a sphinx of
   wonder and a spy.
   - An imp and a quasit turn invisible, then strike with Advantage. A quasit's claws poison you until its

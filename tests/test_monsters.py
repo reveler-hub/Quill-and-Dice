@@ -1713,3 +1713,39 @@ def test_a_sphinx_of_wonder_nudges_its_own_failed_save():
     m.reaction_used = False
     _, ok = combat._roll_monster_save(Dice(Scripted([5])), m, "DEX", 14, False, 0, False)  # 8: too far short
     assert not ok and m.used.count("Burst of Ingenuity") == 1
+
+
+def test_a_darkmantle_already_clinging_covers_your_head_on_a_hit_with_advantage():
+    s, m, _ = _caster("darkmantle", [1, 1], rng="close")
+    ch = s.character
+    combat._monster_attack(s, Dice(Scripted([15, 3])), m, m.attacks[0])  # no Advantage: it only clings
+    assert "attached" in m.flags and "blinded" not in ch.conditions
+    combat._monster_attack(s, Dice(Scripted([15, 15, 3])), m, m.attacks[0])  # (Advantage: it's clinging)
+    assert "blinded" in ch.conditions and s.encounter.breath > 0
+
+
+def test_mending_takes_a_minute_so_not_in_a_fight():
+    from quill.character import premade
+    from quill.state import GameState
+    s = GameState(premade("wizard"), location="Test")
+    s.character.spells.append("mending")
+    combat.start_combat(s, Dice(Scripted([10, 10])), [{"kind": "rat"}])
+    assert "1 minute to cast" in texts(combat.cast_spell(s, Dice(), "mending"))
+
+
+def test_a_rust_monster_lashes_out_at_a_spell_attack_too():
+    s, m, _ = _caster("rust monster", [1, 1, 1], rng="close")
+    s.character.wear.clear()
+    _players_turn(s)
+    sp = {"damage": "1d8", "type": "lightning", "ranged": False}
+    combat._spell_attack(s, Dice(Scripted([18, 3, 1])), "shocking grasp", sp, m, [("INT", 5)], 0, False)
+    assert s.character.wear and m.reaction_used
+
+
+def test_a_shadows_drain_lands_on_the_blow_that_drops_you():
+    s, m, _ = _caster("shadow", [1, 1], rng="close")
+    ch = s.character
+    ch.hp = 3
+    strength = ch.abilities["STR"]
+    combat._monster_attack(s, Dice(Scripted([15, 3, 2])), m, m.attacks[0])
+    assert ch.hp == 0 and ch.abilities["STR"] == strength - 2

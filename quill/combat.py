@@ -2002,6 +2002,31 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
 
 
+def _gear_and_body(state: GameState, dice: Dice, m: Combatant, on_hit: dict) -> list[Event]:
+    """A hit's lasting harm that lands even on a hero it drops: an ooze's acid on armor, a shadow's drain."""
+    ch, events = state.character, []
+    if ch.death.dead:
+        return events
+    if on_hit.get("corrode"):  # (a gray ooze's pseudopod eats your armor)
+        item = _rustable(state, False)
+        if item and item == ch.armor:
+            events += corrode(state, item, m.name)
+    if on_hit.get("sap_str"):  # (a shadow's Draining Swipe)
+        r = dice.roll(on_hit["sap_str"])
+        lost = min(r.total, ch.abilities["STR"])
+        ch.abilities["STR"] -= lost
+        ch.str_lost += lost
+        events.append(Event("combat", f"   [#f7768e]🌑 Your strength drains away · {r.detail()}: Strength "
+                                      f"{ch.abilities['STR']}.[/] [dim](Back after a long rest.)[/dim]",
+                            f"{m.name} drains the PC's Strength by {lost} (now {ch.abilities['STR']})"))
+        if ch.abilities["STR"] <= 0:
+            ch.death.dead = True
+            ch.hp = 0
+            events.append(Event("combat", "[b #f7768e]💀 Your strength is gone. You have died.[/]",
+                                f"PC died: {m.name} drained their Strength to 0"))
+    return events
+
+
 def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charge: dict | None,
                     adv: bool = False) -> list[Event]:
     """What a monster's hit does besides damage (see the attack fields in data/monsters.py)."""
@@ -2015,6 +2040,7 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             events += actions.set_condition(state, "burning", True, hold=False)
             events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
                                "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
+    events += _gear_and_body(state, dice, m, on_hit)
     if ch.hp <= 0:
         return events
     limit = on_hit.get("max_size")
@@ -2026,42 +2052,28 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     if charge is not None and charge.get("prone", True) and "prone" not in ch.conditions:
         events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
         events += actions.set_condition(state, "prone", True)
-    if on_hit.get("attach") and ch.hp > 0 and isinstance(on_hit["attach"], dict) and "attached" not in m.flags:
-        grip = dict(on_hit["attach"])  # (a darkmantle wraps itself round you)
-        m.flags["attached"] = ["attached", grip]
-        events.append(Event("combat", f"   [#e0af68]{m.name} clings to you![/] [dim](Its attacks on you have "
-                                      f"Advantage. Pull it off with an action: /escape, a Strength (Athletics) check, "
-                                      f"DC {grip['dc']}.)[/dim]", f"{m.name} attaches to the PC"))
-        if grip.get("covers") and adv and SIZES.index(ch.size) <= SIZES.index("medium"):
+    if on_hit.get("attach") and ch.hp > 0 and isinstance(on_hit["attach"], dict):
+        if "attached" not in m.flags:  # (a darkmantle wraps itself round you)
+            m.flags["attached"] = ["attached", dict(on_hit["attach"])]
+            events.append(Event("combat", f"   [#e0af68]{m.name} clings to you![/] [dim](Its attacks on you have "
+                                          "Advantage. Pull it off with an action: /escape, a Strength (Athletics) "
+                                          f"check, DC {on_hit['attach']['dc']}.)[/dim]",
+                                f"{m.name} attaches to the PC"))
+        grip = m.flags["attached"][1]
+        if (grip.get("covers") and adv and not grip.get("covering")
+                and SIZES.index(ch.size) <= SIZES.index("medium")):  # (any hit with Advantage)
             grip["covering"] = True
             events += actions.set_condition(state, "blinded", True, hold=False)
             if "blinded" in ch.conditions:
                 ch.condition_timers["blinded"] = {"by": m.id, "covered": True}
             events[-1].text += " [dim](It covers your head: you can't see or breathe while it's on you.)[/dim]"
-            if not state.encounter.underwater and not state.encounter.breath:
-                state.encounter.breath = max(5, 10 * (1 + ch.mod("CON")))  # (hold your breath)
+            if not state.encounter.underwater:
+                state.encounter.breath = max(5, 10 * (1 + ch.mod("CON")))  # (a fresh breath to hold)
     elif on_hit.get("attach") and ch.hp > 0:  # (a stirge latches on)
         m.flags["attached"] = ["attached", on_hit["attach"]]
         events.append(Event("combat", f"   [#e0af68]{m.name} latches on to you![/] [dim](It drinks {on_hit['attach']} "
                                       "necrotic at the start of each of its turns. Pull it off with an action: "
                                       "/escape.)[/dim]", f"{m.name} attaches to the PC"))
-    if on_hit.get("corrode") and ch.hp > 0:  # (a gray ooze's pseudopod eats your armor)
-        item = _rustable(state, False)
-        if item and item == ch.armor:
-            events += corrode(state, item, m.name)
-    if on_hit.get("sap_str") and ch.hp > 0:  # (a shadow's Draining Swipe)
-        r = dice.roll(on_hit["sap_str"])
-        lost = min(r.total, ch.abilities["STR"])
-        ch.abilities["STR"] -= lost
-        ch.str_lost += lost
-        events.append(Event("combat", f"   [#f7768e]🌑 Your strength drains away · {r.detail()}: Strength "
-                                      f"{ch.abilities['STR']}.[/] [dim](Back after a long rest.)[/dim]",
-                            f"{m.name} drains the PC's Strength by {lost} (now {ch.abilities['STR']})"))
-        if ch.abilities["STR"] <= 0:
-            ch.death.dead = True
-            ch.hp = 0
-            events.append(Event("combat", "[b #f7768e]💀 Your strength is gone. You have died.[/]",
-                                f"PC died: {m.name} drained their Strength to 0"))
     cond = on_hit.get("condition")
     if cond and on_hit.get("save"):
         unless = on_hit.get("unless", "")
@@ -3233,7 +3245,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         shielded += parried
     if hit:
         shielded += _reflexive_antennae(state, dice, t)
-    if hit and not ranged and "corrosive form" in t.traits and wname != "unarmed strike" and not w["magic"]:
+    if (hit and "ranged" not in props and "corrosive form" in t.traits and wname != "unarmed strike"
+            and not w["magic"]):  # (a thrown dagger touches it too; ammunition is the GM's)
         shielded += corrode(state, wname, t.name)  # (a gray ooze eats the blade that strikes it)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
@@ -4982,7 +4995,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         # its target got away alive: casting it again is a new casting, with a new slot
     again = key == "spiritual weapon" and ch.concentration == key  # the weapon attacks again: no slot
     if sp["time"] == "long" and enc:
-        return [error(f"{titled(key)} takes 10 minutes to cast, so it can't be done in a fight.")]
+        took = sp.get("cast_minutes", 10)
+        return [error(f"{titled(key)} takes {took} minute{'s' if took > 1 else ''} to cast, so it can't be done "
+                      "in a fight.")]
     ritual = sp.get("ritual") and not enc and not scroll  # outside a fight, a ritual needs no slot
     free = None  # a feature (or a scroll) that casts it without a slot
     spell_dc, attack_parts = ch.spell_dc, ch.spell_attack_parts()
@@ -5123,7 +5138,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         ch.concentration_slot = slot or sp["level"]
         actions.start_spell_timer(state, sp.get("minutes"))
     if ritual or sp["time"] == "long":
-        state.advance(10)
+        state.advance(10 if ritual else sp.get("cast_minutes", 10))
     slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else
                  " as a ritual (10 minutes, no slot)" if ritual else
                  " (the weapon strikes again)" if again else
@@ -5402,6 +5417,8 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     if ranged is not True:  # (a melee spell attack: a noble can Parry it)
         hit, ac, parried = _parry(t, r, ac, hit, crit)
         shielded += parried
+    if hit:  # (a rust monster's antennae lash out)
+        shielded += _reflexive_antennae(state, dice, t)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {ac}{covered} · "
                                            f"{CRIT if crit else HIT if hit else MISS}", notes),

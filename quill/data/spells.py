@@ -78,7 +78,7 @@ SPELLS: dict[str, dict] = {
     "minor illusion": {"level": 0, "kind": "utility", "time": "action", "minutes": 1, "school": "illusion",
                        "desc": "A sound or a still image of an object (no bigger than a 5-foot cube) for a minute. "
                                "Someone who studies it can see through it with an Investigation check."},
-    "mending":       {"level": 0, "kind": "utility", "time": "action", "school": "transmutation",
+    "mending":       {"level": 0, "kind": "utility", "time": "long", "cast_minutes": 1, "school": "transmutation",
                       "desc": "Repair a single break or tear in an object, like a broken chain link or a torn cloak."},
     "thaumaturgy":   {"level": 0, "kind": "utility", "time": "action", "minutes": 1, "school": "transmutation",
                       "desc": "A minor wonder: your voice booms, flames flicker, the ground trembles harmlessly, or "

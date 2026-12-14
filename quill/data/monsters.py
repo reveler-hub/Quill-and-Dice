@@ -134,14 +134,15 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      Gear that rots (a gray ooze, a rust monster): on_hit "corrode": "armor" (−1 to the AC of nonmagical armor,
      gone at AC 10), the "corrosive form" trait (a nonmagical melee weapon that hits it: −1 to hit, gone at −5),
      an "also" special with "corrode" and "times" (Antennae: a DEX save or a nonmagical metal piece rusts, armor
-     first), and a reaction with "antennae" (when the hero hits it). Mending mends one piece. On_hit "attach"
-     as {"dc": escape DC, "covers": True} (a darkmantle: it clings on, with Advantage on its attacks, until the
-     hero passes a Strength (Athletics) check with their action, /escape; if it had Advantage on the hit, it
-     covers a Medium or smaller hero's head: blinded, and holding their breath). On_hit "sap_str" (a shadow:
-     Strength lost; at 0 the hero dies; the game gives it back after a long rest). Left to the GM: a
-     darkmantle's Darkness Aura, a darkmantle or stirge attacking only the one it clings to, a shadow's Shadow
-     Stealth and Sunlight Weakness and the shadow rising from its victim, a gray ooze eating ammunition, a rust
-     monster's Iron Scent and Destroy Metal.
+     first, then the melee weapon the hero fights with, then any other they carry), and a reaction with
+     "antennae" (when the hero hits it). Mending mends one piece. On_hit "attach" as {"dc": escape DC, "covers":
+     True} (a darkmantle: it clings on, with Advantage on its attacks, until the hero passes a Strength
+     (Athletics) check with their action, /escape; if it had Advantage on the hit, it covers a Medium or smaller
+     hero's head: blinded, and holding their breath). On_hit "sap_str" (a shadow: Strength lost; at 0 the hero
+     dies; the game gives it back after a long rest). Left to the GM: a darkmantle's Darkness Aura, a darkmantle
+     or stirge attacking only the one it clings to, a shadow's Shadow Stealth and Sunlight Weakness and the
+     shadow rising from its victim, a gray ooze eating ammunition, a rust monster's Iron Scent and Destroy
+     Metal.
      On_hit "drain" on an attack (a specter's Life Drain: max HP down by the damage taken, until a long rest).
      A reaction with "ingenuity" (a sphinx of wonder's Burst of Ingenuity: +2 to its own failed save when that's
      enough). A spy's Cunning Action is "nimble escape". Left to the GM: an imp's or quasit's Shape-Shift, a
