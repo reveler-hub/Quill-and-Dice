@@ -932,17 +932,18 @@ def test_hypnotic_pattern_cant_take_a_blinded_hero():
 
 
 def test_a_priests_spirit_guardians_burn_you_while_you_stay_close():
-    s, m, text = _caster("priest", [4, 4, 4, 1], rng="close")  # 3d8 = 12, the WIS save fails
+    s, m, text = _caster("priest", [4, 4, 4, 1], rng="close")
     ch = s.character
-    assert "casts Spirit Guardians" in text and ch.hp == 288 and m.concentrating == "Spirit Guardians"
+    assert "casts Spirit Guardians" in text and ch.hp == 300 and m.concentrating == "Spirit Guardians"  # (not yet)
     _players_turn(s)
     s.encounter.round += 1
     text = texts(combat.end_turn(s, Dice(Scripted([4, 4, 4, 20] + [1] * 30))))  # you end your turn there: half
-    assert "Spirit Guardians" in text and ch.hp <= 282
+    assert "Spirit Guardians" in text and ch.hp <= 294
 
 
 def test_spirit_guardians_only_once_a_turn_and_not_from_afar():
     s, m, _ = _caster("priest", [4, 4, 4, 1], rng="close")
+    assert combat._zone(s, Dice(Scripted([4, 4, 4, 1])), m)  # (ending your turn there, say)
     hp = s.character.hp
     assert combat._zone(s, Dice(Scripted([4, 4, 4, 1])), m) == []  # (already burned this turn)
     m.range = "far"
@@ -965,12 +966,15 @@ def test_a_druids_moonbeam_follows_you_when_you_step_out():
     ch = s.character
     assert "casts Moonbeam" in text and ch.hp == 290
     _players_turn(s)
-    s.encounter.moved = True
+    s.encounter.moved = True  # (only stood up: still in the beam)
+    s.encounter.round += 1
+    assert "Moonbeam" in texts(combat._zones_at_turn_end(s, Dice(Scripted([1, 1, 20])))) and ch.hp == 289
+    s.encounter.stepped = True
     text = texts(combat._zones_at_turn_end(s, Dice()))
     assert "step out" in text
     s.encounter.round += 1
     text = texts(combat.monster_turn(s, Dice(Scripted([5, 5, 1])), m))
-    assert "moves its Moonbeam back onto you" in text and ch.hp == 280 and "Verdant Wisp" not in text
+    assert "moves its Moonbeam back onto you" in text and ch.hp == 279 and "Verdant Wisp" not in text
 
 
 def test_a_druid_keeps_its_moonbeam_rather_than_entangle_you():
@@ -983,8 +987,9 @@ def test_a_cultists_command_makes_you_grovel_and_lose_your_turn():
     ch = s.character
     m.used.append("Hold Person")
     text = texts(combat.monster_turn(s, Dice(Scripted([1] * 10)), m))
-    assert "casts Command" in text and {"commanded", "prone"} <= set(ch.conditions)
+    assert "casts Command" in text and "commanded" in ch.conditions and "prone" not in ch.conditions
     _players_turn(s)
+    assert "grovel" in texts(combat._begin_player_turn(s)) and "prone" in ch.conditions
     s.encounter.action_used = False
     assert "groveling" in texts(combat.player_attack(s, Dice(Scripted([20, 5])), m.name))
     actions.end_of_turn_conditions(s, Dice())
@@ -998,3 +1003,18 @@ def test_a_cultists_spiritual_weapon_strikes_each_turn_once_hold_person_is_spent
     assert "casts Spiritual Weapon" in text and "HIT" in text and m.concentrating == "Spiritual Weapon"
     text = texts(combat._bonus_action(s, Dice(Scripted([15, 4])), m))
     assert "Spiritual Weapon" in text and m.used.count("Spiritual Weapon") == 1
+
+
+
+def test_a_spiritual_weapon_strikes_from_beside_you_even_when_the_cultist_is_far():
+    s, m, _ = _caster("cultist fanatic", [1] * 10)  # Hold Person: paralyzed
+    m.concentrating = "Spiritual Weapon"
+    text = texts(combat._bonus_action(s, Dice(Scripted([15, 15, 4])), m))  # (advantage; a hit from beside: a crit)
+    assert m.range == "far" and "CRIT" in text
+
+
+def test_no_entangle_on_a_hero_already_held():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "dryad", "range": "far"}])
+    s.character.grappled_by = {"id": "x", "dc": 10, "name": "a bear"}
+    assert combat._choose_swap(s, enemy(s), False, instead=True) is None

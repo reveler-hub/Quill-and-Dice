@@ -79,9 +79,9 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      it burns where the hero stands at the end of each of their turns; moving steps out of it, and the caster
      spends its action moving it back), a save for half, once a turn. Bonus actions: "weapon" (Spiritual Weapon:
      a melee spell attack when cast and each later turn, while it concentrates) and "heal" (Healing Word, for
-     the most hurt of its side that's Bloodied). Command makes the hero grovel: prone, and their next turn is
-     lost. A caster doesn't start a new concentration spell while it keeps one going. Bless, Sanctuary, Dispel
-     Magic and Lesser Restoration (a priest's Divine Aid) are the GM's.
+     the most hurt of its side that's Bloodied). Command makes the hero grovel on their next turn: prone, and
+     that turn is lost. A caster doesn't start a new concentration spell while it keeps one going. Bless,
+     Sanctuary, Dispel Magic and Lesser Restoration (a priest's Divine Aid) are the GM's.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1150,7 +1150,7 @@ MONSTERS: dict[str, dict] = {
                       "reach": 60, "condition": "paralyzed", "repeat": True, "concentration": True, "rounds": 10,
                       "humanoid": True},
                      {"name": "Command", "instead": True, "spell": True, "uses": 2, "save": "WIS", "dc": 12,
-                      "reach": 60, "condition": "commanded", "with": "prone", "both": True, "rounds": 1},
+                      "reach": 60, "condition": "commanded", "rounds": 1},
                      {"name": "Spiritual Weapon", "bonus": True, "spell": True, "uses": 2, "concentration": True,
                       "weapon": {"bonus": 4, "damage": "1d8+2", "type": "force"}}],
     },

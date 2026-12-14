@@ -458,6 +458,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.action_used = enc.bonus_used = False
     enc.attacks_left = 0
     enc.moves_left = 1
+    enc.stepped = False
     enc.disengaged = enc.reaction_used = enc.attack_action = enc.tactical_shift = False
     enc.main_weapon = None
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
@@ -478,6 +479,11 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     events = actions.expire_spells(state)
     if "heroism" in ch.effects and ch.hp > 0 and ch.mod(ch.spell_ability or "CHA") > 0:
         events += actions.gain_temp_hp(state, ch.mod(ch.spell_ability or "CHA"), "Heroism")
+    if "commanded" in ch.conditions and "prone" not in ch.conditions and ch.hp > 0:  # (Command: you grovel now)
+        ch.conditions.append("prone")
+        events.append(Event("combat", "[#e0af68]You throw yourself to the ground and grovel, as commanded.[/] "
+                                      "[dim](Prone, and this turn is lost: /end.)[/dim]",
+                            "PC grovels (Command): prone, and loses this turn"))
     return events
 
 
@@ -797,8 +803,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             if near and not ch.grappled_by and (not instead or (m.bloodied and "prone" not in ch.conditions)):
                 return sp
             continue
-        if sp.get("grapple") and ch.grappled_by:
-            continue
+        if (sp.get("grapple") or sp.get("vines")) and ch.grappled_by:
+            continue  # (already held: no Entangle on top, which they couldn't /escape)
         if any(c in ch.conditions for c in (sp.get("condition"), (sp.get("worse") or {}).get("condition")) if c):
             continue
         return sp
@@ -868,7 +874,7 @@ def _zones_at_turn_end(state: GameState, dice: Dice) -> list[Event]:
     enc, events = state.encounter, []
     for m in enc.active_enemies():
         sp = next((s for s in m.specials if s.get("zone") == "beam" and s["name"] == m.concentrating), None)
-        if sp and enc.moved:
+        if sp and enc.stepped:
             sp["dodged"] = True
             events.append(info(f"   You step out of {m.name}'s {sp['name']}.", f"PC moves out of {sp['name']}"))
         else:
@@ -878,7 +884,7 @@ def _zones_at_turn_end(state: GameState, dice: Dice) -> list[Event]:
 
 def _spirit_blade(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     """Its Spiritual Weapon (a bonus action): a melee spell attack from the floating weapon."""
-    atk = {"name": sp["name"], "ranged": False, **sp["weapon"]}
+    atk = {"name": sp["name"], "ranged": False, "beside": True, **sp["weapon"]}
     return _monster_attack(state, dice, m, atk)
 
 
@@ -1028,7 +1034,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     if sp.get("zone"):  # (Spirit Guardians around it, a Moonbeam on you: they burn on and on)
         events.append(info(f"   [dim]{ZONE_TEXT[sp['zone']].format(m=m.name)}[/dim]", f"{m.name}'s {sp['name']}: "
                            f"{ZONE_TEXT[sp['zone']].format(m=m.name)}"))
-        return events + _zone(state, dice, m)
+        return events + (_zone(state, dice, m) if sp["zone"] == "beam" else [])  # (a Moonbeam appears on you)
     if sp.get("half"):  # (an area spell: a Fireball, a Lightning Bolt)
         return events + _breath(state, dice, m, sp)
     if sp.get("auto"):  # (Magic Missile: every dart hits)
@@ -1470,7 +1476,7 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
 def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra_adv: int = 0,
                     charged: bool = False) -> list[Event]:
     ch, enc = state.character, state.encounter
-    near = m.range == "close"
+    near = m.range == "close" or atk.get("beside", False)  # (a Spiritual Weapon strikes from beside you)
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
     why = []
     if "pack tactics" in m.traits and any(e is not m and e.range == "close" and not rules.cannot_act(e.conditions)
@@ -1502,7 +1508,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         why.append("protection from evil and good")
     r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
-    shelter = player_cover(state, m)
+    shelter = "" if atk.get("beside") else player_cover(state, m)
     cover = rules.COVER.get(shelter, 0)
     if shelter:
         why.append(f"you're behind {shelter} cover: +{cover} AC")
@@ -3637,9 +3643,11 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         if ch.hp > 0:
             t.range, t.cover = "close", ""  # (round any cover)
             enc.last_target = t.id
+            enc.stepped = True
             events.append(info(f"🏃 You close in on {t.name}.", f"PC moves into reach of {t.name}"))
             events += _spirit_guardians(state, dice, t) + _zone(state, dice, t)
     elif to == "far":
+        enc.stepped = True
         if not enc.close_enemies():  # moving about out of everyone's reach: behind a pillar, along a wall
             events = [info("🏃 You move, still out of every enemy's reach.",
                            "PC moves somewhere else out of reach (no change in range)")]

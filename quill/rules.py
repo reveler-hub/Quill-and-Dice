@@ -185,7 +185,8 @@ CONDITIONS: dict[str, dict] = {
     "blinded": {"attack": -1, "attacked": 1,
                 "desc": "You can't see. Your attacks have disadvantage, and attacks against you have advantage."},
     "charmed": {"desc": "You can't attack the charmer, and it has advantage on social checks against you."},
-    "commanded": {"desc": "Commanded to grovel: you're on the ground, and your next turn is lost."},
+    "commanded": {"desc": "Commanded to grovel: on your next turn you throw yourself to the ground, and that turn "
+                          "is lost."},
     "deafened": {"desc": "You can't hear, and automatically fail checks that need hearing."},
     "exhaustion": {"desc": "Each level takes 2 off every d20 roll you make and 5 feet off your speed. "
                            "A long rest removes one level. At 6 levels you die."},

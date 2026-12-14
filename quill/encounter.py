@@ -114,6 +114,7 @@ class Encounter:
     slot_spell_cast: bool = False  # 2024: only one spell slot per turn
     extra_actions: int = 0  # Action Surge
     moved: bool = False
+    stepped: bool = False  # moved to another place this turn (not just stood up): out of a Moonbeam
     dodging: bool = False
     player_cover: str = ""  # "half" or "three-quarters": where the hero stands, until they move
     reckless: bool = False  # Reckless Attack this turn: Advantage on Strength attacks...

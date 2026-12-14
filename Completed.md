@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ Spellcaster fixes, part 3 (found by the check against the SRD PDF): Command's grovel happens on your next
+  turn (you're not prone before then); a Spiritual Weapon strikes from beside you (a critical hit on a
+  paralysed hero, Advantage on a prone one) wherever the cultist stands; Spirit Guardians don't burn you the
+  moment they're cast, only when you come within them or end your turn there; standing up doesn't take you out
+  of a Moonbeam; and a druid doesn't Entangle a hero who's already held.
 - ✅ More monsters, stage 9, spellcasters (part 3): 4 more (153 in all), with spells that linger.
   - A priest's Spirit Guardians burn you (a WIS save for half, once a turn) whenever you're within 15 feet of
     it: when it comes close, when you do, and at the end of your turn there. A druid's Moonbeam burns where
