@@ -57,6 +57,7 @@ class Character:
     armor: str | None = None
     wear: dict[str, int] = field(default_factory=dict)  # corroded gear (a rust monster, a gray ooze): item → penalty
     str_lost: int = 0  # Strength a shadow drained, back after a long rest
+    sickness: dict = field(default_factory=dict)  # a death dog's disease: {"save", "dc"} (poisoned while it lasts)
     shield: bool = False
     weapon: str | None = None
     inventory: list[Item] = field(default_factory=list)

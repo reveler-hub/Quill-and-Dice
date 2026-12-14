@@ -432,7 +432,8 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                   f"PC loses concentration on {spell}")] + freed
 
 
-def drain_max_hp(state: GameState, amount: int, source: str) -> list[Event]:
+def drain_max_hp(state: GameState, amount: int, source: str, lasts: str = "until you finish a long rest") \
+        -> list[Event]:
     """Lower the hero's max HP until their next long rest (a wight's Life Drain). At 0 they die."""
     ch = state.character
     if amount <= 0 or ch.death.dead:
@@ -445,8 +446,8 @@ def drain_max_hp(state: GameState, amount: int, source: str) -> list[Event]:
         ch.hp = 0
         return [Event("combat", f"[b #f7768e]💀 {source} drains the last of your life. You have died.[/]",
                       f"PC died: {source} drained their max HP to 0")]
-    return [Event("combat", f"   💔 Your max HP drops by {amount}, to {ch.hp_max}, until you finish a long rest.",
-                  f"PC's max HP is down {amount} to {ch.hp_max} until a long rest ({source})")]
+    return [Event("combat", f"   💔 Your max HP drops by {amount}, to {ch.hp_max}, {lasts}.",
+                  f"PC's max HP is down {amount} to {ch.hp_max} {lasts} ({source})")]
 
 
 def end_aid(state: GameState) -> None:
@@ -930,12 +931,13 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
         h, m = divmod(wait, 60)
         return [error(f"You can't take another long rest yet: you need 16 hours after the last one ends "
                       f"(another {h}h {m:02d}m). A short rest still works.")]
-    sick, sick_events = (ch.condition_timers.get("poisoned") or {}).get("disease"), []
-    if sick and "poisoned" in ch.conditions:  # (a death dog's disease: a save each day to shake it off)
+    sick, sick_events = ch.sickness, []
+    if sick:  # (a death dog's disease: a save each day to shake it off)
         sick_events, ok = saving_throw(state, dice or Dice(), sick["save"], sick["dc"],
                                        why="to shake off the sickness", stakes="If it fails, you stay sick, "
                                                                                "and your max HP doesn't come back.")
         if ok:
+            ch.sickness = {}
             sick_events += set_condition(state, "poisoned", False)
             sick = None
     if not sick:
@@ -1210,6 +1212,9 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
         return [info(f"[dim]Your {aura} keeps you from being {c}.[/dim]", f"PC can't be {c} ({aura})")]
     if active and c == "frightened" and "heroism" in ch.effects:
         return [info("[dim]Heroism keeps you from being frightened.[/dim]", "PC can't be frightened (Heroism)")]
+    if not active and c == "poisoned" and ch.sickness and c in ch.conditions:  # (another poison wore off, but
+        ch.condition_timers.pop(c, None)  # the sickness keeps them poisoned until a save at a long rest)
+        return []
     if active:
         timer = {}
         if rounds:

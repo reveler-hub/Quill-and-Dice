@@ -772,6 +772,8 @@ def _stabilize_player(state, dice, a):
 
 
 def _set_condition(state, dice, a):
+    if a["condition"].lower().strip() == "poisoned" and not a["active"]:  # (Lesser Restoration cures a sickness)
+        state.character.sickness = {}
     return actions.set_condition(state, a["condition"], bool(a["active"]), a.get("rounds"), a.get("minutes"),
                                  a.get("save"), a.get("dc"), a.get("escape_dc"))
 

@@ -446,7 +446,8 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             if ch.death.dead:
                 return events + end_combat(state, "player_down", award_xp=False)
             if ch.hp <= 0:
-                if not ch.death.stable:
+                events += _burn(state, dice)
+                if not ch.death.stable and not ch.death.dead:
                     events += actions.death_save(state, dice)
                 if ch.death.dead or (ch.death.stable and not enc.active_allies()):
                     return events + end_combat(state, "player_down", award_xp=False, dice=dice)
@@ -585,7 +586,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for la in m.legendary:
         la.pop("spent", None)
     events += _focus_check(state)
-    if m.regen and m.hp < m.hp_max and m.flags.pop("no_regen", None):  # (burned: no regrowing this turn)
+    stopped = m.flags.pop("no_regen", None)  # (acid or fire: only this turn's regrowth)
+    if m.regen and m.hp < m.hp_max and stopped:  # (burned: no regrowing this turn)
         if m.hp == 0:  # (it can't come back now)
             m.status = "dead"
             _clear_condition(m, "unconscious")
@@ -594,7 +596,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             return events + _monster_gone(state, m) + _check_end(state)
         events.append(Event("combat", f"   [dim]{m.name} can't regenerate this turn (acid or fire).[/dim]",
                             f"{m.name} doesn't regenerate (acid or fire)"))
-    elif m.regen and (0 < m.hp or "regrows" in m.traits) and m.hp < m.hp_max:  # (an oni's, a troll's Regeneration)
+    elif m.regen and not stopped and (0 < m.hp or "regrows" in m.traits) and m.hp < m.hp_max:  # (an oni, a troll)
         up = m.hp == 0
         back = min(m.regen, m.hp_max - m.hp)
         m.hp += back
@@ -1069,14 +1071,21 @@ def _ink_near(state: GameState) -> list[Event]:
     return events
 
 
+def _burn(state: GameState, dice: Dice) -> list[Event]:
+    """On fire: 1d4 fire at the start of the hero's turn (dying, a failed death save)."""
+    ch = state.character
+    if "burning" not in ch.conditions or ch.death.dead:
+        return []
+    r = dice.roll("1d4")
+    return [Event("roll", f"🔥 You're on fire · {r.detail()} fire [dim](put it out: /escape)[/dim]",
+                  f"PC burns: {r.total} fire")] + actions.damage_player(state, dice, r.total, "fire")
+
+
 def _auras(state: GameState, dice: Dice) -> list[Event]:
     """The start of the hero's turn: a sea hag's Vile Appearance. A save or frightened until the start of their
     next turn; a success and they're used to it."""
     ch, enc, events = state.character, state.encounter, []
-    if "burning" in ch.conditions and ch.hp > 0:  # (on fire: it burns at the start of your turn)
-        r = dice.roll("1d4")
-        events += [Event("roll", f"🔥 You're on fire · {r.detail()} fire [dim](put it out: /escape)[/dim]",
-                         f"PC burns: {r.total} fire")] + actions.damage_player(state, dice, r.total, "fire")
+    events += _burn(state, dice)
     for c, t in list(ch.condition_timers.items()):
         if t.get("aura"):
             events += actions.set_condition(state, c, False)
@@ -1192,6 +1201,24 @@ def _shield_up(m: Combatant, r, ac: int, hit: bool, crit: bool) -> tuple[bool, i
     return False, ac + 5, [Event("combat", f"   🛡 [#f7768e]{m.name} casts Shield![/] A shimmering barrier: +5 AC "
                                            f"until its next turn ({ac + 5}), so your attack misses.",
                                  f"{m.name} casts Shield (reaction): AC {ac + 5}, the attack misses")]
+
+
+def _sicken(state: GameState, dice: Dice, m: Combatant, on_hit: dict) -> list[Event]:
+    """A death dog's bite: the first failed save, a sickness (poisoned until a save at a long rest shakes it
+    off); each one after, max HP lost (which doesn't come back while the sickness lasts)."""
+    ch = state.character
+    if ch.sickness:
+        r = dice.roll(on_hit["disease"])
+        return [Event("roll", f"   🦠 The sickness deepens · {r.detail()} off your max HP",
+                      f"PC's disease worsens: max HP -{r.total}")] + actions.drain_max_hp(
+            state, r.total, f"{m.name}'s disease", "for as long as you're sick")
+    ch.sickness = {"save": on_hit["save"], "dc": on_hit["dc"]}
+    ch.condition_timers.pop("poisoned", None)  # (whatever else poisoned you, the sickness keeps you so)
+    events = actions.set_condition(state, "poisoned", True, hold=False) if "poisoned" not in ch.conditions else []
+    return events + [Event("combat", "   [#e0af68]🦠 You're sick: poisoned until you shake it off.[/] [dim](It "
+                                     "lasts after the fight. Each long rest you save again; until then lost max HP "
+                                     "doesn't come back.)[/dim]", f"PC is sick from {m.name}'s bite (poisoned "
+                                                                  "until a CON save at a long rest)")]
 
 
 def _failed_by_5(state: GameState, m: Combatant, spec: dict, total: int | None, cond: str) -> list[Event]:
@@ -1978,6 +2005,14 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     """What a monster's hit does besides damage (see the attack fields in data/monsters.py)."""
     ch, events = state.character, []
     on_hit = atk.get("on_hit", {})
+    if on_hit.get("burning") and "burning" not in ch.conditions and not ch.death.dead:
+        if state.encounter.underwater:
+            events.append(info("   [dim]The water puts out the flames at once.[/dim]", "PC doesn't catch fire "
+                                                                                      "(underwater)"))
+        else:  # (a magmin's Touch: even on someone down)
+            events += actions.set_condition(state, "burning", True, hold=False)
+            events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
+                               "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
     if ch.hp <= 0:
         return events
     limit = on_hit.get("max_size")
@@ -1989,14 +2024,6 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     if charge is not None and charge.get("prone", True) and "prone" not in ch.conditions:
         events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
         events += actions.set_condition(state, "prone", True)
-    if on_hit.get("burning") and "burning" not in ch.conditions and ch.hp > 0:
-        if state.encounter.underwater:
-            events.append(info("   [dim]The water puts out the flames at once.[/dim]", "PC doesn't catch fire "
-                                                                                      "(underwater)"))
-        else:  # (a magmin's Touch)
-            events += actions.set_condition(state, "burning", True, hold=False)
-            events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
-                               "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
     if on_hit.get("attach") and ch.hp > 0 and isinstance(on_hit["attach"], dict) and "attached" not in m.flags:
         grip = dict(on_hit["attach"])  # (a darkmantle wraps itself round you)
         m.flags["attached"] = ["attached", grip]
@@ -2048,14 +2075,8 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             events += ev
             total = actions.LAST_SAVE.get("total")
             timer = ch.condition_timers.get(cond) or {}
-            if not ok and on_hit.get("disease") and cond in ch.conditions:  # (a death dog: sick already, worse)
-                timer = ch.condition_timers.setdefault(cond, {})
-                if timer.get("disease"):
-                    r = dice.roll(on_hit["disease"])
-                    events.append(Event("roll", f"   🦠 The sickness deepens · {r.detail()} off your max HP",
-                                        f"PC's disease worsens: max HP -{r.total}"))
-                    events += actions.drain_max_hp(state, r.total, f"{m.name}'s disease")
-                timer["disease"] = {"save": on_hit["save"], "dc": on_hit["dc"]}
+            if not ok and on_hit.get("disease"):  # (a death dog)
+                events += _sicken(state, dice, m, on_hit)
             elif not ok and cond in ch.conditions and on_hit.get("its_turn") == "end" and "its_turn_end" in timer:
                 timer.update({"its_turn_end": state.encounter.round, "by": m.id})  # (bitten again: it lasts on)
                 events.append(Event("combat", f"   [#e0af68]You stay {cond}, until the end of {m.name}'s next turn.[/]",
@@ -2069,10 +2090,6 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                         f"{on_hit['worse']['condition']}.)[/dim]")
             elif not ok and cond not in ch.conditions:
                 events += actions.set_condition(state, cond, True, rounds=rounds)
-                if cond in ch.conditions and on_hit.get("disease"):  # (it lingers: a save at each long rest)
-                    ch.condition_timers[cond] = {"disease": {"save": on_hit["save"], "dc": on_hit["dc"]}}
-                    events[-1].text += (" [dim](A sickness: it lasts after the fight. Each long rest you save "
-                                        "again to shake it off; until then your max HP doesn't come back.)[/dim]")
                 if cond in ch.conditions and on_hit.get("its_turn") == "end":  # (until the end of ITS next turn)
                     ch.condition_timers[cond] = {"its_turn_end": state.encounter.round, "by": m.id}
                 events += _failed_by_5(state, m, on_hit, total, cond)
@@ -2083,7 +2100,8 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             events += actions.set_condition(state, cond, True)
         if cond in ch.conditions:
             end = on_hit["its_turn"] == "end"  # (a Ray of Sickness: until the end of the caster's next turn)
-            ch.condition_timers[cond] = {"its_turn_end": state.encounter.round} if end else {"its_turn": True}
+            ch.condition_timers[cond] = ({"its_turn_end": state.encounter.round, "by": m.id} if end
+                                         else {"its_turn": True, "by": m.id})
             lasts = f"until the {'end' if end else 'start'} of {m.name}'s next turn"
             if again:
                 events.append(Event("combat", f"   [#e0af68]You stay {cond}, now {lasts}.[/]",
@@ -2666,8 +2684,9 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     if state.encounter:  # (a Shimmering Shield it gave ends with it)
         _its_turn_over(state.encounter, m)
     for c, t in list(ch.condition_timers.items()):  # (a harpy's song ends with the harpy)
-        if ((t.get("lure") or t.get("its_turn") or (t.get("until_dies") and m.status == "dead"))
-                and t.get("by") == m.id):  # (an incubus's curse ends only when it dies, not if it flees)
+        if ((t.get("lure") or t.get("its_turn") or t.get("its_turn_end") is not None
+             or (t.get("until_dies") and m.status == "dead")) and t.get("by") == m.id):  # (an incubus's curse
+            # ends only when it dies, not if it flees)
             events += actions.set_condition(state, c, False)
     if ch.marked == m.id and ch.concentration in MARKS:
         events.append(info(f"[dim]Your {titled(ch.concentration)} can move to a new target: /cast "
@@ -4108,7 +4127,7 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
     held = ch.grappled_by
     leech = next((e for e in state.encounter.active_enemies() if "attached" in e.flags), None) \
         if state.encounter else None
-    if not held and not leech and "burning" in ch.conditions:  # (stop, drop and roll)
+    if "burning" in ch.conditions:  # (stop, drop and roll: the fire first, held or not)
         err = _spend(state, "action")
         if err:
             return [error(err)]

@@ -3,6 +3,14 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ Mephit-batch fixes (found by the check against the SRD PDF):
+  - Killing a dust mephit ends the blindness from its Blinding Breath (it lasted the whole fight before), and
+    the same for every other "until the end of its next turn" effect, like a green hag's Ray of Sickness.
+  - A death dog's sickness is kept apart from other poisons: being poisoned by something else no longer
+    hides it or cures it by accident. Lesser Restoration still cures it.
+  - Burning goes on while you're dying (each burn costs a death save), a magmin can set a downed hero
+    alight, and /escape puts the fire out first even when something is holding you.
+  - Acid or fire stops a troll limb regrowing on its next turn only, never a later one.
 - ✅ More monsters, stage 13, part 3: 4 that ruin your gear or your body (195 in all): a darkmantle, a gray
   ooze, a rust monster and a shadow.
   - A rust monster's antennae rust your metal armor (−1 AC each time, gone at AC 10) or a metal weapon you

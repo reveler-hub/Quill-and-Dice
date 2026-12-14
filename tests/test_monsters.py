@@ -1487,7 +1487,7 @@ def test_fire_stops_a_troll_limb_regrowing_for_a_turn():
 def test_a_death_dogs_bite_brings_a_sickness_that_lasts():
     s, m, _ = _caster("death dog", [15, 2, 1, 1], rng="close")  # bite, poisoned (1 + 2), then a miss
     ch = s.character
-    assert "poisoned" in ch.conditions and ch.condition_timers["poisoned"].get("disease")
+    assert "poisoned" in ch.conditions and ch.sickness == {"save": "CON", "dc": 12}
     combat._monster_attack(s, Dice(Scripted([15, 2, 1, 7])), m, m.attacks[0])  # fails again: 7 off max HP
     assert ch.hp_max == 293
     combat.end_combat(s, "victory")
@@ -1625,3 +1625,52 @@ def test_a_rust_monster_finds_the_dagger_in_a_wizards_belt():
     ch.add_item("dagger")
     ch.weapon = "quarterstaff"
     assert combat._rustable(s, True) == "dagger"
+
+
+def test_a_death_dogs_sickness_isnt_cured_by_another_poison_wearing_off():
+    s, m, _ = _caster("death dog", [1, 1, 1, 1], rng="close")
+    ch = s.character
+    actions.set_condition(s, "poisoned", True, rounds=1)  # (a dretch's cloud, say)
+    combat._monster_attack(s, Dice(Scripted([15, 2, 1])), m, m.attacks[0])  # first failure: sick, no HP lost
+    assert ch.sickness and ch.hp_max == 300
+    actions.set_condition(s, "poisoned", True, rounds=1)
+    actions.set_condition(s, "poisoned", False)  # (that one wears off)
+    assert "poisoned" in ch.conditions and ch.sickness
+
+
+def test_a_blinding_breath_ends_when_the_mephit_dies():
+    s, m, _ = _caster("dust mephit", [], rng="close")
+    sp = next(x for x in m.specials if x["name"] == "Blinding Breath")
+    combat._use_swap(s, Dice(Scripted([1])), m, sp)
+    combat.damage_monster(s, Dice(Scripted([1, 1, 20])), m, 99, "slashing")
+    assert "blinded" not in s.character.conditions
+
+
+def test_a_dying_hero_still_burns():
+    s, _, _ = _caster("magmin", [1, 1], rng="close")
+    ch = s.character
+    ch.hp = 0
+    ch.conditions.append("unconscious")
+    actions.set_condition(s, "burning", True)
+    assert "on fire" in texts(combat._burn(s, Dice(Scripted([2])))) and ch.death.failures == 1
+
+
+def test_a_held_hero_can_still_put_the_fire_out():
+    s, _, _ = _caster("magmin", [1, 1], rng="close")
+    ch = s.character
+    actions.set_condition(s, "burning", True)
+    ch.grappled_by = {"id": "x", "dc": 12, "name": "a bear"}
+    ch.conditions.append("grappled")
+    _players_turn(s)
+    s.encounter.action_used = False
+    combat.escape(s, Dice())
+    assert "burning" not in ch.conditions and ch.grappled_by
+
+
+def test_a_troll_limbs_burn_only_stops_its_next_turn():
+    s, m, _ = _caster("troll limb", [1, 1, 1], rng="close")
+    combat.damage_monster(s, Dice(), m, 3, "fire")
+    m.hp = m.hp_max  # (healed back up before its turn)
+    combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m)
+    m.hp = 5
+    assert "regenerates" in texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
