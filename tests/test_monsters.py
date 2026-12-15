@@ -42,7 +42,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "freeze", "swarm", "bloodied fury", "bloodied frenzy",
                                             "blurred form", "regrows", "corrosive form",
                                             "fire aura", "damage transfer", "split", "aura of authority",
-                                            "acid body"}, key
+                                            "acid body", "loathsome limbs"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -2264,3 +2264,62 @@ def test_a_slashing_blade_isnt_eaten_by_a_black_pudding_and_it_splits_into_puddi
     combat._begin_player_turn(s)
     text = texts(combat.player_attack(s, Dice(Scripted([19, 5, 3, 3])), m.id, "scimitar"))
     assert "eats into your" not in text and "puddings now" in text
+
+
+def test_an_air_elementals_whirlwind_flings_you_down_and_away():
+    s, m, text = _caster("air elemental", [5, 5, 5, 5, 1], rng="close")
+    assert "Whirlwind" in text and "prone" in s.character.conditions and s.character.hp == 278
+    assert m.range == "far"
+
+
+def test_an_earth_elementals_rock_knocks_you_down():
+    s, _, text = _caster("earth elemental", [15, 3] + [1] * 6)
+    assert "Rock Launch" in text and "prone" in s.character.conditions
+
+
+def test_a_fire_elemental_sets_you_alight_and_its_aura_burns():
+    s, _, text = _caster("fire elemental", [15, 3, 3, 1, 4], rng="close")
+    assert "catch fire" in text and "Fire Aura" in text and "burning" in s.character.conditions
+    assert s.character.hp == 300 - 9 - 4
+
+
+def test_a_salamander_spears_then_crushes_you_in_its_burning_coils():
+    s, _, text = _caster("salamander", [3, 3, 3, 3, 1, 15, 15, 3, 3, 3, 3, 3, 3], rng="close")  # (Constrict first)
+    ch = s.character
+    assert "Constrict" in text and "grappled" in ch.conditions and "restrained" in ch.conditions
+    assert ch.hp == 300 - 16 - 16 - 6
+
+
+def test_a_gladiator_bashes_you_down_and_parries_by_three():
+    s, m, text = _caster("gladiator", [1, 1, 1] + [1] * 4, rng="close")  # (the Bash first, then two Spears)
+    assert "Shield Bash" in text and "prone" in s.character.conditions and s.character.hp == 294
+    hit, ac, _ = combat._parry(m, type("R", (), {"total": 18})(), 16, True, False)
+    assert not hit and ac == 19
+
+
+def test_a_half_dragon_breathes_fire():
+    s, _, text = _caster("half-dragon", [3] * 8 + [1])
+    assert "Dragon's Breath" in text and s.character.hp == 276
+
+
+def test_a_troll_loses_a_limb_that_fights_on_and_grows_it_back():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "troll", "range": "close"}])
+    m = enemy(s)
+    combat.damage_monster(s, d, m, {"slashing": 50})
+    text = texts(combat._loathsome(s))
+    limb = next(c for c in s.encounter.combatants if c.kind == "troll limb")
+    assert "hacked off" in text and limb.xp == 0
+    assert s.encounter.combatants.index(limb) == s.encounter.combatants.index(m) + 1
+    assert m.save_bonus("STR") == 4 - 2
+    combat.damage_monster(s, d, m, {"bludgeoning": 30})
+    assert not combat._loathsome(s)  # (no slashing this turn: no limb)
+    assert "grows its lost limbs back" in texts(combat.monster_turn(s, Dice(Scripted([1] * 8)), m))
+    assert "limbless" not in m.flags
+
+
+def test_a_wraith_drains_your_max_hp_and_a_xorn_bites_then_claws_thrice():
+    s, _, _ = _caster("wraith", [15, 3, 3, 3, 3], rng="close")
+    assert s.character.hp_max == 300 - 15
+    _, _, text = _caster("xorn", [15, 3, 3, 3, 3, 15, 3, 15, 3, 15, 3], rng="close")
+    assert text.count("Claw") == 3 and text.count("Bite") == 1

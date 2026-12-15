@@ -3,6 +3,15 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 10: 9 of the 17 at CR 5 (241 in all): air, earth and fire elementals, a
+  gladiator, a half-dragon, a salamander, a troll, a wraith and a xorn.
+  - An air elemental's Whirlwind flings you down and away; an earth elemental's thrown rock knocks you down.
+  - A fire elemental sets you alight, and its aura burns you at the end of its turns; a salamander's is 2d6,
+    and its burning coils grab and hold you.
+  - A gladiator bashes you down with its shield and parries by 3; a half-dragon breathes fire.
+  - A troll that's badly hurt by slashing loses a limb that fights on; it grows it back when it regenerates.
+  - A wraith drains your max HP; a xorn bites once and claws three times.
+  - Live: DeepSeek V4 Flash's troll and salamander dropped Wren in a round; the fire elemental set them alight.
 - ✅ More monsters, stage 13, part 9: all 6 at CR 4 (232 in all): a black pudding, an elephant, a ghost, a
   succubus, a wereboar and a weretiger.
   - A black pudding burns whoever hits it in melee (1d8 acid), eats armor and blades, and splits when cut.

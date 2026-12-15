@@ -472,6 +472,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
         elif c.active:
             events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
             _its_turn_over(enc, c)
+            events += _loathsome(state)
             if enc.active_enemies() and state.encounter:
                 events += _legendary(state, dice, c)
             if not enc.active_enemies():  # the last enemy fell (to an ally, or Storm's Thunder)
@@ -541,7 +542,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
     events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state)
     events += actions.end_of_turn_conditions(state, dice) + _hold_breath(state) + _ink_near(state)
-    events += _legendary(state, dice, None)
+    events += _loathsome(state) + _legendary(state, dice, None)
     return events + _advance(enc) + _run_until_player(state, dice)
 
 
@@ -603,6 +604,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         up = m.hp == 0
         back = min(m.regen, m.hp_max - m.hp)
         m.hp += back
+        if m.flags.pop("limbless", None):  # (a troll grows its lost limbs back)
+            events.append(Event("combat", f"   [#e0af68]{m.name} grows its lost limbs back.[/]",
+                                f"{m.name} regrows its limbs (no more exhaustion)"))
         events.append(Event("combat", f"   [#e0af68]{m.name} regenerates {back} HP.[/]",
                             f"{m.name} regenerates {back} HP"))
         if up:
@@ -884,7 +888,7 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             if "invisible" not in m.conditions:
                 return sp
             continue
-        if sp.get("push"):
+        if sp.get("push") and not sp.get("damage"):  # (a shove; an air elemental's Whirlwind hurts as well)
             if near and not ch.grappled_by and (not instead or (m.bloodied and "prone" not in ch.conditions)):
                 return sp
             continue
@@ -1115,6 +1119,20 @@ def _ink_near(state: GameState) -> list[Event]:
         ink = _reaction_magic(m, "ink")
         if ink and ink["ink"] == "near" and m.range == "close":
             events += _ink(state, m, ink)
+    return events
+
+
+def _ignite(state: GameState) -> list[Event]:
+    """The hero catches fire: 1d4 fire at the start of each of their turns until they put it out."""
+    ch = state.character
+    if "burning" in ch.conditions or ch.death.dead:
+        return []
+    if state.encounter and state.encounter.underwater:
+        return [info("   [dim]The water puts out the flames at once.[/dim]", "PC doesn't catch fire (underwater)")]
+    events = actions.set_condition(state, "burning", True, hold=False)
+    if "burning" in ch.conditions:
+        events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
+                           "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
     return events
 
 
@@ -1522,9 +1540,12 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         return events + actions.damage_player(state, dice, [(r.total, sp["type"])])
     cond = sp.get("condition")
     rolled = dice.roll(sp["damage"]) if sp.get("damage") else None
+    more = [(dice.roll(d), t) for d, t in sp.get("extra", [])] if rolled else []  # (a salamander's: fire too)
     if rolled:
-        events.append(Event("roll", f"   💥 {sp['name']}: {rolled.detail()} {sp['type']}",
-                            f"{sp['name']}: {rolled.total} {sp['type']}"))
+        events.append(Event("roll", f"   💥 {sp['name']}: {rolled.detail()} {sp['type']}"
+                                    + "".join(f" + {r.detail()} {t}" for r, t in more),
+                            f"{sp['name']}: {rolled.total} {sp['type']}"
+                            + "".join(f" + {r.total} {t}" for r, t in more)))
     lasts = " until the end of your next turn" if sp.get("rounds") == 1 else ""
     bad = [f"{rolled.total} {sp['type']} damage"] if rolled else []
     bad += ["your max HP drops by as much"] if sp.get("drain") else []
@@ -1568,7 +1589,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     if rolled:
         full = rolled.total // 2 if sp.get("half_on_save") and _evades(state, sp) else rolled.total
         taken = full // 2 if sp["type"] in ch.resist else full
-        events += actions.damage_player(state, dice, [(full, sp["type"])])
+        events += actions.damage_player(state, dice, [(full, sp["type"])] + [(r.total, t) for r, t in more])
         if sp.get("drain"):
             events += actions.drain_max_hp(state, taken, f"{m.name}'s {sp['name']}")
     if sp.get("push") and m.range == "close" and not ch.grappled_by:
@@ -1790,6 +1811,38 @@ def _consume_life(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[
                            f"{m.name} regains {m.hp - before} HP")]
 
 
+def _loathsome(state: GameState) -> list[Event]:
+    """The end of any turn: a troll that's Bloodied and took 15+ slashing damage this turn loses a limb (4 times a
+    day), which drops and fights on its own, acting right after the troll. Each missing limb is a level of
+    exhaustion (−2 to its attacks and saves) until it regains HP."""
+    enc, events = state.encounter, []
+    for m in list(enc.combatants) if enc else []:
+        cut = m.flags.pop("slashed", None)
+        if not cut or cut[1] < 15 or not m.bloodied or m.status != "active" or m.used.count("limb") >= 4:
+            continue
+        m.used.append("limb")
+        m.flags["limbless"] = ["limbs", m.flags.get("limbless", ["limbs", 0])[1] + 1]
+        n = sum(1 for c in enc.combatants if c.kind == "troll limb") + 1
+        limb = make_monster("troll limb", f"Troll Limb {n}" if n > 1 else "Troll Limb", f"troll-limb-{n}")
+        limb.xp, limb.range, limb.initiative = 0, m.range, m.initiative
+        i = enc.combatants.index(m)
+        enc.combatants.insert(i + 1, limb)
+        if enc.turn > i:
+            enc.turn += 1
+        events.append(Event("combat", f"[b #e0af68]A limb is hacked off {m.name}, and it crawls at you on its own![/]"
+                                      f" [dim]({limb.name}: {limb.hp} HP, it acts right after {m.name}. "
+                                      f"{m.name} fights worse, −2 to its attacks and saves for each lost limb, until "
+                                      "it regrows them.)[/dim]",
+                            f"{m.name} loses a limb (Loathsome Limbs): {limb.name} joins the fight, {limb.hp} HP, "
+                            f"acting after it; {m.name} has {m.flags['limbless'][1]} exhaustion until it regains HP"))
+    return events
+
+
+def _limbless(m: Combatant) -> int:
+    """A troll missing limbs: 2 off its d20 rolls for each."""
+    return 2 * m.flags["limbless"][1] if "limbless" in m.flags else 0
+
+
 def _split(state: GameState, m: Combatant) -> list[Event]:
     """An ochre jelly's Split: two jellies a size smaller, sharing its HP. The new one gives no XP."""
     enc = state.encounter
@@ -2000,7 +2053,7 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     if "sapped" in m.flags:
         del m.flags["sapped"]
         sources.append(-1)
-    r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
     crit = hit and r.natural == 20
@@ -2222,7 +2275,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if drag:
         sources.append(drag)
         why.append(drag_why(shot))
-    r = dice.roll(f"1d20{signed(atk['bonus'])}", rules.combine(*sources))
+    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     shelter = "" if atk.get("beside") else player_cover(state, m)
     cover = rules.COVER.get(shelter, 0)
@@ -2358,14 +2411,8 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     """What a monster's hit does besides damage (see the attack fields in data/monsters.py)."""
     ch, events = state.character, []
     on_hit = atk.get("on_hit", {})
-    if on_hit.get("burning") and "burning" not in ch.conditions and not ch.death.dead:
-        if state.encounter.underwater:
-            events.append(info("   [dim]The water puts out the flames at once.[/dim]", "PC doesn't catch fire "
-                                                                                      "(underwater)"))
-        else:  # (a magmin's Touch: even on someone down)
-            events += actions.set_condition(state, "burning", True, hold=False)
-            events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
-                               "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
+    if on_hit.get("burning"):  # (a magmin's Touch: even on someone down)
+        events += _ignite(state)
     events += _gear_and_body(state, dice, m, on_hit)
     if on_hit.get("curse") and _worth_one(state, m, atk) and not ch.death.dead:  # (a wererat's lycanthropy, even
         ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"],  # on the bite that drops you)
@@ -2899,10 +2946,13 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
                 events += actions.set_condition(state, c, False)
     if (state and dice and m.active and "fire aura" in m.traits and m.range == "close" and not m.ally
             and not rules.cannot_act(m.conditions) and not state.character.death.dead):  # (an azer burns)
-        r = dice.roll("1d10")
+        stats = M.MONSTERS.get(m.kind, {})
+        r = dice.roll(stats.get("aura_dice", "1d10"))  # (a salamander's: 2d6)
         events += [Event("roll", f"🔥 {m.name}'s Fire Aura scorches you · {r.detail()} fire",
                          f"{m.name}'s Fire Aura: {r.total} fire to the PC")] + actions.damage_player(
             state, dice, r.total, "fire")
+        if stats.get("aura_burns"):  # (a fire elemental sets you alight)
+            events += _ignite(state)
     if state and dice and m.active:
         events += _spirit_guardians(state, dice, m)
         for cond, (ab, dc, spell) in list(m.save_ends.items()):
@@ -2996,6 +3046,9 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     if "damage transfer" in m.traits and total and _holding(state, m):  # (a rug of smothering: half, and the
         total = shared = total // 2  # one it wraps takes the same)
         notes.append("halved: it's wrapped round you")
+    if "loathsome limbs" in m.traits and parts.get("slashing") and "slashing" not in m.immune:
+        cut = m.flags.setdefault("slashed", ["turn", 0])  # (a troll: 15 slashing in a turn costs it a limb)
+        cut[1] += parts["slashing"] // (2 if "slashing" in m.resist else 1)
     was_bloodied = m.bloodied
     soak = min(m.temp_hp, total)
     if soak:  # (temporary HP go first)

@@ -76,7 +76,8 @@ class Combatant:
         return next((a for a in self.ready_attacks if a.get("ranged") or a.get("thrown")), None)
 
     def save_bonus(self, ability: str) -> int:
-        return self.saves.get(ability, self.mods.get(ability, 0))
+        limbless = 2 * self.flags["limbless"][1] if "limbless" in self.flags else 0  # (a troll missing limbs)
+        return self.saves.get(ability, self.mods.get(ability, 0)) - limbless
 
     @property
     def bloodied(self) -> bool:
