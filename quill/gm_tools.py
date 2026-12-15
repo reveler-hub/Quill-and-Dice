@@ -197,9 +197,9 @@ TOOLS: list[dict] = [
         "name": "player_action",
         "description": "Other things the player does on their turn: dodge, hide (DC 15 Stealth; only when they're heavily obscured "
                        "or behind solid cover and out of every enemy's sight), escape (break a "
-                       "grapple or web, pull off an attached stirge, or put out the flames on a burning player: "
-                       "they drop prone and roll), and features: second_wind, "
-                       "action_surge, steady_aim, adrenaline_rush, "
+                       "grapple or web, pull off an attached stirge, put out the flames on a burning player: "
+                       "they drop prone and roll, or stanch an infernal wound: a Medicine check), and features: "
+                       "second_wind, action_surge, steady_aim, adrenaline_rush, "
                        "breath_weapon, divine_spark (radiant damage to an enemy, or healing for a companion; never the player), "
                        "turn_undead, preserve_life, rage (barbarian, a bonus action), reckless_attack (barbarian, "
                        "before their first attack of the turn), divine_smite (paladin: call it before player_attack "
@@ -772,7 +772,13 @@ def _stabilize_player(state, dice, a):
 
 
 def _set_condition(state, dice, a):
-    if a["condition"].lower().strip() == "poisoned" and not a["active"]:  # (Lesser Restoration cures a sickness)
+    ch, cond = state.character, a["condition"].lower().strip()
+    timer = ch.condition_timers.get(cond) or {}
+    if a["active"] and cond in ch.conditions and timer.get("by"):  # (a monster's poison: the game times it)
+        who = state.encounter.get(timer["by"]) if state.encounter else None
+        return [Event("info", "", f"PC is already {cond}, from {who.name if who else 'a monster'}: the game is "
+                                  "timing that and ends it itself. Left as it is")]
+    if cond == "poisoned" and not a["active"]:  # (Lesser Restoration cures a sickness)
         state.character.sickness = {}
     return actions.set_condition(state, a["condition"], bool(a["active"]), a.get("rounds"), a.get("minutes"),
                                  a.get("save"), a.get("dc"), a.get("escape_dc"))

@@ -28,7 +28,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
                                                  "by5", "burning", "disease", "corrode", "sap_str", "drain",
-                                                 "curse", "more", "smother", "sticky", "absorbs", "stabilizes"}, key
+                                                 "curse", "more", "smother", "sticky", "absorbs", "stabilizes",
+                                                 "no_heal", "wound", "rot"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage", "grappled_damage"):
@@ -2089,3 +2090,61 @@ def test_no_quick_grapple_on_an_unseen_hero_and_a_werewolf_curse_takes_over_a_we
     ch.condition_timers["cursed"] = {"into": "wererat"}
     combat.monster_turn(s, Dice(Scripted([15, 3, 3, 1, 15, 3])), m)
     assert ch.condition_timers["cursed"]["into"] == "werewolf"
+
+
+def test_a_basilisks_gaze_restrains_you_then_turns_you_to_stone():
+    s, _, text = _caster("basilisk", [1])
+    ch = s.character
+    assert "Petrifying Gaze" in text and "restrained" in ch.conditions
+    actions.end_of_turn_conditions(s, Dice(Scripted([1])))
+    assert "petrified" in ch.conditions and "restrained" not in ch.conditions
+
+
+def test_a_bearded_devils_beard_stops_healing_and_its_glaive_leaves_a_bleeding_wound():
+    s, _, _ = _caster("bearded devil", [15, 3, 15, 5, 1], rng="close")  # Beard hits, Glaive hits, CON save 1
+    ch = s.character
+    assert {"poisoned", "wounded"} <= set(ch.conditions)
+    assert "can't regain HP" in texts(actions.heal_player(s, 10))
+    hp = ch.hp
+    combat._auras(s, Dice(Scripted([7])))
+    assert ch.hp == hp - 7
+    actions.set_condition(s, "poisoned", False)
+    actions.heal_player(s, 5)
+    assert "wounded" not in ch.conditions
+
+
+def test_stanching_an_infernal_wound_with_medicine():
+    s, _, _ = _caster("bearded devil", [1] * 9, rng="close")
+    actions.set_condition(s, "wounded", True, rounds=10, hold=False)
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    combat.escape(s, Dice(Scripted([20])))
+    assert "wounded" not in s.character.conditions
+
+
+def test_a_mummys_rot_stops_healing_and_eats_max_hp_each_long_rest():
+    s, _, _ = _caster("mummy", [15, 3, 3, 3, 3, 1, 1, 1], rng="close")  # one Fist hits, a miss, the glare: 1
+    ch = s.character
+    assert "rotting" in ch.conditions and "frightened" in ch.conditions
+    assert "can't regain HP" in texts(actions.heal_player(s, 10))
+    combat.end_combat(s, "fled", award_xp=False)
+    hp, top = ch.hp, ch.hp_max
+    actions.long_rest(s, Dice(Scripted([2, 2, 2])))
+    assert ch.hp_max == top - 6 and ch.hp == min(hp, ch.hp_max)
+
+
+def test_a_mummys_glare_shrugged_off_wont_work_again_and_its_fist_turns_you_to_dust():
+    s, m, text = _caster("mummy", [1, 1, 20], rng="close")
+    assert "Dreadful Glare" in text and "frightened" not in s.character.conditions
+    assert "Dreadful Glare" not in texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+    s.character.hp = 3
+    combat._monster_attack(s, Dice(Scripted([15, 3, 3, 3, 3])), m, m.attacks[0])
+    assert s.character.death.dead
+
+
+def test_the_gm_cant_turn_a_monsters_short_poison_into_a_long_one():
+    s, _, _ = _caster("bearded devil", [15, 3, 1], rng="close")
+    ch = s.character
+    assert ch.condition_timers["poisoned"].get("its_turn")
+    gm_tools._set_condition(s, Dice(), {"condition": "poisoned", "active": True, "save": "CON", "dc": 12})
+    assert ch.condition_timers["poisoned"].get("its_turn") and "save" not in ch.condition_timers["poisoned"]

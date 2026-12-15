@@ -3,6 +3,15 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 8: the last 3 at CR 3 (226 in all): a basilisk, a bearded devil and a mummy.
+  - A basilisk's Petrifying Gaze restrains you; fail the save again and you turn to stone.
+  - A bearded devil's beard poisons you so you can't heal until its next turn, and its glaive leaves an
+    infernal wound that bleeds 1d10 a turn until healing magic or a Medicine check (/escape) closes it.
+  - A mummy's Rotting Fist curses you: no healing, and each long rest takes 3d6 off your max HP until Remove
+    Curse. If its fist drops you, you crumble to dust. Its Dreadful Glare frightens you, until you shrug it off.
+  - The GM can no longer stretch a monster's short poison into a long one: the game times those itself.
+  - Live: DeepSeek V4 Flash's mummy turned Wren to dust with a critical hit in round one; a bearded devil's
+    poison and glaive worked as written, which caught the GM stretching the poison.
 - ✅ More monsters, stage 13, part 7: 9 at CR 3 (223 in all): a bugbear stalker, a doppelganger, a hobgoblin
   captain, a knight, a nightmare, a phase spider, a vampire familiar, a warrior veteran and a werewolf.
   - A bugbear stalker grabs you as a bonus action (a Dexterity save), then hits you with Advantage.

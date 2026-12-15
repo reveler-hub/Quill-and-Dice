@@ -796,6 +796,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
                 and not (move.get("sight") and "blinded" in ch.conditions)
+                and not (move.get("shrug") and (f"{move['name']} shrugged" in m.used or "invisible" in ch.conditions))
                 and move.get("condition") not in ch.conditions):  # (a doppelganger's Unsettling Visage)
             if move.get("corrode"):  # (a rust monster's antennae, twice)
                 for _ in range(move.get("times", 1)):
@@ -1120,7 +1121,7 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
     for c, t in list(ch.condition_timers.items()):
         if t.get("aura"):
             events += actions.set_condition(state, c, False)
-    events += _smothering(state, dice)
+    events += _smothering(state, dice) + _bleed(state, dice)
     if ch.hp <= 0:
         return events
     for m in enc.active_enemies() if enc else []:
@@ -1508,6 +1509,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         else:
             rolled = None
     if ok:
+        if sp.get("shrug"):  # (a mummy's Dreadful Glare: immune to it now)
+            m.used.append(f"{sp['name']} shrugged")
         if sp.get("concentration"):  # (the spell ends on a success)
             m.concentrating = ""
         if rolled and sp.get("half_on_save"):  # (Phantasmal Killer: half the damage, and it's over)
@@ -1658,6 +1661,17 @@ def _smothering(state: GameState, dice: Dice) -> list[Event]:
     return [Event("roll", f"🎲 {m.name} squeezes the breath out of you · {r.detail()} bludgeoning",
                   f"{m.name} smothers the PC: {r.total}")] + actions.damage_player(state, dice, r.total,
                                                                                    "bludgeoning")
+
+
+def _bleed(state: GameState, dice: Dice) -> list[Event]:
+    """The start of the hero's turn with an infernal wound (a bearded devil's glaive): HP lost."""
+    ch = state.character
+    wound = ch.condition_timers.get("wounded", {}) if "wounded" in ch.conditions else {}
+    if not wound or ch.hp <= 0 or ch.death.dead:
+        return []
+    r = dice.roll(wound.get("wound", "1d10"))
+    return [Event("roll", f"💔 Your infernal wound bleeds · {r.detail()} HP lost",
+                  f"PC's infernal wound: {r.total} HP lost")] + actions.damage_player(state, dice, r.total, "")
 
 
 def _gibber(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
@@ -2216,10 +2230,12 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if atk.get("on_hit", {}).get("stabilizes") and ch.hp <= 0 and before > 0 and not ch.death.dead:
         events += _stabilized(state, m, atk)
     if atk.get("on_hit", {}).get("absorbs") and ch.hp <= 0 and before > 0 and not ch.death.dead:
-        ch.death.dead = True  # (a gibbering mouther's Bite: dropped by it, you die)
-        events.append(Event("combat", f"[b #f7768e]💀 {m.name}'s mouths drag you down. You have died, and your body "
-                                      "is absorbed into it, leaving only your gear behind.[/]",
-                            f"PC died: {m.name}'s {atk['name']} dropped them to 0 HP and absorbed them"))
+        ch.death.dead = True  # (a gibbering mouther's Bite, a mummy's Rotting Fist: dropped by it, you die)
+        how = ("You have died, and your body crumbles to dust." if atk["on_hit"]["absorbs"] == "dust" else
+               f"{m.name}'s mouths drag you down. You have died, and your body is absorbed into it, leaving only "
+               "your gear behind.")
+        events.append(Event("combat", f"[b #f7768e]💀 {how}[/]",
+                            f"PC died: {m.name}'s {atk['name']} dropped them to 0 HP ({how})"))
     if atk.get("on_hit", {}).get("drain"):  # (a specter's Life Drain: max HP down by all the damage taken,
         taken = sum(a // 2 if kind in ch.resist else a for a, kind in dealt)  # even past 0 HP)
         events += actions.drain_max_hp(state, taken, f"{m.name}'s {atk['name']}")
@@ -2262,6 +2278,8 @@ def _gear_and_body(state: GameState, dice: Dice, m: Combatant, on_hit: dict) -> 
     ch, events = state.character, []
     if ch.death.dead:
         return events
+    if on_hit.get("rot") and "rotting" not in ch.conditions:  # (a mummy's curse)
+        events += actions.set_condition(state, "rotting", True, hold=False)
     if on_hit.get("corrode"):  # (a gray ooze's pseudopod eats your armor)
         item = _rustable(state, False)
         if item and item == ch.armor:
@@ -2312,6 +2330,18 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                 actions._cursed_falls(state) if ch.hp <= 0 else [])
     if ch.hp <= 0:
         return events
+    if on_hit.get("wound") and "wounded" not in ch.conditions:  # (a bearded devil's glaive)
+        ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"], why=f"against {m.name}'s "
+                                      f"{atk['name']}", stakes=f"If it fails, an infernal wound: you lose "
+                                                               f"{on_hit['wound']} HP at the start of each of your "
+                                                               "turns until it's closed.")
+        events += ev
+        if not ok:
+            events += actions.set_condition(state, "wounded", True, rounds=10, hold=False)
+            if "wounded" in ch.conditions:
+                ch.condition_timers["wounded"].update({"wound": on_hit["wound"], "by": m.id})
+                events[-1].text += (" [dim](It closes in a minute, when healing magic restores your HP, or with "
+                                    "an action and a DC 12 Wisdom (Medicine) check: /escape.)[/dim]")
     limit = on_hit.get("max_size")
     if limit and SIZES.index(ch.size) > SIZES.index(limit):  # ("If the target is a Medium or smaller creature")
         what = "grab" if on_hit.get("grapple") else "knock down"
@@ -2399,6 +2429,9 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"), minutes=on_hit.get("minutes"))
         if on_hit.get("until_dies") and cond in ch.condition_timers:  # (an incubus's curse ends when it dies)
             ch.condition_timers[cond]["until_dies"] = True
+    timer = ch.condition_timers.get(cond) or {}
+    if on_hit.get("no_heal") and cond in ch.conditions and timer.get("its_turn") and timer.get("by") == m.id:
+        timer["no_heal"] = True  # (a bearded devil's poison: no healing while it lasts)
     if cond and cond in ch.conditions and cond in ch.condition_timers:
         ch.condition_timers[cond].setdefault("by", m.id)  # (charmed by a sprite's arrow: you can't attack it)
     if on_hit.get("grapple") and not ch.grappled_by:
@@ -4456,6 +4489,12 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
             ch.conditions.append("prone")
         return [Event("combat", "You throw yourself down and roll, smothering the flames. [dim](Prone: standing "
                                 "takes half your movement.)[/dim]", "PC puts out the fire (now prone)")] + events
+    if "wounded" in ch.conditions and not held and not leech and not _engulfed(state):  # (stanching an infernal
+        err = _spend(state, "action")  # wound: an action and a DC 12 Wisdom (Medicine) check)
+        if err:
+            return [error(err)]
+        events, ok = actions.ability_check(state, dice, "medicine", 12, 0)
+        return events + (actions.set_condition(state, "wounded", False) if ok else [])
     cube = _engulfed(state)
     if cube and not held:  # (hauling yourself out of a gelatinous cube: an action, Strength (Athletics))
         err = _spend(state, "action")

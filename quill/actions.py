@@ -523,6 +523,12 @@ def heal_player(state: GameState, amount: int) -> list[Event]:
     ch = state.character
     if ch.death.dead:
         return [error("The dead can't be healed by ordinary means.")]
+    blocked = [c for c, t in ch.condition_timers.items() if t.get("no_heal") and c in ch.conditions]
+    if "rotting" in ch.conditions or blocked:  # (a mummy's rot, a bearded devil's poison)
+        why = "a mummy's rot" if "rotting" in ch.conditions else "the poison in you"
+        return [info(f"[#f7768e]You can't regain HP: {why} stops it.[/]", f"PC can't regain HP ({why})")]
+    if amount > 0 and "wounded" in ch.conditions:  # (healing closes an infernal wound)
+        set_condition(state, "wounded", False)
     before = ch.hp
     ch.hp = min(ch.hp_max, ch.hp + max(0, amount))
     events = [Event("info", f"[#9ece6a]💚 You regain {ch.hp - before} HP[/] ({ch.hp}/{ch.hp_max}).",
@@ -952,10 +958,15 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
             ch.sickness = {}
             sick_events += set_condition(state, "poisoned", False)
             sick = None
-    if not sick:
+    rot = "rotting" in ch.conditions  # (a mummy's curse: no healing, no max HP back, and less each day)
+    if not sick and not rot:
         ch.hp_max += ch.drained  # (max HP lost to a Life Drain comes back)
         ch.drained = 0
-    ch.hp = ch.hp_max
+    if rot:
+        r = (dice or Dice()).roll("3d6")
+        sick_events += drain_max_hp(state, r.total, "The mummy's rot", "until the curse is lifted and you rest")
+    else:
+        ch.hp = ch.hp_max
     ch.temp_hp = 0
     if ch.str_lost:  # (a shadow's drain wears off)
         ch.abilities["STR"] += ch.str_lost
@@ -1005,6 +1016,8 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
     expired = expire_conditions(state)
     if sick:
         notes.append(f"but you're still sick: your max HP stays {ch.hp_max}")
+    if rot:
+        notes.append("but the mummy's rot keeps your HP from coming back")
     return [Event("info", f"🌙 [b]Long rest[/b]: {', '.join(notes)}.", "PC takes a long rest (8h), fully restored")] \
         + sick_events + expired
 
