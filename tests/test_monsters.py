@@ -2427,3 +2427,27 @@ def test_healing_word_regrows_a_trolls_limbs():
     m.hp, m.flags["limbless"] = 20, ["limbs", 1]
     combat._monster_heal(s, Dice(Scripted([4])), m, {"name": "Healing Word", "heal": "1d4"}, m)
     assert "limbless" not in m.flags
+
+
+def test_curing_an_otyughs_sickness_gives_back_its_max_hp_and_other_drains_return_at_a_rest():
+    s, _, _ = _caster("otyugh", [15, 3, 3] + [1] * 6, rng="close")
+    ch = s.character
+    combat.end_combat(s, "fled", award_xp=False)
+    actions.drain_max_hp(s, 5, "a wraith")
+    top, s.last_long_rest = ch.hp_max, None
+    actions.long_rest(s, Dice(Scripted([1, 4])))  # (the save fails: 4 more off)
+    assert ch.hp_max == top + 5 - 4 and ch.sickness
+    text = texts(actions.cure_poison(s))
+    assert "back up 4" in text and ch.hp_max == top + 5 and not ch.sickness and "poisoned" not in ch.conditions
+
+
+def test_a_barbed_devil_claws_a_companion_first_too():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "barbed devil", "range": "close"}])
+    m = enemy(s)
+    friend = combat.make_monster("guard", "Mara", "ally-1")
+    friend.ally, friend.range, friend.hp = True, "close", 100
+    s.encounter.combatants.append(friend)
+    s.character.hp, s.character.death.stable = 0, True  # (out cold: it turns on the companion)
+    text = texts(combat.monster_turn(s, Dice(Scripted([15] * 12)), m))
+    assert "Claws" in text and "Tail" in text and "Mara" in text

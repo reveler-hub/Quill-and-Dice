@@ -466,6 +466,21 @@ def drain_max_hp(state: GameState, amount: int, source: str, lasts: str = "until
                   f"PC's max HP is down {amount} to {ch.hp_max} {lasts} ({source})")]
 
 
+def cure_poison(state: GameState) -> list[Event]:
+    """Lesser Restoration or Lay on Hands ends Poisoned, a sickness with it (a death dog's, an otyugh's): the max
+    HP it took comes back."""
+    ch = state.character
+    lost = min(ch.drained, ch.sickness.get("lost", 0)) if ch.sickness else 0
+    ch.sickness = {}
+    events = set_condition(state, "poisoned", False)
+    if lost:
+        ch.hp_max += lost
+        ch.drained -= lost
+        events.append(info(f"[#9ece6a]The sickness is gone: your max HP is back up {lost}, to {ch.hp_max}.[/]",
+                           f"PC's sickness is cured: max HP +{lost} to {ch.hp_max}"))
+    return events
+
+
 def end_aid(state: GameState) -> None:
     """Aid wears off: the extra max HP goes (and any HP above the new maximum)."""
     ch = state.character
@@ -972,10 +987,12 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
         elif sick.get("drain"):  # (an otyugh's bite: worse each day)
             r = (dice or Dice()).roll(sick["drain"])
             sick_events += drain_max_hp(state, r.total, "The sickness", "for as long as you're sick")
+            sick["lost"] = sick.get("lost", 0) + r.total
     rot = "rotting" in ch.conditions  # (a mummy's curse: no healing, no max HP back, and less each day)
-    if not sick and not rot:
-        ch.hp_max += ch.drained  # (max HP lost to a Life Drain comes back)
-        ch.drained = 0
+    if not rot:  # (max HP lost to a Life Drain comes back; what a sickness took waits until it's cured)
+        back = ch.drained - min(ch.drained, (sick or {}).get("lost", 0))
+        ch.hp_max += back
+        ch.drained -= back
     if rot:
         r = (dice or Dice()).roll("3d6")
         sick_events += drain_max_hp(state, r.total, "The mummy's rot", "until the curse is lifted and you rest")

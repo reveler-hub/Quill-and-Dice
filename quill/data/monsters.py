@@ -220,7 +220,10 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      a save ends it or max HP drops by the "drain" dice). Left to the GM: a barbed devil's Diabolical
      Restoration, a flesh golem's Berserk (it attacks the nearest creature), a vampire spawn's weaknesses and
      Deathless Agility, a werebear's Shape-Shift, a bulette's Leap and burrowing, a Deadly Leap's push on a
-     success, an otyugh grabbing two at once, a gorgon's or shambling mound's swimming and dragging.
+     success, an otyugh grabbing two at once, a shambling mound's swimming and dragging. "first" with "one" on
+     an attack: always its first attack, against a companion too (a barbed devil's Claws, then its Tail). Curing
+     the poison (Lesser Restoration, Lay on Hands) ends a sickness and gives back the max HP it took; a long rest
+     gives back other lost max HP even while sick.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1827,7 +1830,8 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(16, 17, 18, 12, 14, 14), "saves": {"STR": 6, "CON": 7, "WIS": 5, "CHA": 5},
         "resist": ["cold"], "immune": ["fire", "poison"], "condition_immune": ["poisoned"],
         "traits": ["barbed hide", "magic resistance"],
-        "attacks": [{**_atk("Claws", 6, "2d6+3", "piercing", on_hit={"grapple": 13, "max_size": "large"}), "one": True},
+        "attacks": [{**_atk("Claws", 6, "2d6+3", "piercing", on_hit={"grapple": 13, "max_size": "large"}), "one": True,
+                     "first": True},
                     _atk("Tail", 6, "2d10+3", "slashing", reach=10), _atk("Hurl Flame", 5, "5d6", "fire", True)],
     },
     "black pudding": {

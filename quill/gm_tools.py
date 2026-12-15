@@ -779,7 +779,7 @@ def _set_condition(state, dice, a):
         return [Event("info", "", f"PC is already {cond}, from {who.name if who else 'a monster'}: the game is "
                                   "timing that and ends it itself. Left as it is")]
     if cond == "poisoned" and not a["active"]:  # (Lesser Restoration cures a sickness)
-        state.character.sickness = {}
+        return actions.cure_poison(state)
     return actions.set_condition(state, a["condition"], bool(a["active"]), a.get("rounds"), a.get("minutes"),
                                  a.get("save"), a.get("dc"), a.get("escape_dc"))
 

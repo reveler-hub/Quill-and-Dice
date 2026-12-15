@@ -751,8 +751,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for i in range(count):
         want = plan[i] if i < len(plan) else ""
         near = m.range == "close"  # (a roper's Tentacle may have reeled you in)
-        if not want and i == 0 and near and victim is None:  # (a wererat swaps one attack for its cursed Bite)
-            want = next((a["name"] for a in m.ready_attacks if a.get("one") and _worth_one(state, m, a)), "")
+        if not want and i == 0 and near:  # (a wererat swaps one attack for its cursed Bite; a barbed devil always
+            want = next((a["name"] for a in m.ready_attacks if a.get("one")  # claws first, whoever it fights)
+                         and (a.get("first") if victim is not None else _worth_one(state, m, a))), "")
         if victim is None and _holding(state, m) and any(a["name"] == want and a.get("not_vs_grappled")
                                                          for a in m.attacks):
             continue  # (its Tail can't reach the one held in its jaws)
@@ -1316,6 +1317,7 @@ def _sicken(state: GameState, dice: Dice, m: Combatant, on_hit: dict) -> list[Ev
     ch = state.character
     if ch.sickness:
         r = dice.roll(on_hit["disease"])
+        ch.sickness["lost"] = ch.sickness.get("lost", 0) + r.total
         return [Event("roll", f"   🦠 The sickness deepens · {r.detail()} off your max HP",
                       f"PC's disease worsens: max HP -{r.total}")] + actions.drain_max_hp(
             state, r.total, f"{m.name}'s disease", "for as long as you're sick")
@@ -3992,7 +3994,7 @@ def lay_on_hands(state: GameState, dice: Dice, who: str | None = None, amount: i
     head = Event("info", f"🙌 [b]Lay on Hands[/b] [dim]({want} from the pool, {left} left)[/dim]",
                  f"PC uses Lay on Hands ({want} points, {left} left)")
     if cure:
-        return [head] + actions.set_condition(state, "poisoned", False)
+        return [head] + actions.cure_poison(state)
     return [head] + (heal_ally(state, ally, want) if ally else actions.heal_player(state, want))
 
 
@@ -5893,7 +5895,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                                f"({ch.hp}/{ch.hp_max}).", f"Aid: +{amount} max HP to PC"
                                + (f" and {', '.join(helped)}" if helped else "")))
     elif kind == "cure":
-        events += actions.set_condition(state, cure, False)
+        events += actions.cure_poison(state) if cure == "poisoned" else actions.set_condition(state, cure, False)
     elif kind == "temphp":
         r = dice.roll(sp["heal"])
         if free == "fiendish vigor":  # the highest number on the dice
