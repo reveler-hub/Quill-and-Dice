@@ -447,7 +447,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             if ch.death.dead:
                 return events + end_combat(state, "player_down", award_xp=False)
             if ch.hp <= 0:
-                events += _burn(state, dice)
+                events += _burn(state, dice) + _smothering(state, dice)
                 if not ch.death.stable and not ch.death.dead:
                     events += actions.death_save(state, dice)
                 if ch.death.dead or (ch.death.stable and not enc.active_allies()):
@@ -579,6 +579,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if "frozen" in m.flags:  # (until the end of this turn)
         m.flags["frozen"][1] = 1
     events += _drowning_grip(state, dice, m)
+    if _engulfed(state) is m and not ch.death.dead:  # (a gelatinous cube's acid: the start of each of its turns)
+        events += _digest(state, dice, m)
     if "attached" in m.flags and isinstance(m.flags["attached"][1], str) and not ch.death.dead:  # (a stirge)
         r = dice.roll(_hurt(state, m.flags["attached"][1]))
         events.append(Event("roll", f"🦇 {m.name} drinks your blood · {r.detail()} necrotic",
@@ -635,7 +637,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return events + _tick(m, state, dice)
     player_down = ch.hp <= 0 or ch.death.dead
     if not m.attacks or (player_down and not state.encounter.active_allies()):
-        return events + _tick(m, state, dice)
+        return events + _feeds(state, dice, m) + _tick(m, state, dice)  # (a will-o'-wisp feeds on the fallen)
     for sp in m.specials + [a for a in m.attacks if a.get("recharge")]:  # Recharge abilities roll a d6 at the
         if not sp.get("ready", True) and dice.roll("1d6").total >= sp.get("recharge", 6):  # start of its turn
             sp["ready"] = True
@@ -655,9 +657,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     charged = False  # it rushed in this turn: a boar's Gore or a rhino's knocks you down
 
     if state.encounter.swallowed_by == m.id:  # (it can't bite while it has you inside: its stomach works on you)
-        return events + _digest(state, dice, m) + _tick(m, state, dice)
+        return events + ([] if _engulfed(state) else _digest(state, dice, m)) + _tick(m, state, dice)
     standing = ch.hp > 0
-    events += _bonus_action(state, dice, m)
+    bonus = _bonus_action(state, dice, m)
+    events += bonus
     if standing and ch.hp <= 0:  # (its Nightmare dropped you)
         return events + _tick(m, state, dice)
     victim = _pick_victim(state, dice, m)  # None: the player
@@ -804,6 +807,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         m.range = "far"  # Flyby: it swoops back up without an opportunity attack
         events.append(Event("combat", f"{m.name} swoops back up into the air, out of reach (Flyby).",
                             f"{m.name} flies back out of reach (Flyby)"))
+    if not bonus:  # (its bonus action is still free: a will-o'-wisp feeds on the hero it just dropped)
+        events += _feeds(state, dice, m)
     return events + _tick(m, state, dice)
 
 
@@ -912,7 +917,7 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 return _monster_heal(state, dice, m, sp, hurt[0])
             continue
         if sp.get("consume"):  # (a will-o'-wisp feeds on a hero dying beside it)
-            if ch.hp <= 0 and not ch.death.dead and m.range == "close" and "invisible" not in ch.conditions:
+            if _can_feed(state, m):
                 return _consume_life(state, dice, m, sp)
             continue
         if sp.get("teleport"):
@@ -1646,7 +1651,7 @@ def _smothering(state: GameState, dice: Dice) -> list[Event]:
     ch, enc = state.character, state.encounter
     grip = ch.grappled_by or {}
     m = enc.get(grip.get("id", "")) if enc and grip.get("smother") else None
-    if not m or not m.active or ch.hp <= 0 or ch.death.dead:
+    if not m or not m.active or ch.death.dead:  # (even at 0 HP: each blow is a failed death save)
         return []
     r = dice.roll(grip["smother"])
     return [Event("roll", f"🎲 {m.name} squeezes the breath out of you · {r.detail()} bludgeoning",
@@ -1682,6 +1687,20 @@ def _gibber(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
     if state.encounter and ch.hp > 0:
         events += actions.set_condition(state, "babbling", True, rounds=1, hold=False)
     return events
+
+
+def _can_feed(state: GameState, m: Combatant) -> bool:
+    """A will-o'-wisp can feed on the hero: down at 0 HP (alive), beside it, and seen."""
+    ch = state.character
+    return (ch.hp <= 0 and not ch.death.dead and m.range == "close" and m.active and "invisible" not in ch.conditions
+            and "blinded" not in m.conditions and not rules.cannot_act(m.conditions)
+            and not state.encounter.swallowed_by)
+
+
+def _feeds(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Consume Life as its bonus action when the hero is down: before it gives up on them, or after dropping them."""
+    sp = next((s for s in m.specials if s.get("consume")), None)
+    return _consume_life(state, dice, m, sp) if sp and _can_feed(state, m) else []
 
 
 def _consume_life(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
@@ -2387,9 +2406,10 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             ch.grappled_by["also"] = also
             events += actions.set_condition(state, also, True, hold=False)
             events[-1].text += f" [dim](For as long as {m.name} holds you.)[/dim]"
-        for more in on_hit.get("more", []):  # (a rug: blinded too)
-            ch.grappled_by.setdefault("more", []).append(more)
-            events += actions.set_condition(state, more, True, hold=False)
+        for more in on_hit.get("more", []):  # (a rug: blinded too, unless they already were)
+            if more not in ch.conditions:
+                ch.grappled_by.setdefault("more", []).append(more)
+                events += actions.set_condition(state, more, True, hold=False)
         if on_hit.get("smother"):
             ch.grappled_by["smother"] = on_hit["smother"]
             events.append(info(f"   [#f7768e]{m.name} wraps itself round you![/] [dim](You can't see or breathe, and "
@@ -2768,8 +2788,8 @@ def end_monster_concentration(state: GameState, m: Combatant, why: str = "") -> 
     for c, t in list(ch.condition_timers.items()):
         if t.get("concentration") and t.get("by") == m.id and c in ch.conditions:
             events += actions.set_condition(state, c, False)
-    if spell.lower() == "invisibility":
-        _clear_condition(m, "invisible")
+    if spell.lower() == "invisibility" or any(s["name"] == spell and s.get("invisible") for s in m.specials):
+        _clear_condition(m, "invisible")  # (a will-o'-wisp's Vanish too)
     return events
 
 
@@ -2973,7 +2993,7 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     if _holding(state, m):
         events += actions.release_grapple(state)
     if state.encounter and state.encounter.swallowed_by == m.id:
-        events += free_swallowed(state, f"You crawl out of {m.name}.")
+        events += free_swallowed(state, f"You crawl out of {m.name}.", prone=not _engulfed(state))
     events += end_monster_concentration(state, m)
     if state.encounter:  # (a Shimmering Shield it gave ends with it)
         _its_turn_over(state.encounter, m)

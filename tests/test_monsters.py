@@ -2028,3 +2028,50 @@ def test_a_phase_spiders_bite_that_drops_you_leaves_you_stable_and_paralysed():
     assert "paralyzed" in ch.conditions
     actions.set_condition(s, "poisoned", False)
     assert "paralyzed" not in ch.conditions
+
+
+def test_a_will_o_wisp_feeds_on_a_hero_already_down_or_one_it_just_dropped():
+    s, m, _ = _caster("will-o'-wisp", [1, 1, 1], rng="close")
+    ch = s.character
+    ch.hp = 0
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 3, 3, 3])), m))
+    assert "drinks the last of your life" in text and ch.death.dead
+    s, m, _ = _caster("will-o'-wisp", [1, 1, 1], rng="close")
+    ch = s.character
+    ch.hp = 5
+    m.concentrating, m.conditions = "Vanish", ["invisible"]  # (already vanished: its bonus action is free)
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 15, 8, 8, 1, 3, 3, 3])), m))
+    assert "Shock" in text and "drinks the last of your life" in text and ch.death.dead
+
+
+def test_a_will_o_wisp_that_loses_concentration_reappears():
+    s, m, _ = _caster("will-o'-wisp", [1, 1, 1], rng="close")
+    m.concentrating, m.conditions = "Vanish", ["invisible"]
+    combat.end_monster_concentration(s, m)
+    assert "invisible" not in m.conditions
+
+
+def test_a_cubes_acid_burns_even_when_it_cant_act_and_you_get_out_on_your_feet():
+    s, m, _ = _caster("gelatinous cube", [3, 3, 3, 1], rng="close")
+    ch = s.character
+    m.conditions.append("stunned")
+    combat.monster_turn(s, Dice(Scripted([2, 2, 2] + [1] * 5)), m)
+    assert ch.hp == 291 - 6
+    combat.damage_monster(s, Dice(), m, 100, "fire")
+    assert not s.encounter.swallowed_by and "prone" not in ch.conditions
+
+
+def test_a_rug_smothers_a_dying_hero_and_leaves_an_earlier_blindness_alone():
+    s, m, _ = _caster("animated rug of smothering", [15], rng="close")
+    ch = s.character
+    ch.hp = 0
+    combat._smothering(s, Dice(Scripted([1, 1])))
+    assert ch.death.failures >= 1
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "animated rug of smothering", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = 300
+    actions.set_condition(s, "blinded", True, rounds=3, hold=False)
+    combat._monster_attack(s, Dice(Scripted([15])), m, m.attacks[0])
+    actions.release_grapple(s)
+    assert "blinded" in s.character.conditions
