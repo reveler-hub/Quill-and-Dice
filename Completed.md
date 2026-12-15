@@ -3,6 +3,14 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 13: all 4 at CR 7 (261 in all): a giant ape, a shield guardian, a stone giant
+  and a young copper dragon.
+  - A giant ape hurls a boulder from afar (knocking you down) and punches up close.
+  - A shield guardian's fists hit with force, and it regenerates.
+  - A stone giant bats an arrow aside, and if it stops it all, hurls the force back at you.
+  - A young copper dragon breathes acid, or slows you in place of one of its attacks.
+  - A save for half damage now says how much you took.
+  - Live: DeepSeek V4 Flash's giant ape threw a boulder at Wren from afar.
 - ✅ More monsters, stage 13, part 12: all 8 at CR 6 (257 in all): a chimera, a drider, an invisible stalker, a
   mammoth, a medusa, a pirate captain, a vrock and a young brass dragon.
   - A chimera rams, bites (harder with Advantage) and breathes fire in place of its claw.

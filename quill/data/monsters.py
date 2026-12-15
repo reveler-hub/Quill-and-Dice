@@ -233,6 +233,11 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      each of the hero's turns). Left to the GM: a drider's Darkness and Faerie Fire, Web Walker, climbing and
      Sunlight Sensitivity; Air Form; a medusa seeing its reflection; holy water on spores; a vrock's Demonic
      Restoration; a brass dragon's burrowing; someone waking a sleeper beside them.
+     CR 7: "deflect" on a reaction (a stone giant's Deflect Missile, Recharge 5–6: that much off a hero's ranged
+     weapon hit, and if that stops it all, the force flung back, a DEX save against "dc" or as much force).
+     "afar" on an "instead" with damage (a giant ape's Boulder Toss: only when the hero is out of its fists'
+     reach). Left to the GM: a shield guardian's amulet (Bound, Spell Storing, Protection), a giant ape's Leap
+     and climbing, a copper dragon's climbing.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -905,6 +910,16 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Sleep Breath", "replaces": 2, "save": "CON", "dc": 14, "area": "30-foot cone",
                       "condition": "incapacitated", "rounds": 1,
                       "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}}],
+    },
+    "young copper dragon": {
+        "name": "Young Copper Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 119, "cr": "7",
+        "speed": 40, "fly": 80, "multiattack": 3, "abilities": _ab(19, 12, 17, 16, 13, 15),
+        "saves": {"DEX": 4, "WIS": 4}, "immune": ["acid"],
+        "attacks": [_atk("Rend", 7, "2d10+4", "slashing", reach=10)],
+        "specials": [{"name": "Acid Breath", "recharge": 5, "save": "DEX", "dc": 14, "area": "40-foot line",
+                      "damage": "9d8", "type": "acid", "half": True},
+                     {"name": "Slowing Breath", "replaces": 1, "save": "CON", "dc": 14, "area": "30-foot cone",
+                      "condition": "slowed", "rounds": 1}],
     },
     "young white dragon": {
         "name": "Young White Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 123, "cr": "6", "speed": 40,
@@ -1800,6 +1815,14 @@ MONSTERS: dict[str, dict] = {
                       "cond_max_size": "medium", "damage": "2d4+4", "type": "bludgeoning", "condition": "prone"},
                      {**PARRY, "parry": 3}],
     },
+    "giant ape": {
+        "name": "Giant Ape", "size": "huge", "type": "beast", "ac": 12, "hp": 168, "cr": "7", "speed": 40,
+        "multiattack": 2, "abilities": _ab(23, 14, 18, 5, 12, 7),
+        "attacks": [_atk("Fist", 9, "3d10+6", "bludgeoning", reach=10)],
+        "specials": [{"name": "Boulder Toss", "instead": True, "recharge": 6, "afar": True, "save": "DEX", "dc": 17,
+                      "reach": 90, "damage": "7d6", "type": "bludgeoning", "half_on_save": True,
+                      "condition": "prone", "cond_max_size": "large"}],
+    },
     "gibbering mouther": {
         "name": "Gibbering Mouther", "type": "aberration", "ac": 9, "hp": 52, "cr": "2", "speed": 20, "swim": 20,
         "abilities": _ab(10, 8, 16, 3, 10, 6), "condition_immune": ["prone"],
@@ -2013,6 +2036,20 @@ MONSTERS: dict[str, dict] = {
                          on_hit={"pull": True, "max_size": "medium"})],
         "specials": [{"name": "Engulf", "replaces": 1, "save": "STR", "dc": 15, "reach": 5, "max_size": "medium",
                       "grapple": 14, "holds": "restrained", "more": ["blinded"], "shocks": "3d6"}],
+    },
+    "shield guardian": {
+        "name": "Shield Guardian", "size": "large", "type": "construct", "ac": 17, "hp": 142, "cr": "7",
+        "multiattack": 2, "abilities": _ab(18, 8, 18, 7, 10, 3), "immune": ["poison"], "regenerates": 10,
+        "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"],
+        "attacks": [_atk("Fist", 7, "2d6+4", "bludgeoning", reach=10, extra=[("2d6", "force")])],
+    },
+    "stone giant": {
+        "name": "Stone Giant", "size": "huge", "type": "giant", "ac": 17, "hp": 126, "cr": "7", "speed": 40,
+        "multiattack": 2, "abilities": _ab(23, 15, 20, 10, 12, 9), "saves": {"DEX": 5, "CON": 8, "WIS": 4},
+        "attacks": [_atk("Stone Club", 9, "3d10+6", "bludgeoning", reach=15),
+                    _atk("Boulder", 9, "2d8+6", "bludgeoning", True,
+                         on_hit={"condition": "prone", "max_size": "large"})],
+        "specials": [{"name": "Deflect Missile", "reaction": True, "recharge": 5, "deflect": "1d10+6", "dc": 17}],
     },
     "succubus": {
         "name": "Succubus", "type": "fiend", "ac": 15, "hp": 71, "cr": "4", "fly": 60,

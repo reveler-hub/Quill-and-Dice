@@ -54,7 +54,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
                                                 "swim_charge", "parry", "antennae", "ingenuity"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
-            whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces")
+            whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces") or sp.get("reaction")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
                      bool(sp.get("replaces")), bool(sp.get("instead")), bool(sp.get("also")), bool(sp.get("bonus")),
                      bool(sp.get("reaction")), bool(sp.get("aura"))]
@@ -2514,3 +2514,38 @@ def test_a_young_brass_dragons_sleep_breath_takes_two_of_its_attacks():
     m.specials[0]["ready"] = False
     text = texts(combat.monster_turn(s, Dice(Scripted([1, 1] + [15, 3, 3] * 3)), m))
     assert "Sleep Breath" in text and text.count("Rend") == 1 and "incapacitated" in s.character.conditions
+
+
+def test_a_giant_ape_tosses_a_boulder_from_afar_but_punches_up_close():
+    s, _, text = _caster("giant ape", [3] * 7 + [1])
+    assert "Boulder Toss" in text and "prone" in s.character.conditions and s.character.hp == 279
+    _, _, text = _caster("giant ape", [15, 3, 3, 3] * 2, rng="close")
+    assert "Boulder Toss" not in text and text.count("Fist") == 2
+
+
+def test_a_shield_guardian_hits_with_force_and_regenerates():
+    s, m, _ = _caster("shield guardian", [15, 3, 3, 3, 3] * 2, rng="close")
+    assert s.character.hp == 300 - 2 * 16
+    m.hp = 100
+    assert "regenerates 10" in texts(combat.monster_turn(s, Dice(Scripted([1] * 4)), m))
+
+
+def test_a_stone_giant_bats_an_arrow_aside_and_hurls_it_back():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "stone giant", "range": "far"}])
+    m = enemy(s)
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    hp = s.character.hp
+    text = texts(combat.player_attack(s, Dice(Scripted([18, 3, 10, 5, 1, 4])), m.id, "longbow"))
+    assert "bats the shot aside" in text and m.hp == m.hp_max and s.character.hp == hp - 7
+    assert not m.specials[0]["ready"] and m.reaction_used
+
+
+def test_a_young_copper_dragons_slowing_breath():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "young copper dragon", "range": "close"}])
+    m = enemy(s)
+    m.specials[0]["ready"] = False
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1] + [1] * 6)), m))
+    assert "Slowing Breath" in text and "slowed" in s.character.conditions and text.count("Rend") == 2

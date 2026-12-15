@@ -1131,6 +1131,35 @@ def _fester(state: GameState, dice: Dice) -> list[Event]:
     return events
 
 
+def _deflect_missile(state: GameState, dice: Dice, t: Combatant, totals: dict[str, int]) -> list[Event]:
+    """A stone giant's Deflect Missile (its reaction, Recharge 5–6): 1d10+6 off a ranged weapon hit; all of it
+    stopped, and it hurls the force back (a DEX save or 1d10+6 force)."""
+    sp = next((s for s in t.specials if s.get("deflect")), None)
+    if (not sp or not sp.get("ready", True) or t.reaction_used or rules.cannot_act(t.conditions) or not t.active
+            or "invisible" in state.character.conditions):
+        return []
+    sp["ready"], t.reaction_used = False, True
+    r = dice.roll(sp["deflect"])
+    cut = r.total
+    for kind in list(totals):
+        take = min(cut, totals[kind])
+        totals[kind] -= take
+        cut -= take
+    events = [Event("combat", f"   ⛰ [#f7768e]{t.name} bats the shot aside![/] {r.detail()} less damage",
+                    f"{t.name} uses Deflect Missile (reaction): {r.total} less damage")]
+    if any(totals.values()):
+        return events
+    hurl = dice.roll(sp["deflect"])
+    ev, ok = actions.saving_throw(state, dice, "DEX", sp["dc"], why=f"as {t.name} hurls the force back at you",
+                                  stakes=f"If it fails, {hurl.total} force damage.",
+                                  cover=player_cover(state, t))
+    events += ev
+    if not ok and not _evades(state, {"save": "DEX"}):
+        events += [Event("roll", f"   💥 {hurl.detail()} force", f"Deflect Missile: {hurl.total} force to the PC")] \
+            + actions.damage_player(state, dice, hurl.total, "force")
+    return events
+
+
 def _riposte(state: GameState, dice: Dice, t: Combatant, parried: list[Event]) -> list[Event]:
     """A pirate captain's Riposte: when its Parry makes the hero's melee attack miss, it thrusts back."""
     sp = next((s for s in t.specials if s.get("riposte")), None)
@@ -1651,7 +1680,11 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if sp.get("concentration"):  # (the spell ends on a success)
             m.concentrating = ""
         if rolled and sp.get("half_on_save"):  # (Phantasmal Killer: half the damage, and it's over)
-            half = 0 if _evades(state, sp) else rolled.total // 2
+            evaded = _evades(state, sp)
+            half = 0 if evaded else rolled.total // 2
+            events.append(Event("combat", "   🌀 Evasion: you twist out of the way, and take no damage." if evaded
+                                else f"   You take {half} {sp['type']} damage (half, for the save).",
+                                f"PC takes {half} {sp['type']} damage from {sp['name']} (saved)"))
             if half:
                 events += actions.damage_player(state, dice, [(half, sp["type"])])
             if sp.get("drain"):  # (a succubus's Draining Kiss: max HP down even on a save)
@@ -3869,6 +3902,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     hp_before = t.hp
     totals, detail = _roll_parts(dice, parts, crit)
     events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}"))
+    if (ranged or "ranged" in props) and w["type"] in ("bludgeoning", "piercing", "slashing"):
+        events += _deflect_missile(state, dice, t, totals)  # (a stone giant bats the shot aside)
     events += damage_monster(state, dice, t, totals, crit=crit, melee=not ranged and "ranged" not in props)
     dealt = t.hp < hp_before
     cunning = next((p["cunning"] for p in parts if p.get("cunning")), None)
