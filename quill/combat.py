@@ -934,8 +934,9 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             return [Event("combat", f"[#f7768e]{m.name} charges straight over you![/] [dim](its bonus action)[/dim]",
                           f"{m.name} uses {sp['name']} (bonus action)")] + _use_swap(state, dice, m, sp)
         elif (_reaches(state, m, sp, m.range == "close") and sp.get("condition") not in ch.conditions
-              and not _lulled(state, m) and not (sp.get("grapple") and ch.grappled_by)):  # (a bugbear's Quick
-            # Grapple: not on someone already held)  # (its Nightmare's damage would break its own Hypnotic Pattern)
+              and not _lulled(state, m)  # (its Nightmare's damage would break its own Hypnotic Pattern)
+              and not (sp.get("grapple") and (ch.grappled_by or "invisible" in ch.conditions))):  # (a bugbear's
+            # Quick Grapple: not on someone already held, or that it can't see)
             sp["ready"] = not sp.get("recharge")
             return _use_swap(state, dice, m, sp)
     return []
@@ -2045,10 +2046,13 @@ def _closing(m: Combatant, stood: bool, water: bool = False) -> str | None:
 
 
 def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
-    """Is its once-a-turn attack worth it: a wererat's Bite only on a humanoid not yet cursed (or shrugged it off)."""
+    """Is its once-a-turn attack worth it: a wererat's Bite only on a humanoid not yet cursed by its kind (or
+    that shrugged it off). A werewolf's curse takes over a wererat's."""
     curse = atk.get("on_hit", {}).get("curse")
     ch = state.character
-    return not curse or not (ch.form or "cursed" in ch.conditions or f"{atk['name']} curse" in m.used)
+    into = (M.MONSTERS.get(m.kind) or {}).get("name", m.name).lower()
+    mine = "cursed" in ch.conditions and ch.condition_timers.get("cursed", {}).get("into", "wererat") == into
+    return not curse or not (ch.form or mine or f"{atk['name']} curse" in m.used)
 
 
 def _charge(m: Combatant, dashed: bool = False) -> list[Event]:

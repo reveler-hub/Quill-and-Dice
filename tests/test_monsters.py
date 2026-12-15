@@ -2075,3 +2075,17 @@ def test_a_rug_smothers_a_dying_hero_and_leaves_an_earlier_blindness_alone():
     combat._monster_attack(s, Dice(Scripted([15])), m, m.attacks[0])
     actions.release_grapple(s)
     assert "blinded" in s.character.conditions
+
+
+def test_no_quick_grapple_on_an_unseen_hero_and_a_werewolf_curse_takes_over_a_wererats():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "bugbear stalker", "range": "close"}])
+    m = enemy(s)
+    s.character.conditions.append("invisible")
+    assert "Quick Grapple" not in texts(combat._bonus_action(s, Dice(Scripted([1])), m))
+    s, m, _ = _caster("werewolf", [1] * 9, rng="close")
+    ch = s.character
+    ch.conditions.append("cursed")
+    ch.condition_timers["cursed"] = {"into": "wererat"}
+    combat.monster_turn(s, Dice(Scripted([15, 3, 3, 1, 15, 3])), m)
+    assert ch.condition_timers["cursed"]["into"] == "werewolf"
