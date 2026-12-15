@@ -172,6 +172,15 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      difficult ground and its random wander (the hero stays where they are), a mimic's object form, a jelly's
      squeezing and climbing, a wisp's light and moving through things. Only the hero can be absorbed or
      consumed.
+     CR 3: a bonus action with "grapple" (a bugbear stalker's Quick Grapple: a save or held, not on someone held
+     already); "first_round" on an attack (a doppelganger's Slam: Advantage in the first round of a fight); an
+     "also" special can recharge and need "sight" (a doppelganger's Unsettling Visage, after its Slams); the
+     "aura of authority" trait (a hobgoblin captain: it and its side at the same range from the hero have
+     Advantage on attacks and saves while it can act); on_hit "stabilizes" (a phase spider's or vampire
+     familiar's poison: dropped to 0 HP by it, the hero is stable but poisoned and paralysed for an hour). A
+     werewolf's curse works like a wererat's. Left to the GM: Read Thoughts and Shape-Shift, a bugbear's Abduct,
+     a nightmare's rider and Ethereal Stride, a phase spider's Ethereal Jaunt and climbing, a vampire familiar's
+     Deathless Agility and its master, a werewolf's wolf form (its Bite and Longbow are always there).
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1694,6 +1703,65 @@ MONSTERS: dict[str, dict] = {
         "condition_immune": ["charmed", "deafened", "exhaustion", "frightened", "grappled", "prone", "restrained"],
         "traits": ["split"],
         "attacks": [_atk("Pseudopod", 4, "3d6+2", "acid")],
+    },
+    "bugbear stalker": {
+        "name": "Bugbear Stalker", "type": "fey", "ac": 15, "hp": 65, "cr": "3", "multiattack": 2,
+        "abilities": _ab(17, 14, 14, 11, 12, 11), "saves": {"CON": 4, "WIS": 3},
+        "attacks": [_atk("Javelin", 5, "3d6+3", "piercing", thrown=True, reach=10),
+                    _atk("Morningstar", 5, "2d8+3", "piercing", reach=10, adv_vs_grappled=True)],
+        "specials": [{"name": "Quick Grapple", "bonus": True, "save": "DEX", "dc": 13, "grapple": 13,
+                      "max_size": "medium"}],
+    },
+    "doppelganger": {
+        "name": "Doppelganger", "type": "monstrosity", "ac": 14, "hp": 52, "cr": "3", "multiattack": 2,
+        "abilities": _ab(11, 18, 14, 11, 12, 14), "condition_immune": ["charmed"],
+        "attacks": [_atk("Slam", 6, "2d6+4", "bludgeoning", first_round=True)],
+        "specials": [{"name": "Unsettling Visage", "also": True, "recharge": 6, "save": "WIS", "dc": 12,
+                      "area": "15-foot emanation", "sight": True, "condition": "frightened", "repeat": True,
+                      "minutes": 1}],
+    },
+    "hobgoblin captain": {
+        "name": "Hobgoblin Captain", "type": "fey", "ac": 17, "hp": 58, "cr": "3", "multiattack": 2,
+        "abilities": _ab(15, 14, 14, 12, 10, 13), "traits": ["aura of authority"],
+        "attacks": [_atk("Greatsword", 4, "2d6+2", "slashing", extra=[["1d6", "poison"]]),
+                    _atk("Longbow", 4, "1d8+2", "piercing", True, extra=[["2d4", "poison"]])],
+    },
+    "knight": {
+        "name": "Knight", "type": "humanoid", "ac": 18, "hp": 52, "cr": "3", "multiattack": 2,
+        "abilities": _ab(16, 11, 14, 11, 11, 15), "saves": {"CON": 4, "WIS": 2}, "condition_immune": ["frightened"],
+        "attacks": [_atk("Greatsword", 5, "2d6+3", "slashing", extra=[["1d8", "radiant"]]),
+                    _atk("Heavy Crossbow", 2, "2d10", "piercing", True, extra=[["1d8", "radiant"]])],
+        "specials": [PARRY],
+    },
+    "nightmare": {
+        "name": "Nightmare", "size": "large", "type": "fiend", "ac": 13, "hp": 68, "cr": "3", "speed": 60,
+        "fly": 90, "hover": True, "abilities": _ab(18, 15, 16, 10, 13, 15), "immune": ["fire"],
+        "attacks": [_atk("Hooves", 6, "2d8+4", "bludgeoning", extra=[["3d6", "fire"]])],
+    },
+    "phase spider": {
+        "name": "Phase Spider", "size": "large", "type": "monstrosity", "ac": 14, "hp": 45, "cr": "3",
+        "multiattack": 2, "abilities": _ab(15, 16, 12, 6, 10, 6),
+        "attacks": [_atk("Bite", 5, "1d10+3", "piercing", extra=[["2d8", "poison"]], on_hit={"stabilizes": True})],
+    },
+    "vampire familiar": {
+        "name": "Vampire Familiar", "type": "humanoid", "ac": 15, "hp": 65, "cr": "3", "multiattack": 2,
+        "abilities": _ab(17, 16, 15, 10, 10, 14), "saves": {"DEX": 5, "WIS": 2}, "resist": ["necrotic"],
+        "condition_immune": ["charmed"],
+        "attacks": [_atk("Umbral Dagger", 5, "1d4+3", "piercing", thrown=True, extra=[["3d4", "necrotic"]],
+                         on_hit={"stabilizes": True})],
+    },
+    "warrior veteran": {
+        "name": "Warrior Veteran", "type": "humanoid", "ac": 17, "hp": 65, "cr": "3", "multiattack": 2,
+        "abilities": _ab(16, 13, 14, 10, 11, 10),
+        "attacks": [_atk("Greatsword", 5, "2d6+3", "slashing"), _atk("Heavy Crossbow", 3, "2d10+1", "piercing", True)],
+        "specials": [PARRY],
+    },
+    "werewolf": {
+        "name": "Werewolf", "type": "monstrosity", "ac": 15, "hp": 71, "cr": "3", "multiattack": 2,
+        "abilities": _ab(16, 14, 14, 10, 11, 10), "traits": ["pack tactics"],
+        "attacks": [_atk("Scratch", 5, "2d6+3", "slashing"), _atk("Longbow", 4, "2d8+2", "piercing", True),
+                    {**_atk("Bite", 5, "2d8+3", "piercing", on_hit={"curse": "lycanthropy", "save": "CON", "dc": 12}),
+                     "one": True}],
     },
     "will-o'-wisp": {
         "name": "Will-o'-Wisp", "size": "tiny", "type": "undead", "ac": 19, "hp": 27, "cr": "2", "speed": 5,

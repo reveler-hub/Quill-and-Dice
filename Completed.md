@@ -3,6 +3,14 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 7: 9 at CR 3 (223 in all): a bugbear stalker, a doppelganger, a hobgoblin
+  captain, a knight, a nightmare, a phase spider, a vampire familiar, a warrior veteran and a werewolf.
+  - A bugbear stalker grabs you as a bonus action (a Dexterity save), then hits you with Advantage.
+  - A doppelganger strikes with Advantage in the first round, and its Unsettling Visage can frighten you.
+  - A hobgoblin captain's Aura of Authority gives it and its side near it Advantage on attacks and saves.
+  - Knights and warrior veterans Parry. A werewolf's bite can curse you, like a wererat's.
+  - If a phase spider's or vampire familiar's poison drops you, you're stable but paralysed for an hour.
+  - Live: DeepSeek V4 Flash's bugbear stalker grabbed Wren and the captain's aura drove both attacks home.
 - ✅ More monsters, stage 13, part 6: the last 6 at CR 2 (214 in all): an animated rug of smothering, a
   gelatinous cube, a gibbering mouther, a mimic, an ochre jelly and a will-o'-wisp.
   - A rug of smothering wraps round you: you can't see or breathe, it crushes you at the start of each of your

@@ -437,8 +437,9 @@ def _cursed_falls(state: GameState) -> list[Event]:
     """A hero cursed with lycanthropy dropping to 0 HP: the GM's to play out."""
     if "cursed" not in state.character.conditions:
         return []
+    into = state.character.condition_timers.get("cursed", {}).get("into", "wererat")
     return [info("", "PC is cursed with lycanthropy and just dropped to 0 HP: by the rules they turn into a "
-                     "wererat with 10 HP instead. Play out what that means for the story")]
+                     f"{into} with 10 HP instead. Play out what that means for the story")]
 
 
 def drain_max_hp(state: GameState, amount: int, source: str, lasts: str = "until you finish a long rest") \

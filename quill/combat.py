@@ -441,6 +441,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
         enc = state.encounter
         if not enc:
             return events
+        _authority(enc)
         c = enc.current()
         if c.is_player:
             if ch.death.dead:
@@ -676,7 +677,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return events + _zone(state, dice, m) + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
                     and victim is None and not s.get("bonus") and not s.get("instead") and not s.get("replaces")
-                    and not s.get("aura") and not (s.get("web") and "invisible" in ch.conditions)), None)
+                    and not s.get("aura") and not s.get("also")
+                    and not (s.get("web") and "invisible" in ch.conditions)), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
         if _closing(m, stood, state.encounter.underwater) == "walk" and not rules.cannot_move(m.conditions):
             events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
@@ -789,7 +791,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events += _use_swap(state, dice, m, swap)
     for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
         if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
-                and _reaches(state, m, move, m.range == "close")):
+                and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
+                and not (move.get("sight") and "blinded" in ch.conditions)
+                and move.get("condition") not in ch.conditions):  # (a doppelganger's Unsettling Visage)
             if move.get("corrode"):  # (a rust monster's antennae, twice)
                 for _ in range(move.get("times", 1)):
                     events += _antennae(state, dice, m, move)
@@ -925,7 +929,8 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             return [Event("combat", f"[#f7768e]{m.name} charges straight over you![/] [dim](its bonus action)[/dim]",
                           f"{m.name} uses {sp['name']} (bonus action)")] + _use_swap(state, dice, m, sp)
         elif (_reaches(state, m, sp, m.range == "close") and sp.get("condition") not in ch.conditions
-              and not _lulled(state, m)):  # (its Nightmare's damage would break its own Hypnotic Pattern)
+              and not _lulled(state, m) and not (sp.get("grapple") and ch.grappled_by)):  # (a bugbear's Quick
+            # Grapple: not on someone already held)  # (its Nightmare's damage would break its own Hypnotic Pattern)
             sp["ready"] = not sp.get("recharge")
             return _use_swap(state, dice, m, sp)
     return []
@@ -2116,6 +2121,12 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "blood frenzy" in m.traits and ch.hp < ch.hp_max:
         sources.append(1)
         why.append("it smells your blood")
+    if atk.get("first_round") and enc.round == 1:  # (a doppelganger strikes before you know what it is)
+        sources.append(1)
+        why.append("the first round")
+    if "authority" in m.flags:
+        sources.append(1)
+        why.append("aura of authority")
     shot = bool(atk.get("ranged") or (atk.get("thrown") and not near))  # (a merfolk's spear, thrown)
     drag = _water_drag(enc, bool(m.swim), shot, atk["type"])
     if drag:
@@ -2179,6 +2190,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
     events += actions.damage_player(state, dice, dealt, crit=crit)
+    if atk.get("on_hit", {}).get("stabilizes") and ch.hp <= 0 and before > 0 and not ch.death.dead:
+        events += _stabilized(state, m, atk)
     if atk.get("on_hit", {}).get("absorbs") and ch.hp <= 0 and before > 0 and not ch.death.dead:
         ch.death.dead = True  # (a gibbering mouther's Bite: dropped by it, you die)
         events.append(Event("combat", f"[b #f7768e]💀 {m.name}'s mouths drag you down. You have died, and your body "
@@ -2190,6 +2203,35 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
     return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
+
+
+def _stabilized(state: GameState, m: Combatant, atk: dict) -> list[Event]:
+    """Dropped to 0 HP by a phase spider's (or vampire familiar's) poison: stable, but poisoned for an hour, and
+    paralysed while it lasts."""
+    ch = state.character
+    ch.death.stable = True
+    events = [Event("combat", f"   [#e0af68]{m.name}'s poison keeps you alive but helpless: you're stable at 0 HP, "
+                              "and poisoned and paralysed for an hour.[/]",
+                    f"{m.name}'s {atk['name']} dropped the PC: stable (no death saves), poisoned and paralyzed for "
+                    "1 hour (Lesser Restoration ends it)")]
+    events += actions.set_condition(state, "poisoned", True, minutes=60, hold=False)
+    if "poisoned" in ch.conditions:
+        ch.condition_timers.setdefault("poisoned", {})["with"] = "paralyzed"
+        events += actions.set_condition(state, "paralyzed", True, hold=False)
+    return events
+
+
+def _authority(enc: Encounter) -> None:
+    """A hobgoblin captain's Aura of Authority: Advantage on attacks and saves for it and its side within 10 feet
+    (here: at the same range from the hero as it is), while it can act."""
+    leaders = [e for e in enc.active_enemies()
+               if "aura of authority" in e.traits and not rules.cannot_act(e.conditions)]
+    for e in enc.enemies():
+        near = e.active and not e.ally and any(e is c or e.range == c.range for c in leaders)
+        if near:
+            e.flags["authority"] = ["authority", 0]
+        else:
+            e.flags.pop("authority", None)
 
 
 def _gear_and_body(state: GameState, dice: Dice, m: Combatant, on_hit: dict) -> list[Event]:
@@ -2239,7 +2281,11 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         if ok:
             m.used.append(f"{atk['name']} curse")  # (immune to this one's curse for a day)
         else:
-            events += actions.set_condition(state, "cursed", True, hold=False) + (
+            events += actions.set_condition(state, "cursed", True, hold=False)
+            if "cursed" in ch.conditions:  # (what they'd turn into)
+                ch.condition_timers.setdefault("cursed", {})["into"] = (M.MONSTERS.get(m.kind) or {}).get(
+                    "name", m.name).lower()
+            events += (
                 actions._cursed_falls(state) if ch.hp <= 0 else [])
     if ch.hp <= 0:
         return events
@@ -3021,6 +3067,7 @@ def _target(state: GameState, query: str | None, hostile: bool = True) -> Combat
     whoever charmed the hero."""
     enc = state.encounter
     t = enc.find(query)
+    _authority(enc)
     if t:
         if enc.swallowed_by and t.id != enc.swallowed_by:
             gulp = enc.get(enc.swallowed_by)
@@ -4957,8 +5004,8 @@ def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: b
     ab = ability.upper()[:3]
     if magic and "magic resistance" in t.traits:
         adv = rules.combine(adv, 1)
-    if "bloodied frenzy" in t.traits and t.bloodied:  # (a Bloodied berserker: Advantage on saves too)
-        adv = rules.combine(adv, 1)
+    if ("bloodied frenzy" in t.traits and t.bloodied) or "authority" in t.flags:  # (a Bloodied berserker; a
+        adv = rules.combine(adv, 1)  # hobgoblin captain's aura)
     if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
         return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False
     adv = rules.combine(adv, rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0)

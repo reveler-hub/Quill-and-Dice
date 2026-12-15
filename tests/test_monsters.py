@@ -28,7 +28,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
                                                  "by5", "burning", "disease", "corrode", "sap_str", "drain",
-                                                 "curse", "more", "smother", "sticky", "absorbs"}, key
+                                                 "curse", "more", "smother", "sticky", "absorbs", "stabilizes"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage", "grappled_damage"):
@@ -40,7 +40,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
                                             "freeze", "swarm", "bloodied fury", "bloodied frenzy",
                                             "blurred form", "regrows", "corrosive form",
-                                            "fire aura", "damage transfer", "split"}, key
+                                            "fire aura", "damage transfer", "split", "aura of authority"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -51,7 +51,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                 "swim_charge", "parry", "antennae", "ingenuity"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces")
-            kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole,
+            kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
                      bool(sp.get("replaces")), bool(sp.get("instead")), bool(sp.get("also")), bool(sp.get("bonus")),
                      bool(sp.get("reaction")), bool(sp.get("aura"))]
             assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, as well,
@@ -1980,3 +1980,51 @@ def test_escaping_a_mimic_has_disadvantage_and_a_rug_takes_your_breath():
     s.encounter.drowned = 1
     combat._hold_breath(s)
     assert s.encounter.drowned == 0
+
+
+def test_a_bugbear_stalker_grabs_you_then_hits_with_advantage():
+    s, m, text = _caster("bugbear stalker", [1] + [15] * 12, rng="close")
+    assert "Quick Grapple" in text and s.character.grappled_by and "(advantage)" in text
+    assert "Quick Grapple" not in texts(combat._bonus_action(s, Dice(Scripted([1])), m))  # (already held)
+
+
+def test_a_doppelganger_strikes_first_then_unsettles_you():
+    s, m, text = _caster("doppelganger", [15, 15, 3, 3, 15, 15, 3, 3, 1], rng="close")
+    assert text.count("(advantage") == 2 and "Unsettling Visage" in text and "frightened" in s.character.conditions
+    assert not m.specials[0]["ready"]
+
+
+def test_a_hobgoblin_captains_aura_gives_its_side_advantage():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "hobgoblin captain", "range": "close"}, {"kind": "goblin warrior",
+                                                                                "range": "close"},
+                               {"kind": "goblin warrior", "range": "far"}])
+    cap = next(e for e in s.encounter.enemies() if e.kind == "hobgoblin captain")
+    near, far = (next(e for e in s.encounter.enemies() if e.kind == "goblin warrior" and e.range == r)
+                 for r in ("close", "far"))
+    combat._authority(s.encounter)
+    assert "authority" in cap.flags and "authority" in near.flags and "authority" not in far.flags
+    ev, _ = combat._roll_monster_save(Dice(Scripted([2, 18])), near, "DEX", 15, False, 0, False)
+    assert "18" in ev.text
+    cap.conditions.append("stunned")
+    combat._authority(s.encounter)
+    assert "authority" not in near.flags
+
+
+def test_a_werewolfs_curse_would_make_you_a_werewolf():
+    s, _, _ = _caster("werewolf", [15, 3, 3, 1, 15, 3], rng="close")
+    ch = s.character
+    assert "cursed" in ch.conditions and ch.condition_timers["cursed"]["into"] == "werewolf"
+    assert "werewolf with 10 HP" in actions._cursed_falls(s)[0].gm
+
+
+def test_a_phase_spiders_bite_that_drops_you_leaves_you_stable_and_paralysed():
+    s, m, _ = _caster("phase spider", [1] * 4, rng="close")
+    ch = s.character
+    ch.hp = 5
+    combat._monster_attack(s, Dice(Scripted([19, 5, 4, 4])), m, m.attacks[0])
+    assert ch.hp == 0 and ch.death.stable and {"poisoned", "paralyzed"} <= set(ch.conditions)
+    actions.heal_player(s, 10)
+    assert "paralyzed" in ch.conditions
+    actions.set_condition(s, "poisoned", False)
+    assert "paralyzed" not in ch.conditions
