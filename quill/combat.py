@@ -447,7 +447,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             if ch.death.dead:
                 return events + end_combat(state, "player_down", award_xp=False)
             if ch.hp <= 0:
-                events += _burn(state, dice) + _smothering(state, dice)
+                events += _burn(state, dice) + _smothering(state, dice) + _shock(state, dice)
                 if not ch.death.stable and not ch.death.dead:
                     events += actions.death_save(state, dice)
                 if ch.death.dead or (ch.death.stable and not enc.active_allies()):
@@ -577,9 +577,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     events: list[Event] = []
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
     m.legendary_left = m.legendary_uses  # (its legendary actions come back)
-    if "frozen" in m.flags:  # (until the end of this turn)
-        m.flags["frozen"][1] = 1
-    events += _drowning_grip(state, dice, m)
+    for flag in ("frozen", "averse"):  # (until the end of this turn)
+        if flag in m.flags:
+            m.flags[flag][1] = 1
+    events += _drowning_grip(state, dice, m) + _barbed_hide(state, dice, m)
     if _engulfed(state) is m and not ch.death.dead:  # (a gelatinous cube's acid: the start of each of its turns)
         events += _digest(state, dice, m)
     if "attached" in m.flags and isinstance(m.flags["attached"][1], str) and not ch.death.dead:  # (a stirge)
@@ -804,7 +805,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 and not (move.get("spell") and "invisible" in ch.conditions)  # (a succubus's Charm: one it sees)
                 and (move.get("condition") not in ch.conditions or _renews(ch, m, move))  # (a doppelganger's
                 # Unsettling Visage: not on someone already frightened; a mummy's glare renews its own fear)
-                and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)):
+                and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)
+                and (not move.get("needs_held") or ch.grappled_by or "restrained" in ch.conditions
+                     or rules.cannot_act(ch.conditions))):  # (a vampire spawn bites only someone who can't fight it)
             if move.get("corrode"):  # (a rust monster's antennae, twice)
                 for _ in range(move.get("times", 1)):
                     events += _antennae(state, dice, m, move)
@@ -1086,6 +1089,27 @@ def _breathe_again(state: GameState) -> list[Event]:
         f"PC loses the {n} exhaustion from drowning (breathing again)")]
 
 
+def _barbed_hide(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """A barbed devil's Barbed Hide: the start of each of its turns, 1d10 piercing to the one it holds."""
+    if "barbed hide" not in m.traits or not _holding(state, m) or state.character.death.dead:
+        return []
+    r = dice.roll("1d10")
+    return [Event("roll", f"🌵 {m.name}'s barbs dig into you · {r.detail()} piercing",
+                  f"{m.name}'s Barbed Hide: {r.total} piercing to the PC it holds")] + actions.damage_player(
+        state, dice, r.total, "piercing")
+
+
+def _shock(state: GameState, dice: Dice) -> list[Event]:
+    """Inside a shambling mound (Engulf): 3d6 lightning at the start of each of the hero's turns."""
+    ch, grip = state.character, state.character.grappled_by or {}
+    if not grip.get("shocks") or ch.death.dead:
+        return []
+    r = dice.roll(grip["shocks"])
+    return [Event("roll", f"⚡ {grip.get('name', 'It')} crackles through you · {r.detail()} lightning",
+                  f"{grip.get('name')} shocks the PC it engulfs: {r.total} lightning")] + actions.damage_player(
+        state, dice, r.total, "lightning")
+
+
 def _drowning_grip(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     """A water elemental holding the hero inside it (Whelm) pounds them at the start of each of its turns."""
     ch = state.character
@@ -1154,7 +1178,7 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
     for c, t in list(ch.condition_timers.items()):
         if t.get("aura"):
             events += actions.set_condition(state, c, False)
-    events += _smothering(state, dice) + _bleed(state, dice)
+    events += _smothering(state, dice) + _bleed(state, dice) + _shock(state, dice)
     if ch.hp <= 0:
         return events
     for m in enc.active_enemies() if enc else []:
@@ -1190,6 +1214,8 @@ def _its_turn_over(enc: Encounter, m: Combatant) -> None:
     """The end of its turn: a Shimmering Shield it gave (itself or a friend) ends, and so does any freeze."""
     if m.flags.get("frozen", [0, 0])[1]:
         del m.flags["frozen"]
+    if m.flags.get("averse", [0, 0])[1]:
+        del m.flags["averse"]
     for e in enc.combatants:
         if e.flags.get("ac_bonus", [""])[0] == f"by:{m.id}":
             del e.flags["ac_bonus"]
@@ -1590,8 +1616,15 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         full = rolled.total // 2 if sp.get("half_on_save") and _evades(state, sp) else rolled.total
         taken = full // 2 if sp["type"] in ch.resist else full
         events += actions.damage_player(state, dice, [(full, sp["type"])] + [(r.total, t) for r, t in more])
+        if isinstance(sp.get("drain"), str):  # (a vampire spawn's Bite: only the necrotic part)
+            taken = sum(r.total // (2 if t in ch.resist else 1) for r, t in more if t == sp["drain"])
         if sp.get("drain"):
             events += actions.drain_max_hp(state, taken, f"{m.name}'s {sp['name']}")
+        if sp.get("heals") and taken and m.hp < m.hp_max:
+            back = min(taken, m.hp_max - m.hp)
+            m.hp += back
+            events.append(Event("combat", f"   [#f7768e]{m.name} drinks in your life: it regains {back} HP.[/]",
+                                f"{m.name} regains {back} HP"))
     if sp.get("push") and m.range == "close" and not ch.grappled_by:
         m.range = "far"
         events.append(Event("combat", f"   The blast hurls you back, out of {m.name}'s reach.",
@@ -1607,6 +1640,13 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             ch.grappled_by["also"] = sp["holds"]
             events += actions.set_condition(state, sp["holds"], True, hold=False)
             events[-1].text += f" [dim](For as long as {m.name} holds you.)[/dim]"
+        for more in sp.get("more", []):  # (a shambling mound: blinded inside it too)
+            if more not in ch.conditions:
+                ch.grappled_by.setdefault("more", []).append(more)
+                events += actions.set_condition(state, more, True, hold=False)
+        if sp.get("shocks"):  # (and its lightning, at the start of each of your turns)
+            ch.grappled_by["shocks"] = sp["shocks"]
+            events[-1].text += f" [dim]({sp['shocks']} lightning at the start of each of your turns.)[/dim]"
     if cond and cond not in ch.conditions and not ch.death.dead:
         again = {"save": sp["save"], "dc": sp["dc"]} if sp.get("repeat") or sp.get("worse") else {}
         events += actions.set_condition(state, cond, True, rounds=sp.get("rounds"), minutes=sp.get("minutes"),
@@ -2053,6 +2093,7 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     if "sapped" in m.flags:
         del m.flags["sapped"]
         sources.append(-1)
+    sources += [-1] if "averse" in m.flags else []  # (a flesh golem shrinking from fire)
     r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
@@ -2275,6 +2316,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if drag:
         sources.append(drag)
         why.append(drag_why(shot))
+    sources += [-1] if "averse" in m.flags else []  # (a flesh golem shrinking from fire)
     r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     shelter = "" if atk.get("beside") else player_cover(state, m)
@@ -2414,6 +2456,15 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     if on_hit.get("burning"):  # (a magmin's Touch: even on someone down)
         events += _ignite(state)
     events += _gear_and_body(state, dice, m, on_hit)
+    if on_hit.get("sick") and not ch.sickness and not ch.death.dead:  # (an otyugh's bite: no save)
+        ch.sickness = dict(on_hit["sick"])
+        ch.condition_timers.pop("poisoned", None)
+        events += actions.set_condition(state, "poisoned", True, hold=False) if "poisoned" not in ch.conditions else []
+        events.append(Event("combat", "   [#e0af68]🦠 Its filthy bite makes you sick: poisoned until you shake it off."
+                                      "[/] [dim](It lasts after the fight. Each long rest you save, and a failure "
+                                      "costs you max HP until you're well.)[/dim]",
+                            f"PC is sick from {m.name}'s bite (poisoned; a CON save at each long rest, max HP down on "
+                            "a failure)"))
     if on_hit.get("curse") and _worth_one(state, m, atk) and not ch.death.dead:  # (a wererat's lycanthropy, even
         ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"],  # on the bite that drops you)
                                       why=f"against {m.name}'s curse", stakes="If it fails, you're cursed with "
@@ -3034,6 +3085,12 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     if parts.get("cold") and "freeze" in m.traits:  # (a water elemental slows as it freezes)
         m.flags["frozen"] = ["frozen", 0]
         notes.append("it starts to freeze: 20 feet slower")
+    if parts.get("fire") and "aversion to fire" in m.traits and "fire" not in m.immune:
+        m.flags["averse"] = ["averse", 0]  # (Disadvantage on its attacks until the end of its next turn)
+        notes.append("it shrinks from the fire: Disadvantage on its attacks")
+    soaked = parts.get("lightning", 0) if "lightning absorption" in m.traits else 0
+    if soaked:
+        notes.append(f"it drinks in the lightning: +{soaked} HP")
     if "fire" in parts and "oiled" in m.flags:
         del m.flags["oiled"]
         total += 5
@@ -3055,6 +3112,8 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         m.temp_hp -= soak
         notes.append(f"{soak} taken off its temporary HP")
     m.hp = max(0, m.hp - total + soak)
+    if soaked and (m.hp or total < m.hp_max):  # (a flesh golem, a shambling mound: lightning heals it)
+        m.hp = min(m.hp_max, m.hp + soaked)
     kinds = "/".join(k for k in parts if parts[k]) or "no"
     note = f" ({'; '.join(notes)})" if notes else ""
     events = [Event("roll", f"   💥 [b]{total}[/b] {kinds} damage to {m.name}{note}", f"{m.name} takes {total} {kinds}{note}")]

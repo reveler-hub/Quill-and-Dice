@@ -207,6 +207,17 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      Form, a fire elemental's Fire Form, light and Water Susceptibility, an earth elemental's or xorn's burrowing,
      a xorn's Treasure Sense and Charge, a troll's Charge, a half-dragon's Leap and other Draconic Origins (fire
      here), a wraith's Create Specter and Sunlight Sensitivity.
+     Also CR 5: the "barbed hide" trait (a barbed devil: 1d10 piercing to the one it holds, at the start of its
+     turns); "aversion to fire" (a flesh golem: fire gives it Disadvantage on its attacks until the end of its
+     next turn) and "lightning absorption" (lightning heals it: a flesh golem, a shambling mound); "more" and
+     "shocks" on a grabbing special (a shambling mound's Engulf: blinded too, and 3d6 lightning at the start of
+     each of the hero's turns); "needs_held" on an "also" (a vampire spawn's Bite: only on someone grappled,
+     restrained or unable to act), a "drain" that names a damage type (only that part lowers max HP) and
+     "heals" (it regains as much); on_hit "sick" (an otyugh's bite: poisoned with no save, and at each long rest
+     a save ends it or max HP drops by the "drain" dice). Left to the GM: a barbed devil's Diabolical
+     Restoration, a flesh golem's Berserk (it attacks the nearest creature), a vampire spawn's weaknesses and
+     Deathless Agility, a werebear's Shape-Shift, a bulette's Leap and burrowing, a Deadly Leap's push on a
+     success, an otyugh grabbing two at once, a gorgon's or shambling mound's swimming and dragging.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1720,6 +1731,13 @@ MONSTERS: dict[str, dict] = {
         "traits": ["fire aura"], "aura_burns": True,
         "attacks": [_atk("Burn", 6, "2d6+3", "fire", on_hit={"burning": True})],
     },
+    "flesh golem": {
+        "name": "Flesh Golem", "type": "construct", "ac": 9, "hp": 127, "cr": "5", "multiattack": 2,
+        "abilities": _ab(19, 9, 18, 6, 10, 5), "immune": ["lightning", "poison"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"],
+        "traits": ["aversion to fire", "lightning absorption", "magic resistance"],
+        "attacks": [_atk("Slam", 7, "2d8+4", "bludgeoning", extra=[("1d8", "lightning")])],
+    },
     "gelatinous cube": {
         "name": "Gelatinous Cube", "size": "large", "type": "ooze", "ac": 6, "hp": 63, "cr": "2", "speed": 15,
         "abilities": _ab(14, 3, 20, 1, 6, 1), "immune": ["acid"],
@@ -1801,12 +1819,28 @@ MONSTERS: dict[str, dict] = {
                       "max_size": "medium", "damage": "4d10+2", "type": "thunder", "half_on_save": True,
                       "push": True, "condition": "prone"}],
     },
+    "barbed devil": {
+        "name": "Barbed Devil", "type": "fiend", "ac": 15, "hp": 110, "cr": "5", "multiattack": 2,
+        "abilities": _ab(16, 17, 18, 12, 14, 14), "saves": {"STR": 6, "CON": 7, "WIS": 5, "CHA": 5},
+        "resist": ["cold"], "immune": ["fire", "poison"], "condition_immune": ["poisoned"],
+        "traits": ["barbed hide", "magic resistance"],
+        "attacks": [{**_atk("Claws", 6, "2d6+3", "piercing", on_hit={"grapple": 13, "max_size": "large"}), "one": True},
+                    _atk("Tail", 6, "2d10+3", "slashing", reach=10), _atk("Hurl Flame", 5, "5d6", "fire", True)],
+    },
     "black pudding": {
         "name": "Black Pudding", "size": "large", "type": "ooze", "ac": 7, "hp": 68, "cr": "4", "speed": 20,
         "abilities": _ab(16, 5, 16, 1, 6, 1), "immune": ["acid", "cold", "lightning", "slashing"],
         "condition_immune": ["charmed", "deafened", "exhaustion", "frightened", "grappled", "prone", "restrained"],
         "traits": ["corrosive form", "acid body", "split"],
         "attacks": [_atk("Dissolving Pseudopod", 5, "4d6+3", "acid", reach=10, on_hit={"corrode": "armor"})],
+    },
+    "bulette": {
+        "name": "Bulette", "size": "large", "type": "monstrosity", "ac": 17, "hp": 94, "cr": "5", "speed": 40,
+        "multiattack": 2, "abilities": _ab(19, 11, 21, 2, 10, 5),
+        "attacks": [_atk("Bite", 7, "2d12+4", "piercing")],
+        "specials": [{"name": "Deadly Leap", "instead": True, "save": "DEX", "dc": 15, "reach": 15,
+                      "max_size": "large", "damage": "3d12", "type": "bludgeoning", "half_on_save": True,
+                      "condition": "prone"}],
     },
     "bugbear stalker": {
         "name": "Bugbear Stalker", "type": "fey", "ac": 15, "hp": 65, "cr": "3", "multiattack": 2,
@@ -1837,6 +1871,15 @@ MONSTERS: dict[str, dict] = {
                     _atk("Heavy Crossbow", 2, "2d10", "piercing", True, extra=[["1d8", "radiant"]])],
         "specials": [PARRY],
     },
+    "gorgon": {
+        "name": "Gorgon", "size": "large", "type": "construct", "ac": 19, "hp": 114, "cr": "5", "speed": 40,
+        "abilities": _ab(20, 11, 18, 2, 12, 7), "condition_immune": ["exhaustion", "petrified"],
+        "attacks": [_atk("Gore", 8, "2d12+5", "piercing", charge={"max_size": "large"})],
+        "specials": [{"name": "Petrifying Breath", "instead": True, "recharge": 5, "save": "CON", "dc": 15,
+                      "area": "30-foot cone", "condition": "restrained", "worse": {"condition": "petrified"}},
+                     {"name": "Trample", "bonus": True, "late": True, "needs_condition": "prone", "save": "DEX",
+                      "dc": 16, "reach": 5, "damage": "2d10+5", "type": "bludgeoning", "half_on_save": True}],
+    },
     "half-dragon": {
         "name": "Half-Dragon", "type": "dragon", "ac": 18, "hp": 105, "cr": "5", "speed": 40, "multiattack": 2,
         "abilities": _ab(19, 14, 16, 10, 15, 14), "saves": {"DEX": 5, "WIS": 5}, "resist": ["fire"],
@@ -1859,6 +1902,16 @@ MONSTERS: dict[str, dict] = {
         "fly": 90, "hover": True, "abilities": _ab(18, 15, 16, 10, 13, 15), "immune": ["fire"],
         "attacks": [_atk("Hooves", 6, "2d8+4", "bludgeoning", extra=[["3d6", "fire"]])],
     },
+    "otyugh": {
+        "name": "Otyugh", "size": "large", "type": "aberration", "ac": 14, "hp": 104, "cr": "5", "multiattack": 3,
+        "abilities": _ab(16, 11, 19, 6, 13, 6), "saves": {"CON": 7}, "sequence": ["Bite", "Tentacle", "Tentacle"],
+        "attacks": [_atk("Bite", 6, "2d8+3", "piercing",
+                         on_hit={"sick": {"save": "CON", "dc": 15, "drain": "1d10"}}),
+                    _atk("Tentacle", 6, "2d8+3", "piercing", reach=10, on_hit={"grapple": 13, "max_size": "medium"})],
+        "specials": [{"name": "Tentacle Slam", "instead": True, "needs_grappled": True, "save": "CON", "dc": 14,
+                      "reach": 10, "damage": "3d8+3", "type": "bludgeoning", "half_on_save": True,
+                      "condition": "stunned", "its_turn": True}],
+    },
     "phase spider": {
         "name": "Phase Spider", "size": "large", "type": "monstrosity", "ac": 14, "hp": 45, "cr": "3",
         "multiattack": 2, "abilities": _ab(15, 16, 12, 6, 10, 6),
@@ -1872,6 +1925,15 @@ MONSTERS: dict[str, dict] = {
         "specials": [{"name": "Constrict", "replaces": 1, "save": "STR", "dc": 15, "reach": 10, "sight": True,
                       "max_size": "large", "damage": "2d6+4", "type": "bludgeoning", "extra": [("2d6", "fire")],
                       "grapple": 14, "holds": "restrained"}],
+    },
+    "shambling mound": {
+        "name": "Shambling Mound", "size": "large", "type": "plant", "ac": 15, "hp": 110, "cr": "5", "swim": 20,
+        "multiattack": 3, "abilities": _ab(18, 8, 16, 5, 10, 5), "resist": ["cold", "fire"], "immune": ["lightning"],
+        "condition_immune": ["deafened", "exhaustion"], "traits": ["lightning absorption"],
+        "attacks": [_atk("Charged Tendril", 7, "1d6+4", "bludgeoning", reach=10, extra=[("2d4", "lightning")],
+                         on_hit={"pull": True, "max_size": "medium"})],
+        "specials": [{"name": "Engulf", "replaces": 1, "save": "STR", "dc": 15, "reach": 5, "max_size": "medium",
+                      "grapple": 14, "holds": "restrained", "more": ["blinded"], "shocks": "3d6"}],
     },
     "succubus": {
         "name": "Succubus", "type": "fiend", "ac": 15, "hp": 71, "cr": "4", "fly": 60,
@@ -1888,6 +1950,14 @@ MONSTERS: dict[str, dict] = {
         "name": "Troll", "size": "large", "type": "giant", "ac": 15, "hp": 94, "cr": "5", "multiattack": 3,
         "abilities": _ab(18, 13, 20, 7, 9, 7), "regenerates": 15, "traits": ["regrows", "loathsome limbs"],
         "attacks": [_atk("Rend", 7, "2d6+4", "slashing", reach=10)],
+    },
+    "vampire spawn": {
+        "name": "Vampire Spawn", "type": "undead", "ac": 16, "hp": 90, "cr": "5", "multiattack": 2,
+        "abilities": _ab(16, 16, 16, 11, 10, 12), "saves": {"DEX": 6, "WIS": 3}, "resist": ["necrotic"],
+        "attacks": [_atk("Claw", 6, "2d4+3", "slashing", on_hit={"grapple": 13, "max_size": "medium"})],
+        "specials": [{"name": "Bite", "also": True, "needs_held": True, "save": "CON", "dc": 14, "reach": 5,
+                      "damage": "1d4+3", "type": "piercing", "extra": [("3d6", "necrotic")], "drain": "necrotic",
+                      "heals": True}],
     },
     "vampire familiar": {
         "name": "Vampire Familiar", "type": "humanoid", "ac": 15, "hp": 65, "cr": "3", "multiattack": 2,
@@ -1931,6 +2001,13 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(17, 10, 22, 11, 10, 11), "immune": ["poison"],
         "condition_immune": ["paralyzed", "petrified", "poisoned"], "sequence": ["Bite", "Claw", "Claw", "Claw"],
         "attacks": [_atk("Bite", 6, "4d6+3", "piercing"), _atk("Claw", 6, "1d10+3", "slashing")],
+    },
+    "werebear": {
+        "name": "Werebear", "type": "monstrosity", "ac": 15, "hp": 135, "cr": "5", "multiattack": 2,
+        "abilities": _ab(19, 10, 17, 11, 12, 12),
+        "attacks": [_atk("Handaxe", 7, "3d6+4", "slashing", thrown=True), _atk("Rend", 7, "2d8+4", "slashing"),
+                    {**_atk("Bite", 7, "2d12+4", "piercing", on_hit={"curse": "lycanthropy", "save": "CON", "dc": 14}),
+                     "one": True}],
     },
     "werewolf": {
         "name": "Werewolf", "type": "monstrosity", "ac": 15, "hp": 71, "cr": "3", "multiattack": 2,

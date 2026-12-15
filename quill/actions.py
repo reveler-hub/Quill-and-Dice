@@ -969,6 +969,9 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
             ch.sickness = {}
             sick_events += set_condition(state, "poisoned", False)
             sick = None
+        elif sick.get("drain"):  # (an otyugh's bite: worse each day)
+            r = (dice or Dice()).roll(sick["drain"])
+            sick_events += drain_max_hp(state, r.total, "The sickness", "for as long as you're sick")
     rot = "rotting" in ch.conditions  # (a mummy's curse: no healing, no max HP back, and less each day)
     if not sick and not rot:
         ch.hp_max += ch.drained  # (max HP lost to a Life Drain comes back)

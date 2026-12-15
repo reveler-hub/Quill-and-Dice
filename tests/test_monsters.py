@@ -27,7 +27,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert set(a.get("on_hit", {})) <= {"condition", "rounds", "save", "dc", "unless", "grapple", "restrains",
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
-                                                 "by5", "burning", "disease", "corrode", "sap_str", "drain",
+                                                 "by5", "burning", "disease", "sick", "corrode", "sap_str", "drain",
                                                  "curse", "more", "smother", "sticky", "absorbs", "stabilizes",
                                                  "no_heal", "wound", "rot"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
@@ -42,7 +42,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "freeze", "swarm", "bloodied fury", "bloodied frenzy",
                                             "blurred form", "regrows", "corrosive form",
                                             "fire aura", "damage transfer", "split", "aura of authority",
-                                            "acid body", "loathsome limbs"}, key
+                                            "acid body", "loathsome limbs",
+                                            "barbed hide", "aversion to fire", "lightning absorption"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -2323,3 +2324,79 @@ def test_a_wraith_drains_your_max_hp_and_a_xorn_bites_then_claws_thrice():
     assert s.character.hp_max == 300 - 15
     _, _, text = _caster("xorn", [15, 3, 3, 3, 3, 15, 3, 15, 3, 15, 3], rng="close")
     assert text.count("Claw") == 3 and text.count("Bite") == 1
+
+
+def test_a_barbed_devil_claws_and_tails_up_close_and_its_hide_hurts_the_one_it_holds():
+    s, m, text = _caster("barbed devil", [15, 3, 3, 15, 5, 5], rng="close")
+    assert "Claws" in text and "Tail" in text and s.character.grappled_by["id"] == m.id
+    assert "barbs dig into you" in texts(combat.monster_turn(s, Dice(Scripted([4] + [1] * 6)), m))
+    _, _, text = _caster("barbed devil", [15, 3, 3, 3, 3, 3, 15, 3, 3, 3, 3, 3])
+    assert text.count("Hurl Flame") == 2
+
+
+def test_a_bulettes_deadly_leap_knocks_you_flat():
+    s, _, text = _caster("bulette", [3, 3, 3, 1], rng="close")
+    assert "Deadly Leap" in text and "prone" in s.character.conditions and s.character.hp == 291
+
+
+def test_fire_makes_a_flesh_golem_flinch_and_lightning_heals_it():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "flesh golem", "range": "close"}])
+    m = enemy(s)
+    combat.damage_monster(s, d, m, {"fire": 5})
+    assert "averse" in m.flags
+    assert "(disadvantage)" in texts(combat.monster_turn(s, Dice(Scripted([15] * 12)), m))
+    combat._its_turn_over(s.encounter, m)  # (the end of its next turn: it's over the fright)
+    assert "averse" not in m.flags
+    hp = m.hp
+    combat.damage_monster(s, d, m, {"slashing": 20})
+    combat.damage_monster(s, d, m, {"lightning": 8})
+    assert m.hp == hp - 20 + 8
+
+
+def test_a_gorgon_turns_you_to_stone_and_tramples_the_fallen():
+    s, _, text = _caster("gorgon", [1])
+    assert "Petrifying Breath" in text and "restrained" in s.character.conditions
+    s, d = game(20, 1)
+    s.character.hp = s.character.hp_max = 300
+    combat.start_combat(s, d, [{"kind": "gorgon", "range": "far"}])
+    m = enemy(s)
+    m.specials[0]["ready"] = False
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 15, 3, 3, 5, 5, 1])), m))
+    assert "prone" in s.character.conditions and "Trample" in text and s.character.hp == 300 - 11 - 15
+
+
+def test_an_otyughs_bite_sickens_you_and_its_slam_stuns_the_one_it_holds():
+    s, m, _ = _caster("otyugh", [15, 3, 3, 15, 3, 3, 15, 3, 3], rng="close")
+    ch = s.character
+    assert ch.sickness and "poisoned" in ch.conditions and ch.grappled_by["id"] == m.id
+    text = texts(combat.monster_turn(s, Dice(Scripted([3, 3, 3, 1])), m))
+    assert "Tentacle Slam" in text and "stunned" in ch.conditions
+    combat.end_combat(s, "fled", award_xp=False)
+    ch.hp, ch.conditions, s.last_long_rest = 100, ["poisoned"], None
+    top = ch.hp_max
+    actions.long_rest(s, Dice(Scripted([1, 4])))
+    assert ch.hp_max == top - 4 and ch.sickness
+
+
+def test_a_shambling_mound_engulfs_you_blind_and_shocks_you_each_turn():
+    s, _, text = _caster("shambling mound", [1] + [1] * 6, rng="close")
+    ch = s.character
+    assert "Engulf" in text and {"grappled", "restrained", "blinded"} <= set(ch.conditions)
+    hp = ch.hp
+    assert "crackles through you" in texts(combat._shock(s, Dice(Scripted([3, 3, 3]))))
+    assert ch.hp == hp - 9
+    actions.release_grapple(s)
+    assert not {"grappled", "restrained", "blinded"} & set(ch.conditions)
+
+
+def test_a_vampire_spawn_bites_the_one_it_holds_and_drinks_the_necrotic_part():
+    s, _, text = _caster("vampire spawn", [15, 2, 2, 1, 2, 2, 2, 2, 1], rng="close")
+    ch = s.character
+    assert "Bite" in text and ch.hp_max == 300 - 6
+    assert ch.hp == 300 - 7 - 5 - 6
+
+
+def test_a_werebears_bite_would_make_you_a_werebear():
+    s, _, _ = _caster("werebear", [15, 3, 3, 1, 15, 3, 3], rng="close")
+    assert s.character.condition_timers["cursed"]["into"] == "werebear"

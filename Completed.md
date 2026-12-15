@@ -3,6 +3,16 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 11: the other 8 at CR 5 (249 in all): a barbed devil, a bulette, a flesh golem,
+  a gorgon, an otyugh, a shambling mound, a vampire spawn and a werebear.
+  - A barbed devil grabs you with its claws, and its barbs hurt you each turn it holds you; from afar it hurls
+    flame twice.
+  - A bulette's Deadly Leap knocks you flat; a gorgon's breath turns you to stone, and it tramples the fallen.
+  - Fire makes a flesh golem flinch (Disadvantage on its attacks); lightning heals it and a shambling mound.
+  - A shambling mound engulfs you (blind, held, and shocked each turn); an otyugh's bite makes you sick (worse
+    each long rest until a save shakes it off), and its Tentacle Slam stuns the one it holds.
+  - A vampire spawn bites the one it holds, draining max HP and healing itself; a werebear's bite can curse you.
+  - Live: DeepSeek V4 Flash's vampire spawn grabbed Wren with a claw and bit.
 - ✅ More monsters, stage 13, part 10: 9 of the 17 at CR 5 (241 in all): air, earth and fire elementals, a
   gladiator, a half-dragon, a salamander, a troll, a wraith and a xorn.
   - An air elemental's Whirlwind flings you down and away; an earth elemental's thrown rock knocks you down.
