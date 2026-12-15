@@ -1814,3 +1814,55 @@ def test_a_wererats_bite_that_drops_you_still_curses_you():
     ch.hp = 2
     events = combat._monster_attack(s, Dice(Scripted([15, 3, 3, 1])), m, m.attacks[2])
     assert ch.hp == 0 and "cursed" in ch.conditions and "lycanthropy" in " ".join(e.gm for e in events)
+
+
+def test_a_ghasts_stench_reaches_a_blinded_hero_but_a_sea_hags_face_does_not():
+    s, m, _ = _caster("ghast", [1, 1], rng="close")
+    ch = s.character
+    ch.conditions, m.used = ["blinded"], []
+    combat._auras(s, Dice(Scripted([1])))
+    assert "poisoned" in ch.conditions
+    s, m = _wet("sea hag")
+    s.character.conditions = ["blinded"]
+    m.used = []
+    assert combat._auras(s, Dice(Scripted([1]))) == []
+
+
+def test_a_ghasts_stench_doesnt_cut_a_longer_poison_short():
+    s, _, _ = _caster("ghast", [1, 1], rng="close")
+    ch = s.character
+    ch.conditions = ["poisoned"]
+    ch.condition_timers = {"poisoned": {"rounds": 5}}
+    assert "Stench" not in texts(combat._auras(s, Dice(Scripted([1]))))
+    assert ch.condition_timers["poisoned"] == {"rounds": 5}
+
+
+def test_a_web_shrugs_off_bludgeoning_and_has_no_escape_dc(monkeypatch):
+    s, _, text = _caster("ettercap", [1])
+    assert "escape DC" not in text
+    monkeypatch.setattr(combat, "_default_weapon", lambda ch: "mace")
+    text = texts(combat.escape(s, Dice(Scripted([19, 19, 6]))))  # (restrained: Disadvantage)
+    assert "not hurt by bludgeoning" in text and s.character.grappled_by["web"] == 5
+    s, _, _ = _caster("ettercap", [1])
+    monkeypatch.setattr(combat, "_default_weapon", lambda ch: "scimitar")
+    combat.escape(s, Dice(Scripted([19, 19, 6])))
+    assert not s.character.grappled_by and "restrained" not in s.character.conditions
+
+
+def test_an_ettercap_cant_web_a_hero_it_cant_see():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "ettercap", "range": "far"}])
+    m = enemy(s)
+    s.character.conditions.append("invisible")
+    combat.monster_turn(s, Dice(Scripted([1] * 9)), m)
+    assert "restrained" not in s.character.conditions and m.specials[0]["ready"]
+
+
+def test_a_centaur_cant_trample_a_large_hero():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "centaur trooper", "range": "far"}])
+    m = enemy(s)
+    s.character.shape = "brown bear"
+    s.character.effects.append("wild shape")
+    assert s.character.size == "large"
+    assert "charges straight over you" not in texts(combat._bonus_action(s, Dice(Scripted([1] * 9)), m))

@@ -98,10 +98,11 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      their turn beside it, "hurt" when it takes damage; underwater only): it lets go, jets out of reach and is
      unseen until it attacks. "swim_charge" on a bonus action (a sahuagin's Aquatic Charge): underwater, it
      swims straight in from afar. "aura" (a sea hag's Vile Appearance): a save at the start of each of the hero's
-     turns ("types": beast or humanoid), or "condition" until the start of their next turn; a success and they're
-     used to it. "needs_condition" (a Death Glare only on someone frightened) and "drops" (worn down to that many
-     HP or fewer, a failed save drops them to 0 instead of the damage). "drowns" on a grab (a water elemental's
-     Whelm): the hero can't breathe while held and takes that damage at the start of each of its turns. "freeze"
+     turns ("types": beast or humanoid; "sight": not while blinded), or "condition" until the start of their next
+     turn; a success and they're used to it. "needs_condition" (a Death Glare only on someone frightened) and
+     "drops" (worn down to that many HP or fewer, a failed save drops them to 0 instead of the damage). "drowns"
+     on a grab (a water elemental's Whelm): the hero can't breathe while held and takes that damage at the start
+     of each of its turns. "freeze"
      trait: cold damage takes 20 feet off its speed until the end of its next turn. An "instead" special can have
      a "recharge". Left to the GM: a seahorse (it has no attack), Bubble Dash, the merfolk spear's slowing, a
      sahuagin's Shark Telepathy, a sea hag's Coven Magic and Illusory Appearance, pulling someone out of Whelm.
@@ -149,7 +150,8 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      sphinx helping others' rolls, a specter's Incorporeal Movement and Sunlight Sensitivity, a spy's climbing.
      CR 2: the "fire aura" trait (an azer: 1d10 fire to the hero beside it at the end of its turns, unless it
      can't act); "bloodied frenzy" also gives Advantage on its saves; a bonus action with "trample" (a centaur's
-     Trampling Charge: it runs at the hero, a save or the damage and prone); "near" on an "aura" (a ghast's
+     Trampling Charge: it runs at the hero, a save or the damage and prone; "max_size": not past bigger heroes);
+     a "web" with its own "vulnerable" and "immune" damage types; "near" on an "aura" (a ghast's
      Stench: only beside it); "one" on an attack (it swaps one of its Multiattack's attacks for this, first,
      when worth it) and on_hit "curse" (a wererat's Bite: a save or cursed with lycanthropy, which the GM plays
      out if the hero drops to 0; a save made, and that wererat's curse can't take them this fight). Left to the
@@ -177,6 +179,10 @@ BPS = ["bludgeoning", "piercing", "slashing"]  # (a swarm shrugs off most of a w
 SWARM_IMMUNE = ["charmed", "frightened", "grappled", "paralyzed", "petrified", "prone", "restrained", "stunned"]
 
 PARRY = {"name": "Parry", "reaction": True, "parry": 2}  # (+2 AC against one melee hit: a knight, a noble)
+
+# A giant spider's or an ettercap's web: AC 10, 5 HP, fire cuts through it twice as fast, and clubs (and poison and
+# psychic) do nothing to it.
+WEB = {"ac": 10, "hp": 5, "vulnerable": ["fire"], "immune": ["bludgeoning", "poison", "psychic"]}
 
 MONSTERS: dict[str, dict] = {
     "kobold warrior": {
@@ -260,7 +266,7 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(14, 16, 12, 2, 11, 4),
         "attacks": [_atk("Bite", 5, "1d8+3", "piercing", extra=[("2d6", "poison")])],
         "specials": [{"name": "Web", "recharge": 5, "save": "DEX", "dc": 13, "condition": "restrained",
-                      "web": {"ac": 10, "hp": 5}}],
+                      "web": WEB}],
     },
     # ── More from the SRD (stage 1): monsters that need only what the game already does, CR 0 to 8, no flying.
     # Read from the official SRD 5.2.1 PDF; traits that change nothing here (keen senses, swimming, climbing,
@@ -1320,7 +1326,7 @@ MONSTERS: dict[str, dict] = {
         "name": "Sea Hag", "type": "fey", "ac": 14, "hp": 52, "cr": "2", "speed": 30, "swim": 40,
         "abilities": _ab(16, 13, 16, 12, 12, 13),
         "attacks": [_atk("Claw", 5, "2d6+3", "slashing")],
-        "specials": [{"name": "Vile Appearance", "aura": True, "uses": 1, "save": "WIS", "dc": 11,
+        "specials": [{"name": "Vile Appearance", "aura": True, "sight": True, "uses": 1, "save": "WIS", "dc": 11,
                       "condition": "frightened", "types": ["beast", "humanoid"],
                       "desc": "its true form is so hideous that it can freeze you with horror."},
                      {"name": "Death Glare", "instead": True, "recharge": 5, "save": "WIS", "dc": 11, "reach": 30,
@@ -1595,7 +1601,8 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(18, 14, 14, 9, 13, 11), "multiattack": 2,
         "attacks": [_atk("Pike", 6, "1d10+4", "piercing", reach=10), _atk("Longbow", 4, "1d8+2", "piercing", True)],
         "specials": [{"name": "Trampling Charge", "bonus": True, "trample": True, "recharge": 5, "save": "STR",
-                      "dc": 14, "damage": "1d6+4", "type": "bludgeoning", "condition": "prone", "reach": 5}],
+                      "dc": 14, "damage": "1d6+4", "type": "bludgeoning", "condition": "prone", "reach": 5,
+                      "max_size": "medium"}],
     },
     "ettercap": {
         "name": "Ettercap", "type": "monstrosity", "ac": 13, "hp": 44, "cr": "2",
@@ -1604,7 +1611,7 @@ MONSTERS: dict[str, dict] = {
                          on_hit={"condition": "poisoned", "its_turn": True}),
                     _atk("Claw", 4, "2d4+2", "slashing")],
         "specials": [{"name": "Web Strand", "recharge": 5, "save": "DEX", "dc": 12, "reach": 30,
-                      "condition": "restrained", "web": {"ac": 10, "hp": 5}}],
+                      "condition": "restrained", "web": WEB}],
     },
     "ghast": {
         "name": "Ghast", "type": "undead", "ac": 13, "hp": 36, "cr": "2",

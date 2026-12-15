@@ -676,7 +676,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return events + _zone(state, dice, m) + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
                     and victim is None and not s.get("bonus") and not s.get("instead") and not s.get("replaces")
-                    and not s.get("aura")), None)
+                    and not s.get("aura") and not (s.get("web") and "invisible" in ch.conditions)), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
         if _closing(m, stood, state.encounter.underwater) == "walk" and not rules.cannot_move(m.conditions):
             events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
@@ -910,7 +910,8 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             if "invisible" not in m.conditions and not m.concentrating and not _focus_spell_first(state, m):
                 return _use_swap(state, dice, m, sp)
         elif sp.get("trample"):  # (a centaur's Trampling Charge: it runs you down, no opportunity attack)
-            if rules.cannot_move(m.conditions) or _holding(state, m) or "prone" in ch.conditions:
+            if rules.cannot_move(m.conditions) or _holding(state, m) or "prone" in ch.conditions \
+                    or SIZES.index(ch.size) > SIZES.index(sp.get("max_size", "gargantuan")):
                 continue
             m.range, m.cover = "close", ""
             return [Event("combat", f"[#f7768e]{m.name} charges straight over you![/] [dim](its bonus action)[/dim]",
@@ -1097,7 +1098,7 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
     for c, t in list(ch.condition_timers.items()):
         if t.get("aura"):
             events += actions.set_condition(state, c, False)
-    if ch.hp <= 0 or "blinded" in ch.conditions:
+    if ch.hp <= 0:
         return events
     for m in enc.active_enemies() if enc else []:
         for sp in m.specials:
@@ -1105,10 +1106,14 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
                 continue
             if sp.get("near") and m.range != "close":  # (a ghast's Stench: within 5 feet)
                 continue
+            if (sp.get("sight") and "blinded" in ch.conditions) or sp["condition"] in ch.conditions:
+                continue  # (a hag's face has to be seen; a poison that lasts longer isn't cut short)
+            lasts = "frightened of it this turn" if sp["condition"] == "frightened" else \
+                f"{sp['condition']} until the start of your next turn"
             events.append(info(f"[#f7768e]{m.name}'s {sp['name']}:[/] {sp['desc']}", f"{m.name}'s {sp['name']}"))
             ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=sp["condition"],
                                           why=f"against {m.name}'s {sp['name']}",
-                                          stakes=f"If it fails, you're {sp['condition']} of it this turn.")
+                                          stakes=f"If it fails, you're {lasts}.")
             events += ev
             if ok:
                 m.used.append(sp["name"])  # (used to it: immune for a day)
@@ -2476,9 +2481,10 @@ def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[E
     events += save_events
     if not ok and sp.get("condition"):
         ch = state.character
-        events += actions.set_condition(state, sp["condition"], True)
+        events += actions.set_condition(state, sp["condition"], True, hold=not sp.get("web"))
         if sp.get("web"):
-            ch.grappled_by = {"web": sp["web"]["hp"], "ac": sp["web"]["ac"], "name": "the web"}
+            ch.grappled_by = {"web": sp["web"]["hp"], "ac": sp["web"]["ac"], "name": "the web",
+                              "vulnerable": sp["web"].get("vulnerable", []), "immune": sp["web"].get("immune", [])}
             events[-1].text += " [dim](Stuck in a web: /escape attacks the web, AC 10, 5 HP.)[/dim]"
     return events
 
@@ -4216,8 +4222,11 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
                                            f"{HIT if hit else MISS}", notes), gm_notes(f"PC attacks the web: {'hit' if hit else 'miss'}", notes))]
         if hit:
             d = dice.roll(f"{w['damage']}{signed(ch.mod(ab))}" if w["damage"] != "1" else f"1{signed(ch.mod('STR'))}")
-            held["web"] -= max(0, d.total)
-            events.append(Event("roll", f"   🎲 {d.detail()} · web has {max(0, held['web'])} HP left"))
+            cut = 0 if w["type"] in held.get("immune", []) else max(0, d.total) * (
+                2 if w["type"] in held.get("vulnerable", []) else 1)
+            held["web"] -= cut
+            why = f" [dim](it's not hurt by {w['type']} damage)[/dim]" if not cut and d.total > 0 else ""
+            events.append(Event("roll", f"   🎲 {d.detail()} · web has {max(0, held['web'])} HP left{why}"))
             if held["web"] <= 0:
                 events += actions.release_grapple(state)
         return events
