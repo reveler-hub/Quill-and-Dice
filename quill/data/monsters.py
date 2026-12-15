@@ -181,14 +181,16 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      werewolf's curse works like a wererat's. Left to the GM: Read Thoughts and Shape-Shift, a bugbear's Abduct,
      a nightmare's rider and Ethereal Stride, a phase spider's Ethereal Jaunt and climbing, a vampire familiar's
      Deathless Agility and its master, a werewolf's wolf form (its Bite and Longbow are always there).
-     Also CR 3: a basilisk's Petrifying Gaze is an "instead" with "worse" (restrained, then petrified for good);
+     Also CR 3: a basilisk's Petrifying Gaze is a bonus action with "worse" (restrained, then petrified for
+     good);
      on_hit "no_heal" (a bearded devil's Beard: no healing while that poison lasts); on_hit "wound" (its
      Infernal Glaive: a save or an infernal wound, which bleeds that much at the start of each of the hero's
      turns for a minute, until healing magic or a DC 12 Medicine check, an action, closes it); on_hit "rot" (a
      mummy's curse: no healing, and each long rest takes 3d6 off max HP until Remove Curse) with "absorbs":
      "dust"; "shrug" on an "also" (a mummy's Dreadful Glare: a save made, and that mummy's glare can't touch
      them again; not on someone it can't see). Left to the GM: a basilisk's own reflection, the 24 hours of a
-     mummy's rot (here: each long rest), a companion stanching a wound.
+     mummy's rot (here: each long rest), a companion stanching a wound (a held hero's /escape breaks the hold
+     first).
      CR 4: the "acid body" trait (a black pudding: a melee hit on it costs the hero 1d8 acid) and "split" (as an
      ochre jelly); a "late" bonus action (after its attacks: an elephant's Trample, with "needs_condition":
      prone); "shrug" on an "instead" (a ghost's Horrific Visage); "either" on "also" specials (a succubus: Charm
@@ -1743,7 +1745,7 @@ MONSTERS: dict[str, dict] = {
         "name": "Basilisk", "type": "monstrosity", "ac": 15, "hp": 52, "cr": "3", "speed": 20,
         "abilities": _ab(16, 8, 15, 2, 8, 7),
         "attacks": [_atk("Bite", 5, "2d6+3", "piercing", extra=[["2d6", "poison"]])],
-        "specials": [{"name": "Petrifying Gaze", "instead": True, "recharge": 4, "save": "CON", "dc": 12,
+        "specials": [{"name": "Petrifying Gaze", "bonus": True, "recharge": 4, "save": "CON", "dc": 12,
                       "area": "30-foot cone", "condition": "restrained", "worse": {"condition": "petrified"}}],
     },
     "bearded devil": {

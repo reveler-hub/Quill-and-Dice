@@ -926,6 +926,11 @@ def come_round(state: GameState, dice: Dice) -> list[Event]:
             events += death_save(state, dice)  # (6 seconds each: too short to move the clock)
         if ch.death.dead or ch.hp > 0:
             return events
+    if "rotting" in ch.conditions:  # (a mummy's rot: not even 1 HP comes back)
+        return events + [info("[#f7768e]You're stable, but the mummy's rot keeps you from regaining even 1 HP. "
+                              "Only Remove Curse (then healing) can bring you round.[/]",
+                              "PC is stable at 0 HP but can't come round: a mummy's rot stops all healing. "
+                              "Remove Curse lifts it")]
     r = dice.roll("1d4")
     state.advance(r.total * 60)
     ch.hp = 1

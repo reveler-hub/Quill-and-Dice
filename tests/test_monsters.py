@@ -2196,3 +2196,36 @@ def test_a_dominated_hero_gets_a_save_each_time_they_are_hurt():
 def test_a_weretigers_curse_would_make_you_a_weretiger():
     s, _, _ = _caster("weretiger", [15, 3, 3, 1, 15, 3], rng="close")
     assert s.character.condition_timers["cursed"]["into"] == "weretiger"
+
+
+def test_a_basilisk_bites_and_gazes_in_one_turn_but_not_at_stone():
+    s, m, text = _caster("basilisk", [1, 15, 3, 3, 3, 3], rng="close")  # the gaze's CON save: 1, then a Bite
+    assert "Petrifying Gaze" in text and "Bite" in text and "restrained" in s.character.conditions
+    s.character.conditions = ["petrified"]
+    m.specials[0]["ready"] = True
+    assert "Petrifying Gaze" not in texts(combat._bonus_action(s, Dice(Scripted([1])), m))
+
+
+def test_a_mummys_glare_keeps_you_frightened_turn_after_turn():
+    s, m, _ = _caster("mummy", [1, 1, 1], rng="close")
+    ch = s.character
+    assert "frightened" in ch.conditions
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+    assert "Dreadful Glare" in text and "frightened" in ch.conditions
+
+
+def test_a_bearded_devils_beard_that_drops_you_still_stops_healing():
+    s, m, _ = _caster("bearded devil", [1] * 4, rng="close")
+    ch = s.character
+    ch.hp = 2
+    combat._monster_attack(s, Dice(Scripted([15, 5])), m, m.attacks[0])
+    assert ch.hp == 0 and "can't regain HP" in texts(actions.heal_player(s, 10))
+
+
+def test_a_mummys_rot_keeps_a_stable_hero_from_coming_round():
+    s, _, _ = _caster("mummy", [15, 3, 3, 3, 3, 1, 1, 1], rng="close")
+    ch = s.character
+    combat.end_combat(s, "fled", award_xp=False)
+    ch.hp, ch.death.stable = 0, True
+    assert "can't come round" in " ".join(e.gm for e in actions.come_round(s, Dice()))
+    assert ch.hp == 0

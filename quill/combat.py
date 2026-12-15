@@ -797,7 +797,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
                 and not (move.get("sight") and "blinded" in ch.conditions)
                 and not (move.get("shrug") and (f"{move['name']} shrugged" in m.used or "invisible" in ch.conditions))
-                and move.get("condition") not in ch.conditions  # (a doppelganger's Unsettling Visage)
+                and (move.get("condition") not in ch.conditions or _renews(ch, m, move))  # (a doppelganger's
+                # Unsettling Visage: not on someone already frightened; a mummy's glare renews its own fear)
                 and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)):
             if move.get("corrode"):  # (a rust monster's antennae, twice)
                 for _ in range(move.get("times", 1)):
@@ -948,6 +949,7 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
                           f"{m.name} uses {sp['name']} (bonus action)")] + _use_swap(state, dice, m, sp)
         elif (_reaches(state, m, sp, m.range == "close") and sp.get("condition") not in ch.conditions
               and not _lulled(state, m)  # (its Nightmare's damage would break its own Hypnotic Pattern)
+              and (sp.get("worse") or {}).get("condition") not in ch.conditions  # (a basilisk: not on stone)
               and not (sp.get("grapple") and (ch.grappled_by or "invisible" in ch.conditions))):  # (a bugbear's
             # Quick Grapple: not on someone already held, or that it can't see)
             sp["ready"] = not sp.get("recharge")
@@ -1356,6 +1358,18 @@ def _reflexive_antennae(state: GameState, dice: Dice, t: Combatant) -> list[Even
         return []
     t.reaction_used = True
     return _antennae(state, dice, t, next((s for s in t.specials if s.get("corrode")), sp))
+
+
+def _renews(ch, m: Combatant, move: dict) -> bool:
+    """A mummy's Dreadful Glare again on the hero its last glare frightened: the old fear goes (quietly), and a
+    new failed save starts it over."""
+    cond = move.get("condition")
+    t = ch.condition_timers.get(cond) or {}
+    if not move.get("shrug") or t.get("by") != m.id or t.get("its_turn_end") is None:
+        return False
+    ch.conditions.remove(cond)
+    ch.condition_timers.pop(cond, None)
+    return True
 
 
 def _acid_body(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
@@ -2355,6 +2369,12 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                     "name", m.name).lower()
             events += (
                 actions._cursed_falls(state) if ch.hp <= 0 else [])
+    sick = on_hit.get("condition")
+    if (on_hit.get("no_heal") and ch.hp <= 0 and not ch.death.dead and sick
+            and sick not in ch.conditions):  # (a bearded devil's poison: no healing even for the one it drops)
+        events += actions.set_condition(state, sick, True, hold=False)
+        if sick in ch.conditions:
+            ch.condition_timers[sick] = {"its_turn": True, "by": m.id, "no_heal": True}
     if ch.hp <= 0:
         return events
     if on_hit.get("wound") and "wounded" not in ch.conditions:  # (a bearded devil's glaive)
