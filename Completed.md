@@ -3,6 +3,19 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 6: the last 6 at CR 2 (214 in all): an animated rug of smothering, a
+  gelatinous cube, a gibbering mouther, a mimic, an ochre jelly and a will-o'-wisp.
+  - A rug of smothering wraps round you: you can't see or breathe, it crushes you at the start of each of your
+    turns, and while it holds you, hitting it hurts you too (it takes half, and so do you).
+  - A gelatinous cube engulfs you: a Dexterity save for half the acid, or you're inside it, held and not
+    breathing, burned each of its turns. /escape is a Strength (Athletics) check; nothing else can reach you.
+  - A gibbering mouther's babble can cost you your turn, or make you swing at whoever's beside you. Its spittle
+    blinds you from afar, and if its bite drops you, you die.
+  - A mimic's pseudopod sticks to you (escape checks have Disadvantage), and then it bites harder.
+  - An ochre jelly splits in two when it's cut, zapped or Bloodied; the new jelly gives no XP.
+  - A will-o'-wisp vanishes before each attack, and feeds on a dying hero beside it: a save, or you die.
+  - Live: DeepSeek V4 Flash's mouther babbled Wren out of two turns while the cube engulfed them; a rug
+    smothered them and a wisp struck from invisibility.
 - ✅ More monsters, stage 13, part 5: 8 at CR 2 (208 in all): an azer sentinel, a bandit captain, a berserker,
   a centaur trooper, an ettercap, a ghast, a giant boar and a wererat.
   - An azer's Fire Aura scorches you (1d10 fire) at the end of its turn if you're beside it.

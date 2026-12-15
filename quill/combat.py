@@ -753,6 +753,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             atk["ready"] = False  # (used: it has to recharge)
         if not atk and i:  # (it threw its one rock: nothing else reaches from there)
             break
+        if not atk and _holding(state, m) and victim is None:  # (a rug of smothering keeps you wrapped up)
+            events.append(Event("combat", f"[dim]{m.name} keeps you wrapped up tight.[/dim]",
+                                f"{m.name} keeps holding the PC"))
+            break
         if not atk:
             why = " (slowed)" if "slowed" in m.flags else ""
             events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
@@ -903,6 +907,10 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             if hurt:
                 return _monster_heal(state, dice, m, sp, hurt[0])
             continue
+        if sp.get("consume"):  # (a will-o'-wisp feeds on a hero dying beside it)
+            if ch.hp <= 0 and not ch.death.dead and m.range == "close" and "invisible" not in ch.conditions:
+                return _consume_life(state, dice, m, sp)
+            continue
         if sp.get("teleport"):
             if m.range == "close" and not _holding(state, m):
                 return _misty_step(state, m, sp)
@@ -1015,8 +1023,11 @@ def _hold_breath(state: GameState) -> list[Event]:
     a level of exhaustion each turn, until they can breathe again."""
     enc, ch = state.encounter, state.character
     inside = (ch.grappled_by or {}).get("drowns")  # (Whelm drowns you on land too)
-    covered = enc and any(isinstance((e.flags.get("attached") or [0, 0])[1], dict)
-                          and e.flags["attached"][1].get("covering") for e in enc.active_enemies())
+    covered = enc and (any(isinstance((e.flags.get("attached") or [0, 0])[1], dict)
+                           and e.flags["attached"][1].get("covering") for e in enc.active_enemies())
+                       or (ch.grappled_by or {}).get("smother") or _engulfed(state))  # (a rug, a cube)
+    if enc and not (enc.underwater or inside or covered) and not ch.death.dead:
+        return _breathe_again(state)  # (let go: they can breathe again)
     if not enc or not (enc.underwater or inside or covered) or ch.hp <= 0 or ch.death.dead:
         return []
     if hero_breathes_water(ch):  # (Alter Self: breathing again ends the exhaustion from drowning)
@@ -1098,13 +1109,19 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
     for c, t in list(ch.condition_timers.items()):
         if t.get("aura"):
             events += actions.set_condition(state, c, False)
+    events += _smothering(state, dice)
     if ch.hp <= 0:
         return events
     for m in enc.active_enemies() if enc else []:
         for sp in m.specials:
-            if not sp.get("aura") or _spent(m, sp) or ("beast" if ch.form else "humanoid") not in sp["types"]:
+            if (not sp.get("aura") or _spent(m, sp)
+                    or ("beast" if ch.form else "humanoid") not in sp.get("types", ["beast", "humanoid"])):
                 continue
             if sp.get("near") and m.range != "close":  # (a ghast's Stench: within 5 feet)
+                continue
+            if sp.get("gibber"):  # (a gibbering mouther babbles, unless it can't act)
+                if not rules.cannot_act(m.conditions) and "babbling" not in ch.conditions and state.encounter:
+                    events += _gibber(state, dice, m, sp)
                 continue
             if (sp.get("sight") and "blinded" in ch.conditions) or sp["condition"] in ch.conditions:
                 continue  # (a hag's face has to be seen; a poison that lasts longer isn't cut short)
@@ -1354,7 +1371,8 @@ def _seen(m: Combatant) -> None:
     """It attacked or cast a spell: an Invisibility it cast on itself ends."""
     if "invisible" in m.conditions:
         _clear_condition(m, "invisible")
-    if m.concentrating.lower() == "invisibility":
+    if m.concentrating.lower() == "invisibility" or any(s["name"] == m.concentrating and s.get("invisible")
+                                                         for s in m.specials):  # (a will-o'-wisp's Vanish)
         m.concentrating = ""
 
 
@@ -1543,6 +1561,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
 def _swallow(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     """It swallows the hero it's holding: blinded and restrained inside it, out of everyone else's reach."""
     ch, enc = state.character, state.encounter
+    if sp["swallow"].get("engulf"):
+        return _engulf(state, dice, m, sp)
     actions.release_grapple(state)
     enc.swallowed_by, m.range = m.id, "close"
     events = [Event("combat", f"[#f7768e]{m.name} swallows you whole![/] [dim]Inside, you're blinded and restrained, "
@@ -1562,14 +1582,147 @@ def _digest(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     ch = state.character
     gulp = next(s["swallow"] for s in m.specials if s.get("swallow"))
     r = dice.roll(gulp["acid"])
-    events = [Event("roll", f"   🧪 {m.name}'s stomach acid · {r.detail()} acid", f"Acid inside {m.name}: {r.total}")]
+    what = "acid" if gulp.get("engulf") else "stomach acid"
+    events = [Event("roll", f"   🧪 {m.name}'s {what} · {r.detail()} acid", f"Acid inside {m.name}: {r.total}")]
     events += actions.damage_player(state, dice, [(r.total, "acid")])
     if gulp.get("disgorge") and ch.hp > 0 and not ch.death.dead:
         events += free_swallowed(state, f"{m.name} spits you out.")
     return events
 
 
-def free_swallowed(state: GameState, how: str) -> list[Event]:
+def _engulf(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """A gelatinous cube rolls over the hero: a DEX save for half the acid, or they're inside it (restrained, not
+    breathing, burned at the start of each of its turns) until they haul themselves out or it dies."""
+    ch, enc = state.character, state.encounter
+    rolled = dice.roll(sp["damage"])
+    events = [Event("combat", f"[#f7768e]{m.name} surges over you, trying to engulf you![/]",
+                    f"{m.name} uses {sp['name']}"),
+              Event("roll", f"   💥 {sp['name']}: {rolled.detail()} {sp['type']}", f"{sp['name']}: {rolled.total}")]
+    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], why=f"against {m.name}'s {sp['name']}",
+                                  stakes=f"If it fails, {rolled.total} {sp['type']} damage and you're inside it; "
+                                         "half the damage if you succeed.")
+    events += ev
+    evasion = ch.cls in ("rogue", "monk") and ch.level >= 7 and not rules.cannot_act(ch.conditions)
+    amount = (0 if evasion else rolled.total // 2) if ok else (rolled.total // 2 if evasion else rolled.total)
+    why = " (half, for the save)" if amount and amount < rolled.total else ""
+    events.append(Event("combat", f"   You take {amount} {sp['type']} damage{why}." if amount else
+                        "   You take no damage.", f"PC takes {amount} {sp['type']} damage from {sp['name']}"))
+    if amount:
+        events += actions.damage_player(state, dice, [(amount, sp["type"])])
+    if ok:
+        return events + [Event("combat", "   You throw yourself clear.", "PC avoids being engulfed")]
+    if ch.death.dead:
+        return events
+    events += actions.release_grapple(state)
+    enc.swallowed_by, m.range = m.id, "close"
+    if "restrained" not in ch.conditions:
+        ch.conditions.append("restrained")
+    if not enc.underwater:
+        enc.breath = max(5, 10 * (1 + ch.mod("CON")))  # (a breath to hold)
+    dc = sp["swallow"]["engulf"]
+    return events + [Event("combat", f"[#f7768e]You're inside {m.name}![/] [dim]Restrained, you can't breathe, and "
+                                     f"its acid burns you at the start of each of its turns. Get out with /escape (an "
+                                     f"action, a DC {dc} Strength (Athletics) check), or attack it from inside: "
+                                     "nothing else can reach you in there.[/dim]",
+                           f"{m.name} engulfs the PC: restrained, suffocating, {sp['swallow']['acid']} acid at the "
+                           f"start of each of its turns; escape is an action, DC {dc} Strength (Athletics). They "
+                           "can't cast spells with spoken words in there")]
+
+
+def _engulfed(state: GameState) -> Combatant | None:
+    """The gelatinous cube the hero is inside, if they are."""
+    enc = state.encounter
+    m = enc.get(enc.swallowed_by) if enc and enc.swallowed_by else None
+    return m if m and any((s.get("swallow") or {}).get("engulf") for s in m.specials) else None
+
+
+def _smothering(state: GameState, dice: Dice) -> list[Event]:
+    """The start of the hero's turn wrapped in a rug of smothering: it crushes them."""
+    ch, enc = state.character, state.encounter
+    grip = ch.grappled_by or {}
+    m = enc.get(grip.get("id", "")) if enc and grip.get("smother") else None
+    if not m or not m.active or ch.hp <= 0 or ch.death.dead:
+        return []
+    r = dice.roll(grip["smother"])
+    return [Event("roll", f"🎲 {m.name} squeezes the breath out of you · {r.detail()} bludgeoning",
+                  f"{m.name} smothers the PC: {r.total}")] + actions.damage_player(state, dice, r.total,
+                                                                                   "bludgeoning")
+
+
+def _gibber(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """A gibbering mouther's babble at the start of the hero's turn: a WIS save, or a d8 decides the turn: 1-4
+    nothing, 5-6 nothing but stumbling about, 7-8 a swing at whoever's in reach."""
+    ch, enc = state.character, state.encounter
+    events = [info(f"[#f7768e]{m.name}'s {sp['name']}:[/] {sp['desc']}", f"{m.name}'s {sp['name']}")]
+    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], why=f"against {m.name}'s {sp['name']}",
+                                  stakes="If it fails, a d8 decides what you do this turn, and it's mostly nothing.")
+    events += ev
+    if ok:
+        return events
+    r = dice.roll("1d8")
+    near = [e for e in enc.active_enemies() if e.range == "close"]
+    if r.total >= 7 and near:
+        t = near[dice.roll(f"1d{len(near)}").total - 1] if len(near) > 1 else near[0]
+        events.append(Event("combat", f"   🎲 {r.detail()}: you lash out wildly at {t.name}.",
+                            f"Gibbering: the PC attacks a random creature in reach, {t.name}, and loses the rest of "
+                            "the turn"))
+        events += player_attack(state, dice, t.id, _default_weapon(ch, melee_only=True))
+    elif r.total >= 5:
+        events.append(Event("combat", f"   🎲 {r.detail()}: you stumble about aimlessly, getting nowhere.",
+                            "Gibbering: the PC wanders aimlessly and loses the turn"))
+    else:
+        what = "nothing in reach to swing at, you" if r.total >= 7 else "you"
+        events.append(Event("combat", f"   🎲 {r.detail()}: {what} just stand there, babbling back at it.",
+                            "Gibbering: the PC does nothing this turn"))
+    if state.encounter and ch.hp > 0:
+        events += actions.set_condition(state, "babbling", True, rounds=1, hold=False)
+    return events
+
+
+def _consume_life(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """A will-o'-wisp feeds on the dying hero beside it: a CON save, or they die and it heals."""
+    ch = state.character
+    _seen(m)  # (it ends its Vanish)
+    events = [Event("combat", f"[#f7768e]{m.name} drifts down to feed on your fading life![/] [dim](its bonus "
+                              "action)[/dim]", f"{m.name} uses {sp['name']} on the dying PC")]
+    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], why=f"against {m.name}'s {sp['name']}",
+                                  stakes="If it fails, you die.")
+    events += ev
+    if ok:
+        return events + [Event("combat", "   You cling on to life.", "PC resists Consume Life")]
+    ch.death.dead = True
+    r = dice.roll(sp["consume"])
+    before = m.hp
+    m.hp = min(m.hp_max, m.hp + r.total)
+    return events + [Event("combat", f"[b #f7768e]💀 {m.name} drinks the last of your life. You have died.[/]",
+                           f"PC died: {m.name}'s {sp['name']}"),
+                     Event("roll", f"   💚 {m.name} regains {r.detail()} HP ({m.hp - before})",
+                           f"{m.name} regains {m.hp - before} HP")]
+
+
+def _split(state: GameState, m: Combatant) -> list[Event]:
+    """An ochre jelly's Split: two jellies a size smaller, sharing its HP. The new one gives no XP."""
+    enc = state.encounter
+    m.reaction_used = True
+    half = m.hp // 2
+    m.size = SIZES[SIZES.index(m.size) - 1]
+    m.hp = m.hp_max = half
+    n = sum(1 for c in enc.combatants if c.kind == m.kind) + 1
+    twin = Combatant(**{**vars(m), "id": f"{m.kind.replace(' ', '-')}-{n}", "xp": 0, "person": "",
+                        "name": f"{M.MONSTERS[m.kind]['name']} {n}", "conditions": list(m.conditions),
+                        "flags": {k: list(v) for k, v in m.flags.items()}, "used": list(m.used),
+                        "specials": [dict(s) for s in m.specials], "attacks": [dict(a) for a in m.attacks],
+                        "timers": dict(m.timers), "save_ends": dict(m.save_ends)})
+    i = enc.combatants.index(m)
+    enc.combatants.insert(i + 1, twin)
+    if enc.turn > i:
+        enc.turn += 1
+    return [Event("combat", f"[#e0af68]{m.name} splits in two![/] [dim]({twin.name} wobbles away from it: two "
+                            f"{m.size} jellies now, {half} HP each.)[/dim]",
+                  f"{m.name} splits: {m.name} and {twin.name}, {m.size}, {half} HP each (the new one gives no XP)")]
+
+
+def free_swallowed(state: GameState, how: str, prone: bool = True) -> list[Event]:
     """Out of the monster that swallowed the hero (spat out, or it died): prone, no longer blinded or held."""
     ch, enc = state.character, state.encounter
     if not enc or not enc.swallowed_by:
@@ -1578,6 +1731,8 @@ def free_swallowed(state: GameState, how: str) -> list[Event]:
     for c in ("blinded", "restrained"):
         if c in ch.conditions and c not in ch.condition_timers:
             ch.conditions.remove(c)
+    if not prone:  # (out of a gelatinous cube: on their feet beside it)
+        return [Event("combat", f"[#9ece6a]{how}[/]", "PC is out of the monster that engulfed them")]
     if "prone" not in ch.conditions:
         ch.conditions.append("prone")
     return [Event("combat", f"[#9ece6a]{how}[/] [dim]You're out, on the ground (prone).[/dim]",
@@ -1897,7 +2052,8 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
         adv = 0
     usable = [a for a in usable if (not a.get("instead") or a["name"] == want)  # (a ghoul's Claw: only by choice)
               and (not a.get("one") or a["name"] == want)  # (a wererat's Bite: once, first)
-              and not (a.get("not_vs_grappled") and _holding(state, m))]  # (a crocodile's Tail: not the one it holds)
+              and not (a.get("not_vs_grappled") and _holding(state, m))  # (a crocodile's Tail: not the one it holds)
+              and not (a.get("on_hit", {}).get("smother") and _holding(state, m))]  # (a rug: one at a time)
     if not usable:
         return None, 0
     named = next((a for a in usable if a["name"] == want), None)
@@ -1989,7 +2145,12 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     charge = atk.get("charge") if charged and atk.get("charge") is not None else None
     if charge and charge.get("max_size") and SIZES.index(ch.size) > SIZES.index(charge["max_size"]):
         charge = None  # (a boar's charge: "If the target is a Medium or smaller creature")
-    base = ((charge or {}).get("damage") or (atk.get("bloodied_damage") if ch.bloodied else None)
+    grab = atk.get("on_hit", {})
+    if (grab.get("smother") and not ch.grappled_by and ch.hp > 0
+            and SIZES.index(ch.size) <= SIZES.index(grab["max_size"])):  # (a rug wraps round you instead of hitting)
+        return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
+    base = ((charge or {}).get("damage") or (atk.get("grappled_damage") if _holding(state, m) else None)
+            or (atk.get("bloodied_damage") if ch.bloodied else None)
             or (atk.get("weak_damage") if m.bloodied else None) or atk["damage"])  # (a Bloodied swarm bites less)
     parts = [(base, atk["type"])] + [tuple(x) for x in atk.get("extra", [])]  # (a goat's run-up; a blood hawk)
     if atk.get("adv_extra") and r.advantage == 1:
@@ -2018,6 +2179,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
     events += actions.damage_player(state, dice, dealt, crit=crit)
+    if atk.get("on_hit", {}).get("absorbs") and ch.hp <= 0 and before > 0 and not ch.death.dead:
+        ch.death.dead = True  # (a gibbering mouther's Bite: dropped by it, you die)
+        events.append(Event("combat", f"[b #f7768e]💀 {m.name}'s mouths drag you down. You have died, and your body "
+                                      "is absorbed into it, leaving only your gear behind.[/]",
+                            f"PC died: {m.name}'s {atk['name']} dropped them to 0 HP and absorbed them"))
     if atk.get("on_hit", {}).get("drain"):  # (a specter's Life Drain: max HP down by all the damage taken,
         taken = sum(a // 2 if kind in ch.resist else a for a, kind in dealt)  # even past 0 HP)
         events += actions.drain_max_hp(state, taken, f"{m.name}'s {atk['name']}")
@@ -2175,6 +2341,20 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             ch.grappled_by["also"] = also
             events += actions.set_condition(state, also, True, hold=False)
             events[-1].text += f" [dim](For as long as {m.name} holds you.)[/dim]"
+        for more in on_hit.get("more", []):  # (a rug: blinded too)
+            ch.grappled_by.setdefault("more", []).append(more)
+            events += actions.set_condition(state, more, True, hold=False)
+        if on_hit.get("smother"):
+            ch.grappled_by["smother"] = on_hit["smother"]
+            events.append(info(f"   [#f7768e]{m.name} wraps itself round you![/] [dim](You can't see or breathe, and "
+                               f"it crushes you at the start of each of your turns. Hitting it hurts you too: it "
+                               f"takes half, and so do you.)[/dim]", f"{m.name} smothers the PC: blinded, restrained, "
+                               "suffocating, and its damage shared with them"))
+            if not state.encounter.underwater:
+                state.encounter.breath = max(5, 10 * (1 + ch.mod("CON")))  # (a breath to hold)
+        if on_hit.get("sticky"):  # (a mimic's glue)
+            ch.grappled_by["sticky"] = True
+            events[-1].text += " [dim](It's sticky: your escape checks have Disadvantage.)[/dim]"
     if on_hit.get("push") and m.range == "close" and not (ch.grappled_by and ch.grappled_by.get("id") == m.id):
         m.range = "far"
         events.append(Event("combat", f"   The blow sends you staggering back, out of {m.name}'s reach.",
@@ -2650,6 +2830,11 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         del m.flags["turned"]
         for c in ("frightened", "incapacitated"):
             _clear_condition(m, c)
+    shared = 0
+    if "damage transfer" in m.traits and total and _holding(state, m):  # (a rug of smothering: half, and the
+        total = shared = total // 2  # one it wraps takes the same)
+        notes.append("halved: it's wrapped round you")
+    was_bloodied = m.bloodied
     soak = min(m.temp_hp, total)
     if soak:  # (temporary HP go first)
         m.temp_hp -= soak
@@ -2658,6 +2843,14 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     kinds = "/".join(k for k in parts if parts[k]) or "no"
     note = f" ({'; '.join(notes)})" if notes else ""
     events = [Event("roll", f"   💥 [b]{total}[/b] {kinds} damage to {m.name}{note}", f"{m.name} takes {total} {kinds}{note}")]
+    if shared:
+        events.append(Event("combat", f"   You take as much, wrapped up in {m.name}.",
+                            f"PC takes {shared} too ({m.name}'s damage transfer)"))
+        events += actions.damage_player(state, dice, shared, next((k for k in parts if parts[k]), "bludgeoning"))
+    if ("split" in m.traits and m.hp >= 10 and m.size in ("large", "medium") and not m.reaction_used and enc
+            and not rules.cannot_act(m.conditions)
+            and ((m.bloodied and not was_bloodied) or "lightning" in parts or "slashing" in parts)):
+        events += _split(state, m)  # (an ochre jelly)
     if m.hp == 0 and total and "undead fortitude" in m.traits and "radiant" not in parts and not crit:
         ev, ok = _monster_save(dice, m, "CON", 5 + total)
         events.append(ev)
@@ -4192,6 +4385,14 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
             ch.conditions.append("prone")
         return [Event("combat", "You throw yourself down and roll, smothering the flames. [dim](Prone: standing "
                                 "takes half your movement.)[/dim]", "PC puts out the fire (now prone)")] + events
+    cube = _engulfed(state)
+    if cube and not held:  # (hauling yourself out of a gelatinous cube: an action, Strength (Athletics))
+        err = _spend(state, "action")
+        if err:
+            return [error(err)]
+        dc = next(s["swallow"]["engulf"] for s in cube.specials if (s.get("swallow") or {}).get("engulf"))
+        events, ok = actions.ability_check(state, dice, "athletics", dc, 0)
+        return events + (free_swallowed(state, f"You haul yourself out of {cube.name}.", prone=False) if ok else [])
     if not held and leech:  # (pulling a stirge off: an action, no roll; a darkmantle: a Strength check)
         err = _spend(state, "action")
         if err:
@@ -4235,6 +4436,8 @@ def escape(state: GameState, dice: Dice) -> list[Event]:
         return [error(err)]
     skill = "athletics" if ch.skill_bonus("athletics") >= ch.skill_bonus("acrobatics") else "acrobatics"
     adv = 1 if ch.species_data.get("escape_adv") else 0  # Powerful Build
+    if held.get("sticky"):  # (a mimic's glue)
+        adv = rules.combine(adv, -1)
     if held.get("athletics"):  # (Entangle's vines: Strength, and they restrain, they don't grapple)
         skill, adv = "athletics", 0
     events, ok = actions.ability_check(state, dice, skill, held["dc"], adv)
@@ -4255,7 +4458,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error("It's not your turn.")]
     if ch.hp <= 0 or rules.cannot_act(ch.conditions):
         return [error("You can't move right now.")]
-    if "commanded" in ch.conditions:
+    if "commanded" in ch.conditions or "babbling" in ch.conditions:
         return [error(actions.cant_act(state))]
     if enc.still:
         return [error("Steady Aim set your speed to 0 for the rest of this turn.")]

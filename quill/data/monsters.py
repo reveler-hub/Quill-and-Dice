@@ -157,6 +157,21 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      out if the hero drops to 0; a save made, and that wererat's curse can't take them this fight). Left to the
      GM: an azer's light, an ettercap's Reel and Web Walker, climbing, a wererat's Shape-Shift (its Bite is
      always there), Medium-or-Small sizes.
+     Also CR 2: the "damage transfer" trait (a rug of smothering: while it holds the hero, it takes half the damage
+     and they take the same); on_hit "more" (more conditions that last while it holds you) and "smother" (that
+     damage at the start of each of the hero's turns while held, and they can't breathe); "engulf" on a
+     "swallow" (a gelatinous cube: a save for half, or inside it, restrained and not breathing; /escape is a
+     Strength (Athletics) check against that DC, an action); "gibber" on an "aura" (a gibbering mouther: a save
+     each turn, and a failure rolls a d8: the turn is lost, or the hero lashes out at whoever's beside them);
+     on_hit "absorbs" (dropped to 0 HP by it, the hero dies); "grappled_damage" (a mimic's Bite: more damage on
+     the one it holds); on_hit "sticky" (escape checks have Disadvantage); the "split" trait (an ochre jelly:
+     Bloodied, or hit by lightning or slashing, while Large or Medium with 10+ HP, it splits in two, a size
+     smaller, sharing its HP; the new one gives no XP); a bonus action "consume" (a will-o'-wisp: on a hero
+     beside it at 0 HP, a CON save or they die, and it regains that many HP). Left to the GM: a cube's
+     transparency, pulling someone out of a cube, an engulfed hero's spells with spoken words, a mouther's
+     difficult ground and its random wander (the hero stays where they are), a mimic's object form, a jelly's
+     squeezing and climbing, a wisp's light and moving through things. Only the hero can be absorbed or
+     consumed.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1637,6 +1652,60 @@ MONSTERS: dict[str, dict] = {
                     {**_atk("Bite", 5, "2d4+3", "piercing", on_hit={"curse": "lycanthropy", "save": "CON", "dc": 11}),
                      "one": True}],
     },
+    "animated rug of smothering": {
+        "name": "Animated Rug of Smothering", "size": "large", "type": "construct", "ac": 12, "hp": 27, "cr": "2",
+        "speed": 10, "abilities": _ab(17, 14, 10, 1, 3, 1), "immune": ["poison", "psychic"],
+        "condition_immune": ["charmed", "deafened", "exhaustion", "frightened", "paralyzed", "petrified",
+                             "poisoned"], "traits": ["damage transfer"],
+        "attacks": [_atk("Smother", 5, "2d6+3", "bludgeoning",
+                         on_hit={"grapple": 13, "max_size": "medium", "holds": "restrained", "more": ["blinded"],
+                                 "smother": "2d6+3"})],
+    },
+    "gelatinous cube": {
+        "name": "Gelatinous Cube", "size": "large", "type": "ooze", "ac": 6, "hp": 63, "cr": "2", "speed": 15,
+        "abilities": _ab(14, 3, 20, 1, 6, 1), "immune": ["acid"],
+        "condition_immune": ["blinded", "charmed", "deafened", "exhaustion", "frightened", "prone"],
+        "attacks": [_atk("Pseudopod", 4, "3d6+2", "acid")],
+        "specials": [{"name": "Engulf", "instead": True, "max_size": "large", "save": "DEX", "dc": 12,
+                      "reach": 5, "damage": "3d6", "type": "acid", "swallow": {"acid": "3d6", "engulf": 12}}],
+    },
+    "gibbering mouther": {
+        "name": "Gibbering Mouther", "type": "aberration", "ac": 9, "hp": 52, "cr": "2", "speed": 20, "swim": 20,
+        "abilities": _ab(10, 8, 16, 3, 10, 6), "condition_immune": ["prone"],
+        "attacks": [_atk("Bite", 2, "2d6", "piercing", on_hit={"condition": "prone", "max_size": "medium",
+                                                                "absorbs": True})],
+        "specials": [{"name": "Gibbering", "aura": True, "gibber": True, "near": True, "save": "WIS", "dc": 10,
+                      "desc": "its mouths babble madness at you, and your mind slips."},
+                     {"name": "Blinding Spittle", "instead": True, "recharge": 5, "save": "DEX", "dc": 10,
+                      "reach": 30, "area": "10-foot-radius sphere", "damage": "2d6", "type": "radiant",
+                      "condition": "blinded", "its_turn": "end"}],
+    },
+    "mimic": {
+        "name": "Mimic", "type": "monstrosity", "ac": 12, "hp": 58, "cr": "2", "speed": 20,
+        "abilities": _ab(17, 12, 15, 5, 13, 8), "immune": ["acid"], "condition_immune": ["prone"],
+        "attacks": [_atk("Bite", 5, "1d8+3", "piercing", extra=[["1d8", "acid"]], adv_vs_grappled=True,
+                         grappled_damage="2d8+3"),
+                    _atk("Pseudopod", 5, "1d8+3", "bludgeoning", extra=[["1d8", "acid"]],
+                         on_hit={"grapple": 13, "max_size": "large", "sticky": True})],
+    },
+    "ochre jelly": {
+        "name": "Ochre Jelly", "size": "large", "type": "ooze", "ac": 8, "hp": 52, "cr": "2", "speed": 20,
+        "abilities": _ab(15, 6, 14, 2, 6, 1), "resist": ["acid"], "immune": ["lightning", "slashing"],
+        "condition_immune": ["charmed", "deafened", "exhaustion", "frightened", "grappled", "prone", "restrained"],
+        "traits": ["split"],
+        "attacks": [_atk("Pseudopod", 4, "3d6+2", "acid")],
+    },
+    "will-o'-wisp": {
+        "name": "Will-o'-Wisp", "size": "tiny", "type": "undead", "ac": 19, "hp": 27, "cr": "2", "speed": 5,
+        "fly": 50, "hover": True, "abilities": _ab(1, 28, 10, 13, 14, 11),
+        "resist": ["acid", "bludgeoning", "cold", "fire", "necrotic", "piercing", "slashing"],
+        "immune": ["lightning", "poison"],
+        "condition_immune": ["exhaustion", "grappled", "paralyzed", "petrified", "poisoned", "prone", "restrained",
+                             "unconscious"],
+        "attacks": [_atk("Shock", 4, "2d8+2", "lightning")],
+        "specials": [{"name": "Consume Life", "bonus": True, "consume": "3d6", "save": "CON", "dc": 10},
+                     {"name": "Vanish", "bonus": True, "invisible": True, "concentration": True}],
+    },
 }
 
 # Older names (and the 2014 versions) still work when the GM asks for them.
@@ -1646,7 +1715,9 @@ ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "b
            "t-rex": "tyrannosaurus rex", "acolyte": "priest acolyte",
            "rat swarm": "swarm of rats", "bat swarm": "swarm of bats", "raven swarm": "swarm of ravens",
            "insect swarm": "swarm of insects", "piranha swarm": "swarm of piranhas",
-           "snake swarm": "swarm of venomous snakes", "crawling claws": "swarm of crawling claws"}
+           "snake swarm": "swarm of venomous snakes", "crawling claws": "swarm of crawling claws",
+           "rug of smothering": "animated rug of smothering", "will-o-wisp": "will-o'-wisp",
+           "will o wisp": "will-o'-wisp", "will-o’-wisp": "will-o'-wisp", "will o' wisp": "will-o'-wisp"}
 
 
 def find(kind: str) -> str | None:

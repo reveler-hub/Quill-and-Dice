@@ -28,10 +28,10 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "push", "pull", "max_size", "off_balance", "marked", "worse",
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
                                                  "by5", "burning", "disease", "corrode", "sap_str", "drain",
-                                                 "curse"}, key
+                                                 "curse", "more", "smother", "sticky", "absorbs"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
-            for k in ("bloodied_damage", "weak_damage"):
+            for k in ("bloodied_damage", "weak_damage", "grappled_damage"):
                 if a.get(k):
                     parse(a[k])
             if (a.get("charge") or {}).get("extra"):
@@ -40,7 +40,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
                                             "freeze", "swarm", "bloodied fury", "bloodied frenzy",
                                             "blurred form", "regrows", "corrosive form",
-                                            "fire aura"}, key
+                                            "fire aura", "damage transfer", "split"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -56,7 +56,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                      bool(sp.get("reaction")), bool(sp.get("aura"))]
             assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, as well,
             #                                       a bonus action, or a reaction)
-            assert not sp.get("concentration") or sp.get("spell"), key
+            assert not sp.get("concentration") or sp.get("spell") or sp.get("invisible"), key
             assert not sp.get("sting") or (sp.get("repeat") and sp.get("concentration")), key
             assert not sp.get("worse") or set(sp["worse"]) <= {"condition", "rounds", "minutes", "repeat", "wakes"}
             assert not sp.get("replaces") or sp["replaces"] < m["multiattack"], key
@@ -1866,3 +1866,117 @@ def test_a_centaur_cant_trample_a_large_hero():
     s.character.effects.append("wild shape")
     assert s.character.size == "large"
     assert "charges straight over you" not in texts(combat._bonus_action(s, Dice(Scripted([1] * 9)), m))
+
+
+def test_a_rug_of_smothering_wraps_you_up_crushes_you_each_turn_and_shares_your_blows():
+    s, m, text = _caster("animated rug of smothering", [15], rng="close")
+    ch = s.character
+    assert "wraps itself round you" in text and ch.hp == 300
+    assert {"grappled", "restrained", "blinded"} <= set(ch.conditions) and s.encounter.breath > 0
+    assert "keeps you wrapped up" in texts(combat.monster_turn(s, Dice(Scripted([15])), m))
+    combat._auras(s, Dice(Scripted([4, 4])))
+    assert ch.hp == 300 - 11
+    combat.damage_monster(s, Dice(), m, 10, "slashing")
+    assert m.hp == 27 - 5 and ch.hp == 300 - 16
+    actions.release_grapple(s)
+    assert not {"grappled", "restrained", "blinded"} & set(ch.conditions)
+
+
+def test_a_gelatinous_cube_engulfs_you_and_you_haul_yourself_out():
+    s, m, text = _caster("gelatinous cube", [3, 3, 3, 1], rng="close")  # 3d6 = 9, the DEX save fails
+    ch = s.character
+    assert "inside Gelatinous Cube" in text and ch.hp == 291 and s.encounter.swallowed_by == m.id
+    assert "restrained" in ch.conditions and "blinded" not in ch.conditions
+    combat.monster_turn(s, Dice(Scripted([2, 2, 2])), m)
+    assert ch.hp == 285
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    text = texts(combat.escape(s, Dice(Scripted([20]))))
+    assert "haul yourself out" in text and not s.encounter.swallowed_by
+    assert "restrained" not in ch.conditions and "prone" not in ch.conditions
+
+
+def test_a_gelatinous_cube_does_half_on_a_save_and_no_engulfing():
+    s, _, _ = _caster("gelatinous cube", [3, 3, 4, 20], rng="close")
+    assert s.character.hp == 295 and not s.encounter.swallowed_by
+
+
+def test_a_gibbering_mouther_can_cost_you_your_turn():
+    s, m, _ = _caster("gibbering mouther", [1, 1], rng="close")
+    ch = s.character
+    combat._auras(s, Dice(Scripted([1, 2])))  # the WIS save fails, the d8: 2
+    assert "babbling" in ch.conditions and "turn is lost" in actions.cant_act(s)
+    actions.end_of_turn_conditions(s, Dice())
+    assert "babbling" not in ch.conditions
+    m.range = "far"
+    assert "Gibbering" not in texts(combat._auras(s, Dice(Scripted([1, 2]))))
+
+
+def test_a_gibbering_mouthers_babble_can_make_you_swing_at_it():
+    s, _, _ = _caster("gibbering mouther", [1, 1], rng="close")
+    combat._begin_player_turn(s)
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    text = texts(combat._auras(s, Dice(Scripted([1, 8, 1, 1]))))  # the save fails, the d8: 8, then a miss
+    assert "lash out wildly at Gibbering Mouther" in text and "babbling" in s.character.conditions
+
+
+def test_a_gibbering_mouthers_bite_that_drops_you_absorbs_you():
+    s, m, _ = _caster("gibbering mouther", [1, 1], rng="close")
+    ch = s.character
+    ch.hp = 5
+    combat._monster_attack(s, Dice(Scripted([19, 6, 6])), m, m.attacks[0])
+    assert ch.death.dead
+
+
+def test_a_gibbering_mouthers_spittle_blinds_you_from_afar():
+    s, _, text = _caster("gibbering mouther", [3, 3, 1])
+    assert "Blinding Spittle" in text and "blinded" in s.character.conditions and s.character.hp == 294
+
+
+def test_a_mimic_sticks_to_you_then_bites_harder():
+    s, m, text = _caster("mimic", [15, 4, 4], rng="close")
+    ch = s.character
+    assert ch.grappled_by and ch.grappled_by["sticky"] and "sticky" in text
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 15, 8, 8, 4])), m))
+    assert "Bite" in text and ch.hp == 300 - (4 + 3 + 4) - (8 + 8 + 3 + 4)
+
+
+def test_an_ochre_jelly_splits_when_cut_and_the_new_one_gives_no_xp():
+    s, m, _ = _caster("ochre jelly", [1], rng="close")
+    text = texts(combat.damage_monster(s, Dice(), m, 8, "slashing"))
+    jellies = [c for c in s.encounter.enemies() if c.kind == "ochre jelly"]
+    assert "splits in two" in text and len(jellies) == 2 and m.hp == 26
+    assert all(j.size == "medium" and j.hp == 26 for j in jellies) and jellies[1].xp == 0
+    combat.damage_monster(s, Dice(), m, 8, "slashing")  # (its reaction is spent this round)
+    assert len([c for c in s.encounter.enemies() if c.kind == "ochre jelly"]) == 2
+
+
+def test_an_ochre_jelly_splits_when_bloodied():
+    s, m, _ = _caster("ochre jelly", [1], rng="close")
+    combat.damage_monster(s, Dice(), m, 30, "bludgeoning")
+    assert len(s.encounter.enemies()) == 2 and m.hp == 11
+
+
+def test_a_will_o_wisp_vanishes_then_feeds_on_a_dying_hero():
+    s, m, text = _caster("will-o'-wisp", [15, 4, 4], rng="close")
+    ch = s.character
+    assert "turns invisible" in text and "invisible" not in m.conditions and not m.concentrating
+    ch.hp = 0
+    text = texts(combat._bonus_action(s, Dice(Scripted([1, 3, 3, 3])), m))
+    assert "drinks the last of your life" in text and ch.death.dead
+
+
+def test_escaping_a_mimic_has_disadvantage_and_a_rug_takes_your_breath():
+    s, _, _ = _caster("mimic", [15, 4, 4], rng="close")
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    text = texts(combat.escape(s, Dice(Scripted([20, 1]))))
+    assert "disadvantage" in text.lower() and s.character.grappled_by
+    s, _, _ = _caster("animated rug of smothering", [15], rng="close")
+    held = s.encounter.breath
+    combat._hold_breath(s)
+    assert s.encounter.breath == held - 1
+    actions.release_grapple(s)
+    s.encounter.drowned = 1
+    combat._hold_breath(s)
+    assert s.encounter.drowned == 0

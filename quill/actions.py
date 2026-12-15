@@ -510,7 +510,7 @@ def release_grapple(state: GameState) -> list[Event]:
         return []
     ch.grappled_by = None
     cond = held.get("cond") or ("restrained" if "web" in held else "grappled")
-    for c in (cond, held.get("also")):  # (also: restrained while a crocodile holds you)
+    for c in (cond, held.get("also"), *held.get("more", [])):  # (also: restrained while a crocodile holds you)
         if c in ch.conditions:
             ch.conditions.remove(c)
             ch.condition_timers.pop(c, None)
@@ -603,6 +603,8 @@ def cant_act(state: GameState) -> str | None:
         return f"You can't act right now: you're {', '.join(stuck)}."
     if "commanded" in ch.conditions:  # (a Command to grovel: this turn is lost)
         return "You're groveling (Command): this turn is lost. Type /end to move on."
+    if "babbling" in ch.conditions:  # (a gibbering mouther's babble)
+        return "The gibbering has your mind: this turn is lost. Type /end to move on."
     return None
 
 
@@ -1264,6 +1266,9 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
             also = ch.grappled_by.get("also")
             if c == "grappled" and also in ch.conditions:  # (the hold that came with the grapple ends too)
                 ch.conditions.remove(also)
+            for more in ch.grappled_by.get("more", []) if c == "grappled" else []:  # (a rug's darkness)
+                if more in ch.conditions:
+                    ch.conditions.remove(more)
             if c == "grappled" or not also:
                 ch.grappled_by = None
         if rules.one_action([c]) and state.encounter:  # (it ends with your turn: your reaction is back)

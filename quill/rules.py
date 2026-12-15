@@ -187,6 +187,7 @@ CONDITIONS: dict[str, dict] = {
     "charmed": {"desc": "You can't attack the charmer, and it has advantage on social checks against you."},
     "cursed": {"desc": "Cursed with lycanthropy by a wererat's bite: if you drop to 0 HP, you turn into a wererat "
                        "(the GM plays out what that means). Remove Curse ends it."},
+    "babbling": {"desc": "Lost in a gibbering mouther's babble: this turn you can't do anything."},
     "commanded": {"desc": "Commanded to grovel: on your next turn you throw yourself to the ground, and that turn "
                           "is lost."},
     "deafened": {"desc": "You can't hear, and automatically fail checks that need hearing."},
