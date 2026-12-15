@@ -797,6 +797,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
                 and not (move.get("sight") and "blinded" in ch.conditions)
                 and not (move.get("shrug") and (f"{move['name']} shrugged" in m.used or "invisible" in ch.conditions))
+                and not (move.get("spell") and "invisible" in ch.conditions)  # (a succubus's Charm: one it sees)
                 and (move.get("condition") not in ch.conditions or _renews(ch, m, move))  # (a doppelganger's
                 # Unsettling Visage: not on someone already frightened; a mummy's glare renews its own fear)
                 and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)):
@@ -1360,6 +1361,13 @@ def _reflexive_antennae(state: GameState, dice: Dice, t: Combatant) -> list[Even
     return _antennae(state, dice, t, next((s for s in t.specials if s.get("corrode")), sp))
 
 
+def _evades(state: GameState, sp: dict) -> bool:
+    """Evasion (a level 7+ rogue or monk, on a DEX save for half): none on a success, half on a failure."""
+    ch = state.character
+    return (sp.get("save") == "DEX" and ch.cls in ("rogue", "monk") and ch.level >= 7
+            and not rules.cannot_act(ch.conditions))
+
+
 def _renews(ch, m: Combatant, move: dict) -> bool:
     """A mummy's Dreadful Glare again on the hero its last glare frightened: the old fear goes (quietly), and a
     new failed save starts it over."""
@@ -1525,7 +1533,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     bad += [f"you're {cond}{lasts}" + (f" (and {sp['with']})" if sp.get("with") else "")] if cond else []
     if sp.get("drops") and ch.hp <= sp["drops"]:
         bad = ["you drop to 0 HP"]
-    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
+    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond, adv=sp.get("save_adv", 0),
                                   why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
     events += ev
     total = actions.LAST_SAVE.get("total")
@@ -1550,15 +1558,17 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if sp.get("concentration"):  # (the spell ends on a success)
             m.concentrating = ""
         if rolled and sp.get("half_on_save"):  # (Phantasmal Killer: half the damage, and it's over)
-            half = rolled.total // 2
-            events += actions.damage_player(state, dice, [(half, sp["type"])])
+            half = 0 if _evades(state, sp) else rolled.total // 2
+            if half:
+                events += actions.damage_player(state, dice, [(half, sp["type"])])
             if sp.get("drain"):  # (a succubus's Draining Kiss: max HP down even on a save)
                 events += actions.drain_max_hp(state, half // 2 if sp["type"] in ch.resist else half,
                                                f"{m.name}'s {sp['name']}")
         return events
     if rolled:
-        taken = rolled.total // 2 if sp["type"] in ch.resist else rolled.total
-        events += actions.damage_player(state, dice, [(rolled.total, sp["type"])])
+        full = rolled.total // 2 if sp.get("half_on_save") and _evades(state, sp) else rolled.total
+        taken = full // 2 if sp["type"] in ch.resist else full
+        events += actions.damage_player(state, dice, [(full, sp["type"])])
         if sp.get("drain"):
             events += actions.drain_max_hp(state, taken, f"{m.name}'s {sp['name']}")
     if sp.get("push") and m.range == "close" and not ch.grappled_by:
@@ -1797,8 +1807,10 @@ def _split(state: GameState, m: Combatant) -> list[Event]:
     enc.combatants.insert(i + 1, twin)
     if enc.turn > i:
         enc.turn += 1
+    word = M.MONSTERS[m.kind]["name"].split()[-1].lower()
+    word = word[:-1] + "ies" if word.endswith("y") else word + "s"
     return [Event("combat", f"[#e0af68]{m.name} splits in two![/] [dim]({twin.name} wobbles away from it: two "
-                            f"{m.size} jellies now, {half} HP each.)[/dim]",
+                            f"{m.size} {word} now, {half} HP each.)[/dim]",
                   f"{m.name} splits: {m.name} and {twin.name}, {m.size}, {half} HP each (the new one gives no XP)")]
 
 
@@ -2107,7 +2119,7 @@ def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
     ch = state.character
     into = (M.MONSTERS.get(m.kind) or {}).get("name", m.name).lower()
     mine = "cursed" in ch.conditions and ch.condition_timers.get("cursed", {}).get("into", "wererat") == into
-    return not curse or not (ch.form or mine or f"{atk['name']} curse" in m.used)
+    return not curse or not (mine or f"{atk['name']} curse" in m.used)  # (Wild Shape keeps your creature type)
 
 
 def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
@@ -3633,7 +3645,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if hit and not ranged:
         shielded += _acid_body(state, dice, t)
     if (hit and "ranged" not in props and "corrosive form" in t.traits and wname != "unarmed strike"
-            and not w["magic"]):  # (a thrown dagger touches it too; ammunition is the GM's)
+            and not w["magic"] and w["type"] not in t.immune):  # (a thrown dagger touches it too; ammunition is
+        # the GM's; a blade that does it no harm isn't eaten)
         shielded += corrode(state, wname, t.name)  # (a gray ooze eats the blade that strikes it)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)

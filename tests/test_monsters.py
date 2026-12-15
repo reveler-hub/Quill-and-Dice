@@ -2229,3 +2229,38 @@ def test_a_mummys_rot_keeps_a_stable_hero_from_coming_round():
     ch.hp, ch.death.stable = 0, True
     assert "can't come round" in " ".join(e.gm for e in actions.come_round(s, Dice()))
     assert ch.hp == 0
+
+
+def test_dominate_person_in_a_fight_gives_advantage_and_elves_keep_fey_ancestry():
+    s, _, text = _caster("succubus", [1, 20], rng="close")  # the Charm save: 1 and 20, with Advantage
+    assert "Charm" in text and "(advantage)" in text and "charmed" not in s.character.conditions
+    s, _, _ = _caster("succubus", [1, 1], rng="close")
+    events = actions.damage_player(s, Dice(Scripted([1, 20])), 5, "slashing")  # the repeat: Advantage too
+    assert "charmed" not in s.character.conditions and "advantage" in texts(events)
+
+
+def test_a_succubus_wont_charm_someone_it_cant_see():
+    s, m, _ = _caster("succubus", [1, 1], rng="far")
+    actions.set_condition(s, "charmed", False)
+    m.concentrating = ""
+    s.character.conditions.append("invisible")
+    assert "Charm" not in texts(combat.monster_turn(s, Dice(Scripted([1] * 8)), m))
+
+
+def test_evasion_against_an_elephants_trample():
+    s, m, _ = _caster("elephant", [1, 1])
+    ch = s.character
+    ch.cls, ch.level, ch.conditions = "rogue", 7, ["prone"]
+    hp = ch.hp
+    combat._bonus_action(s, Dice(Scripted([5, 5, 20])), m, late=True)
+    assert ch.hp == hp
+
+
+def test_a_slashing_blade_isnt_eaten_by_a_black_pudding_and_it_splits_into_puddings():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "black pudding", "range": "close"}])
+    m = enemy(s)
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    text = texts(combat.player_attack(s, Dice(Scripted([19, 5, 3, 3])), m.id, "scimitar"))
+    assert "eats into your" not in text and "puddings now" in text

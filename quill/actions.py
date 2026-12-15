@@ -340,9 +340,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
             events += _concentration_check(state, dice, total)
         for c, t in list(ch.condition_timers.items()):  # (Dominate Person: each hurt, another save)
             if t.get("hurt_save") and c in ch.conditions and ch.hp > 0:
-                ev, ok = saving_throw(state, dice, t["hurt_save"]["save"], t["hurt_save"]["dc"],
-                                      why="as the pain shakes your mind free", stakes=f"If it works, you're no "
-                                                                                     f"longer {c}.")
+                ev, ok = saving_throw(state, dice, t["hurt_save"]["save"], t["hurt_save"]["dc"], vs_condition=c,
+                                      adv=1 if state.encounter else 0, why="as the pain shakes your mind free",
+                                      stakes=f"If it works, you're no longer {c}.")
                 events += ev + (set_condition(state, c, False) if ok else [])
         woken = [c for c, t in ch.condition_timers.items() if t.get("wakes") and c in ch.conditions]
         if ch.hp > 0 and woken:  # (a dragon's Sleep Breath, a Hypnotic Pattern: damage snaps you out of it)

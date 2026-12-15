@@ -195,7 +195,8 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      ochre jelly); a "late" bonus action (after its attacks: an elephant's Trample, with "needs_condition":
      prone); "shrug" on an "instead" (a ghost's Horrific Visage); "either" on "also" specials (a succubus: Charm
      or Draining Kiss, the first that works), "needs_condition" there means given by this monster (its own
-     charm), and "hurt_save" (Dominate Person: a save again each time the hero is hurt). A wereboar's and a
+     charm), "hurt_save" (Dominate Person: a save again each time the hero is hurt) and "save_adv" (Advantage on
+     the save: Dominate Person in a fight). A wereboar's and a
      weretiger's curse work like a wererat's. Left to the GM: what a Dominated hero is made to do, a ghost's
      Possession and Etherealness, a succubus's shape and Incubus Form, a weretiger's Prowl, the forms, puddings
      eating through doors.
@@ -1822,7 +1823,7 @@ MONSTERS: dict[str, dict] = {
                       "save": "CON", "dc": 15, "reach": 5, "damage": "3d8", "type": "psychic", "half_on_save": True,
                       "drain": True},
                      {"name": "Charm", "also": True, "either": True, "spell": True, "save": "WIS", "dc": 15,
-                      "reach": 60, "condition": "charmed", "concentration": True, "minutes": 480,
+                      "reach": 60, "condition": "charmed", "concentration": True, "minutes": 480, "save_adv": 1,
                       "hurt_save": {"save": "WIS", "dc": 15}}],
     },
     "vampire familiar": {
