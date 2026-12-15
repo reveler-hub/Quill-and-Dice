@@ -2549,3 +2549,20 @@ def test_a_young_copper_dragons_slowing_breath():
     m.specials[0]["ready"] = False
     text = texts(combat.monster_turn(s, Dice(Scripted([1, 1] + [1] * 6)), m))
     assert "Slowing Breath" in text and "slowed" in s.character.conditions and text.count("Rend") == 2
+
+
+def test_a_riposte_hit_sets_up_nothing_for_the_pirates_own_turn():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "pirate captain", "range": "close"}])
+    m = enemy(s)
+    m.flags["poised"] = ["poised", 0]  # (its Riposte Rapier hit on the hero's turn)
+    text = texts(combat.monster_turn(s, Dice(Scripted([20] + [10] * 12)), m))
+    assert text.split("Rapier")[1].split("HIT")[0].count("advantage") == 0
+
+
+def test_no_shield_or_smite_spells_inside_a_vortex():
+    s, m, _ = _caster("invisible stalker", [1, 1, 1] + [1] * 6, rng="close")
+    ch = s.character
+    assert combat._voiceless(ch)
+    ch.spells.append("shield")
+    assert not combat._shield_spell(s, m, m.attacks[0], type("R", (), {"natural": 15, "total": 15})())

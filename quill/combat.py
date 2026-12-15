@@ -578,6 +578,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     events: list[Event] = []
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
     m.legendary_left = m.legendary_uses  # (its legendary actions come back)
+    m.flags.pop("poised", None)  # (a pirate's Riposte hit set up nothing for its own turn)
     for flag in ("frozen", "averse"):  # (until the end of this turn)
         if flag in m.flags:
             m.flags[flag][1] = 1
@@ -1106,6 +1107,11 @@ def _barbed_hide(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     return [Event("roll", f"🌵 {m.name}'s barbs dig into you · {r.detail()} piercing",
                   f"{m.name}'s Barbed Hide: {r.total} piercing to the PC it holds")] + actions.damage_player(
         state, dice, r.total, "piercing")
+
+
+def _voiceless(ch) -> bool:
+    """Caught in an invisible stalker's Vortex: no spells with spoken words (in the game, no spells at all)."""
+    return bool((ch.grappled_by or {}).get("no_voice"))
 
 
 def _vortex(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
@@ -2177,9 +2183,13 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         del m.flags["sapped"]
         sources.append(-1)
     sources += [-1] if "averse" in m.flags else []  # (a flesh golem shrinking from fire)
+    if m.flags.pop("poised", None):  # (a pirate captain's Rapier hit sets up its next attack)
+        sources.append(1)
     r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
+    if hit and atk.get("then_adv"):
+        m.flags["poised"] = ["poised", 0]
     crit = hit and r.natural == 20
     events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] → [#9ece6a]{a.name}[/] · {atk['name']} · {r.detail()} vs AC {a.ac} · "
                             f"{CRIT if crit else HIT if hit else MISS}",
@@ -2738,7 +2748,7 @@ def _shield_spell(state: GameState, m: Combatant, atk: dict, r, cover: int = 0) 
     into a miss. Only offered when it would work: not on a natural 20."""
     ch, enc = state.character, state.encounter
     if ("shield" not in ch.spells or enc.reaction_used or r.natural == 20 or r.total >= ch.ac + cover + 5
-            or "shield spell" in ch.effects or ch.hp <= 0 or rules.cannot_act(ch.conditions)
+            or "shield spell" in ch.effects or ch.hp <= 0 or rules.cannot_act(ch.conditions) or _voiceless(ch)
             or (ch.armor and not ch.trained_for(ch.armor))):
         return []
     slot = next((lvl for lvl in range(1, 10) if ch.slots_left(lvl) > 0), None)
@@ -2764,7 +2774,7 @@ def _shield_vs_missile(state: GameState, m: Combatant, sp: dict) -> tuple[bool, 
     if "shield spell" in ch.effects:
         return True, [Event("combat", "   🛡 The darts burst harmlessly on your Shield.", "PC's Shield stops the darts")]
     if ("shield" not in ch.spells or enc.reaction_used or ch.hp <= 0 or rules.cannot_act(ch.conditions)
-            or (ch.armor and not ch.trained_for(ch.armor))):
+            or _voiceless(ch) or (ch.armor and not ch.trained_for(ch.armor))):
         return False, []
     slot = next((lvl for lvl in range(1, 10) if ch.slots_left(lvl) > 0), None)
     if not slot or _slot_spent_this_turn(enc):
@@ -2867,7 +2877,7 @@ def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> l
     ch, enc = state.character, state.encounter
     key = "hellish rebuke"
     if (key not in ch.spells or enc.reaction_used or taken <= 0 or ch.hp <= 0 or not m.active
-            or rules.cannot_act(ch.conditions) or (ch.armor and not ch.trained_for(ch.armor))):
+            or rules.cannot_act(ch.conditions) or _voiceless(ch) or (ch.armor and not ch.trained_for(ch.armor))):
         return []
     free = key in ch.species_spells and ch.uses_left(f"{key} (free)")
     slot = 0 if free else next((lvl for lvl in range(1, 10) if ch.slots_left(lvl) > 0), None)
@@ -3931,7 +3941,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
 def smite_options(state: GameState) -> list[tuple[str, int]]:
     """Ways to Divine Smite right now: (label, slot level), the free use first as slot 0. Empty if you can't."""
     ch, enc = state.character, state.encounter
-    if "divine smite" not in ch.spells or not enc or not enc.is_player_turn or enc.bonus_used:
+    if "divine smite" not in ch.spells or not enc or not enc.is_player_turn or enc.bonus_used or _voiceless(ch):
         return []
     out = [("free (Paladin's Smite, once per long rest)", 0)] if ch.uses_left("divine smite (free)") else []
     if not enc.slot_spell_cast:
@@ -4001,6 +4011,9 @@ def _smite_spell(state: GameState, t: Combatant) -> tuple[dict | None, list[Even
 def _divine_smite(state: GameState, t: Combatant, crit: bool) -> tuple[dict | None, list[Event]]:
     """After a melee hit: smite if the player said so beforehand, or (in the app) ask. Returns the damage part."""
     ch, enc = state.character, state.encounter
+    if enc.smite_with and _voiceless(ch):  # (an invisible stalker's Vortex: no breath for the words)
+        return None, [info(f"   [dim]The wind tears the words away: no {titled(enc.smite_with)} this time (it's still "
+                           "ready for a later hit).[/dim]", "PC can't cast their smite spell in the Vortex")]
     if enc.smite_with:
         return _smite_spell(state, t)
     options = smite_options(state)
@@ -5568,7 +5581,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     sp = dict(S.SPELLS[key])  # (a copy: Metamagic and Elemental Affinity change it for this casting)
     if ch.raging:
         return [error("You can't cast spells while raging.")]
-    if (ch.grappled_by or {}).get("no_voice"):  # (an invisible stalker's Vortex)
+    if _voiceless(ch):  # (an invisible stalker's Vortex)
         return [error(f"You can't cast spells while caught in {ch.grappled_by['name']}'s vortex: the wind tears the "
                       "words from your mouth. Break free first: /escape.")]
     if ch.form and ch.level < 18:

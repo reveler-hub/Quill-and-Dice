@@ -228,11 +228,12 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      a grabbing special (its Vortex: that much thunder at the start of each of its turns, and no spells while held,
      the wind stealing the words); "or_ranged" (a medusa: its Multiattack's named attacks up close, any attacks
      from afar: three Poison Rays); "then_adv" on an attack (a pirate captain's Rapier: a hit gives Advantage on
-     its next attack this turn); "riposte" on a parry reaction (when the parry makes the hero miss, it strikes back
-     with that attack); "festers" on a special (a vrock's Spores: while poisoned, that much poison at the start of
-     each of the hero's turns). Left to the GM: a drider's Darkness and Faerie Fire, Web Walker, climbing and
-     Sunlight Sensitivity; Air Form; a medusa seeing its reflection; holy water on spores; a vrock's Demonic
-     Restoration; a brass dragon's burrowing; someone waking a sleeper beside them.
+     its next attack this turn, on anyone); "riposte" on a parry reaction (when the parry makes the hero miss, it
+     strikes back with that attack); "festers" on a special (a vrock's Spores: while poisoned, that much poison at
+     the start of each of the hero's turns). Left to the GM: a drider's Darkness and Faerie Fire, Web Walker,
+     climbing and Sunlight Sensitivity; Air Form; a medusa seeing its reflection; holy water on spores; a vrock's Demonic
+     Restoration; a brass dragon's burrowing; someone waking a sleeper beside them; a drider's webs lingering
+     (here one passed save ends them) and burning.
      CR 7: "deflect" on a reaction (a stone giant's Deflect Missile, Recharge 5–6: that much off a hero's ranged
      weapon hit, and if that stops it all, the force flung back, a DEX save against "dc" or as much force).
      "afar" on an "instead" with damage (a giant ape's Boulder Toss: only when the hero is out of its fists'
