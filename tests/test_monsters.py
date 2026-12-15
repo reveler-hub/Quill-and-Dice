@@ -1798,3 +1798,19 @@ def test_a_wererat_bites_once_and_a_failed_save_curses_you():
 def test_an_ettercaps_web_strand_holds_you_in_a_web():
     s, _, text = _caster("ettercap", [1])
     assert "Web Strand" in text and "restrained" in s.character.conditions and s.character.grappled_by["web"] == 5
+
+
+def test_life_drain_takes_the_full_damage_off_max_hp_even_past_zero():
+    s, m, _ = _caster("specter", [1, 1], rng="close")
+    ch = s.character
+    ch.hp = 3
+    combat._monster_attack(s, Dice(Scripted([15, 4, 3])), m, m.attacks[0])
+    assert ch.hp == 0 and ch.hp_max == 293
+
+
+def test_a_wererats_bite_that_drops_you_still_curses_you():
+    s, m, _ = _caster("wererat", [1, 1, 1], rng="close")
+    ch = s.character
+    ch.hp = 2
+    events = combat._monster_attack(s, Dice(Scripted([15, 3, 3, 1])), m, m.attacks[2])
+    assert ch.hp == 0 and "cursed" in ch.conditions and "lycanthropy" in " ".join(e.gm for e in events)

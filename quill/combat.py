@@ -2013,8 +2013,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
     events += actions.damage_player(state, dice, dealt, crit=crit)
-    if atk.get("on_hit", {}).get("drain"):  # (a specter's Life Drain: max HP down by the damage taken)
-        events += actions.drain_max_hp(state, before - ch.hp - ch.temp_hp, f"{m.name}'s {atk['name']}")
+    if atk.get("on_hit", {}).get("drain"):  # (a specter's Life Drain: max HP down by all the damage taken,
+        taken = sum(a // 2 if kind in ch.resist else a for a, kind in dealt)  # even past 0 HP)
+        events += actions.drain_max_hp(state, taken, f"{m.name}'s {atk['name']}")
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
     return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
@@ -2059,6 +2060,16 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             events[-1].text = ("   [b #f7768e]🔥 You catch fire![/] [dim](1d4 fire damage at the start of each of "
                                "your turns. Put it out with an action: /escape, dropping prone.)[/dim]")
     events += _gear_and_body(state, dice, m, on_hit)
+    if on_hit.get("curse") and _worth_one(state, m, atk) and not ch.death.dead:  # (a wererat's lycanthropy, even
+        ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"],  # on the bite that drops you)
+                                      why=f"against {m.name}'s curse", stakes="If it fails, you're cursed with "
+                                                                               "lycanthropy.")
+        events += ev
+        if ok:
+            m.used.append(f"{atk['name']} curse")  # (immune to this one's curse for a day)
+        else:
+            events += actions.set_condition(state, "cursed", True, hold=False) + (
+                actions._cursed_falls(state) if ch.hp <= 0 else [])
     if ch.hp <= 0:
         return events
     limit = on_hit.get("max_size")
@@ -2092,14 +2103,6 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events.append(Event("combat", f"   [#e0af68]{m.name} latches on to you![/] [dim](It drinks {on_hit['attach']} "
                                       "necrotic at the start of each of its turns. Pull it off with an action: "
                                       "/escape.)[/dim]", f"{m.name} attaches to the PC"))
-    if on_hit.get("curse") and _worth_one(state, m, atk):  # (a wererat's lycanthropy)
-        ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"], why=f"against {m.name}'s curse",
-                                      stakes="If it fails, you're cursed with lycanthropy.")
-        events += ev
-        if ok:
-            m.used.append(f"{atk['name']} curse")  # (immune to this one's curse for a day)
-        else:
-            events += actions.set_condition(state, "cursed", True, hold=False)
     cond = on_hit.get("condition")
     if cond and on_hit.get("save"):
         unless = on_hit.get("unless", "")
