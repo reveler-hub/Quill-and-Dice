@@ -883,6 +883,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue
         if sp.get("sight") and "blinded" in ch.conditions:  # (a Hypnotic Pattern has to be seen)
             continue
+        if sp.get("sees") and "invisible" in ch.conditions:  # (a gladiator bashes only someone it can see)
+            continue
         if sp.get("concentration") and m.concentrating and not sp.get("invisible"):
             continue  # (it keeps the spell it has going: a druid's Moonbeam, not an Entangle on top)
         if (sp.get("spell") or sp.get("afar")) and not _limited(sp) and near and m.melee_attack and sp.get("damage"):
@@ -1011,6 +1013,8 @@ def _monster_heal(state: GameState, dice: Dice, m: Combatant, sp: dict, who: Com
     r = dice.roll(sp["heal"])
     back = min(max(1, r.total), who.hp_max - who.hp)
     who.hp += back
+    if back:
+        who.flags.pop("limbless", None)  # (a troll grows its lost limbs back when it regains HP)
     target = "itself" if who is m else who.name
     return [Event("combat", f"[#f7768e]{m.name} casts {sp['name']}[/] on {target}: {r.detail()}, {back} HP back.",
                   f"{m.name} casts {sp['name']} on {target}: +{back} HP ({who.hp}/{who.hp_max})")]
@@ -1565,6 +1569,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
                                     "always hits)[/dim]", f"{sp['name']}: {r.total} {sp['type']}"))
         return events + actions.damage_player(state, dice, [(r.total, sp["type"])])
     cond = sp.get("condition")
+    if sp.get("cond_max_size") and SIZES.index(ch.size) > SIZES.index(sp["cond_max_size"]):
+        cond = None  # (a Shield Bash hurts a big hero, but doesn't knock them down)
     rolled = dice.roll(sp["damage"]) if sp.get("damage") else None
     more = [(dice.roll(d), t) for d, t in sp.get("extra", [])] if rolled else []  # (a salamander's: fire too)
     if rolled:
@@ -2996,7 +3002,8 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
             if t.get("by") == m.id and t.get("its_turn_end") is not None and t["its_turn_end"] < state.encounter.round:
                 events += actions.set_condition(state, c, False)
     if (state and dice and m.active and "fire aura" in m.traits and m.range == "close" and not m.ally
-            and not rules.cannot_act(m.conditions) and not state.character.death.dead):  # (an azer burns)
+            and not (m.kind == "azer" and rules.cannot_act(m.conditions))  # (only an azer's goes out when it can't
+            and not state.character.death.dead):  # act; a fire elemental's or salamander's always burns)
         stats = M.MONSTERS.get(m.kind, {})
         r = dice.roll(stats.get("aura_dice", "1d10"))  # (a salamander's: 2d6)
         events += [Event("roll", f"🔥 {m.name}'s Fire Aura scorches you · {r.detail()} fire",

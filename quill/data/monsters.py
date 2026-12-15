@@ -203,7 +203,10 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      CR 5: "aura_dice" and "aura_burns" with the "fire aura" trait (a salamander's 2d6; a fire elemental sets the
      hero alight); "extra" damage on a special ([(dice, type)]: a salamander's Constrict burns too); the
      "loathsome limbs" trait (a troll: Bloodied and 15+ slashing in a turn, a Troll Limb drops off and fights on,
-     4 a day, −2 to its attacks and saves per limb until it regains HP). Left to the GM: an air elemental's Air
+     4 a day, −2 to its attacks and saves per limb until it regains HP); "sees" on a special (only on a hero it
+     can see: not an invisible one) and "cond_max_size" (the damage lands on anyone, the condition only on a
+     hero that size or smaller: a gladiator's Shield Bash). A fire elemental's or salamander's aura burns even
+     when it can't act (an azer's doesn't). Left to the GM: an air elemental's Air
      Form, a fire elemental's Fire Form, light and Water Susceptibility, an earth elemental's or xorn's burrowing,
      a xorn's Treasure Sense and Charge, a troll's Charge, a half-dragon's Leap and other Draconic Origins (fire
      here), a wraith's Create Specter and Sunlight Sensitivity.
@@ -1762,8 +1765,8 @@ MONSTERS: dict[str, dict] = {
         "name": "Gladiator", "type": "humanoid", "ac": 16, "hp": 112, "cr": "5", "multiattack": 3,
         "abilities": _ab(18, 15, 16, 10, 12, 15), "saves": {"STR": 7, "DEX": 5, "CON": 6, "WIS": 4},
         "attacks": [_atk("Spear", 7, "2d6+4", "piercing", thrown=True)],
-        "specials": [{"name": "Shield Bash", "replaces": 1, "save": "STR", "dc": 15, "reach": 5, "sight": True,
-                      "max_size": "medium", "damage": "2d4+4", "type": "bludgeoning", "condition": "prone"},
+        "specials": [{"name": "Shield Bash", "replaces": 1, "save": "STR", "dc": 15, "reach": 5, "sees": True,
+                      "cond_max_size": "medium", "damage": "2d4+4", "type": "bludgeoning", "condition": "prone"},
                      {**PARRY, "parry": 3}],
     },
     "gibbering mouther": {
@@ -1922,7 +1925,7 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(18, 14, 15, 11, 10, 12), "vulnerable": ["cold"], "immune": ["fire"],
         "traits": ["fire aura"], "aura_dice": "2d6",
         "attacks": [_atk("Flame Spear", 7, "2d8+4", "piercing", thrown=True, extra=[("2d6", "fire")])],
-        "specials": [{"name": "Constrict", "replaces": 1, "save": "STR", "dc": 15, "reach": 10, "sight": True,
+        "specials": [{"name": "Constrict", "replaces": 1, "save": "STR", "dc": 15, "reach": 10, "sees": True,
                       "max_size": "large", "damage": "2d6+4", "type": "bludgeoning", "extra": [("2d6", "fire")],
                       "grapple": 14, "holds": "restrained"}],
     },

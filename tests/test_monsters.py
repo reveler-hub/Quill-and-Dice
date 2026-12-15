@@ -2400,3 +2400,30 @@ def test_a_vampire_spawn_bites_the_one_it_holds_and_drinks_the_necrotic_part():
 def test_a_werebears_bite_would_make_you_a_werebear():
     s, _, _ = _caster("werebear", [15, 3, 3, 1, 15, 3, 3], rng="close")
     assert s.character.condition_timers["cursed"]["into"] == "werebear"
+
+
+def test_a_stunned_fire_elementals_aura_still_burns():
+    s, m, _ = _caster("fire elemental", [1, 1, 1], rng="close")
+    m.conditions.append("stunned")
+    assert "Fire Aura" in texts(combat._tick(m, s, Dice(Scripted([4]))))
+
+
+def test_a_gladiator_wont_bash_someone_it_cant_see_but_will_bash_a_big_hero(monkeypatch):
+    s, d = game(20, 1)
+    s.character.conditions.append("invisible")
+    combat.start_combat(s, d, [{"kind": "gladiator", "range": "close"}])
+    assert "Shield Bash" not in texts(combat.monster_turn(s, Dice(Scripted([1] * 8)), enemy(s)))
+    s, d = game(20, 1)
+    monkeypatch.setattr(type(s.character), "size", property(lambda _: "large"))  # (a druid as a brown bear)
+    combat.start_combat(s, d, [{"kind": "gladiator", "range": "close"}])
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 8)), enemy(s)))
+    assert "Shield Bash" in text and "prone" not in s.character.conditions
+
+
+def test_healing_word_regrows_a_trolls_limbs():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "troll", "range": "close"}])
+    m = enemy(s)
+    m.hp, m.flags["limbless"] = 20, ["limbs", 1]
+    combat._monster_heal(s, Dice(Scripted([4])), m, {"name": "Healing Word", "heal": "1d4"}, m)
+    assert "limbless" not in m.flags
