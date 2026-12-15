@@ -797,18 +797,24 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
                 and not (move.get("sight") and "blinded" in ch.conditions)
                 and not (move.get("shrug") and (f"{move['name']} shrugged" in m.used or "invisible" in ch.conditions))
-                and move.get("condition") not in ch.conditions):  # (a doppelganger's Unsettling Visage)
+                and move.get("condition") not in ch.conditions  # (a doppelganger's Unsettling Visage)
+                and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)):
             if move.get("corrode"):  # (a rust monster's antennae, twice)
                 for _ in range(move.get("times", 1)):
                     events += _antennae(state, dice, m, move)
                 continue
             events += _use_swap(state, dice, m, move)
+            if move.get("either"):  # (a succubus: Charm or Draining Kiss, not both)
+                break
     if ("flyby" in m.traits and m.fly and m.range == "close" and m.active and not rules.cannot_move(m.conditions)
             and not (ch.grappled_by and ch.grappled_by.get("id") == m.id) and "prone" not in m.conditions):
         m.range = "far"  # Flyby: it swoops back up without an opportunity attack
         events.append(Event("combat", f"{m.name} swoops back up into the air, out of reach (Flyby).",
                             f"{m.name} flies back out of reach (Flyby)"))
-    if not bonus:  # (its bonus action is still free: a will-o'-wisp feeds on the hero it just dropped)
+    if not bonus:  # (its bonus action is still free: an elephant tramples the one it knocked down)
+        bonus = _bonus_action(state, dice, m, late=True)
+        events += bonus
+    if not bonus:  # (a will-o'-wisp feeds on the hero it just dropped)
         events += _feeds(state, dice, m)
     return events + _tick(m, state, dice)
 
@@ -860,6 +866,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue  # fight; a mage's Fireball: twice; a water elemental's Whelm: when it recharges)
         if sp.get("needs_condition") and sp["needs_condition"] not in ch.conditions:
             continue  # (a sea hag's Death Glare: only on someone frightened)
+        if sp.get("shrug") and (f"{sp['name']} shrugged" in m.used or "invisible" in ch.conditions):
+            continue  # (a ghost's Horrific Visage: once shrugged off, never again)
         if (sp.get("lure") or sp.get("humanoid")) and ch.form:  # (people only: not a druid in a beast's shape)
             continue
         if sp.get("unless") and sp["unless"] in ch.species.lower():  # (an elf can't be put to sleep)
@@ -886,9 +894,9 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
     return None
 
 
-def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False) -> list[Event]:
     """Its bonus action, before its action: a mage's Misty Step out of reach, an oni turning invisible, an
-    incubus's Nightmare (Recharge 6)."""
+    incubus's Nightmare (Recharge 6). late: after its action instead (an elephant's Trample)."""
     if rules.cannot_act(m.conditions) or m.ally or state.encounter.swallowed_by:
         return []
     ch = state.character
@@ -897,6 +905,10 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             return _spirit_blade(state, dice, m, sp)
         if not sp.get("bonus") or _spent(m, sp) or (sp.get("recharge") and not sp["ready"]):
             continue
+        if bool(sp.get("late")) != late:
+            continue
+        if sp.get("needs_condition") and sp["needs_condition"] not in ch.conditions:
+            continue  # (an elephant tramples only someone down)
         if sp.get("weapon"):
             if not m.concentrating and not _focus_spell_first(state, m):
                 m.used.append(sp["name"])
@@ -1346,6 +1358,16 @@ def _reflexive_antennae(state: GameState, dice: Dice, t: Combatant) -> list[Even
     return _antennae(state, dice, t, next((s for s in t.specials if s.get("corrode")), sp))
 
 
+def _acid_body(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
+    """A black pudding's Corrosive Form: a melee hit on it costs the hero 1d8 acid."""
+    if "acid body" not in t.traits:
+        return []
+    r = dice.roll("1d8")
+    return [Event("roll", f"   🧪 {t.name}'s acid burns you back · {r.detail()} acid",
+                  f"{t.name}'s Corrosive Form burns the PC: {r.total} acid")] + actions.damage_player(
+        state, dice, r.total, "acid")
+
+
 def _parry(m: Combatant, r, ac: int, hit: bool, crit: bool) -> tuple[bool, int, list[Event]]:
     """A melee hit it can turn with Parry (its reaction): +2 AC against that attack. Not a natural 20."""
     sp = _reaction_magic(m, "parry")
@@ -1514,7 +1536,11 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if sp.get("concentration"):  # (the spell ends on a success)
             m.concentrating = ""
         if rolled and sp.get("half_on_save"):  # (Phantasmal Killer: half the damage, and it's over)
-            events += actions.damage_player(state, dice, [(rolled.total // 2, sp["type"])])
+            half = rolled.total // 2
+            events += actions.damage_player(state, dice, [(half, sp["type"])])
+            if sp.get("drain"):  # (a succubus's Draining Kiss: max HP down even on a save)
+                events += actions.drain_max_hp(state, half // 2 if sp["type"] in ch.resist else half,
+                                               f"{m.name}'s {sp['name']}")
         return events
     if rolled:
         taken = rolled.total // 2 if sp["type"] in ch.resist else rolled.total
@@ -1551,7 +1577,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             timer = ch.condition_timers[cond] = {}  # (no clock: it lasts as long as the caster keeps it going)
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
-            timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn")
+            timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn",
+                                             "hurt_save")
                           if sp.get(k)})  # (its_turn: until the start of its next turn)
             if sp.get("its_turn") == "end":  # (until the END of its next turn)
                 del timer["its_turn"]
@@ -3583,6 +3610,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         shielded += parried
     if hit:
         shielded += _reflexive_antennae(state, dice, t)
+    if hit and not ranged:
+        shielded += _acid_body(state, dice, t)
     if (hit and "ranged" not in props and "corrosive form" in t.traits and wname != "unarmed strike"
             and not w["magic"]):  # (a thrown dagger touches it too; ammunition is the GM's)
         shielded += corrode(state, wname, t.name)  # (a gray ooze eats the blade that strikes it)
@@ -5778,6 +5807,8 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         shielded += parried
     if hit:  # (a rust monster's antennae lash out)
         shielded += _reflexive_antennae(state, dice, t)
+    if hit and ranged is not True:  # (a black pudding burns the hand that touches it)
+        shielded += _acid_body(state, dice, t)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     events.append(Event("roll", with_notes(f"🎯 Spell attack → {t.name} · {r.detail()} vs AC {ac}{covered} · "
                                            f"{CRIT if crit else HIT if hit else MISS}", notes),

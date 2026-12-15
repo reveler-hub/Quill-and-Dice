@@ -41,7 +41,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "redirect attack", "flyby", "magic resistance", "blood frenzy",
                                             "freeze", "swarm", "bloodied fury", "bloodied frenzy",
                                             "blurred form", "regrows", "corrosive form",
-                                            "fire aura", "damage transfer", "split", "aura of authority"}, key
+                                            "fire aura", "damage transfer", "split", "aura of authority",
+                                            "acid body"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -2148,3 +2149,50 @@ def test_the_gm_cant_turn_a_monsters_short_poison_into_a_long_one():
     assert ch.condition_timers["poisoned"].get("its_turn")
     gm_tools._set_condition(s, Dice(), {"condition": "poisoned", "active": True, "save": "CON", "dc": 12})
     assert ch.condition_timers["poisoned"].get("its_turn") and "save" not in ch.condition_timers["poisoned"]
+
+
+def test_hitting_a_black_pudding_burns_you_and_a_blade_splits_it():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "black pudding", "range": "close"}])
+    m = enemy(s)
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    hp = s.character.hp
+    text = texts(combat.player_attack(s, Dice(Scripted([19, 5, 3, 3])), m.id, "scimitar"))
+    assert "acid burns you back" in text and s.character.hp == hp - 5 and "splits in two" in text
+
+
+def test_an_elephant_knocks_you_down_then_tramples_you():
+    s, _, text = _caster("elephant", [15, 4, 4, 15, 15, 4, 4, 5, 5, 1])  # (the second Gore: prone, Advantage)
+    assert "prone" in s.character.conditions and "Trample" in text
+    assert s.character.hp == 300 - 14 - 14 - 16
+
+
+def test_a_ghosts_horrific_visage_until_you_shrug_it_off():
+    s, m, text = _caster("ghost", [3, 3, 1])
+    ch = s.character
+    assert "Horrific Visage" in text and "frightened" in ch.conditions and ch.hp == 291
+    actions.set_condition(s, "frightened", False)
+    combat.monster_turn(s, Dice(Scripted([3, 3, 20] + [1] * 6)), m)
+    assert "Horrific Visage shrugged" in m.used
+    assert "Horrific Visage" not in texts(combat.monster_turn(s, Dice(Scripted([1] * 6)), m))
+
+
+def test_a_succubus_charms_you_then_drains_you_with_a_kiss():
+    s, m, text = _caster("succubus", [1, 1], rng="close")
+    ch = s.character
+    assert "Charm" in text and "charmed" in ch.conditions and m.concentrating == "Charm"
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 4, 4, 4, 1, 1])), m))
+    assert "Draining Kiss" in text and "Charm" not in text.replace("charm", "")
+    assert ch.hp == 288 and ch.hp_max == 288
+
+
+def test_a_dominated_hero_gets_a_save_each_time_they_are_hurt():
+    s, _, _ = _caster("succubus", [1, 1], rng="close")
+    actions.damage_player(s, Dice(Scripted([20])), 5, "slashing")
+    assert "charmed" not in s.character.conditions
+
+
+def test_a_weretigers_curse_would_make_you_a_weretiger():
+    s, _, _ = _caster("weretiger", [15, 3, 3, 1, 15, 3], rng="close")
+    assert s.character.condition_timers["cursed"]["into"] == "weretiger"

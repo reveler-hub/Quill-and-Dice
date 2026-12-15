@@ -189,6 +189,14 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      "dust"; "shrug" on an "also" (a mummy's Dreadful Glare: a save made, and that mummy's glare can't touch
      them again; not on someone it can't see). Left to the GM: a basilisk's own reflection, the 24 hours of a
      mummy's rot (here: each long rest), a companion stanching a wound.
+     CR 4: the "acid body" trait (a black pudding: a melee hit on it costs the hero 1d8 acid) and "split" (as an
+     ochre jelly); a "late" bonus action (after its attacks: an elephant's Trample, with "needs_condition":
+     prone); "shrug" on an "instead" (a ghost's Horrific Visage); "either" on "also" specials (a succubus: Charm
+     or Draining Kiss, the first that works), "needs_condition" there means given by this monster (its own
+     charm), and "hurt_save" (Dominate Person: a save again each time the hero is hurt). A wereboar's and a
+     weretiger's curse work like a wererat's. Left to the GM: what a Dominated hero is made to do, a ghost's
+     Possession and Etherealness, a succubus's shape and Incubus Form, a weretiger's Prowl, the forms, puddings
+     eating through doors.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1678,6 +1686,13 @@ MONSTERS: dict[str, dict] = {
                          on_hit={"grapple": 13, "max_size": "medium", "holds": "restrained", "more": ["blinded"],
                                  "smother": "2d6+3"})],
     },
+    "elephant": {
+        "name": "Elephant", "size": "huge", "type": "beast", "ac": 12, "hp": 76, "cr": "4", "speed": 40,
+        "multiattack": 2, "abilities": _ab(22, 9, 17, 3, 11, 6),
+        "attacks": [_atk("Gore", 8, "2d8+6", "piercing", charge={"max_size": "huge"})],
+        "specials": [{"name": "Trample", "bonus": True, "late": True, "needs_condition": "prone", "save": "DEX",
+                      "dc": 16, "reach": 5, "damage": "2d10+6", "type": "bludgeoning", "half_on_save": True}],
+    },
     "gelatinous cube": {
         "name": "Gelatinous Cube", "size": "large", "type": "ooze", "ac": 6, "hp": 63, "cr": "2", "speed": 15,
         "abilities": _ab(14, 3, 20, 1, 6, 1), "immune": ["acid"],
@@ -1685,6 +1700,18 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Pseudopod", 4, "3d6+2", "acid")],
         "specials": [{"name": "Engulf", "instead": True, "max_size": "large", "save": "DEX", "dc": 12,
                       "reach": 5, "damage": "3d6", "type": "acid", "swallow": {"acid": "3d6", "engulf": 12}}],
+    },
+    "ghost": {
+        "name": "Ghost", "type": "undead", "ac": 11, "hp": 45, "cr": "4", "speed": 5, "fly": 40, "hover": True,
+        "multiattack": 2, "abilities": _ab(7, 13, 10, 10, 12, 17),
+        "resist": ["acid", "bludgeoning", "cold", "fire", "lightning", "piercing", "slashing", "thunder"],
+        "immune": ["necrotic", "poison"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "grappled", "paralyzed", "petrified", "poisoned",
+                             "prone", "restrained"],
+        "attacks": [_atk("Withering Touch", 5, "3d10+3", "necrotic")],
+        "specials": [{"name": "Horrific Visage", "instead": True, "save": "WIS", "dc": 13, "area": "60-foot cone",
+                      "sight": True, "shrug": True, "damage": "2d6+3", "type": "psychic", "condition": "frightened",
+                      "its_turn": True}],
     },
     "gibbering mouther": {
         "name": "Gibbering Mouther", "type": "aberration", "ac": 9, "hp": 52, "cr": "2", "speed": 20, "swim": 20,
@@ -1728,6 +1755,13 @@ MONSTERS: dict[str, dict] = {
                                                                   "no_heal": True}),
                     _atk("Infernal Glaive", 5, "1d10+3", "slashing", reach=10,
                          on_hit={"wound": "1d10", "save": "CON", "dc": 12})],
+    },
+    "black pudding": {
+        "name": "Black Pudding", "size": "large", "type": "ooze", "ac": 7, "hp": 68, "cr": "4", "speed": 20,
+        "abilities": _ab(16, 5, 16, 1, 6, 1), "immune": ["acid", "cold", "lightning", "slashing"],
+        "condition_immune": ["charmed", "deafened", "exhaustion", "frightened", "grappled", "prone", "restrained"],
+        "traits": ["corrosive form", "acid body", "split"],
+        "attacks": [_atk("Dissolving Pseudopod", 5, "4d6+3", "acid", reach=10, on_hit={"corrode": "armor"})],
     },
     "bugbear stalker": {
         "name": "Bugbear Stalker", "type": "fey", "ac": 15, "hp": 65, "cr": "3", "multiattack": 2,
@@ -1778,6 +1812,17 @@ MONSTERS: dict[str, dict] = {
         "multiattack": 2, "abilities": _ab(15, 16, 12, 6, 10, 6),
         "attacks": [_atk("Bite", 5, "1d10+3", "piercing", extra=[["2d8", "poison"]], on_hit={"stabilizes": True})],
     },
+    "succubus": {
+        "name": "Succubus", "type": "fiend", "ac": 15, "hp": 71, "cr": "4", "fly": 60,
+        "abilities": _ab(8, 17, 13, 15, 12, 20), "resist": ["cold", "fire", "poison", "psychic"],
+        "attacks": [_atk("Fiendish Touch", 7, "2d10+5", "psychic")],
+        "specials": [{"name": "Draining Kiss", "also": True, "either": True, "needs_condition": "charmed",
+                      "save": "CON", "dc": 15, "reach": 5, "damage": "3d8", "type": "psychic", "half_on_save": True,
+                      "drain": True},
+                     {"name": "Charm", "also": True, "either": True, "spell": True, "save": "WIS", "dc": 15,
+                      "reach": 60, "condition": "charmed", "concentration": True, "minutes": 480,
+                      "hurt_save": {"save": "WIS", "dc": 15}}],
+    },
     "vampire familiar": {
         "name": "Vampire Familiar", "type": "humanoid", "ac": 15, "hp": 65, "cr": "3", "multiattack": 2,
         "abilities": _ab(17, 16, 15, 10, 10, 14), "saves": {"DEX": 5, "WIS": 2}, "resist": ["necrotic"],
@@ -1790,6 +1835,22 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(16, 13, 14, 10, 11, 10),
         "attacks": [_atk("Greatsword", 5, "2d6+3", "slashing"), _atk("Heavy Crossbow", 3, "2d10+1", "piercing", True)],
         "specials": [PARRY],
+    },
+    "wereboar": {
+        "name": "Wereboar", "type": "monstrosity", "ac": 15, "hp": 97, "cr": "4", "multiattack": 2,
+        "abilities": _ab(17, 10, 15, 10, 11, 8),
+        "attacks": [_atk("Javelin", 5, "3d6+3", "piercing", thrown=True),
+                    _atk("Tusk", 5, "2d6+3", "piercing", charge={"extra": "2d6", "type": "piercing",
+                                                                   "max_size": "medium"}),
+                    {**_atk("Gore", 5, "2d8+3", "piercing", on_hit={"curse": "lycanthropy", "save": "CON", "dc": 12}),
+                     "one": True}],
+    },
+    "weretiger": {
+        "name": "Weretiger", "type": "monstrosity", "ac": 12, "hp": 120, "cr": "4", "multiattack": 2,
+        "abilities": _ab(17, 15, 16, 10, 13, 11),
+        "attacks": [_atk("Scratch", 5, "2d6+3", "slashing"), _atk("Longbow", 4, "2d8+2", "piercing", True),
+                    {**_atk("Bite", 5, "2d8+3", "piercing", on_hit={"curse": "lycanthropy", "save": "CON", "dc": 13}),
+                     "one": True}],
     },
     "werewolf": {
         "name": "Werewolf", "type": "monstrosity", "ac": 15, "hp": 71, "cr": "3", "multiattack": 2,

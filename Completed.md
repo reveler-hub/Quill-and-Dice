@@ -3,6 +3,16 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 9: all 6 at CR 4 (232 in all): a black pudding, an elephant, a ghost, a
+  succubus, a wereboar and a weretiger.
+  - A black pudding burns whoever hits it in melee (1d8 acid), eats armor and blades, and splits when cut.
+  - An elephant's charging Gore knocks you down, then it tramples you (a Dexterity save for half).
+  - A ghost's Horrific Visage hurts and frightens you each turn until you shrug it off once.
+  - A succubus charms you (Dominate Person: a save again each time you're hurt), then drains your max HP with
+    a kiss, half even on a save.
+  - A wereboar's tusks run you down; its gore, like a weretiger's bite, can curse you.
+  - Live: DeepSeek V4 Flash's succubus charmed Wren on the third try and drained them with a kiss; the ghost's
+    Visage was shrugged off.
 - ✅ More monsters, stage 13, part 8: the last 3 at CR 3 (226 in all): a basilisk, a bearded devil and a mummy.
   - A basilisk's Petrifying Gaze restrains you; fail the save again and you turn to stone.
   - A bearded devil's beard poisons you so you can't heal until its next turn, and its glaive leaves an
