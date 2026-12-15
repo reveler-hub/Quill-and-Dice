@@ -2566,3 +2566,8 @@ def test_no_shield_or_smite_spells_inside_a_vortex():
     assert combat._voiceless(ch)
     ch.spells.append("shield")
     assert not combat._shield_spell(s, m, m.attacks[0], type("R", (), {"natural": 15, "total": 15})())
+
+
+def test_a_stone_giant_doesnt_try_its_reaction_as_its_action():
+    _, _, text = _caster("stone giant", [15, 3, 3, 15, 3, 3])
+    assert text.count("Boulder") == 2 and "Deflect" not in text

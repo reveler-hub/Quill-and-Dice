@@ -687,7 +687,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return events + _zone(state, dice, m) + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
                     and victim is None and not s.get("bonus") and not s.get("instead") and not s.get("replaces")
-                    and not s.get("aura") and not s.get("also")
+                    and not s.get("aura") and not s.get("also") and not s.get("reaction")
                     and not (s.get("web") and "invisible" in ch.conditions)), None)
     if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
         if _closing(m, stood, state.encounter.underwater) == "walk" and not rules.cannot_move(m.conditions):
@@ -1141,8 +1141,7 @@ def _deflect_missile(state: GameState, dice: Dice, t: Combatant, totals: dict[st
     """A stone giant's Deflect Missile (its reaction, Recharge 5–6): 1d10+6 off a ranged weapon hit; all of it
     stopped, and it hurls the force back (a DEX save or 1d10+6 force)."""
     sp = next((s for s in t.specials if s.get("deflect")), None)
-    if (not sp or not sp.get("ready", True) or t.reaction_used or rules.cannot_act(t.conditions) or not t.active
-            or "invisible" in state.character.conditions):
+    if not sp or not sp.get("ready", True) or t.reaction_used or rules.cannot_act(t.conditions) or not t.active:
         return []
     sp["ready"], t.reaction_used = False, True
     r = dice.roll(sp["deflect"])
@@ -1153,14 +1152,14 @@ def _deflect_missile(state: GameState, dice: Dice, t: Combatant, totals: dict[st
         cut -= take
     events = [Event("combat", f"   ⛰ [#f7768e]{t.name} bats the shot aside![/] {r.detail()} less damage",
                     f"{t.name} uses Deflect Missile (reaction): {r.total} less damage")]
-    if any(totals.values()):
+    if any(totals.values()) or "invisible" in state.character.conditions:  # (it can't throw it at what it can't see)
         return events
     hurl = dice.roll(sp["deflect"])
     ev, ok = actions.saving_throw(state, dice, "DEX", sp["dc"], why=f"as {t.name} hurls the force back at you",
                                   stakes=f"If it fails, {hurl.total} force damage.",
                                   cover=player_cover(state, t))
     events += ev
-    if not ok and not _evades(state, {"save": "DEX"}):
+    if not ok:  # (no half on a success, so Evasion doesn't help)
         events += [Event("roll", f"   💥 {hurl.detail()} force", f"Deflect Missile: {hurl.total} force to the PC")] \
             + actions.damage_player(state, dice, hurl.total, "force")
     return events
