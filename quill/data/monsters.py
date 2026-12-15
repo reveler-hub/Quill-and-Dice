@@ -224,6 +224,15 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      an attack: always its first attack, against a companion too (a barbed devil's Claws, then its Tail). Curing
      the poison (Lesser Restoration, Lay on Hands) ends a sickness and gives back the max HP it took; a long rest
      gives back other lost max HP even while sick.
+     CR 6: the "invisibility" trait (an invisible stalker: always invisible, attacking doesn't end it); "pounds" on
+     a grabbing special (its Vortex: that much thunder at the start of each of its turns, and no spells while held,
+     the wind stealing the words); "or_ranged" (a medusa: its Multiattack's named attacks up close, any attacks
+     from afar: three Poison Rays); "then_adv" on an attack (a pirate captain's Rapier: a hit gives Advantage on
+     its next attack this turn); "riposte" on a parry reaction (when the parry makes the hero miss, it strikes back
+     with that attack); "festers" on a special (a vrock's Spores: while poisoned, that much poison at the start of
+     each of the hero's turns). Left to the GM: a drider's Darkness and Faerie Fire, Web Walker, climbing and
+     Sunlight Sensitivity; Air Form; a medusa seeing its reflection; holy water on spores; a vrock's Demonic
+     Restoration; a brass dragon's burrowing; someone waking a sleeper beside them.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -885,6 +894,17 @@ MONSTERS: dict[str, dict] = {
         "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 13,
                       "area": "15-foot cone", "damage": "7d6", "type": "fire", "half": True}],
         "immune": ["fire"],
+    },
+    "young brass dragon": {
+        "name": "Young Brass Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 110, "cr": "6", "speed": 40,
+        "fly": 80, "multiattack": 3, "abilities": _ab(19, 10, 17, 12, 11, 15), "saves": {"DEX": 3, "WIS": 3},
+        "immune": ["fire"],
+        "attacks": [_atk("Rend", 7, "2d10+4", "slashing", reach=10)],
+        "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 14, "area": "40-foot line",
+                      "damage": "11d6", "type": "fire", "half": True},
+                     {"name": "Sleep Breath", "replaces": 2, "save": "CON", "dc": 14, "area": "30-foot cone",
+                      "condition": "incapacitated", "rounds": 1,
+                      "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}}],
     },
     "young white dragon": {
         "name": "Young White Dragon", "size": "large", "type": "dragon", "ac": 17, "hp": 123, "cr": "6", "speed": 40,
@@ -1723,6 +1743,14 @@ MONSTERS: dict[str, dict] = {
                     _atk("Rock Launch", 8, "1d6+5", "bludgeoning", True,
                          on_hit={"condition": "prone", "max_size": "large"})],
     },
+    "drider": {
+        "name": "Drider", "size": "large", "type": "monstrosity", "ac": 19, "hp": 123, "cr": "6", "multiattack": 3,
+        "abilities": _ab(16, 19, 18, 13, 16, 12),
+        "attacks": [_atk("Foreleg", 7, "2d8+4", "piercing", reach=10),
+                    _atk("Poison Burst", 6, "3d6+3", "poison", True)],
+        "specials": [{"name": "Web", "bonus": True, "recharge": 5, "spell": True, "save": "DEX", "dc": 14,
+                      "reach": 60, "condition": "restrained", "vines": True, "concentration": True}],
+    },
     "elephant": {
         "name": "Elephant", "size": "huge", "type": "beast", "ac": 12, "hp": 76, "cr": "4", "speed": 40,
         "multiattack": 2, "abilities": _ab(22, 9, 17, 3, 11, 6),
@@ -1849,6 +1877,15 @@ MONSTERS: dict[str, dict] = {
                       "max_size": "large", "damage": "3d12", "type": "bludgeoning", "half_on_save": True,
                       "condition": "prone"}],
     },
+    "chimera": {
+        "name": "Chimera", "size": "large", "type": "monstrosity", "ac": 14, "hp": 114, "cr": "6", "fly": 60,
+        "multiattack": 3, "abilities": _ab(19, 11, 19, 3, 14, 10), "sequence": ["Ram", "Bite", "Claw"],
+        "attacks": [_atk("Ram", 7, "1d12+4", "bludgeoning", on_hit={"condition": "prone", "max_size": "medium"}),
+                    {**_atk("Bite", 7, "2d6+4", "piercing"), "adv_extra": "2d6"},
+                    _atk("Claw", 7, "1d6+4", "slashing")],
+        "specials": [{"name": "Fire Breath", "replaces": 1, "recharge": 5, "save": "DEX", "dc": 15,
+                      "area": "15-foot cone", "damage": "7d8", "type": "fire", "half": True}],
+    },
     "bugbear stalker": {
         "name": "Bugbear Stalker", "type": "fey", "ac": 15, "hp": 65, "cr": "3", "multiattack": 2,
         "abilities": _ab(17, 14, 14, 11, 12, 11), "saves": {"CON": 4, "WIS": 3},
@@ -1870,6 +1907,15 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(15, 14, 14, 12, 10, 13), "traits": ["aura of authority"],
         "attacks": [_atk("Greatsword", 4, "2d6+2", "slashing", extra=[["1d6", "poison"]]),
                     _atk("Longbow", 4, "1d8+2", "piercing", True, extra=[["2d4", "poison"]])],
+    },
+    "invisible stalker": {
+        "name": "Invisible Stalker", "size": "large", "type": "elemental", "ac": 14, "hp": 97, "cr": "6",
+        "speed": 50, "fly": 50, "hover": True, "multiattack": 3, "abilities": _ab(16, 19, 14, 10, 15, 11),
+        "resist": ["bludgeoning", "piercing", "slashing"], "immune": ["poison"], "condition_immune": ELEMENTAL_IMMUNE,
+        "traits": ["invisibility"],
+        "attacks": [_atk("Wind Swipe", 7, "2d6+4", "force")],
+        "specials": [{"name": "Vortex", "replaces": 1, "save": "CON", "dc": 14, "reach": 5, "max_size": "large",
+                      "damage": "1d8+3", "type": "thunder", "grapple": 13, "pounds": "2d6"}],
     },
     "knight": {
         "name": "Knight", "type": "humanoid", "ac": 18, "hp": 52, "cr": "3", "multiattack": 2,
@@ -1893,6 +1939,23 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Claw", 7, "1d4+4", "slashing", reach=10, extra=[("2d6", "fire")])],
         "specials": [{"name": "Dragon's Breath", "recharge": 5, "save": "DEX", "dc": 14, "area": "30-foot cone",
                       "damage": "8d6", "type": "fire", "half": True}],
+    },
+    "mammoth": {
+        "name": "Mammoth", "size": "huge", "type": "beast", "ac": 13, "hp": 126, "cr": "6", "speed": 50,
+        "multiattack": 2, "abilities": _ab(24, 9, 21, 3, 11, 6), "saves": {"STR": 10, "CON": 8},
+        "attacks": [_atk("Gore", 10, "2d10+7", "piercing", reach=10, charge={"max_size": "huge"})],
+        "specials": [{"name": "Trample", "bonus": True, "late": True, "needs_condition": "prone", "save": "DEX",
+                      "dc": 18, "reach": 5, "damage": "4d10+7", "type": "bludgeoning", "half_on_save": True}],
+    },
+    "medusa": {
+        "name": "Medusa", "type": "monstrosity", "ac": 15, "hp": 127, "cr": "6", "multiattack": 3,
+        "abilities": _ab(10, 17, 16, 12, 13, 15), "saves": {"WIS": 4}, "or_ranged": True,
+        "sequence": ["Claw", "Claw", "Snake Hair"],
+        "attacks": [_atk("Claw", 6, "2d6+3", "slashing"),
+                    _atk("Snake Hair", 6, "1d4+3", "piercing", extra=[("4d6", "poison")]),
+                    _atk("Poison Ray", 5, "2d8+2", "poison", True)],
+        "specials": [{"name": "Petrifying Gaze", "bonus": True, "recharge": 5, "save": "CON", "dc": 13,
+                      "area": "30-foot cone", "condition": "restrained", "worse": {"condition": "petrified"}}],
     },
     "mummy": {
         "name": "Mummy", "type": "undead", "ac": 11, "hp": 58, "cr": "3", "speed": 20, "multiattack": 2,
@@ -1918,6 +1981,15 @@ MONSTERS: dict[str, dict] = {
         "specials": [{"name": "Tentacle Slam", "instead": True, "needs_grappled": True, "save": "CON", "dc": 14,
                       "reach": 10, "damage": "3d8+3", "type": "bludgeoning", "half_on_save": True,
                       "condition": "stunned", "its_turn": True}],
+    },
+    "pirate captain": {
+        "name": "Pirate Captain", "type": "humanoid", "ac": 17, "hp": 84, "cr": "6", "multiattack": 3,
+        "abilities": _ab(10, 18, 14, 10, 14, 17), "saves": {"STR": 3, "DEX": 7, "WIS": 5, "CHA": 6},
+        "attacks": [{**_atk("Rapier", 7, "2d8+4", "piercing"), "then_adv": True},
+                    _atk("Pistol", 7, "2d10+4", "piercing", True)],
+        "specials": [{"name": "Captain's Charm", "bonus": True, "save": "WIS", "dc": 14, "reach": 30, "sees": True,
+                      "condition": "charmed", "its_turn": True},
+                     {"name": "Riposte", "reaction": True, "parry": 3, "riposte": "Rapier"}],
     },
     "phase spider": {
         "name": "Phase Spider", "size": "large", "type": "monstrosity", "ac": 14, "hp": 45, "cr": "3",
@@ -1978,6 +2050,18 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(16, 13, 14, 10, 11, 10),
         "attacks": [_atk("Greatsword", 5, "2d6+3", "slashing"), _atk("Heavy Crossbow", 3, "2d10+1", "piercing", True)],
         "specials": [PARRY],
+    },
+    "vrock": {
+        "name": "Vrock", "size": "large", "type": "fiend", "ac": 15, "hp": 152, "cr": "6", "speed": 40, "fly": 60,
+        "multiattack": 2, "abilities": _ab(17, 15, 18, 8, 13, 8), "saves": {"DEX": 5, "WIS": 4, "CHA": 2},
+        "resist": ["cold", "fire", "lightning"], "immune": ["poison"], "condition_immune": ["poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Shred", 6, "2d6+3", "piercing", extra=[("3d6", "poison")])],
+        "specials": [{"name": "Spores", "instead": True, "recharge": 6, "save": "CON", "dc": 15,
+                      "area": "20-foot emanation", "condition": "poisoned", "repeat": True, "festers": "1d10"},
+                     {"name": "Stunning Screech", "instead": True, "uses": 1, "save": "CON", "dc": 15,
+                      "area": "20-foot emanation", "damage": "3d6", "type": "thunder", "condition": "stunned",
+                      "its_turn": "end"}],
     },
     "wereboar": {
         "name": "Wereboar", "type": "monstrosity", "ac": 15, "hp": 97, "cr": "4", "multiattack": 2,

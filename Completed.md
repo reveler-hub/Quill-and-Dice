@@ -3,6 +3,17 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 15th December 2026
+- ✅ More monsters, stage 13, part 12: all 8 at CR 6 (257 in all): a chimera, a drider, an invisible stalker, a
+  mammoth, a medusa, a pirate captain, a vrock and a young brass dragon.
+  - A chimera rams, bites (harder with Advantage) and breathes fire in place of its claw.
+  - A drider webs you, then shoots three poison bursts; a medusa's gaze turns you to stone, and from afar it
+    fires three poison rays.
+  - An invisible stalker is always unseen, and its vortex batters you and steals your voice (no spells).
+  - A mammoth gores you down and tramples you.
+  - A pirate captain charms you, each rapier hit sets up its next thrust, and it ripostes when it parries.
+  - A vrock's spores poison you and fester each turn, and its screech stuns once a day.
+  - A young brass dragon breathes fire, or puts you to sleep in place of two of its attacks.
+  - Live: DeepSeek V4 Flash's pirate captain tried to charm Wren, then dropped them with three thrusts.
 - ✅ More monsters, stage 13, part 11: the other 8 at CR 5 (249 in all): a barbed devil, a bulette, a flesh golem,
   a gorgon, an otyugh, a shambling mound, a vampire spawn and a werebear.
   - A barbed devil grabs you with its claws, and its barbs hurt you each turn it holds you; from afar it hurls

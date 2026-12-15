@@ -43,7 +43,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "blurred form", "regrows", "corrosive form",
                                             "fire aura", "damage transfer", "split", "aura of authority",
                                             "acid body", "loathsome limbs",
-                                            "barbed hide", "aversion to fire", "lightning absorption"}, key
+                                            "barbed hide", "aversion to fire", "lightning absorption",
+                                            "invisibility"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -2451,3 +2452,65 @@ def test_a_barbed_devil_claws_a_companion_first_too():
     s.character.hp, s.character.death.stable = 0, True  # (out cold: it turns on the companion)
     text = texts(combat.monster_turn(s, Dice(Scripted([15] * 12)), m))
     assert "Claws" in text and "Tail" in text and "Mara" in text
+
+
+def test_a_chimera_breathes_fire_in_place_of_its_claw():
+    _, _, text = _caster("chimera", [4] * 7 + [1] + [15, 6] + [15, 15, 3, 3, 3, 3], rng="close")
+    assert "Fire Breath" in text and "Ram" in text and "Bite" in text and "Claw" not in text
+
+
+def test_a_drider_webs_you_then_shoots_thrice():
+    s, _, text = _caster("drider", [1] + [15, 15, 3, 3, 3] * 3)
+    assert "restrained" in s.character.conditions and text.count("Poison Burst") == 3
+
+
+def test_an_invisible_stalker_stays_unseen_and_its_vortex_steals_your_voice():
+    s, m, text = _caster("invisible stalker", [1, 1, 1] + [15, 3, 3] * 2, rng="close")
+    ch = s.character
+    assert "Vortex" in text and ch.grappled_by["id"] == m.id and "invisible" in m.conditions
+    assert "batters you" in texts(combat._vortex(s, Dice(Scripted([3, 3])), m))
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    ch.spells.append("fire bolt")
+    assert "vortex" in texts(combat.cast_spell(s, Dice(), "fire bolt", [m.id]))
+
+
+def test_a_mammoth_gores_you_down_and_tramples_you():
+    s, _, text = _caster("mammoth", [15, 4, 4, 15, 15, 4, 4, 5, 5, 5, 5, 1])
+    assert "prone" in s.character.conditions and "Trample" in text
+
+
+def test_a_medusa_out_of_reach_fires_three_poison_rays():
+    _, _, text = _caster("medusa", [20] + [15, 3, 3] * 3)
+    assert text.count("Poison Ray") == 3
+
+
+def test_a_pirate_captains_rapier_sets_up_the_next_thrust_and_it_ripostes():
+    s, m, text = _caster("pirate captain", [20, 15, 3, 3] + [10, 10, 3, 3] * 2, rng="close")
+    assert "Captain's Charm" in text and "its last thrust opened you up" in text
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "pirate captain", "range": "close"}])
+    m = enemy(s)
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    text = texts(combat.player_attack(s, Dice(Scripted([12, 15, 3, 3])), m.id, "scimitar"))
+    assert "ripostes" in text and "Rapier" in text
+
+
+def test_a_vrocks_spores_fester_and_its_screech_stuns():
+    s, m, text = _caster("vrock", [1], rng="close")
+    ch = s.character
+    assert "Spores" in text and "poisoned" in ch.conditions
+    assert "fester" in texts(combat._fester(s, Dice(Scripted([4]))))
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 3, 3, 3, 1])), m))
+    assert "Stunning Screech" in text and "stunned" in ch.conditions
+
+
+def test_a_young_brass_dragons_sleep_breath_takes_two_of_its_attacks():
+    s, d = game(20, 1)
+    s.character.hp = s.character.hp_max = 300
+    combat.start_combat(s, d, [{"kind": "young brass dragon", "range": "close"}])
+    m = enemy(s)
+    m.specials[0]["ready"] = False
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1] + [15, 3, 3] * 3)), m))
+    assert "Sleep Breath" in text and text.count("Rend") == 1 and "incapacitated" in s.character.conditions

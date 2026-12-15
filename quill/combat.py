@@ -111,7 +111,8 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
         legendary_uses=int((base.get("legendary") or {}).get("uses", 0)),
         legendary_left=int((base.get("legendary") or {}).get("uses", 0)),
         resist_left=int(base.get("legendary_resistance", 0)), swim=int(base.get("swim", 0)),
-        conditions=["blurred"] if "blurred form" in base.get("traits", []) else [],
+        conditions=(["blurred"] if "blurred form" in base.get("traits", [])
+                    else ["invisible"] if "invisibility" in base.get("traits", []) else []),
     )
 
 
@@ -447,7 +448,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             if ch.death.dead:
                 return events + end_combat(state, "player_down", award_xp=False)
             if ch.hp <= 0:
-                events += _burn(state, dice) + _smothering(state, dice) + _shock(state, dice)
+                events += _burn(state, dice) + _smothering(state, dice) + _shock(state, dice) + _fester(state, dice)
                 if not ch.death.stable and not ch.death.dead:
                     events += actions.death_save(state, dice)
                 if ch.death.dead or (ch.death.stable and not enc.active_allies()):
@@ -580,7 +581,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for flag in ("frozen", "averse"):  # (until the end of this turn)
         if flag in m.flags:
             m.flags[flag][1] = 1
-    events += _drowning_grip(state, dice, m) + _barbed_hide(state, dice, m)
+    events += _drowning_grip(state, dice, m) + _barbed_hide(state, dice, m) + _vortex(state, dice, m)
     if _engulfed(state) is m and not ch.death.dead:  # (a gelatinous cube's acid: the start of each of its turns)
         events += _digest(state, dice, m)
     if "attached" in m.flags and isinstance(m.flags["attached"][1], str) and not ch.death.dead:  # (a stirge)
@@ -727,6 +728,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             victim = others[dice.roll(f"1d{len(others)}").total - 1] if len(others) > 1 else others[0]
             events.append(Event("combat", f"   It turns on {victim.name} instead.", f"{m.name} attacks {victim.name}"))
     count, plan, swap = max(1, m.multiattack), list(m.sequence), None
+    if not near and M.MONSTERS.get(m.kind, {}).get("or_ranged"):  # (a medusa out of reach: three Poison Rays)
+        plan = []
     if victim is None:
         instead = _instead_attack(state, m, near)
         move = None if instead else _choose_swap(state, m, near, instead=True)
@@ -961,6 +964,7 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
         elif (_reaches(state, m, sp, m.range == "close") and sp.get("condition") not in ch.conditions
               and not _lulled(state, m)  # (its Nightmare's damage would break its own Hypnotic Pattern)
               and (sp.get("worse") or {}).get("condition") not in ch.conditions  # (a basilisk: not on stone)
+              and not (sp.get("sees") and "invisible" in ch.conditions)  # (a pirate's Charm: one it can see)
               and not (sp.get("grapple") and (ch.grappled_by or "invisible" in ch.conditions))):  # (a bugbear's
             # Quick Grapple: not on someone already held, or that it can't see)
             sp["ready"] = not sp.get("recharge")
@@ -1104,6 +1108,39 @@ def _barbed_hide(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         state, dice, r.total, "piercing")
 
 
+def _vortex(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Caught in an invisible stalker's Vortex: 2d6 thunder at the start of each of its turns."""
+    ch, grip = state.character, state.character.grappled_by or {}
+    if grip.get("id") != m.id or not grip.get("pounds") or ch.death.dead:
+        return []
+    r = dice.roll(grip["pounds"])
+    return [Event("roll", f"🌪 {m.name}'s vortex batters you · {r.detail()} thunder",
+                  f"{m.name}'s Vortex: {r.total} thunder to the PC it holds")] + actions.damage_player(
+        state, dice, r.total, "thunder")
+
+
+def _fester(state: GameState, dice: Dice) -> list[Event]:
+    """A vrock's Spores: while poisoned by them, 1d10 poison at the start of each of the hero's turns."""
+    ch, events = state.character, []
+    for c, t in list(ch.condition_timers.items()):
+        if t.get("festers") and c in ch.conditions and not ch.death.dead:
+            r = dice.roll(t["festers"])
+            events += [Event("roll", f"🍄 The spores in you fester · {r.detail()} poison",
+                             f"Spores: {r.total} poison to the PC")] + actions.damage_player(state, dice, r.total,
+                                                                                          "poison")
+    return events
+
+
+def _riposte(state: GameState, dice: Dice, t: Combatant, parried: list[Event]) -> list[Event]:
+    """A pirate captain's Riposte: when its Parry makes the hero's melee attack miss, it thrusts back."""
+    sp = next((s for s in t.specials if s.get("riposte")), None)
+    atk = next((a for a in t.attacks if sp and a["name"] == sp["riposte"]), None)
+    if not parried or not atk or state.character.hp <= 0 or not t.active:
+        return []
+    return [Event("combat", f"   [#f7768e]{t.name} ripostes![/]", f"{t.name} ripostes (its Riposte)")] \
+        + _monster_attack(state, dice, t, atk)
+
+
 def _shock(state: GameState, dice: Dice) -> list[Event]:
     """Inside a shambling mound (Engulf): 3d6 lightning at the start of each of the hero's turns."""
     ch, grip = state.character, state.character.grappled_by or {}
@@ -1183,7 +1220,7 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
     for c, t in list(ch.condition_timers.items()):
         if t.get("aura"):
             events += actions.set_condition(state, c, False)
-    events += _smothering(state, dice) + _bleed(state, dice) + _shock(state, dice)
+    events += _smothering(state, dice) + _bleed(state, dice) + _shock(state, dice) + _fester(state, dice)
     if ch.hp <= 0:
         return events
     for m in enc.active_enemies() if enc else []:
@@ -1219,6 +1256,7 @@ def _its_turn_over(enc: Encounter, m: Combatant) -> None:
     """The end of its turn: a Shimmering Shield it gave (itself or a friend) ends, and so does any freeze."""
     if m.flags.get("frozen", [0, 0])[1]:
         del m.flags["frozen"]
+    m.flags.pop("poised", None)  # (only before the end of its turn)
     if m.flags.get("averse", [0, 0])[1]:
         del m.flags["averse"]
     for e in enc.combatants:
@@ -1474,8 +1512,8 @@ def _counterspell(state: GameState, dice: Dice, key: str) -> tuple[list[Event], 
 
 
 def _seen(m: Combatant) -> None:
-    """It attacked or cast a spell: an Invisibility it cast on itself ends."""
-    if "invisible" in m.conditions:
+    """It attacked or cast a spell: an Invisibility it cast on itself ends (not an invisible stalker's own)."""
+    if "invisible" in m.conditions and "invisibility" not in m.traits:
         _clear_condition(m, "invisible")
     if m.concentrating.lower() == "invisibility" or any(s["name"] == m.concentrating and s.get("invisible")
                                                          for s in m.specials):  # (a will-o'-wisp's Vanish)
@@ -1652,6 +1690,10 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             if more not in ch.conditions:
                 ch.grappled_by.setdefault("more", []).append(more)
                 events += actions.set_condition(state, more, True, hold=False)
+        if sp.get("pounds"):  # (an invisible stalker's Vortex: thunder at the start of its turns, and no voice)
+            ch.grappled_by.update(pounds=sp["pounds"], no_voice=True)
+            events[-1].text += (f" [dim]({sp['pounds']} thunder at the start of each of its turns, and the wind "
+                                "steals your voice: no spells while it holds you.)[/dim]")
         if sp.get("shocks"):  # (and its lightning, at the start of each of your turns)
             ch.grappled_by["shocks"] = sp["shocks"]
             events[-1].text += f" [dim]({sp['shocks']} lightning at the start of each of your turns.)[/dim]"
@@ -1671,7 +1713,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
             timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn",
-                                             "hurt_save")
+                                             "hurt_save", "festers")
                           if sp.get(k)})  # (its_turn: until the start of its next turn)
             if sp.get("its_turn") == "end":  # (until the END of its next turn)
                 del timer["its_turn"]
@@ -2277,6 +2319,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     near = m.range == "close" or atk.get("beside", False)  # (a Spiritual Weapon strikes from beside you)
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
     why = []
+    if m.flags.pop("poised", None):  # (a pirate captain's Rapier hit sets up its next attack)
+        sources.append(1)
+        why.append("its last thrust opened you up")
     if "pack tactics" in m.traits and any(e is not m and e.range == "close" and not rules.cannot_act(e.conditions)
                                           for e in enc.active_enemies()):
         sources.append(1)
@@ -2346,6 +2391,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
                     f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")] + shield + cutting
     if not hit:
         return events
+    if atk.get("then_adv"):
+        m.flags["poised"] = ["poised", 0]
     charge = atk.get("charge") if charged and atk.get("charge") is not None else None
     if charge and charge.get("max_size") and SIZES.index(ch.size) > SIZES.index(charge["max_size"]):
         charge = None  # (a boar's charge: "If the target is a Medium or smaller creature")
@@ -3760,7 +3807,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     covered += " (Shield +5)" if shielded else ""
     if not ranged:
         hit, ac, parried = _parry(t, r, ac, hit, crit)
-        shielded += parried
+        shielded += parried + _riposte(state, dice, t, parried)
     if hit:
         shielded += _reflexive_antennae(state, dice, t)
     if hit and not ranged:
@@ -4401,7 +4448,7 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
     covered += " (Shield +5)" if shielded else ""
     hit, ac, parried = _parry(t, r, ac, hit, crit)
-    shielded += parried
+    shielded += parried + _riposte(state, dice, t, parried)
     crit = crit or (hit and rules.auto_crit(t.conditions, True))
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
     events.append(Event("roll", with_notes(f"🐾 [b]{atk['name']}[/b] → {t.name} · {r.detail()} vs AC {ac}{covered} · "
@@ -5486,6 +5533,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     sp = dict(S.SPELLS[key])  # (a copy: Metamagic and Elemental Affinity change it for this casting)
     if ch.raging:
         return [error("You can't cast spells while raging.")]
+    if (ch.grappled_by or {}).get("no_voice"):  # (an invisible stalker's Vortex)
+        return [error(f"You can't cast spells while caught in {ch.grappled_by['name']}'s vortex: the wind tears the "
+                      "words from your mouth. Break free first: /escape.")]
     if ch.form and ch.level < 18:
         return [error(f"You can't cast spells as a {ch.form} (a spell you're concentrating on keeps going). Return "
                       "to your own form first: /features wild shape end, a bonus action.")]
@@ -5958,7 +6008,7 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     covered += " (Shield +5)" if shielded else ""
     if ranged is not True:  # (a melee spell attack: a noble can Parry it)
         hit, ac, parried = _parry(t, r, ac, hit, crit)
-        shielded += parried
+        shielded += parried + _riposte(state, dice, t, parried)
     if hit:  # (a rust monster's antennae lash out)
         shielded += _reflexive_antennae(state, dice, t)
     if hit and ranged is not True:  # (a black pudding burns the hand that touches it)
