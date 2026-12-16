@@ -486,6 +486,11 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                                                      "act. [dim]/end (F2) moves on.[/dim]",
                                            f"PC's turn, but they're {stuck}{note} and can't act; the player presses "
                                            "/end. Don't ask for a save the app hasn't set: it rolls any itself")]
+                if "commanded" in ch.conditions:  # (a red dragon's Command: the GM mustn't play the lost turn)
+                    return events + [Event("combat", "[b #7dcfff]▶ Your turn,[/] but you're groveling (Command): this "
+                                                     "turn is lost. [dim]/end (F2) moves on.[/dim]",
+                                           "PC's turn, but they're groveling (Command): the turn is lost, no actions "
+                                           "or moves; the player presses /end")]
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
             for m in enc.enemies() if c.ally else []:
@@ -715,6 +720,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if standing and ch.hp <= 0:  # (its Nightmare dropped you)
         return events + _tick(m, state, dice)
     victim = _pick_victim(state, dice, m)  # None: the player
+    if victim is None and "banished" in ch.conditions:  # (a gold dragon's Banish: in a demiplane, out of reach)
+        events.append(Event("combat", f"[dim]{m.name} can't get at you: you're banished, out of this world.[/dim]",
+                            f"{m.name} can't reach the banished PC"))
+        return events + _tick(m, state, dice)
     if victim is None and state.encounter.swallowed_by:  # (inside another monster: out of its reach)
         victim = next(iter(state.encounter.active_allies()), None)
         if victim is None:
@@ -951,6 +960,13 @@ def _reaches(state: GameState, m: Combatant, sp: dict, near: bool) -> bool:
     # Memories: on one it holds or has charmed)
 
 
+def _from_afar(m: Combatant, sp: dict, near: bool) -> bool:
+    """A damage move it keeps for when the hero is out of reach of its claws: one marked "afar", or an at-will
+    damage spell (a mage's Magic Missile, a dragon's Scorching Ray)."""
+    return bool((sp.get("afar") or (sp.get("spell") and not _limited(sp))) and near and m.melee_attack
+                and sp.get("damage"))
+
+
 def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = False) -> dict | None:
     """A move that replaces some of its Multiattack's attacks (a lion's Roar, a wight's Life Drain), or with
     instead its whole action (a snake's Constrict), when it reaches and would do something: no Roar at someone
@@ -975,8 +991,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue
         if sp.get("concentration") and m.concentrating and not sp.get("invisible"):
             continue  # (it keeps the spell it has going: a druid's Moonbeam, not an Entangle on top)
-        if (sp.get("afar") or (sp.get("spell") and not _limited(sp))) and near and m.melee_attack and sp.get("damage"):
-            continue  # (an at-will Magic Missile is for when you're out of its claws' reach; an efreeti's Wall of Fire)
+        if _from_afar(m, sp, near):  # (an at-will Magic Missile is for when you're out of its claws' reach; an
+            continue  # efreeti's Wall of Fire)
         if sp.get("wound") and "wounded" in ch.conditions:  # (a horned devil's tail: one wound at a time)
             continue
         if sp.get("kill") and ch.hp > sp["kill"]:  # (Power Word Kill, a Slaying Bow: kept for when it would kill)
@@ -1208,8 +1224,8 @@ def hero_swims(ch) -> bool:
             or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
 
 
-SLOWING = ("slowed", "sluggish", "chilled")  # (conditions that cut the hero's speed; "numbed" takes 10 feet off
-# too, but with no Dash to make it up, one move still gets a numbed hero into or out of reach)
+SLOWING = ("slowed", "sluggish", "hobbled", "chilled")  # (conditions that cut the hero's speed; "numbed" takes 10
+# feet off too, but with no Dash to make it up, one move still gets a numbed hero into or out of reach)
 
 
 def hero_slowed(ch) -> str:
@@ -1222,7 +1238,7 @@ def hero_slowed(ch) -> str:
 
 def hero_speed(ch) -> int:
     """The hero's speed this turn, after slowed or a Slow spell (halved) and chilled or numbed (10 feet less)."""
-    speed = ch.speed // 2 if "slowed" in ch.conditions or "sluggish" in ch.conditions else ch.speed
+    speed = ch.speed // 2 if {"slowed", "sluggish", "hobbled"} & set(ch.conditions) else ch.speed
     return max(0, speed - (10 if "chilled" in ch.conditions or "numbed" in ch.conditions else 0))
 
 
@@ -1557,6 +1573,8 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
     """Which legendary action: shield the most hurt of its side if one is Bloodied, else strike if it can reach
     the hero, else shield itself."""
     ch, enc = state.character, state.encounter
+    if "banished" in ch.conditions:  # (a gold dragon's Banish: nothing here can reach the hero)
+        return []
     shields = [la for la in m.legendary if la.get("temp_hp") and not la.get("spent")]
     hurt = sorted((e for e in enc.active_enemies() if e.bloodied and "ac_bonus" not in e.flags
                    and "swarm" not in e.traits), key=lambda e: e.hp)  # (a swarm can't gain temporary HP)
@@ -1568,6 +1586,8 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
                 and not (sp.get("sees") and "invisible" in ch.conditions)
                 and not (sp.get("condition") in ch.conditions and not sp.get("damage"))  # (no Command twice)
                 and not (sp.get("underwater") and not enc.underwater)  # (a kraken's Toxic Ink)
+                and not (sp.get("invisible") and "invisible" in m.conditions)  # (a blue dragon's Cloaked Flight)
+                and not _from_afar(m, sp, m.range == "close")  # (a red dragon's Fiery Rays: from out of reach)
                 and _reaches(state, m, sp, m.range == "close")):
             return _drain_action(state, dice, m, la, sp)  # (an aboleth's Psychic Drain, a sphinx's Weight of Years)
         if (la.get("teleport") and ch.hp > 0 and not ch.death.dead and not enc.swallowed_by and not la.get("spent")
@@ -1938,6 +1958,22 @@ def _spent(m: Combatant, sp: dict) -> bool:
     return bool(_limited(sp)) and m.used.count(sp["name"]) >= _limited(sp)
 
 
+def _spell_rays(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """A spell with attack rolls: one for each ray (a red dragon's Scorching Ray: three), each a ranged spell
+    attack; then an Ice Knife's shard explodes, hit or miss (a DEX save, or the cold damage)."""
+    ch = state.character
+    atk = {"name": sp["name"], "bonus": sp["spell_attack"], "damage": sp["damage"], "type": sp["type"],
+           "ranged": True, **{k: sp[k] for k in ("on_hit", "miss_half") if k in sp}}
+    events = []
+    for _ in range(sp.get("rays", 1)):
+        if ch.hp <= 0 or ch.death.dead or not m.active:
+            break
+        events += _monster_attack(state, dice, m, atk)
+    if sp.get("burst") and ch.hp > 0 and not ch.death.dead and m.active:
+        events += _breath(state, dice, m, {"name": f"{sp['name']} (the shard explodes)", **sp["burst"]})
+    return events
+
+
 def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     """One of those moves: a saving throw, then damage (and a drain of max HP), a condition, or a push."""
     ch = state.character
@@ -1975,6 +2011,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
                 break
             events += _breath(state, dice, m, sp)
         return events
+    if sp.get("spell_attack"):  # (a dragon's Scorching Ray, Guiding Bolt, Ice Knife, Acid Arrow)
+        return events + _spell_rays(state, dice, m, sp)
     if sp.get("auto"):  # (Magic Missile: every dart hits)
         blocked, ev = _shield_vs_missile(state, m, sp)
         if blocked:
@@ -2653,7 +2691,8 @@ def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None
     if not allies:
         return None
     ch = state.character
-    pool: list[Combatant | None] = ([] if ch.hp <= 0 or ch.death.dead else [None]) + allies
+    pool: list[Combatant | None] = ([] if ch.hp <= 0 or ch.death.dead or "banished" in ch.conditions
+                                    else [None]) + allies  # (a gold dragon's Banish: the hero is out of reach)
     if len(pool) == 1:
         return pool[0]
     return pool[dice.roll(f"1d{len(pool)}").total - 1]
@@ -2931,6 +2970,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     shown = f"{ac} → {ch.ac + cover} with Shield" if shield else f"{ac}"
     events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] · {atk['name']} · {r.detail()} vs your AC {shown} · {verdict}{note}",
                     f"{m.name} {atk['name']}: {'crit' if crit else 'hit' if hit else 'miss'}")] + shield + cutting
+    if not hit and atk.get("miss_half") and ch.hp > 0:  # (a black dragon's Acid Arrow splashes you anyway)
+        r = dice.roll(atk["damage"])
+        events.append(Event("roll", f"   💥 It splashes you: {r.detail()} {atk['type']}, halved to {r.total // 2}",
+                            f"PC takes {r.total // 2} {atk['type']} (half, on a miss)"))
+        return events + actions.damage_player(state, dice, [(r.total // 2, atk["type"])])
     if not hit:
         return events
     if atk.get("then_adv"):
@@ -3216,6 +3260,8 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"), minutes=on_hit.get("minutes"))
         if on_hit.get("until_dies") and cond in ch.condition_timers:  # (an incubus's curse ends when it dies)
             ch.condition_timers[cond]["until_dies"] = True
+        if on_hit.get("later") and cond in ch.condition_timers:  # (Acid Arrow: more at the end of your next turn)
+            ch.condition_timers[cond]["later"] = [on_hit["later"], atk["type"]]
     if cond and on_hit.get("with") and cond in ch.conditions and on_hit["with"] not in ch.conditions:
         events += actions.set_condition(state, on_hit["with"], True)  # (a storm giant's Thunderbolt: deafened too)
         if on_hit["with"] in ch.conditions:  # (its own clock, even if the first condition had none)

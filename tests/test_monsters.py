@@ -57,7 +57,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
                                                 "swim_charge", "parry", "antennae", "ingenuity", "images",
-                                                "war_cry", "hasten", "swoop", "pursuit", "no_save"))
+                                                "war_cry", "hasten", "swoop", "pursuit", "no_save",
+                                                "spell_attack"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces") or sp.get("reaction")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
@@ -69,6 +70,10 @@ def test_every_monster_is_complete_and_its_numbers_work():
             assert not sp.get("sting") or (sp.get("repeat") and sp.get("concentration")), key
             assert not sp.get("worse") or set(sp["worse"]) <= {"condition", "rounds", "minutes", "repeat", "wakes"}
             assert not sp.get("replaces") or sp["replaces"] < m["multiattack"], key
+            assert not sp.get("spell_attack") or (sp.get("spell") and sp.get("reach")), key
+            assert set(sp.get("on_hit", {})) <= {"condition", "rounds", "later", "marked"}, key
+            if sp.get("burst"):
+                assert sp["burst"]["save"] in rules.ABILITIES and parse(sp["burst"]["damage"]), key
             if sp.get("damage"):
                 parse(sp["damage"])
                 assert sp["type"] in DAMAGE_TYPES and (combat._area_feet(sp) or sp.get("reach")), key
@@ -3719,3 +3724,115 @@ def test_a_lichs_fear_has_no_save_to_shake_it():
     m = enemy(s)
     combat._use_swap(s, Dice(Scripted([1])), m, _sp(m, "Frightening Gaze"))
     assert "save" not in s.character.condition_timers["frightened"]
+
+
+# ── The adult dragons ───────────────────────────────────────────────────────
+
+def _dragon(kind, rng="far"):
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": kind, "range": rng}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    return s, m
+
+
+def test_a_red_dragons_scorching_ray_is_three_spell_attacks():
+    s, m = _dragon("adult red dragon")
+    text = texts(combat._use_swap(s, Dice(Scripted([15, 1, 1] * 3)), m, _sp(m, "Scorching Ray")))
+    assert text.count("Scorching Ray ·") == 3 and s.character.hp == 294
+
+
+def test_a_dragon_keeps_its_at_will_damage_spells_for_when_youre_out_of_reach():
+    s, m = _dragon("adult red dragon", "close")
+    m.legendary[0]["spent"] = True  # (Commanding Presence used this round)
+    text = texts(combat._legendary_action(s, Dice(Scripted([15, 1, 1, 1])), m))
+    assert "Pounce" in text and "Scorching Ray" not in text
+    m.range = "far"
+    text = texts(combat._legendary_action(s, Dice(Scripted([15, 1, 1] * 3)), m))
+    assert "Fiery Rays" in text and "Scorching Ray ·" in text and m.range == "far"
+
+
+def test_a_black_dragons_acid_arrow_burns_again_at_the_end_of_your_next_turn_and_splashes_on_a_miss():
+    s, m = _dragon("adult black dragon")
+    ch = s.character
+    combat._use_swap(s, Dice(Scripted([15] + [1] * 5)), m, _sp(m, "Acid Arrow"))
+    assert ch.hp == 295 and "acid-coated" in ch.conditions
+    text = texts(actions.end_of_turn_conditions(s, Dice(Scripted([2, 2, 2]))))
+    assert "burns again" in text and ch.hp == 289 and "acid-coated" not in ch.conditions
+    combat._use_swap(s, Dice(Scripted([1] + [2] * 5)), m, _sp(m, "Acid Arrow"))  # (a miss: half of 10)
+    assert ch.hp == 284 and "acid-coated" not in ch.conditions
+
+
+def test_a_silver_dragons_ice_knife_explodes_even_when_it_misses():
+    s, m = _dragon("adult silver dragon")
+    text = texts(combat._use_swap(s, Dice(Scripted([1, 3, 3, 1])), m, _sp(m, "Ice Knife")))
+    assert "explodes" in text and s.character.hp == 294
+
+
+def test_a_gold_dragon_banishes_you_out_of_reach_until_its_next_turn():
+    s, m = _dragon("adult gold dragon")
+    ch = s.character
+    text = texts(combat._legendary_action(s, Dice(Scripted([1, 1, 1, 1])), m))
+    assert "Banish" in text and "banished" in ch.conditions and ch.hp == 297
+    assert combat._legendary_action(s, Dice(Scripted([15, 1, 1, 1])), m) == []  # (no Pounce at someone gone)
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 20)), m))
+    assert "banished" not in ch.conditions  # (it ends at the start of the dragon's turn, which then fights on)
+
+
+def test_a_banished_hero_is_out_of_reach_of_the_other_monsters():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "adult gold dragon", "range": "far"}, {"kind": "goblin warrior",
+                                                                               "range": "close"}])
+    gob = next(e for e in s.encounter.enemies() if e.kind == "goblin warrior")
+    actions.set_condition(s, "banished", True)
+    text = texts(combat.monster_turn(s, Dice(Scripted([20] * 5)), gob))
+    assert "can't get at you" in text and s.character.hp == s.character.hp_max
+
+
+def test_a_copper_dragons_giggles_take_a_d6_off_attacks_and_checks_but_not_saves():
+    s, _ = _dragon("adult copper dragon")
+    actions.set_condition(s, "giggling", True, rounds=1)
+    r, notes = actions.d20_test(s, Dice(Scripted([10, 4])), 0, attack=True)
+    assert r.total == 6 and "giggling −1d6" in notes
+    r, notes = actions.d20_test(s, Dice(Scripted([10, 4])), 0, save=True)
+    assert r.total == 10
+
+
+def test_a_green_dragons_miasma_lowers_your_ac_and_a_white_dragons_burst_freezes_you():
+    s, m = _dragon("adult green dragon")
+    ch = s.character
+    ac = ch.ac
+    combat._use_swap(s, Dice(Scripted([1, 1, 1])), m, _sp(m, "Noxious Miasma"))
+    assert "choking" in ch.conditions and ch.ac == ac - 2 and ch.condition_timers["choking"]["rounds"] == 1
+    s, m = _dragon("adult white dragon")
+    combat._use_swap(s, Dice(Scripted([1, 1, 1])), m, _sp(m, "Freezing Burst"))
+    assert "iced" in s.character.conditions and rules.cannot_move(s.character.conditions)
+
+
+def test_a_brass_dragons_sands_halve_your_speed_and_a_black_dragons_insects_shake_your_focus():
+    s, m = _dragon("adult brass dragon")
+    combat._use_swap(s, Dice(Scripted([1] * 7)), m, _sp(m, "Scorching Sands"))
+    assert "hobbled" in s.character.conditions and combat.hero_speed(s.character) == 17
+    assert combat.hero_slowed(s.character) == "hobbled"
+    s, m = _dragon("adult black dragon")
+    combat._use_swap(s, Dice(Scripted([1] * 5)), m, _sp(m, "Cloud of Insects"))
+    s.character.concentration = "hunter's mark"
+    text = texts(actions._concentration_check(s, Dice(Scripted([20, 1])), 10))
+    assert "pestered" in s.character.conditions and "(dropped 20)" in text
+
+
+def test_a_blue_dragon_turns_invisible_once_then_booms_from_afar():
+    s, m = _dragon("adult blue dragon")
+    text = texts(combat._legendary_action(s, Dice(Scripted([1] * 5)), m))
+    assert "Invisibility" in text and "invisible" in m.conditions
+    m.legendary[0]["spent"] = False  # (its next turn: still invisible, so no second casting)
+    text = texts(combat._legendary_action(s, Dice(Scripted([1] * 5)), m))
+    assert "Sonic Boom" in text and "Shatter" in text
+
+
+def test_a_commanded_heros_turn_says_its_lost_not_your_turn():
+    s, m = _dragon("adult red dragon")
+    combat._use_swap(s, Dice(Scripted([1])), m, _sp(m, "Command"))
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    text = texts(combat._run_until_player(s, Dice(Scripted([1] * 5))))
+    assert "this turn is lost" in text and "Your turn!" not in text and "prone" in s.character.conditions

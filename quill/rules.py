@@ -272,6 +272,22 @@ CONDITIONS: dict[str, dict] = {
     "unconscious": {"no_actions": True, "attacked": 1, "fail_str_dex": True, "crit_near": True, "speed0": True,
                     "desc": "You're knocked out: incapacitated and prone. You fail STR and DEX saves, attacks against "
                             "you have advantage, and hits from within 5 feet are critical hits."},
+    "acid-coated": {"desc": "Acid from a black dragon's Acid Arrow clings to you: it burns again at the end of "
+                            "your next turn."},
+    "hobbled": {"desc": "Your speed is halved (a brass dragon's Scorching Sands), so one move may not get you into "
+                        "or out of reach: Dash first. Until the end of your next turn."},
+    "pestered": {"desc": "Biting insects swarm you (a black dragon's Cloud of Insects): Disadvantage on saves to "
+                         "keep your Concentration, until the end of your next turn."},
+    "giggling": {"desc": "Fits of magical giggles (a copper dragon's Giggling Magic): a d6 comes off each of your "
+                         "attack rolls and ability checks, until the end of your next turn."},
+    "banished": {"no_actions": True,
+                 "desc": "Banished to a harmless demiplane by a gold dragon: you can't act, and nothing in the fight "
+                         "can reach you, until the start of its next turn, when you reappear."},
+    "iced": {"speed0": True,
+             "desc": "Frozen in place by a white dragon's Freezing Burst: your speed is 0 until the end of your "
+                     "next turn."},
+    "choking": {"desc": "Choking fumes (a green dragon's Noxious Miasma): −2 to your AC until the end of your next "
+                       "turn."},
     "weakened": {"str_test": -1,
                  "desc": "Disadvantage on Strength checks, Strength saves and Strength attacks, and a die comes off "
                          "your damage rolls (1d4 from a wyrmling, more from an older dragon). (A gold dragon's "

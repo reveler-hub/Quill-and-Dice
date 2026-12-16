@@ -3,6 +3,22 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 17th December 2026
+- ✅ More monsters, the adult dragons, CR 13 to 17: all 10 (318 in all): black, blue, brass, bronze, copper, gold,
+  green, red, silver and white.
+  - Each one claws three times and breathes, and between your turns it uses legendary actions (most can pounce:
+    fly up to you and claw).
+  - Their spells: a red or brass dragon's Scorching Ray (three rays), a bronze or gold dragon's Guiding Bolt (the
+    next attack on you has Advantage), a silver dragon's Ice Knife (the shard explodes even if it misses), a black
+    dragon's Acid Arrow (it burns again at the end of your next turn), a green or copper dragon's Mind Spike and
+    a blue dragon's Shatter. Damage spells like these are for when you're out of reach of their claws.
+  - Between turns: a black dragon's insects make it harder to keep your concentration, a brass dragon's sands
+    halve your speed, a copper dragon's magic makes you giggle (a d6 off your attacks and checks), a green
+    dragon's fumes lower your AC, a white dragon freezes you in place, and a bronze dragon's thunder deafens you.
+    A gold dragon banishes you for a moment: you can't act, and nothing can reach you. A blue dragon turns
+    invisible, a silver dragon holds you still with Hold Monster or blows you away, a red dragon commands you to
+    grovel, and a black or white dragon frightens you.
+  - Live: DeepSeek V4 Flash ran all ten against Wren (level 20). It found that a hero made to grovel by Command
+    was told "Your turn!", so the GM played the lost turn anyway: now the turn says it's lost.
 - ✅ More monsters, the bosses, CR 19 to 30: all 6 (308 in all): a balor, a pit fiend, a lich, a solar, a kraken
   and a tarrasque.
   - A balor teleports to your side, lashes you with its flame whip (dragging you down) and its lightning blade

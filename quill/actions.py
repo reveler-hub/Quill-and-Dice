@@ -52,7 +52,8 @@ def roll(state: GameState, dice: Dice, expr: str, adv: int = 0) -> list[Event]:
 
 def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], adv: int = 0, target: int | None = None,
              attack: bool = False, bless: bool = True, label: str = "Roll",
-             stakes: str = "", bonus_die: tuple[str, str] | None = None) -> tuple[Roll, list[str]]:
+             stakes: str = "", bonus_die: tuple[str, str] | None = None,
+             save: bool = False) -> tuple[Roll, list[str]]:
     """Roll one of the player's D20 Tests (ability check, saving throw or attack roll).
 
     Applies Exhaustion (-2 per level), Bless (+1d4 on attacks and saves), Halfling Luck (reroll a 1)
@@ -70,6 +71,9 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
     if bonus_die:  # e.g. ("1d4", "Guidance")
         expr += f"+{bonus_die[0]}"
         notes.append(f"{bonus_die[1]} +{bonus_die[0]}")
+    if "giggling" in ch.conditions and not save:  # (a copper dragon's Giggling Magic: attacks and checks)
+        expr += "-1d6"
+        notes.append("giggling −1d6")
     r = dice.roll(expr, adv)
     if r.natural == 1 and ch.species_data.get("luck"):
         r = dice.roll(expr, adv)
@@ -225,7 +229,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
     parts = ch.save_parts(ab) + ([(f"{cover} cover", rules.COVER[cover])] if ab == "DEX" and cover in rules.COVER
                                  else []) + ([("Slow", -2)] if ab == "DEX" and "sluggish" in ch.conditions else [])
     r, notes = d20_test(state, dice, parts, rules.combine(*sources), dc,
-                        label=label + (f": {why}" if why else ""), stakes=stakes)
+                        label=label + (f": {why}" if why else ""), stakes=stakes, save=True)
     events, ok = _resolve_d20(label, r, dc, notes)
     LAST_SAVE["total"] = r.total
     enc = state.encounter
@@ -236,7 +240,8 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         if enc:
             enc.reaction_used = True
         events.append(info("🎵 Countercharm! A few notes of power, and you try again.", "PC uses Countercharm"))
-        r, notes = d20_test(state, dice, parts, rules.combine(*sources, 1), dc, label=label, stakes=stakes)
+        r, notes = d20_test(state, dice, parts, rules.combine(*sources, 1), dc, label=label, stakes=stakes,
+                            save=True)
         more, ok = _resolve_d20(label, r, dc, notes)
         LAST_SAVE["total"] = r.total
         events += more
@@ -371,8 +376,9 @@ def _concentration_check(state: GameState, dice: Dice, damage: int) -> list[Even
         return []  # Relentless Hunter
     dc = min(30, max(10, damage // 2))
     spell = titled(ch.concentration)
-    events, ok = saving_throw(state, dice, "CON", dc, adv=1 if ch.has_feat("war caster") or
-                              "eldritch mind" in ch.invocations else 0,
+    events, ok = saving_throw(state, dice, "CON", dc, adv=rules.combine(
+                              1 if ch.has_feat("war caster") or "eldritch mind" in ch.invocations else 0,
+                              -1 if "pestered" in ch.conditions else 0),  # (a black dragon's Cloud of Insects)
                               label="Concentration (CON save)",
                               why=f"you took {damage} damage while concentrating on {spell}",
                               stakes=f"If it stands, your {spell} ends.")
@@ -602,7 +608,7 @@ def gain_temp_hp(state: GameState, amount: int, why: str) -> list[Event]:
 def death_save(state: GameState, dice: Dice) -> list[Event]:
     ch = state.character
     d = ch.death
-    r, notes = d20_test(state, dice, 0, target=10,
+    r, notes = d20_test(state, dice, 0, target=10, save=True,
                         label=f"Death saving throw: you're at 0 HP and dying (✔ {d.successes}/3  ✘ {d.failures}/3)",
                         stakes="If it stands, you mark a death save failure (a natural 1 marks two). "
                                "Three failures and you die.")
@@ -1416,6 +1422,12 @@ def end_of_turn_conditions(state: GameState, dice: Dice) -> list[Event]:
         if t.get("rounds"):
             t["rounds"] -= 1
             if t["rounds"] <= 0:
+                if t.get("later"):  # (a black dragon's Acid Arrow burns again)
+                    dmg, kind = t["later"]
+                    r = dice.roll(dmg)
+                    events.append(Event("roll", f"🧪 The acid burns again · {r.detail()} {kind}",
+                                        f"Acid Arrow: {r.total} {kind} at the end of the PC's turn"))
+                    events += damage_player(state, dice, [(r.total, kind)])
                 events += set_condition(state, c, False)
     return events
 
