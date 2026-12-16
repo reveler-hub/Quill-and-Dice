@@ -190,9 +190,10 @@ CONDITIONS: dict[str, dict] = {
     "charmed": {"desc": "You can't attack the charmer, and it has advantage on social checks against you."},
     "cursed": {"desc": "Cursed with lycanthropy by a wererat's or werewolf's bite: if you drop to 0 HP, you turn "
                        "into one (the GM plays out what that means). Remove Curse ends it."},
-    "wounded": {"desc": "An infernal wound from a bearded devil's glaive: you lose 1d10 HP at the start of each of "
-                        "your turns. It closes after a minute, when healing magic restores your HP, or with an "
-                        "action and a DC 12 Wisdom (Medicine) check (/escape)."},
+    "wounded": {"desc": "An infernal wound from a devil (a bearded devil's glaive: 1d10, a horned devil's tail: "
+                        "3d6): you lose HP at the start of each of your turns. It closes after a minute, when "
+                        "healing magic restores your HP, or with an action and a Wisdom (Medicine) check, DC 12 "
+                        "or 17 (/escape)."},
     "rotting": {"desc": "Cursed with a mummy's rot: you can't regain HP, a long rest doesn't bring back lost max HP, "
                         "and each long rest your max HP drops by 3d6. Remove Curse ends it. If a mummy's fist "
                         "drops you to 0 HP, you crumble to dust."},

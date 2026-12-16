@@ -2,6 +2,27 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 17th December 2026
+- ✅ More monsters, CR 11: all 7 (288 in all): a behir, a djinni, an efreeti, a horned devil, a remorhaz, a roc
+  and a sphinx of lore.
+  - A behir breathes a long line of lightning, bites, wraps round you and swallows you; its acid burns you at
+    the start of each of its turns while it fights your friends. Hurt it 30 or more in one turn from inside and
+    it may throw you up.
+  - A remorhaz's bite grabs you and its body scorches anyone beside it; it swallows you too, and burns you
+    inside with acid and fire.
+  - A horned devil's tail leaves an infernal wound that bleeds 3d6 each turn (a DC 17 Medicine check closes it),
+    and it hurls fire from afar.
+  - A djinni traps you in a whirlwind that holds you and batters you each turn, and moves it back onto you if
+    you break free; its bolts of storm knock you down.
+  - An efreeti calls up a Wall of Fire from afar, then hurls flame.
+  - A roc grabs you in its talons, flies up and drops you: 1d6 for every 10 feet you fall (a monk's Slow Fall
+    helps).
+  - A sphinx of lore's roar stuns your mind (incapacitated), and between turns it ages you a level of
+    exhaustion once a round, or teleports in to claw.
+  - Live: DeepSeek V4 Flash ran all seven against Wren (level 19 for the test, so two fit the fight budget): the
+    djinni's whirlwind held them while the sphinx aged them, the roc dropped them from the sky, and the
+    remorhaz swallowed them.
+
 ## 16th December 2026
 - ✅ More monsters, CR 10: all 6 (281 in all): an aboleth, a deva, a guardian naga, a stone golem, and young gold
   and red dragons.

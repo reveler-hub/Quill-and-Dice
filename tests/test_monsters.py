@@ -54,15 +54,15 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
                                                 "swim_charge", "parry", "antennae", "ingenuity", "images",
-                                                "war_cry", "hasten"))
+                                                "war_cry", "hasten", "swoop"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces") or sp.get("reaction")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
                      bool(sp.get("replaces")), bool(sp.get("instead")), bool(sp.get("also")), bool(sp.get("bonus")),
-                     bool(sp.get("reaction")), bool(sp.get("aura"))]
+                     bool(sp.get("reaction")), bool(sp.get("aura")), bool(sp.get("legendary_only"))]
             assert kinds.count(True) == 1, key  # (recharges, replaces some attacks, its whole action, as well,
             #                                       a bonus action, or a reaction)
-            assert not sp.get("concentration") or sp.get("spell") or sp.get("invisible"), key
+            assert not sp.get("concentration") or sp.get("spell") or sp.get("invisible") or sp.get("moves"), key
             assert not sp.get("sting") or (sp.get("repeat") and sp.get("concentration")), key
             assert not sp.get("worse") or set(sp["worse"]) <= {"condition", "rounds", "minutes", "repeat", "wakes"}
             assert not sp.get("replaces") or sp["replaces"] < m["multiattack"], key
@@ -3035,3 +3035,105 @@ def test_a_weakened_heros_own_penalty_doesnt_shrink_a_stirges_drink():
     hp = s.character.hp
     combat.monster_turn(s, Dice(Scripted([4, 4])), m)
     assert s.character.hp == hp - 7
+
+
+def test_a_behir_breathes_then_bites_constricts_and_swallows_you():
+    s, m, text = _caster("behir", [1] * 12 + [1], rng="close")
+    ch = s.character
+    assert "Lightning Breath" in text and ch.hp == 300 - 12
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 15, 1, 1, 1, 1, 1] + [1] * 6 + [1])), m))
+    assert "Bite" in text and "Constrict" in text and "swallows you whole" in text
+    assert s.encounter.swallowed_by == m.id and ch.hp == 300 - 12 - 10 - 11 and not ch.grappled_by
+    assert {"blinded", "restrained"} <= set(ch.conditions)
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [2] * 6)), m))
+    assert "stomach acid" in text and ch.hp == 267 - 12 and "Bite" not in text
+
+
+def test_hurting_a_behir_30_from_inside_can_make_it_throw_you_up():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "behir", "range": "close"}])
+    m = enemy(s)
+    s.encounter.swallowed_by = m.id
+    _hero_turn(s)
+    combat.damage_monster(s, d, m, {"slashing": 29})
+    assert combat._regurgitate(s, Dice(Scripted([1]))) == [] and s.encounter.swallowed_by == m.id
+    combat.damage_monster(s, d, m, {"slashing": 16})
+    combat.damage_monster(s, d, m, {"slashing": 15})
+    text = texts(combat._regurgitate(s, Dice(Scripted([1]))))
+    assert "throws you up" in text and not s.encounter.swallowed_by and "prone" in s.character.conditions
+
+
+def test_a_swallowed_heros_behir_still_fights_a_companion():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "behir", "range": "close"}])
+    m = enemy(s)
+    friend = combat.make_monster("guard", "Mara", "ally-1")
+    friend.ally, friend.range, friend.hp = True, "close", 100
+    s.encounter.combatants.append(friend)
+    s.character.hp = s.character.hp_max = 300
+    s.encounter.swallowed_by = m.id
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 6 + [1, 15, 1, 1, 1, 1])), m))  # (a d2: who it goes for)
+    assert "stomach acid" in text and s.character.hp == 294 and "Mara" in text and friend.hp == 90
+
+
+def test_a_remorhaz_bites_swallows_and_burns_inside_and_out():
+    s, m, text = _caster("remorhaz", [2, 1, 1, 1], rng="close")
+    assert "Heat Aura" in text and s.character.hp == 297
+    s, m, text = _caster("remorhaz", [15, 1, 1, 1, 1, 1, 1, 1], rng="close")
+    ch = s.character
+    assert "swallows you whole" in text and s.encounter.swallowed_by == m.id and ch.hp == 300 - 13
+    assert "Heat Aura" not in text
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1, 2, 2, 2])), m))
+    assert "3 acid" in text and "6 fire" in text and ch.hp == 287 - 9 and "Heat Aura" not in text
+
+
+def test_a_horned_devils_tail_leaves_an_infernal_wound_that_needs_a_dc_17_check():
+    s, m, text = _caster("horned devil", [1, 1] + [15, 1, 1, 1, 1] * 2, rng="close")
+    ch = s.character
+    assert "Infernal Tail" in text and text.count("Searing Fork") == 2 and ch.hp == 300 - 7 - 20
+    assert ch.condition_timers["wounded"]["wound"] == "3d6" and ch.condition_timers["wounded"]["medicine"] == 17
+    text = texts(combat._auras(s, Dice(Scripted([2, 2, 2]))))
+    assert "infernal wound" in text and ch.hp == 273 - 6
+    text = texts(combat.monster_turn(s, Dice(Scripted([5] * 15)), m))
+    assert "Infernal Tail" not in text and text.count("Searing Fork") == 3
+    _hero_turn(s)
+    assert "17" in texts(combat.escape(s, Dice(Scripted([10]))))
+
+
+def test_a_djinnis_whirlwind_holds_and_batters_you_and_it_moves_it_back():
+    s, m, text = _caster("djinni", [1])
+    ch = s.character
+    assert "Create Whirlwind" in text and "restrained" in ch.conditions and m.concentrating == "Create Whirlwind"
+    text = texts(combat._auras(s, Dice(Scripted([1] * 6))))
+    assert "whirlwind batters you" in text and ch.hp == 294
+    text = texts(combat.monster_turn(s, Dice(Scripted([5] * 20)), m))
+    assert "Create Whirlwind" not in text and text.count("Storm Bolt") == 3
+    actions.set_condition(s, "restrained", False)
+    text = texts(combat.monster_turn(s, Dice(Scripted([1])), m))
+    assert "Create Whirlwind" in text and "restrained" in ch.conditions
+
+
+def test_an_efreeti_casts_wall_of_fire_only_from_afar():
+    s, m, text = _caster("efreeti", [5] * 20, rng="close")
+    assert "Wall of Fire" not in text and text.count("Heated Blade") == 3
+    s, m, text = _caster("efreeti", [1] * 8 + [1])
+    assert "Wall of Fire" in text and s.character.hp == 292
+    text = texts(combat.monster_turn(s, Dice(Scripted([5] * 20)), m))
+    assert "Wall of Fire" not in text and text.count("Hurl Flame") == 3
+
+
+def test_a_roc_grabs_you_in_its_talons_and_drops_you_from_the_sky():
+    s, m, text = _caster("roc", [15, 1, 1, 1, 1, 15, 15, 1, 1, 1] + [1] * 6, rng="close")
+    ch = s.character
+    assert "Talons" in text and "Beak" in text and "Swoop" in text
+    assert ch.hp == 300 - 13 - 12 - 6 and "prone" in ch.conditions and not ch.grappled_by and m.range == "far"
+
+
+def test_a_sphinx_of_lore_roars_then_ages_you_once_a_round_and_prowls():
+    s, m, text = _caster("sphinx of lore", [1] * 10 + [1], rng="close")
+    ch = s.character
+    assert "Mind-Rending Roar" in text and ch.hp == 290 and "incapacitated" in ch.conditions
+    text = texts(combat._legendary_action(s, Dice(Scripted([1])), m))
+    assert text.count("Weight of Years") == 1 and "legendary action" in text and ch.exhaustion == 1
+    text = texts(combat._legendary_action(s, Dice(Scripted([15, 1, 1, 1])), m))
+    assert "Arcane Prowl" in text and ch.exhaustion == 1 and ch.hp == 283

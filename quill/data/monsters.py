@@ -274,6 +274,24 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      Dead, Lesser Restoration and Remove Curse (its Divine Aid here is Cure Wounds); a guardian naga's other
      spells, Celestial Restoration and climbing; Slow's spell failure; a stone golem's Immutable Form; a red dragon's
      climbing; a gold dragon's swimming.
+     CR 11: a "swallow" on a "late" bonus action with a "save" (a behir's or remorhaz's Swallow, after its
+     attacks: the save or it swallows the hero it holds), "start" (its acid, and a remorhaz's "fire", burns at
+     the start of each of its turns, and then it can fight the hero's friends) and "regurgitate" (30 or more
+     damage from inside in one of the hero's turns: a CON save against that DC or it throws them up, prone);
+     "aura_name" with the "fire aura" trait (a remorhaz's Heat Aura, not on someone inside it); "wound" and
+     "medicine" on a special (a horned devil's Infernal Tail: an infernal wound of that much, and the Medicine
+     DC to close it); "moves" on a concentration special (a djinni's Create Whirlwind: when the hero breaks
+     free, it moves the whirlwind back onto them) with "festers" and "fester_type" (6d6 thunder at the start of
+     each of the hero's turns while it holds them); "afar" on a spell that has uses (an efreeti's Wall of Fire,
+     only when the hero is out of reach); "swoop" on a bonus action (a roc's Swoop: it flies that many feet up
+     with the hero it holds and drops them, 1d6 for each 10 feet, prone; a monk's Slow Fall cuts it, a hero who
+     can fly doesn't fall); a special with "legendary_only" (used only as a legendary action) and "exhaust" (a
+     sphinx of lore's Weight of Years: a level of exhaustion), and "once" on that legendary action (not again
+     until its next turn). Left to the GM: a behir's climbing, a whirlwind
+     carrying the hero along, a djinni's Wishes and spells, an efreeti's Wishes, Elementalism and other spells
+     and its Wall of Fire burning on after the first blast, the genies' Elemental Restoration, a horned devil's
+     Diabolical Restoration and Hurl Flame setting things alight, a remorhaz's burrowing and swallowing a second
+     creature, a roc flying off elsewhere, a sphinx of lore's spells, lair and Inscrutable.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2385,6 +2403,79 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Rend", 10, "2d6+6", "slashing", reach=10, extra=[("1d6", "fire")])],
         "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 17, "area": "30-foot cone",
                       "damage": "16d6", "type": "fire", "half": True}],
+    },
+    "behir": {
+        "name": "Behir", "size": "huge", "type": "monstrosity", "ac": 17, "hp": 168, "cr": "11", "speed": 50,
+        "abilities": _ab(23, 16, 18, 7, 14, 12), "immune": ["lightning"],
+        "attacks": [_atk("Bite", 10, "2d12+6", "piercing", reach=10, extra=[("2d10", "lightning")])],
+        "specials": [{"name": "Constrict", "also": True, "save": "STR", "dc": 18, "reach": 5, "sees": True,
+                      "max_size": "large", "damage": "5d8+6", "type": "bludgeoning", "grapple": 16,
+                      "holds": "restrained"},
+                     {"name": "Lightning Breath", "recharge": 5, "save": "DEX", "dc": 16, "area": "90-foot line",
+                      "damage": "12d10", "type": "lightning", "half": True},
+                     {"name": "Swallow", "bonus": True, "late": True, "needs_grappled": True, "max_size": "large",
+                      "save": "DEX", "dc": 18, "swallow": {"acid": "6d6", "start": True, "regurgitate": 14}}],
+    },
+    "djinni": {
+        "name": "Djinni", "size": "large", "type": "elemental", "ac": 17, "hp": 218, "cr": "11", "fly": 90,
+        "hover": True, "multiattack": 3, "abilities": _ab(21, 15, 22, 15, 16, 20), "saves": {"DEX": 6, "WIS": 7},
+        "immune": ["lightning", "thunder"], "traits": ["magic resistance"],
+        "attacks": [_atk("Storm Blade", 9, "2d6+5", "slashing", extra=[("2d6", "lightning")]),
+                    _atk("Storm Bolt", 9, "3d8", "thunder", True, on_hit={"condition": "prone", "max_size": "large"})],
+        "specials": [{"name": "Create Whirlwind", "instead": True, "save": "STR", "dc": 17, "reach": 120,
+                      "condition": "restrained", "repeat": True, "concentration": True, "moves": True,
+                      "festers": "6d6", "fester_type": "thunder"}],
+    },
+    "efreeti": {
+        "name": "Efreeti", "size": "large", "type": "elemental", "ac": 17, "hp": 212, "cr": "11", "speed": 40,
+        "fly": 60, "hover": True, "multiattack": 3, "abilities": _ab(22, 12, 24, 16, 15, 19),
+        "saves": {"WIS": 6, "CHA": 8}, "immune": ["fire"], "traits": ["magic resistance"],
+        "attacks": [_atk("Heated Blade", 10, "2d6+6", "slashing", extra=[("2d12", "fire")]),
+                    _atk("Hurl Flame", 8, "7d6", "fire", True)],
+        "specials": [{"name": "Wall of Fire", "instead": True, "spell": True, "uses": 1, "afar": True, "save": "DEX",
+                      "dc": 16, "reach": 120, "damage": "8d8", "type": "fire", "half": True}],
+    },
+    "horned devil": {
+        "name": "Horned Devil", "size": "large", "type": "fiend", "ac": 18, "hp": 199, "cr": "11", "fly": 60,
+        "multiattack": 3, "abilities": _ab(22, 17, 21, 12, 16, 18), "saves": {"STR": 10, "DEX": 7, "WIS": 7, "CHA": 8},
+        "resist": ["cold"], "immune": ["fire", "poison"], "condition_immune": ["poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Searing Fork", 10, "2d8+6", "piercing", reach=10, extra=[("2d8", "fire")]),
+                    _atk("Hurl Flame", 8, "5d8+4", "fire", True)],
+        "specials": [{"name": "Infernal Tail", "replaces": 1, "save": "DEX", "dc": 17, "reach": 10, "sees": True,
+                      "damage": "1d8+6", "type": "necrotic", "wound": "3d6", "medicine": 17}],
+    },
+    "remorhaz": {
+        "name": "Remorhaz", "size": "huge", "type": "monstrosity", "ac": 17, "hp": 195, "cr": "11", "speed": 40,
+        "abilities": _ab(24, 13, 21, 4, 10, 5), "immune": ["cold", "fire"],
+        "traits": ["fire aura"], "aura_dice": "3d10", "aura_name": "Heat Aura",
+        "attacks": [_atk("Bite", 11, "2d10+7", "piercing", reach=10, extra=[("4d6", "fire")],
+                         on_hit={"grapple": 17, "restrains": True, "max_size": "large"})],
+        "specials": [{"name": "Swallow", "bonus": True, "late": True, "needs_grappled": True, "max_size": "large",
+                      "save": "STR", "dc": 19,
+                      "swallow": {"acid": "3d6", "fire": "3d6", "start": True, "regurgitate": 15}}],
+    },
+    "roc": {
+        "name": "Roc", "size": "gargantuan", "type": "monstrosity", "ac": 15, "hp": 248, "cr": "11", "speed": 20,
+        "fly": 120, "multiattack": 2, "abilities": _ab(28, 10, 20, 3, 10, 9), "saves": {"DEX": 4, "WIS": 4},
+        "attacks": [_atk("Beak", 13, "3d12+9", "piercing", reach=10),
+                    _atk("Talons", 13, "4d6+9", "slashing", one=True,
+                         on_hit={"grapple": 19, "restrains": True, "max_size": "huge"})],
+        "specials": [{"name": "Swoop", "bonus": True, "late": True, "recharge": 5, "swoop": 60}],
+    },
+    "sphinx of lore": {
+        "name": "Sphinx of Lore", "size": "large", "type": "celestial", "ac": 17, "hp": 170, "cr": "11", "speed": 40,
+        "fly": 60, "multiattack": 3, "abilities": _ab(18, 15, 16, 18, 18, 18), "resist": ["necrotic", "radiant"],
+        "immune": ["psychic"], "condition_immune": ["charmed", "frightened"],
+        "attacks": [_atk("Claw", 8, "3d6+4", "slashing")],
+        "specials": [{"name": "Mind-Rending Roar", "instead": True, "recharge": 5, "save": "WIS", "dc": 16,
+                      "reach": 300, "damage": "10d6", "type": "psychic", "condition": "incapacitated",
+                      "its_turn": True},
+                     {"name": "Weight of Years", "legendary_only": True, "save": "CON", "dc": 16, "reach": 120,
+                      "sees": True, "exhaust": 1}],
+        "legendary": {"uses": 3, "actions": [{"name": "Weight of Years", "special": "Weight of Years", "once": True},
+                                             {"name": "Arcane Prowl", "attack": "Claw", "move": 30}]},
+        "legendary_resistance": 3,
     },
 }
 
