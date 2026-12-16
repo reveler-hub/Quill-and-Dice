@@ -5333,7 +5333,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         if condition_source(ch, "frightened") == t.id:
             return [error(f"You're too frightened of {t.name} to move any closer to it.")]
         events = _leave_reach(state, dice)
-        if ch.hp > 0:
+        if ch.hp > 0 and not rules.cannot_move(ch.conditions):  # (not if a parting blow grabbed them)
             t.range, t.cover = "close", ""  # (round any cover)
             enc.last_target = t.id
             enc.stepped = True
@@ -5346,7 +5346,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
                            "PC moves somewhere else out of reach (no change in range)")]
         else:
             events = _leave_reach(state, dice)
-            if ch.hp > 0:
+            if ch.hp > 0 and not rules.cannot_move(ch.conditions):
                 events.append(info("🏃 You back away, out of reach.", "PC moves out of reach of all enemies"))
     else:
         return [error("Move where? Use close (up to an enemy), far (away from them) or stand.")]
@@ -5415,11 +5415,19 @@ def _leave_reach(state: GameState, dice: Dice) -> list[Event]:
     enc, ch = state.encounter, state.character
     events: list[Event] = []
     safe = enc.disengaged or enc.tactical_shift
+    left = []
     for e in enc.close_enemies():
         if "attached" in e.flags:  # (a stirge clinging to you comes along)
             continue
         if not safe and ch.hp > 0:
             events += _opportunity_attack(state, dice, e)
+            if rules.cannot_move(ch.conditions) and ch.hp > 0:  # (its blow grabbed you: you're stuck where you are)
+                for o in left:
+                    o.range = "close"
+                enc.tactical_shift = False
+                return events + [info("You're caught, and can't get away.", "PC is grabbed by the opportunity "
+                                                                              "attack and stays where they are")]
+        left.append(e)
         e.range = "far"
         if "grappled" in e.conditions:  # you can't hold on to it from over there
             _clear_condition(e, "grappled")

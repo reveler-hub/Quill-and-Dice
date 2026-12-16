@@ -3259,3 +3259,16 @@ def test_an_ice_devils_wall_then_tail_and_spears_that_numb_you():
     assert "Dash" in texts(combat.move_player(s, Dice(Scripted([1] * 10)), "far"))  # (20 feet: too slow)
     s.encounter.moved = True
     assert "not both" in actions.spend(s, "action")
+
+
+def test_a_parting_blow_that_grabs_you_stops_you_backing_away():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "vampire", "range": "close"}, {"kind": "goblin warrior", "range": "close"}])
+    vampire, goblin = (next(e for e in s.encounter.enemies() if e.kind == k) for k in ("vampire", "goblin warrior"))
+    s.character.hp = s.character.hp_max = 300
+    _hero_turn(s)
+    goblin_first = s.encounter.close_enemies()[0] is goblin
+    text = texts(combat.move_player(s, Dice(Scripted(([1] if goblin_first else []) + [15, 1, 1, 1, 15, 3])), "far"))
+    assert "can't get away" in text and "back away" not in text
+    assert ("Goblin" in text) == goblin_first  # (no swing from it if the vampire grabbed you first)
+    assert vampire.range == goblin.range == "close" and s.character.grappled_by
