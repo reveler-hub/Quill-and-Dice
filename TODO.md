@@ -21,24 +21,20 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **More monsters from the SRD, in stages (someday).** The game has 267 of the 330 stat blocks in the official
-  SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
-  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf). The GM can make up anything else,
-  but a made-up monster only hits things: no special abilities, and its toughness is the AI's guess. Copy the
-  stats from the official PDF, never a fan copy. Stages 1 to 8 are done (see Completed.md); 9 more at CR 0 to
-  8 wait on something the game can't do yet.
-  - **One stage per new ability,** each with the monsters that need it, most useful first:
-    - **Choosing an action:** a monster that picks between its Multiattack and something else (a ghoul's
-      paralysing Claw, a lion's Roar, a gladiator's Shield Bash). The ghoul and ghast's save-or-be-paralysed
-      hit is already built and waits on this.
-    - Then special actions with a save, breath weapons (a recharge ability that does damage in an area),
-      spellcasting, magic resistance, shapechanging, regeneration (trolls), swallowing or engulfing, auras and
-      frightful presence, invisibility, legendary actions and resistances (bosses).
-    - Hits that need more than stage 2 gave: curses (lycanthropy, a mummy's rot), draining maximum HP or
-      Strength (specters, shadows), armour-eating oozes, creatures that attach (stirges), swarms.
-  - The GM's monster list is grouped by Challenge Rating (each CR's XP said once), about 280 tokens for 80
-    monsters; all 330 would be about 1,100. Only if it grows past that, a look-up action instead.
-  - Each stage gets its tests and a real playtest fight before the next.
+- **Every monster in the SRD, out together in one big release.** The game has 267 of the 330 stat blocks in the
+  official SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
+  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one up to CR 8 that fights (see
+  Completed.md). The other 63 come next, and then all of them go out in one release. Copy the stats from the
+  official PDF, never a fan copy.
+  - **CR 9 to 30: 61 monsters,** a group at a time by Challenge Rating, as before: young, adult and ancient
+    dragons, giants, golems, demons and devils, and bosses like the lich, the vampire, the kraken and the
+    tarrasque. Most of what they need is built already (breath weapons, legendary actions and resistances,
+    spellcasting, swallowing, auras); each group adds the new abilities it needs.
+  - **The two that never attack:** a shrieker fungus (it shrieks when someone comes near) and a seahorse (it
+    darts away underwater). The game first has to allow a monster with no attack.
+  - Each group gets its tests, a real playtest fight and a check against the PDF before the next.
+  - The GM's monster list is grouped by Challenge Rating (each CR's XP said once); all 330 would be about 1,100
+    tokens. Only if it grows past that, a look-up action instead.
 
 - **New settings and stories (someday).** Adventures with a shape, and later whole new worlds.
   - **Stage 1: story files in the fantasy world.** A small file, not code: a setting, an opening scene, the
