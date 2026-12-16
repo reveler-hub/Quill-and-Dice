@@ -2571,3 +2571,26 @@ def test_no_shield_or_smite_spells_inside_a_vortex():
 def test_a_stone_giant_doesnt_try_its_reaction_as_its_action():
     _, _, text = _caster("stone giant", [15, 3, 3, 15, 3, 3])
     assert text.count("Boulder") == 2 and "Deflect" not in text
+
+
+def test_a_monster_that_cant_act_still_rolls_to_recharge():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "young copper dragon", "range": "close"}])
+    m = enemy(s)
+    m.specials[0]["ready"] = False
+    m.conditions.append("stunned")
+    text = texts(combat.monster_turn(s, Dice(Scripted([5])), m))
+    assert "can't act" in text and m.specials[0]["ready"]
+
+
+def test_a_slowed_hero_has_to_dash_to_close_in():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "stone giant", "range": "far"}])
+    m = enemy(s)
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+    s.character.conditions.append("slowed")
+    assert "Dash first" in texts(combat.move_player(s, d, "close", m.name)) and m.range == "far"
+    assert any("/dash first" in c for _, cmds in combat.turn_options(s) for c in cmds)
+    combat.take_action(s, d, "dash")
+    assert "You close in" in texts(combat.move_player(s, d, "close", m.name)) and m.range == "close"

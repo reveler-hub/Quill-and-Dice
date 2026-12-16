@@ -635,6 +635,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         if ok:
             del m.flags["seared"]
             events.append(Event("combat", f"   {m.name} smothers the flames.", f"{m.name} is no longer burning"))
+    for sp in m.specials + [a for a in m.attacks if a.get("recharge")]:  # Recharge abilities roll a d6 at the
+        if not sp.get("ready", True) and dice.roll("1d6").total >= sp.get("recharge", 6):  # start of its turn,
+            sp["ready"] = True  # (even one that can't act this turn)
     if rules.cannot_act(m.conditions):
         if "turned" in m.flags and m.range == "close":
             m.range = "far"
@@ -645,9 +648,6 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     player_down = ch.hp <= 0 or ch.death.dead
     if not m.attacks or (player_down and not state.encounter.active_allies()):
         return events + _feeds(state, dice, m) + _tick(m, state, dice)  # (a will-o'-wisp feeds on the fallen)
-    for sp in m.specials + [a for a in m.attacks if a.get("recharge")]:  # Recharge abilities roll a d6 at the
-        if not sp.get("ready", True) and dice.roll("1d6").total >= sp.get("recharge", 6):  # start of its turn
-            sp["ready"] = True
     if "burning" in m.flags:  # it spends its action rolling on the ground to put the fire out
         del m.flags["burning"]
         _add_condition(m, "prone")
@@ -1030,6 +1030,17 @@ def hero_swims(ch) -> bool:
     """The hero has a swimming speed: a ranger's Roving (level 6), or Alter Self's gills and webbed hands."""
     return ((ch.cls == "ranger" and ch.level >= 6) or ch.concentration == "alter self"
             or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
+
+
+SLOWING = ("slowed",)  # (conditions that cut the hero's speed)
+
+
+def hero_slowed(ch) -> str:
+    """Why the hero's speed is under 30 feet ("slowed": a copper dragon's breath halves it), so one move no longer
+    gets them into or out of reach: they have to Dash. "" if it isn't."""
+    speed = ch.speed // 2 if "slowed" in ch.conditions else ch.speed
+    why = [c for c in SLOWING if c in ch.conditions]
+    return " and ".join(why) if why and speed < FAR_GAP else ""
 
 
 def hero_breathes_water(ch) -> bool:
@@ -3654,6 +3665,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             move.append("/stand")
         elif rules.cannot_move(ch.conditions) or ch.grappled_by:
             move.append("you can't move (speed 0)")
+        elif hero_slowed(ch) and enc.moves_left < 2:
+            move.append(f"you're {hero_slowed(ch)}: /dash first, then move")
         else:
             if far:
                 move.append(f"/move {far[0].name.lower()}")
@@ -4866,9 +4879,13 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
     if "prone" in ch.conditions:
         return [error("You're on the ground. Stand up first (/stand), which uses your movement.")]
     swimming = enc.underwater and not hero_swims(ch)  # (each foot of swimming costs 2)
-    if swimming and enc.moves_left < 2:
-        return [error("Swimming takes twice the movement, so one move isn't enough to get there. Dash first "
-                      "(/dash), then move.")]
+    slow = hero_slowed(ch)
+    cost = (2 if swimming else 1) * (2 if slow else 1)
+    if cost > enc.moves_left:
+        why = (f"You're {slow}: your speed is under 30 feet, " if slow else "Swimming takes twice the movement, ")
+        if cost > 2:
+            return [error(f"{why}and swimming takes twice that: you can't get there this turn.")]
+        return [error(f"{why}so one move isn't enough to get there. Dash first (/dash), then move.")]
 
     if to == "close":
         t = _target(state, target, hostile=False)
@@ -4899,7 +4916,7 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
                 events.append(info("🏃 You back away, out of reach.", "PC moves out of reach of all enemies"))
     else:
         return [error("Move where? Use close (up to an enemy), far (away from them) or stand.")]
-    enc.moves_left -= 2 if swimming else 1
+    enc.moves_left -= cost
     enc.moved = True
     if ch.hp > 0:
         events += _take_cover(state, cover if cover in rules.COVER else "")
