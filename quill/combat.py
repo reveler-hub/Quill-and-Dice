@@ -594,7 +594,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if _engulfed(state) is m and not ch.death.dead:  # (a gelatinous cube's acid: the start of each of its turns)
         events += _digest(state, dice, m)
     if "attached" in m.flags and isinstance(m.flags["attached"][1], str) and not ch.death.dead:  # (a stirge)
-        r = dice.roll(_hurt(state, m.flags["attached"][1]))
+        r = dice.roll(m.flags["attached"][1])
         events.append(Event("roll", f"🦇 {m.name} drinks your blood · {r.detail()} necrotic",
                             f"{m.name} (attached) drains the PC: {r.total} necrotic"))
         return events + actions.damage_player(state, dice, r.total, "necrotic") + _tick(m, state, dice)

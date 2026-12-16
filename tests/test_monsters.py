@@ -3024,3 +3024,14 @@ def test_a_guardian_naga_heals_itself_while_it_fights_a_companion():
 def test_a_saved_flame_strike_halves_the_whole_damage():
     s, _, text = _caster("guardian naga", [1, 1, 1, 1, 1, 2] + [1, 1, 1, 1, 1, 2] + [20], rng="close")
     assert "You take 7 fire and radiant damage" in text and s.character.hp == 293
+
+
+def test_a_weakened_heros_own_penalty_doesnt_shrink_a_stirges_drink():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "stirge", "range": "close"}])
+    m = enemy(s)
+    actions.set_condition(s, "weakened", True, hold=False)
+    m.flags["attached"] = [s.character.name, "1d4+3"]
+    hp = s.character.hp
+    combat.monster_turn(s, Dice(Scripted([4, 4])), m)
+    assert s.character.hp == hp - 7
