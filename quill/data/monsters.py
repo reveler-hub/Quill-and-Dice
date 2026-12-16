@@ -315,22 +315,28 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      a vampire's Shape-Shift, climbing, Spider Climb, weaknesses (sunlight, running water, a stake, invitations) and its
      victims rising as spawn; an ice devil's wall staying up (it pushes the hero aside and can block the way),
      and the devils' and demons' Restoration.
-     CR 15 to 17: on_hit "rot": "withered" (a mummy lord's Rotting Fist: a mummy's rot, and condition
-     "withered" as well: a long rest gives nothing, and the rot still takes 3d6 max HP); "fail_drain" (Harm:
-     max HP drops only on a failed save); "afar" keeps its Harm and Insect Plague for when the hero is out of
-     its reach; "any" and "sand" on a parry (its Whirlwind of Sand: +2 AC against any hit, melee, ranged or a
-     spell, then it teleports beside the hero, who is blinded until the end of its next turn); the "fire
-     absorption" trait (an iron golem: fire heals it); the "reactive" trait (a marilith: a reaction on every
-     turn, so it can parry on each one) and "teleport": "toward" (its Teleport: from afar, it appears beside
-     the hero); "times" on an area spell (a planetar's Holy Burst, twice); "steam" on a bite (a dragon
-     turtle's: its fire isn't halved underwater, like its Steam Breath); "after" on an "also" (a sphinx of
-     valor's three Roars, one a turn and in order: fear, paralysis, then thunder that knocks you down; with
-     "everyone", each reaches the hero even when its claws went for a companion). Left
-     to the GM: a mummy lord's Animate Dead, Dispel Magic, Insect Plague lingering (here it strikes once) and
-     its heart; a purple worm's burrowing and swallowing more than one; a marilith's climbing; a planetar's
-     Divine Aid other than Cure Wounds, and its spells; a sphinx of valor's spells; the Truesight of the
-     mummy lord, marilith, planetar and sphinx of valor (an invisible hero gets no cover from it, so their
-     moves don't need to see).
+     CR 15 to 17: on_hit "rot": "withered" (a mummy lord's Rotting Fist: a mummy's rot, and condition "withered" as
+     well: a long rest gives nothing, and the rot still takes 3d6 max HP); "fail_drain" (Harm: max HP drops only on
+     a failed save); "afar" keeps its Harm and Insect Plague for when the hero is out of its reach; a legendary
+     attack's "ranged" (its Necrotic Strike: Channel Negative Energy from afar, the Rotting Fist up close), and its
+     Dreadful Glare and Dread Command (Command) as legendary actions, each once between its turns and not on a hero
+     who already has that condition; "everyone" on its glare (it reaches the hero whoever the fist went for); Harm
+     can't take max HP below 1; "any" and "sand" on a parry (its Whirlwind of Sand: +2 AC against any hit, melee,
+     ranged or a spell, then it teleports beside the hero, who is blinded until the end of its next turn); the "fire
+     absorption" trait (an iron golem: fire heals it); the "reactive" trait (a marilith: a reaction on every turn,
+     so it can parry on each one) and "teleport": "toward" (its Teleport: from afar, it appears beside the hero);
+     "times" on an area spell (a planetar's Holy Burst, twice, and only from afar: up close it swings its sword);
+     burning oil heals an iron golem too; "steam" on a bite (a dragon turtle's: its fire isn't halved underwater,
+     like its Steam Breath); "after" on an "also" (a sphinx of valor's three Roars, one a turn and in order: fear,
+     paralysis, then thunder that knocks you down; with "everyone", each reaches the hero even when its claws went
+     for a companion). Left to the GM: a mummy lord's Animate Dead, Dispel Magic, Thaumaturgy, Insect Plague
+     lingering (here it strikes once) and its heart; a purple worm's burrowing and Tunneler, and swallowing more
+     than one; a marilith's climbing and Demonic Restoration; a planetar's Divine Aid other than Cure Wounds, its
+     spells, Divine Awareness and Exalted Restoration; a sphinx of valor's spells, Inscrutable, and its Roars
+     resetting only on a long rest (here: three a fight); area moves that hit "each enemy" (Holy Burst, the Roars)
+     reach the hero, not their companions; companions' blows don't draw a parry or a Whirlwind of Sand; the
+     Truesight of the mummy lord, marilith, planetar and sphinx of valor (an invisible hero gets no cover from it,
+     so their moves don't need to see).
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2608,7 +2614,7 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Rotting Fist", 9, "2d10+4", "bludgeoning", extra=[("3d6", "necrotic")],
                          on_hit={"rot": "withered", "absorbs": "dust"}),
                     _atk("Channel Negative Energy", 9, "6d6+4", "necrotic", True)],
-        "specials": [{"name": "Dreadful Glare", "also": True, "save": "WIS", "dc": 17, "reach": 60,
+        "specials": [{"name": "Dreadful Glare", "also": True, "everyone": True, "save": "WIS", "dc": 17, "reach": 60,
                       "damage": "6d6+4", "type": "psychic", "condition": "paralyzed", "its_turn": "end"},
                      {"name": "Harm", "instead": True, "spell": True, "uses": 1, "afar": True, "save": "CON", "dc": 17,
                       "reach": 60, "damage": "14d6", "type": "necrotic", "half_on_save": True, "drain": True,
@@ -2617,7 +2623,13 @@ MONSTERS: dict[str, dict] = {
                       "save": "CON", "dc": 17,
                       "reach": 300, "area": "20-foot-radius sphere", "damage": "6d10", "type": "piercing",
                       "half": True},
-                     {"name": "Whirlwind of Sand", "reaction": True, "parry": 2, "any": True, "sand": True}],
+                     {"name": "Whirlwind of Sand", "reaction": True, "parry": 2, "any": True, "sand": True},
+                     {"name": "Dread Command", "legendary_only": True, "spell": True, "save": "WIS", "dc": 17,
+                      "reach": 60, "condition": "commanded", "rounds": 1}],
+        "legendary": {"uses": 3, "actions": [{"name": "Glare", "special": "Dreadful Glare", "once": True},
+                                             {"name": "Dread Command", "special": "Dread Command", "once": True},
+                                             {"name": "Necrotic Strike", "attack": "Rotting Fist",
+                                              "ranged": "Channel Negative Energy"}]},
         "legendary_resistance": 3,
     },
     "purple worm": {
@@ -2657,8 +2669,8 @@ MONSTERS: dict[str, dict] = {
         "saves": {"STR": 12, "CON": 12, "WIS": 11, "CHA": 12}, "resist": ["radiant"],
         "condition_immune": ["charmed", "exhaustion", "frightened"], "traits": ["magic resistance"],
         "attacks": [_atk("Radiant Sword", 12, "2d6+7", "slashing", reach=10, extra=[("4d8", "radiant")])],
-        "specials": [{"name": "Holy Burst", "instead": True, "times": 2, "save": "DEX", "dc": 20, "reach": 120,
-                      "area": "20-foot-radius sphere", "damage": "7d6", "type": "radiant", "half": True},
+        "specials": [{"name": "Holy Burst", "instead": True, "afar": True, "times": 2, "save": "DEX", "dc": 20,
+                      "reach": 120, "area": "20-foot-radius sphere", "damage": "7d6", "type": "radiant", "half": True},
                      {"name": "Divine Aid", "bonus": True, "spell": True, "uses": 2, "heal": "2d8+7"}],
     },
     "dragon turtle": {

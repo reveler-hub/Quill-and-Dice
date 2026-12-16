@@ -1534,16 +1534,18 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
         sp = next((s for s in m.specials if s["name"] == la.get("special")), None)
         if (sp and ch.hp > 0 and not ch.death.dead and not enc.swallowed_by and not la.get("spent")
                 and not (sp.get("sees") and "invisible" in ch.conditions)
+                and not (sp.get("condition") in ch.conditions and not sp.get("damage"))  # (no Command twice)
                 and _reaches(state, m, sp, m.range == "close")):
             return _drain_action(state, dice, m, la, sp)  # (an aboleth's Psychic Drain, a sphinx's Weight of Years)
-        atk = next((a for a in m.attacks if a["name"] == la.get("attack")), None)
+        shoots = m.range == "far" and la.get("ranged")  # (a mummy lord's Necrotic Strike: Channel Negative Energy)
+        atk = next((a for a in m.attacks if a["name"] == (la["ranged"] if shoots else la.get("attack"))), None)
         if not atk or ch.hp <= 0 or enc.swallowed_by or _lulled(state, m):  # (a vampire won't break its charm)
             continue
-        if m.range == "far" and la.get("move", 0) < FAR_GAP:
+        if m.range == "far" and la.get("move", 0) < FAR_GAP and not shoots:
             continue
         head = [Event("combat", f"[#f7768e]{m.name} uses {la['name']}[/] [dim](a legendary action)[/dim]",
                       f"{m.name} uses {la['name']} (a legendary action)")]
-        if m.range == "far":
+        if m.range == "far" and not shoots:
             head += _charge(m)
         return head + _monster_attack(state, dice, m, atk)
     if shields and "ac_bonus" not in m.flags and "swarm" not in m.traits:
@@ -1995,6 +1997,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
                                         spares=m.id if sp.get("gentle") else "")  # (a vampire's charm holds)
         if isinstance(sp.get("drain"), str):  # (a vampire spawn's Bite: only the necrotic part)
             taken = sum(r.total // (2 if t in ch.resist else 1) for r, t in more if t == sp["drain"])
+        if sp.get("fail_drain"):  # (Harm can't take the max HP below 1)
+            taken = min(taken, ch.hp_max - 1)
         if sp.get("drain"):
             events += actions.drain_max_hp(state, taken, f"{m.name}'s {sp['name']}")
         if sp.get("heals") and taken and m.hp < m.hp_max:
@@ -3657,8 +3661,12 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         notes.append(f"it drinks in the {drinks}: +{soaked} HP")
     if "fire" in parts and "oiled" in m.flags:
         del m.flags["oiled"]
-        total += 5
-        notes.append("the oil ignites: +5 fire")
+        if drinks == "fire":  # (an iron golem drinks the burning oil too)
+            soaked += 5
+            notes.append("the oil ignites: +5 fire, which it drinks in")
+        elif "fire" not in m.immune:
+            total += 5
+            notes.append("the oil ignites: +5 fire")
     if total and "turned" in m.flags:
         del m.flags["turned"]
         for c in ("frightened", "incapacitated"):

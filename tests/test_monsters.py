@@ -3446,3 +3446,40 @@ def test_a_sphinx_of_valor_roars_at_the_hero_while_clawing_a_companion():
 def test_a_marilith_that_teleports_in_doesnt_rush_in_as_well():
     _, _, text = _caster("marilith", [1] * 6 + [1, 1] + [20])
     assert "teleports" in text and "rushes in" not in text
+
+
+def test_a_planetar_up_close_uses_its_swords():
+    _, _, text = _caster("planetar", [1] * 6, rng="close")
+    assert "Radiant Sword" in text and "Holy Burst" not in text
+
+
+def test_harm_never_takes_max_hp_below_1():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "mummy lord", "range": "far"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 40
+    combat._use_swap(s, Dice(Scripted([4] * 14 + [1])), m, _sp(m, "Harm"))
+    assert ch.hp_max == 1 and ch.hp == 0 and not ch.death.dead
+
+
+def test_burning_oil_heals_an_iron_golem():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "iron golem", "range": "close"}])
+    m = enemy(s)
+    m.hp, m.flags["oiled"] = 200, ["oiled", 0]
+    combat.damage_monster(s, Dice(Scripted([1])), m, {"fire": 10})
+    assert m.hp == 215
+
+
+def test_a_mummy_lords_legendary_glare_once_then_a_strike_from_afar():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "mummy lord", "range": "far"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    text = texts(combat._legendary_action(s, Dice(Scripted([1] * 6 + [20])), m))
+    assert "Glare" in text and "paralyzed" not in s.character.conditions
+    text = texts(combat._legendary_action(s, Dice(Scripted([1] * 6 + [20])), m))
+    assert "Dread Command" in text
+    text = texts(combat._legendary_action(s, Dice(Scripted([15] + [1] * 6)), m))
+    assert "Channel Negative Energy" in text and m.range == "far"
