@@ -214,6 +214,8 @@ CONDITIONS: dict[str, dict] = {
                        "your turn you can move or take one action, not both (until the end of its next turn)."},
     "forsaken": {"desc": "A rakshasa's curse: you get nothing from short or long rests (no HP, hit dice or spell "
                          "slots back) until Remove Curse or similar magic ends it."},
+    "withered": {"desc": "A mummy lord's curse, on top of its rot: a long rest gives you nothing at all (no HP, hit "
+                         "dice or spell slots back), and your max HP still drops by 3d6. Remove Curse ends both."},
     "reeking": {"one_action": True,
                 "desc": "Sickened by a dretch's stench: on your turn, an action or a bonus action, not both, and no "
                         "reactions."},

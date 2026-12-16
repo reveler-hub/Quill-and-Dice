@@ -315,6 +315,22 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      a vampire's Shape-Shift, climbing, Spider Climb, weaknesses (sunlight, running water, a stake, invitations) and its
      victims rising as spawn; an ice devil's wall staying up (it pushes the hero aside and can block the way),
      and the devils' and demons' Restoration.
+     CR 15 to 17: on_hit "rot": "withered" (a mummy lord's Rotting Fist: a mummy's rot, and condition
+     "withered" as well: a long rest gives nothing, and the rot still takes 3d6 max HP); "fail_drain" (Harm:
+     max HP drops only on a failed save); "afar" keeps its Harm and Insect Plague for when the hero is out of
+     its reach; "any" and "sand" on a parry (its Whirlwind of Sand: +2 AC against any hit, melee, ranged or a
+     spell, then it teleports beside the hero, who is blinded until the end of its next turn); the "fire
+     absorption" trait (an iron golem: fire heals it); the "reactive" trait (a marilith: a reaction on every
+     turn, so it can parry on each one) and "teleport": "toward" (its Teleport: from afar, it appears beside
+     the hero); "times" on an area spell (a planetar's Holy Burst, twice); "steam" on a bite (a dragon
+     turtle's: its fire isn't halved underwater, like its Steam Breath); "after" on an "also" (a sphinx of
+     valor's three Roars, one a turn and in order: fear, paralysis, then thunder that knocks you down; with
+     "everyone", each reaches the hero even when its claws went for a companion). Left
+     to the GM: a mummy lord's Animate Dead, Dispel Magic, Insect Plague lingering (here it strikes once) and
+     its heart; a purple worm's burrowing and swallowing more than one; a marilith's climbing; a planetar's
+     Divine Aid other than Cure Wounds, and its spells; a sphinx of valor's spells; the Truesight of the
+     mummy lord, marilith, planetar and sphinx of valor (an invisible hero gets no cover from it, so their
+     moves don't need to see).
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2582,6 +2598,98 @@ MONSTERS: dict[str, dict] = {
                     _atk("Tail", 10, "3d6+5", "bludgeoning", reach=10, one=True, extra=[("4d8", "cold")])],
         "specials": [{"name": "Ice Wall", "recharge": 6, "spell": True, "save": "DEX", "dc": 17, "reach": 120,
                       "damage": "14d6", "type": "cold", "half": True}],
+    },
+    "mummy lord": {
+        "name": "Mummy Lord", "type": "undead", "ac": 17, "hp": 187, "cr": "15", "speed": 30,
+        "abilities": _ab(18, 10, 17, 11, 19, 16), "saves": {"INT": 5, "WIS": 9}, "vulnerable": ["fire"],
+        "immune": ["necrotic", "poison"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Rotting Fist", 9, "2d10+4", "bludgeoning", extra=[("3d6", "necrotic")],
+                         on_hit={"rot": "withered", "absorbs": "dust"}),
+                    _atk("Channel Negative Energy", 9, "6d6+4", "necrotic", True)],
+        "specials": [{"name": "Dreadful Glare", "also": True, "save": "WIS", "dc": 17, "reach": 60,
+                      "damage": "6d6+4", "type": "psychic", "condition": "paralyzed", "its_turn": "end"},
+                     {"name": "Harm", "instead": True, "spell": True, "uses": 1, "afar": True, "save": "CON", "dc": 17,
+                      "reach": 60, "damage": "14d6", "type": "necrotic", "half_on_save": True, "drain": True,
+                      "fail_drain": True},
+                     {"name": "Insect Plague", "instead": True, "spell": True, "uses": 1, "afar": True,
+                      "save": "CON", "dc": 17,
+                      "reach": 300, "area": "20-foot-radius sphere", "damage": "6d10", "type": "piercing",
+                      "half": True},
+                     {"name": "Whirlwind of Sand", "reaction": True, "parry": 2, "any": True, "sand": True}],
+        "legendary_resistance": 3,
+    },
+    "purple worm": {
+        "name": "Purple Worm", "size": "gargantuan", "type": "monstrosity", "ac": 18, "hp": 247, "cr": "15",
+        "speed": 50, "multiattack": 2, "abilities": _ab(28, 7, 22, 1, 8, 4), "saves": {"CON": 11, "WIS": 4},
+        "sequence": ["Bite", "Tail Stinger"],
+        "attacks": [_atk("Bite", 14, "3d8+9", "piercing", reach=10,
+                         on_hit={"grapple": 19, "restrains": True, "max_size": "large"}),
+                    _atk("Tail Stinger", 14, "2d6+9", "piercing", reach=10, extra=[("10d6", "poison")])],
+        "specials": [{"name": "Swallow", "bonus": True, "late": True, "needs_grappled": True, "max_size": "large",
+                      "save": "STR", "dc": 19, "swallow": {"acid": "5d6", "start": True, "regurgitate": 21}}],
+    },
+    "iron golem": {
+        "name": "Iron Golem", "size": "large", "type": "construct", "ac": 20, "hp": 252, "cr": "16", "speed": 30,
+        "multiattack": 2, "abilities": _ab(24, 9, 20, 3, 11, 1), "immune": ["fire", "poison", "psychic"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"],
+        "traits": ["fire absorption", "magic resistance"],
+        "attacks": [_atk("Bladed Arm", 12, "3d8+7", "slashing", reach=10, extra=[("3d6", "fire")]),
+                    _atk("Fiery Bolt", 10, "8d8", "fire", True)],
+        "specials": [{"name": "Poison Breath", "recharge": 6, "save": "CON", "dc": 18, "area": "60-foot cone",
+                      "damage": "10d10", "type": "poison", "half": True}],
+    },
+    "marilith": {
+        "name": "Marilith", "size": "large", "type": "fiend", "ac": 16, "hp": 220, "cr": "16", "speed": 40,
+        "multiattack": 6, "abilities": _ab(18, 20, 20, 18, 16, 20), "saves": {"STR": 9, "CON": 10, "WIS": 8, "CHA": 10},
+        "resist": ["cold", "fire", "lightning"], "immune": ["poison"], "condition_immune": ["poisoned"],
+        "traits": ["magic resistance", "reactive"],
+        "attacks": [_atk("Pact Blade", 10, "1d10+5", "slashing", extra=[("2d6", "necrotic")])],
+        "specials": [{"name": "Constrict", "also": True, "save": "STR", "dc": 17, "reach": 5, "max_size": "medium",
+                      "damage": "2d10+4", "type": "bludgeoning", "grapple": 14, "holds": "restrained"},
+                     {"name": "Teleport", "bonus": True, "recharge": 5, "teleport": "toward"},
+                     {"name": "Parry", "reaction": True, "parry": 5}],
+    },
+    "planetar": {
+        "name": "Planetar", "size": "large", "type": "celestial", "ac": 19, "hp": 262, "cr": "16", "speed": 40,
+        "fly": 120, "hover": True, "multiattack": 3, "abilities": _ab(24, 20, 24, 19, 22, 25),
+        "saves": {"STR": 12, "CON": 12, "WIS": 11, "CHA": 12}, "resist": ["radiant"],
+        "condition_immune": ["charmed", "exhaustion", "frightened"], "traits": ["magic resistance"],
+        "attacks": [_atk("Radiant Sword", 12, "2d6+7", "slashing", reach=10, extra=[("4d8", "radiant")])],
+        "specials": [{"name": "Holy Burst", "instead": True, "times": 2, "save": "DEX", "dc": 20, "reach": 120,
+                      "area": "20-foot-radius sphere", "damage": "7d6", "type": "radiant", "half": True},
+                     {"name": "Divine Aid", "bonus": True, "spell": True, "uses": 2, "heal": "2d8+7"}],
+    },
+    "dragon turtle": {
+        "name": "Dragon Turtle", "size": "gargantuan", "type": "dragon", "ac": 20, "hp": 356, "cr": "17", "speed": 20,
+        "swim": 50, "multiattack": 3, "abilities": _ab(25, 10, 20, 10, 12, 12), "saves": {"CON": 11, "WIS": 7},
+        "resist": ["fire"],
+        "attacks": [_atk("Bite", 13, "3d10+7", "piercing", reach=15, extra=[("2d6", "fire")], steam=True),
+                    _atk("Tail", 13, "2d10+7", "bludgeoning", reach=15, one=True,
+                         on_hit={"condition": "prone", "max_size": "huge"})],
+        "specials": [{"name": "Steam Breath", "recharge": 5, "save": "CON", "dc": 19, "area": "60-foot cone",
+                      "damage": "16d6", "type": "fire", "half": True, "steam": True}],
+    },
+    "sphinx of valor": {
+        "name": "Sphinx of Valor", "size": "large", "type": "celestial", "ac": 17, "hp": 199, "cr": "17", "speed": 40,
+        "fly": 60, "multiattack": 2, "abilities": _ab(22, 10, 20, 16, 23, 18),
+        "saves": {"DEX": 6, "CON": 11, "INT": 9, "WIS": 12}, "resist": ["necrotic", "radiant"],
+        "immune": ["psychic"], "condition_immune": ["charmed", "frightened"],
+        "attacks": [_atk("Claw", 12, "4d6+6", "slashing")],
+        "specials": [{"name": "First Roar", "also": True, "either": True, "everyone": True, "uses": 1,
+                      "save": "WIS", "dc": 20, "reach": 500, "condition": "frightened", "rounds": 10},
+                     {"name": "Second Roar", "also": True, "either": True, "everyone": True, "uses": 1,
+                      "after": "First Roar", "save": "WIS", "dc": 20, "reach": 500, "condition": "paralyzed",
+                      "repeat": True, "rounds": 10},
+                     {"name": "Third Roar", "also": True, "either": True, "everyone": True, "uses": 1,
+                      "after": "Second Roar", "save": "CON", "dc": 20, "reach": 500, "damage": "8d10",
+                      "type": "thunder", "condition": "prone", "half_on_save": True},
+                     {"name": "Weight of Years", "legendary_only": True, "save": "CON", "dc": 16, "reach": 120,
+                      "exhaust": 1}],
+        "legendary": {"uses": 3, "actions": [{"name": "Arcane Prowl", "attack": "Claw", "move": 30},
+                                             {"name": "Weight of Years", "special": "Weight of Years", "once": True}]},
+        "legendary_resistance": 3,
     },
 }
 

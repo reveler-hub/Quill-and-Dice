@@ -46,7 +46,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "barbed hide", "aversion to fire", "lightning absorption",
                                             "invisibility", "evasion", "multiple heads", "acid absorption",
                                             "mucus cloud", "greater magic resistance", "blessed bane",
-                                            "misty escape"}, key
+                                            "misty escape", "fire absorption", "reactive"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -3336,3 +3336,113 @@ def test_a_thunderbolt_deafens_on_its_own_clock():
     ch.condition_timers.pop("blinded", None)
     combat._monster_attack(s, Dice(Scripted([15, 1, 1])), m, m.attacks[1])
     assert ch.condition_timers["deafened"].get("its_turn")
+
+
+def _sp(m, name):
+    return next(sp for sp in m.specials if sp["name"] == name)
+
+
+def test_a_mummy_lords_fist_withers_you_and_its_glare_paralyzes():
+    s, _, text = _caster("mummy lord", [15, 1, 1, 1, 1, 1] + [1] * 6 + [1], rng="close")
+    ch = s.character
+    assert "Rotting Fist" in text and "Dreadful Glare" in text and ch.hp == 300 - 9 - 10
+    assert {"rotting", "withered", "paralyzed"} <= set(ch.conditions)
+    s.encounter = None
+    ch.conditions.remove("paralyzed")
+    ch.condition_timers.pop("paralyzed", None)
+    s.last_long_rest = None
+    text = texts(actions.long_rest(s, Dice(Scripted([2, 2, 2]))))
+    assert "mummy lord's curse" in text and ch.hp == 281 and ch.hp_max == 294
+
+
+def test_a_mummy_lords_harm_drains_max_hp_only_on_a_failed_save():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "mummy lord", "range": "far"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    combat._use_swap(s, Dice(Scripted([2] * 14 + [20])), m, _sp(m, "Harm"))
+    assert ch.hp == 300 - 14 and ch.hp_max == 300
+    m.used.clear()
+    combat._use_swap(s, Dice(Scripted([1] * 14 + [1])), m, _sp(m, "Harm"))
+    assert ch.hp == 286 - 14 and ch.hp_max == 286
+
+
+def test_a_mummy_lords_whirlwind_of_sand_answers_an_arrow_and_blinds_you():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "mummy lord", "range": "far"}])
+    m = enemy(s)
+    text = texts(combat.player_attack(s, Dice(Scripted([18, 1])), m.name, "longbow"))
+    assert "Whirlwind of Sand" in text and m.reaction_used and m.range == "close"
+    assert "blinded" in s.character.conditions
+
+
+def test_a_purple_worm_bites_stings_and_swallows_you():
+    s, m, text = _caster("purple worm", [15, 1, 1, 1, 15, 1, 1] + [1] * 10 + [1], rng="close")
+    ch = s.character
+    assert "Bite" in text and "Tail Stinger" in text and "swallows you whole" in text
+    assert s.encounter.swallowed_by == m.id and ch.hp == 300 - 12 - 21
+
+
+def test_an_iron_golem_breathes_poison_and_fire_heals_it():
+    s, m, text = _caster("iron golem", [1] * 10 + [1], rng="close")
+    assert "Poison Breath" in text and s.character.hp == 290
+    m.hp = 200
+    combat.damage_monster(s, Dice(Scripted([1])), m, {"fire": 20})
+    assert m.hp == 220
+
+
+def test_a_marilith_teleports_in_strikes_six_times_constricts_and_parries_every_turn():
+    s, m, text = _caster("marilith", [1] * 6 + [1, 1] + [1])
+    ch = s.character
+    assert "teleports" in text and m.range == "close" and text.count("Pact Blade") == 6
+    assert "Constrict" in text and ch.hp == 294 and "restrained" in ch.conditions
+    m.reaction_used = True
+    combat._begin_player_turn(s)
+    assert not m.reaction_used
+
+
+def test_a_planetar_bursts_twice_from_afar():
+    s, _, text = _caster("planetar", [1] * 7 + [1] + [1] * 7 + [1])
+    assert text.count("Holy Burst") >= 2 and s.character.hp == 300 - 14
+
+
+def test_a_dragon_turtles_steam_and_bite_burn_underwater():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "dragon turtle", "range": "close"}], underwater=True)
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    combat._monster_attack(s, Dice(Scripted([15, 1, 1, 1, 1, 1])), m, m.attacks[0])
+    assert ch.hp == 300 - 10 - 2
+
+
+def test_a_sphinx_of_valor_roars_three_ways_in_turn():
+    s, m, text = _caster("sphinx of valor", [1, 1, 1], rng="close")
+    ch = s.character
+    assert "First Roar" in text and "Second Roar" not in text and "frightened" in ch.conditions
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+    assert "Second Roar" in text and "Third Roar" not in text and "paralyzed" in ch.conditions
+    for c in ("paralyzed", "frightened"):
+        ch.conditions.remove(c)
+        ch.condition_timers.pop(c, None)
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1] + [1] * 8 + [1])), m))
+    assert "Third Roar" in text and ch.hp == 292 and "prone" in ch.conditions
+    assert "Roar" not in texts(combat.monster_turn(s, Dice(Scripted([1, 1])), m))
+
+
+def test_a_sphinx_of_valor_roars_at_the_hero_while_clawing_a_companion():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "sphinx of valor", "range": "close"}])
+    m = enemy(s)
+    friend = combat.make_monster("guard", "Mara", "ally-1")
+    friend.ally, friend.range, friend.hp = True, "close", 100
+    s.encounter.combatants.append(friend)
+    s.character.hp = s.character.hp_max = 300
+    text = texts(combat.monster_turn(s, Dice(Scripted([2, 1, 1, 1])), m))  # (2: it goes for Mara)
+    assert "Mara" in text and "First Roar" in text and "frightened" in s.character.conditions
+
+
+def test_a_marilith_that_teleports_in_doesnt_rush_in_as_well():
+    _, _, text = _caster("marilith", [1] * 6 + [1, 1] + [20])
+    assert "teleports" in text and "rushes in" not in text

@@ -3,6 +3,22 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 17th December 2026
+- ✅ More monsters, CR 15 to 17: all 7 (302 in all): a mummy lord, a purple worm, an iron golem, a marilith, a
+  planetar, a dragon turtle and a sphinx of valor.
+  - A mummy lord's fist curses you (no healing, and long rests give you nothing) and its glare paralyses you.
+    When you hit it, it whirls away in sand and reappears beside you, blinding you. From afar it casts Harm,
+    which cuts your max HP, and Insect Plague.
+  - A purple worm bites and grabs you, stings with poison and swallows you whole.
+  - An iron golem breathes poison, and fire heals it instead of hurting it.
+  - A marilith teleports in, strikes six times, wraps its tail round you and parries a blow on every turn.
+  - A planetar strikes three times with its radiant sword, or from afar calls down Holy Burst twice, and heals
+    itself with Divine Aid.
+  - A dragon turtle bites, knocks you down with its tail and breathes steam that the water doesn't put out.
+  - A sphinx of valor roars three times in a fight: first fear, then paralysis, then thunder that knocks you
+    down. Between turns it ages you or teleports in to claw.
+  - Live: DeepSeek V4 Flash ran all seven against Wren (level 20, with two companions so two fit the budget).
+    It found that the sphinx's roar skipped you while it clawed a companion, and that a marilith that
+    teleported in still said it rushed in. Both are fixed.
 - ✅ More monsters, CR 12 to 14: all 7 (295 in all): an erinyes, an archmage, a nalfeshnee, a rakshasa, a storm
   giant, a vampire and an ice devil.
   - An erinyes cuts three times with its withering sword and ties you up with its magic rope (restrained until

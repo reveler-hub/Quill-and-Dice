@@ -473,6 +473,9 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 events += _begin_player_turn(state) + _auras(state, dice)
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
+            for m in enc.enemies() if c.ally else []:
+                if "reactive" in m.traits:  # (a marilith: a reaction on every turn)
+                    m.reaction_used = False
             events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
             events += _regrow_heads(c)
             _its_turn_over(enc, c)
@@ -508,6 +511,8 @@ def _begin_player_turn(state: GameState) -> list[Event]:
         for name, (kind, n) in list(m.flags.items()):
             if kind == "start" and n < enc.player_turns:
                 del m.flags[name]
+        if "reactive" in m.traits:  # (a marilith: a reaction on every turn)
+            m.reaction_used = False
     events = actions.expire_spells(state)
     if "heroism" in ch.effects and ch.hp > 0 and ch.mod(ch.spell_ability or "CHA") > 0:
         events += actions.gain_temp_hp(state, ch.mod(ch.spell_ability or "CHA"), "Heroism")
@@ -680,6 +685,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     standing = ch.hp > 0
     bonus = _bonus_action(state, dice, m)
     events += bonus
+    near = near or m.range == "close"  # (a marilith teleported in)
     if standing and ch.hp <= 0:  # (its Nightmare dropped you)
         return events + _tick(m, state, dice)
     victim = _pick_victim(state, dice, m)  # None: the player
@@ -841,7 +847,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if swap and m.active and ch.hp > 0 and m.range == "close":
         events += _use_swap(state, dice, m, swap)
     for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
-        if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
+        if (move.get("also") and (victim is None or move.get("everyone")) and m.active and ch.hp > 0
+                and not ch.death.dead  # (a sphinx of valor's roar reaches the hero, whoever its claws were for)
                 and not state.encounter.swallowed_by  # (a behir can't Constrict the hero in its stomach)
                 and not (move.get("rope") and condition_source(ch, move["condition"]) == m.id)  # (an erinyes's
                 # rope: not again on someone it has tied up already)
@@ -856,6 +863,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 # (a doppelganger's Unsettling Visage: not on someone already frightened; a mummy's glare renews its
                 # own fear; a chain devil's fiery chain still burns someone already bound)
                 and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)
+                and (not move.get("after") or move["after"] in m.used)  # (a sphinx of valor's roars, in turn)
                 and (not move.get("needs_held") or ch.grappled_by or "restrained" in ch.conditions
                      or rules.cannot_act(ch.conditions)  # (a vampire spawn bites only someone who can't fight it,
                      or condition_source(ch, "charmed") == m.id)):  # a vampire someone it has charmed: willing)
@@ -1034,7 +1042,14 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
                 sp["ready"] = False
                 return _swoop(state, dice, m, sp)
             continue
-        if sp.get("teleport"):
+        if sp.get("teleport") == "toward":  # (a marilith appears beside you)
+            if m.range == "far" and m.melee_attack and ch.hp > 0 and not ch.death.dead \
+                    and not state.encounter.swallowed_by and not rules.cannot_act(m.conditions):
+                sp["ready"] = False
+                m.range, m.cover = "close", ""
+                return [Event("combat", f"[#f7768e]{m.name} teleports[/] and appears right beside you! [dim](its "
+                                        "bonus action)[/dim]", f"{m.name} teleports to close range ({sp['name']})")]
+        elif sp.get("teleport"):
             if m.range == "close" and not _holding(state, m) and (m.bloodied or not sp.get("bloodied")):
                 return _misty_step(state, m, sp)
         elif sp.get("invisible"):
@@ -1741,15 +1756,45 @@ def _acid_body(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
         state, dice, r.total, "acid")
 
 
-def _parry(m: Combatant, r, ac: int, hit: bool, crit: bool) -> tuple[bool, int, list[Event]]:
-    """A melee hit it can turn with Parry (its reaction): +2 AC against that attack. Not a natural 20."""
+def _parry(m: Combatant, r, ac: int, hit: bool, crit: bool, state: GameState | None = None,
+           ranged: bool = False) -> tuple[bool, int, list[Event]]:
+    """A melee hit it can turn with Parry (its reaction): +2 AC against that attack. Not a natural 20. "any": a
+    ranged hit too; "sand": a mummy lord's Whirlwind of Sand, used on any hit (see _whirlwind_of_sand)."""
     sp = _reaction_magic(m, "parry")
-    if not sp or not hit or crit or r.total >= ac + sp["parry"]:
+    if not sp or not hit or (ranged and not sp.get("any")):
+        return hit, ac, []
+    if sp.get("sand") and state:
+        return _whirlwind_of_sand(state, m, sp, r, ac, crit)
+    if crit or r.total >= ac + sp["parry"]:
         return hit, ac, []
     m.reaction_used = True
     return False, ac + sp["parry"], [Event("combat", f"   ⚔ [#f7768e]{m.name} parries![/] +{sp['parry']} AC against "
                                                      f"this attack ({ac + sp['parry']}), so it misses.",
                                            f"{m.name} parries (reaction): AC {ac + sp['parry']}, the attack misses")]
+
+
+def _whirlwind_of_sand(state: GameState, m: Combatant, sp: dict, r, ac: int,
+                       crit: bool) -> tuple[bool, int, list[Event]]:
+    """A mummy lord's Whirlwind of Sand (its reaction to any hit): +2 AC against it (not a natural 20), then it
+    teleports beside the hero in a blast of sand, and they're blinded until the end of its next turn."""
+    ch, enc = state.character, state.encounter
+    m.reaction_used = True
+    turned = not crit and r.total < ac + sp["parry"]
+    events = [Event("combat", f"   🌪 [#f7768e]{m.name}'s {sp['name']}![/] +{sp['parry']} AC against this attack "
+                              f"({ac + sp['parry']}), " + ("so it misses." if turned else "but it still hits."),
+                    f"{m.name} uses {sp['name']} (reaction): AC {ac + sp['parry']}, "
+                    + ("the attack misses" if turned else "the attack still hits"))]
+    m.range, m.cover = "close", ""
+    _seen(m)
+    events.append(Event("combat", "   It vanishes in swirling sand and reappears right beside you.",
+                        f"{m.name} teleports beside the PC"))
+    if "blinded" not in ch.conditions:
+        events += actions.set_condition(state, "blinded", True, hold=False)
+        if "blinded" in ch.conditions:
+            later = enc.combatants.index(m) > enc.turn  # (its next turn is still to come this round)
+            ch.condition_timers["blinded"] = {"its_turn_end": enc.round - later, "by": m.id}
+            events[-1].text += " [dim](until the end of its next turn)[/dim]"
+    return not turned, ac + (sp["parry"] if turned else 0), events
 
 
 def _counterspell(state: GameState, dice: Dice, key: str) -> tuple[list[Event], bool]:
@@ -1865,8 +1910,12 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         events.append(info(f"   [dim]{ZONE_TEXT[sp['zone']].format(m=m.name)}[/dim]", f"{m.name}'s {sp['name']}: "
                            f"{ZONE_TEXT[sp['zone']].format(m=m.name)}"))
         return events + (_zone(state, dice, m) if sp["zone"] == "beam" else [])  # (a Moonbeam appears on you)
-    if sp.get("half"):  # (an area spell: a Fireball, a Lightning Bolt)
-        return events + _breath(state, dice, m, sp)
+    if sp.get("half"):  # (an area spell: a Fireball, a Lightning Bolt; a planetar's Holy Burst, twice)
+        for i in range(sp.get("times", 1)):
+            if i and (ch.hp <= 0 or ch.death.dead or state.encounter.swallowed_by):
+                break
+            events += _breath(state, dice, m, sp)
+        return events
     if sp.get("auto"):  # (Magic Missile: every dart hits)
         blocked, ev = _shield_vs_missile(state, m, sp)
         if blocked:
@@ -1934,7 +1983,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
                                 f"PC takes {half} {sp['type']} damage from {sp['name']} (saved)"))
             if half:
                 events += actions.damage_player(state, dice, [(half, sp["type"])])
-            if sp.get("drain"):  # (a succubus's Draining Kiss: max HP down even on a save)
+            if sp.get("drain") and not sp.get("fail_drain"):  # (a succubus's Draining Kiss: max HP down even on
+                # a save; Harm only on a failure)
                 events += actions.drain_max_hp(state, half // 2 if sp["type"] in ch.resist else half,
                                                f"{m.name}'s {sp['name']}")
         return events
@@ -2823,6 +2873,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     events += _deflect_attacks(state, dice, m, atk, dealt)
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
+    if atk.get("steam"):  # (a dragon turtle's bite: fire the water doesn't dampen)
+        dealt = [(a, "steam" if kind == "fire" else kind) for a, kind in dealt]
     events += actions.damage_player(state, dice, dealt, crit=crit)
     if atk.get("on_hit", {}).get("stabilizes") and ch.hp <= 0 and before > 0 and not ch.death.dead:
         events += _stabilized(state, m, atk)
@@ -2878,6 +2930,8 @@ def _gear_and_body(state: GameState, dice: Dice, m: Combatant, on_hit: dict) -> 
         return events
     if on_hit.get("rot") and "rotting" not in ch.conditions:  # (a mummy's curse)
         events += actions.set_condition(state, "rotting", True, hold=False)
+    if on_hit.get("rot") == "withered" and "withered" not in ch.conditions:  # (a mummy lord's: long rests too)
+        events += actions.set_condition(state, "withered", True, hold=False)
     if on_hit.get("corrode"):  # (a gray ooze's pseudopod eats your armor)
         item = _rustable(state, False)
         if item and item == ch.armor:
@@ -3596,8 +3650,9 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     if parts.get("fire") and "aversion to fire" in m.traits and "fire" not in m.immune:
         m.flags["averse"] = ["averse", 0]  # (Disadvantage on its attacks until the end of its next turn)
         notes.append("it shrinks from the fire: Disadvantage on its attacks")
-    drinks = next((k for k in ("lightning", "acid") if f"{k} absorption" in m.traits), "")
-    soaked = parts.get(drinks, 0) if drinks else 0  # (a flesh golem's lightning, a clay golem's acid)
+    drinks = next((k for k in ("lightning", "acid", "fire") if f"{k} absorption" in m.traits), "")
+    soaked = parts.get(drinks, 0) if drinks else 0  # (a flesh golem's lightning, a clay golem's acid, an iron
+    # golem's fire)
     if soaked:
         notes.append(f"it drinks in the {drinks}: +{soaked} HP")
     if "fire" in parts and "oiled" in m.flags:
@@ -4289,9 +4344,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
     covered += " (Shield +5)" if shielded else ""
-    if not ranged:
-        hit, ac, parried = _parry(t, r, ac, hit, crit)
-        shielded += parried + _riposte(state, dice, t, parried)
+    hit, ac, parried = _parry(t, r, ac, hit, crit, state, ranged)
+    shielded += parried + _riposte(state, dice, t, parried)
     decoy = False
     if hit:  # (a cloaker's Phantasms: the blow lands on a copy)
         hit, mirrored = _mirror_image(state, dice, t)
@@ -4941,7 +4995,7 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
     covered += " (Shield +5)" if shielded else ""
-    hit, ac, parried = _parry(t, r, ac, hit, crit)
+    hit, ac, parried = _parry(t, r, ac, hit, crit, state)
     shielded += parried + _riposte(state, dice, t, parried)
     if hit:  # (a cloaker's Phantasms)
         hit, mirrored = _mirror_image(state, dice, t)
@@ -6548,9 +6602,8 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     if "greater magic resistance" in t.traits and (hit or crit):  # (a rakshasa: spell attacks always miss it)
         hit = crit = False
         covered += " (Greater Magic Resistance: spell attacks miss it)"
-    if ranged is not True:  # (a melee spell attack: a noble can Parry it)
-        hit, ac, parried = _parry(t, r, ac, hit, crit)
-        shielded += parried + _riposte(state, dice, t, parried)
+    hit, ac, parried = _parry(t, r, ac, hit, crit, state, ranged is True)  # (a melee spell attack: a noble
+    shielded += parried + _riposte(state, dice, t, parried)  # can Parry it)
     if hit:  # (a cloaker's Phantasms: the spell strikes a copy)
         hit, mirrored = _mirror_image(state, dice, t)
         shielded, crit = shielded + mirrored, crit and hit

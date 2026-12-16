@@ -1021,16 +1021,22 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
         h, m = divmod(wait, 60)
         return [error(f"You can't take another long rest yet: you need 16 hours after the last one ends "
                       f"(another {h}h {m:02d}m). A short rest still works.")]
-    if "forsaken" in ch.conditions:  # (a rakshasa's curse: the hours pass, and nothing comes back)
+    curse = next((c for c in ("forsaken", "withered") if c in ch.conditions), "")
+    if curse:  # (a rakshasa's curse, a mummy lord's: the hours pass, and nothing comes back)
         end_hiding(state)
         state.advance(8 * 60)
         state.last_long_rest = state.clock
         rested = _companions_long_rest(state)  # (the curse is the hero's alone)
-        return [Event("info", "🌙 [b]Long rest[/b] (8 hours), but the rakshasa's curse gives you no benefit: no "
-                              "HP, hit dice or spell slots come back. Remove Curse ends it."
-                              + (" Your companions are rested, though." if rested else ""),
-                      "PC takes a long rest but is cursed (forsaken): nothing restored for them"
-                      + ("; companions rested" if rested else ""))] + expire_conditions(state)
+        who = "rakshasa" if curse == "forsaken" else "mummy lord"
+        events = [Event("info", f"🌙 [b]Long rest[/b] (8 hours), but the {who}'s curse gives you no benefit: no "
+                                "HP, hit dice or spell slots come back. Remove Curse ends it."
+                                + (" Your companions are rested, though." if rested else ""),
+                        f"PC takes a long rest but is cursed ({curse}): nothing restored for them"
+                        + ("; companions rested" if rested else ""))]
+        if "rotting" in ch.conditions:  # (and the rot eats on)
+            r = (dice or Dice()).roll("3d6")
+            events += drain_max_hp(state, r.total, "The mummy's rot", "until the curse is lifted and you rest")
+        return events + expire_conditions(state)
     sick, sick_events = ch.sickness, []
     if sick:  # (a death dog's disease: a save each day to shake it off)
         sick_events, ok = saving_throw(state, dice or Dice(), sick["save"], sick["dc"],
