@@ -366,24 +366,26 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      here), its burrowing, climbing, Siege Monster and six swallowed at once; the Truesight of the balor, pit fiend,
      lich, solar and kraken, and the tarrasque's Blindsight.
      The adult dragons, CR 13 to 17: "spell_attack" on a spell (its attack bonus: a red or brass dragon's Scorching
-     Ray, three "rays"; a bronze or gold dragon's Guiding Bolt, on_hit "marked"; a silver dragon's Ice Knife, whose
-     "burst" explodes hit or miss; a black dragon's Acid Arrow, "miss_half" and on_hit "later": the acid burns again
-     at the end of the hero's next turn, condition "acid-coated"); an at-will damage spell is kept for when the hero
-     is out of reach, as a legendary action too (Fiery Rays, Guiding Light, Mind Invasion, Sonic Boom); legendary
-     moves that last until the end of the hero's next turn: "pestered" (a black dragon's Cloud of Insects:
-     Disadvantage on concentration saves), "hobbled" (a brass dragon's Scorching Sands: speed halved), "giggling" (a
-     copper dragon's Giggling Magic: a d6 off attack rolls and ability checks), "choking" (a green dragon's Noxious
-     Miasma: −2 AC), "iced" (a white dragon's Freezing Burst: speed 0) and a bronze dragon's deafening Thunderclap;
-     "banished" (a gold dragon's Banish: the hero can't act and nothing can reach them until the start of its next
-     turn); a blue dragon's Cloaked Flight (Invisibility on itself), a silver dragon's Cold Gale (a push) and Chill
-     (Hold Monster), Fear (Frightful Presence) and Command; Pounce, a Rend after flying up to 40 feet. A bronze
-     dragon uses Thunderclap once between its turns (its choice: the rules allow more). Left to the GM: the dragons'
-     other spells (Detect Magic, Shapechange, Speak with Dead, Vitriolic Sphere, Scrying, Sending, Minor Illusion,
-     Control Weather, Detect Thoughts, Water Breathing, Greater Restoration, Major Image, Flame Strike, Zone of
-     Truth, Geas, Fireball, Ice Storm, Mage Hand, Thaumaturgy, Speak with Animals), lairs (one more legendary action
-     and resistance), burrowing, climbing and Ice Walk, Cloaked Flight's flight, Mind Spike's tracking and
-     concentration, Fear's flight and dropped weapons, Banish's return spot, and Repulsion Breath and Cold Gale
-     pushing farther than out of reach. A brass dragon's spell attack bonus isn't printed: +8, from its DC 16.
+     Ray, three "rays"; a bronze or gold dragon's Guiding Bolt, on_hit "marked": "end": the next attack on the hero
+     has Advantage until the end of its next turn; a silver dragon's Ice Knife, whose "burst" explodes hit or miss;
+     a black dragon's Acid Arrow, "miss_half" and on_hit "later": the acid burns again at the end of the hero's next
+     turn, condition "acid-coated"); an at-will damage spell is kept for when the hero is out of reach, as a
+     legendary action too (Fiery Rays, Guiding Light, Mind Invasion, Sonic Boom); legendary moves that last until
+     the end of the hero's next turn: "pestered" (a black dragon's Cloud of Insects: Disadvantage on concentration
+     saves), "hobbled" (a brass dragon's Scorching Sands: speed halved), "giggling" (a copper dragon's Giggling
+     Magic: a d6 off attack rolls and ability checks), "choking" (a green dragon's Noxious Miasma: −2 AC), "iced" (a
+     white dragon's Freezing Burst: speed 0) and a bronze dragon's deafening Thunderclap; "banished" (a gold
+     dragon's Banish: the hero can't act, any grab on them ends, and nothing can reach them until the start of its
+     next turn: no attacks, bonus actions, auras or zones, as when swallowed); a blue dragon's Cloaked Flight
+     (Invisibility on itself), a silver dragon's Cold Gale (a push) and Chill (Hold Monster), Fear (Frightful
+     Presence) and Command; Pounce, a Rend after flying up to 40 feet. A bronze dragon uses Thunderclap once between
+     its turns (its choice: the rules allow more). Left to the GM: the dragons' other spells (Detect Magic,
+     Shapechange, Speak with Dead, Vitriolic Sphere, Scrying, Sending, Minor Illusion, Control Weather, Detect
+     Thoughts, Water Breathing, Greater Restoration, Major Image, Flame Strike, Zone of Truth, Geas, Fireball, Ice
+     Storm, Mage Hand, Thaumaturgy, Speak with Animals), lairs (one more legendary action and resistance),
+     burrowing, climbing and Ice Walk, Cloaked Flight's flight, Mind Spike's tracking and concentration, Fear's
+     flight and dropped weapons, Banish's return spot, and Repulsion Breath and Cold Gale pushing farther than out
+     of reach. A brass dragon's spell attack bonus isn't printed: +8, from its DC 16.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -1498,7 +1500,7 @@ MONSTERS: dict[str, dict] = {
                       "reach": 60, "condition": "paralyzed", "repeat": True, "concentration": True, "rounds": 10,
                       "humanoid": True},
                      {"name": "Command", "instead": True, "spell": True, "uses": 2, "save": "WIS", "dc": 12,
-                      "reach": 60, "condition": "commanded", "rounds": 1},
+                      "reach": 60, "sees": True, "condition": "commanded", "rounds": 1},
                      {"name": "Spiritual Weapon", "bonus": True, "spell": True, "uses": 2, "concentration": True,
                       "weapon": {"bonus": 4, "damage": "1d8+2", "type": "force"}}],
     },
@@ -2672,7 +2674,7 @@ MONSTERS: dict[str, dict] = {
                       "half": True},
                      {"name": "Whirlwind of Sand", "reaction": True, "parry": 2, "any": True, "sand": True},
                      {"name": "Dread Command", "legendary_only": True, "spell": True, "save": "WIS", "dc": 17,
-                      "reach": 60, "condition": "commanded", "rounds": 1}],
+                      "reach": 60, "sees": True, "condition": "commanded", "rounds": 1}],
         "legendary": {"uses": 3, "actions": [{"name": "Glare", "special": "Dreadful Glare", "once": True},
                                              {"name": "Dread Command", "special": "Dread Command", "once": True},
                                              {"name": "Necrotic Strike", "attack": "Rotting Fist",
@@ -2914,7 +2916,7 @@ MONSTERS: dict[str, dict] = {
                       "damage": "10d8", "type": "fire", "half": True},
                      {"name": "Sleep Breath", "replaces": 1, "save": "CON", "dc": 18, "area": "60-foot cone",
                       "condition": "incapacitated", "rounds": 1,
-                      "worse": {"condition": "unconscious", "rounds": 10, "wakes": True}},
+                      "worse": {"condition": "unconscious", "minutes": 10, "wakes": True}},
                      {"name": "Scorching Ray", "replaces": 1, "spell": True, "reach": 120, "spell_attack": 8,
                       "rays": 3, "damage": "2d6", "type": "fire"},
                      {"name": "Scorching Sands", "legendary_only": True, "save": "DEX", "dc": 16, "reach": 120,
@@ -2934,7 +2936,7 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Repulsion Breath", "replaces": 1, "save": "STR", "dc": 19, "area": "30-foot cone",
                       "push": True, "condition": "prone"},
                      {"name": "Guiding Bolt", "replaces": 1, "spell": True, "reach": 120, "spell_attack": 10,
-                      "damage": "5d6", "type": "radiant", "on_hit": {"marked": True}},
+                      "damage": "5d6", "type": "radiant", "on_hit": {"marked": "end"}},
                      {"name": "Thunderclap", "legendary_only": True, "save": "CON", "dc": 17, "reach": 90,
                       "area": "20-foot-radius sphere", "damage": "3d6", "type": "thunder", "condition": "deafened",
                       "rounds": 1}],
@@ -2971,7 +2973,7 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Weakening Breath", "replaces": 1, "save": "STR", "dc": 21, "area": "60-foot cone",
                       "condition": "weakened", "repeat": True, "rounds": 10, "weak": "1d6"},
                      {"name": "Guiding Bolt", "replaces": 1, "spell": True, "reach": 120, "spell_attack": 13,
-                      "damage": "5d6", "type": "radiant", "on_hit": {"marked": True}},
+                      "damage": "5d6", "type": "radiant", "on_hit": {"marked": "end"}},
                      {"name": "Banish", "legendary_only": True, "save": "CHA", "dc": 21, "reach": 120, "sees": True,
                       "damage": "3d6", "type": "force", "condition": "banished", "its_turn": True}],
         "legendary": {"uses": 3, "actions": [{"name": "Banish", "special": "Banish", "once": True},
@@ -3006,7 +3008,7 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Scorching Ray", "replaces": 1, "spell": True, "reach": 120, "spell_attack": 12,
                       "rays": 3, "damage": "2d6", "type": "fire"},
                      {"name": "Command", "legendary_only": True, "spell": True, "save": "WIS", "dc": 20, "reach": 60,
-                      "condition": "commanded", "rounds": 1}],
+                      "sees": True, "condition": "commanded", "rounds": 1}],
         "legendary": {"uses": 3, "actions": [{"name": "Commanding Presence", "special": "Command", "once": True},
                                              {"name": "Fiery Rays", "special": "Scorching Ray", "once": True},
                                              {"name": "Pounce", "attack": "Rend", "move": 40}]},
@@ -3026,7 +3028,8 @@ MONSTERS: dict[str, dict] = {
                       "damage": "1d10", "type": "piercing",
                       "burst": {"save": "DEX", "dc": 19, "damage": "2d6", "type": "cold", "area": "5-foot emanation"}},
                      {"name": "Hold Monster", "legendary_only": True, "spell": True, "save": "WIS", "dc": 19,
-                      "reach": 90, "condition": "paralyzed", "repeat": True, "rounds": 10, "concentration": True},
+                      "reach": 90, "sees": True, "condition": "paralyzed", "repeat": True, "rounds": 10,
+                      "concentration": True},
                      {"name": "Cold Gale", "legendary_only": True, "save": "DEX", "dc": 19, "area": "60-foot line",
                       "damage": "4d6", "type": "cold", "half": True, "push": True}],
         "legendary": {"uses": 3, "actions": [{"name": "Chill", "special": "Hold Monster", "once": True},

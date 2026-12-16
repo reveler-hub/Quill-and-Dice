@@ -3836,3 +3836,45 @@ def test_a_commanded_heros_turn_says_its_lost_not_your_turn():
     s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
     text = texts(combat._run_until_player(s, Dice(Scripted([1] * 5))))
     assert "this turn is lost" in text and "Your turn!" not in text and "prone" in s.character.conditions
+
+
+def test_a_gold_dragons_guiding_bolt_gives_advantage_until_the_end_of_its_next_turn():
+    s, m = _dragon("adult gold dragon")
+    m.legendary[0]["spent"] = True  # (Banish used)
+    combat._legendary_action(s, Dice(Scripted([15, 1, 1, 1, 1, 1])), m)  # (Guiding Light, after the hero's turn)
+    assert s.encounter.marked_by == m.id
+    _sp(m, "Fire Breath")["ready"] = False  # (no recharge on the 1: it claws)
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 30)), m))  # (its own turn: the first attack has it)
+    assert "left you exposed" in text and s.encounter.marked_by == ""
+
+
+def test_a_banished_hero_isnt_hit_by_the_rest_of_a_multiattack_when_a_companion_falls():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "ogre", "range": "close"}])
+    m = enemy(s)
+    friend = combat.make_monster("guard", "Mara", "ally-1")
+    friend.ally, friend.range, friend.hp = True, "close", 1
+    s.encounter.combatants.append(friend)
+    s.character.hp = s.character.hp_max = 300
+    actions.set_condition(s, "banished", True)
+    combat.monster_turn(s, Dice(Scripted([20] * 20)), m)
+    assert s.character.hp == 300
+
+
+def test_banish_frees_a_grabbed_hero_and_an_ice_knife_explodes_on_a_hero_it_drops():
+    s, m = _dragon("adult gold dragon")
+    s.character.grappled_by = {"id": None, "dc": 10, "name": "a rope", "cond": "grappled"}
+    s.character.conditions.append("grappled")
+    combat._use_swap(s, Dice(Scripted([1] * 4)), m, _sp(m, "Banish"))
+    assert "banished" in s.character.conditions and not s.character.grappled_by
+    s, m = _dragon("adult silver dragon")
+    s.character.hp = 3
+    text = texts(combat._use_swap(s, Dice(Scripted([15, 5, 3, 3])), m, _sp(m, "Ice Knife")))
+    assert "explodes" in text and s.character.death.failures >= 1
+
+
+def test_a_silver_dragon_cant_hold_an_invisible_hero_it_cant_see():
+    s, m = _dragon("adult silver dragon")
+    s.character.conditions.append("invisible")
+    text = texts(combat._legendary_action(s, Dice(Scripted([1] * 10)), m))
+    assert "Hold Monster" not in text

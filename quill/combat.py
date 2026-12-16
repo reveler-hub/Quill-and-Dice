@@ -612,8 +612,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     """One enemy's turn. Close enemies fight hand to hand; far ones shoot, or close in."""
     ch = state.character
     m.reaction_used = False
-    if state.encounter.marked_by == m.id:  # (a worg's mark lasts until the start of its next turn)
-        state.encounter.marked_by = ""
+    if state.encounter.marked_by == m.id and "mark_lasts" not in m.flags:  # (a worg's mark lasts until the start
+        state.encounter.marked_by = ""  # of its next turn; a Guiding Bolt's until the end of it)
     events: list[Event] = []
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
     m.legendary_left = m.legendary_uses  # (its legendary actions come back)
@@ -862,7 +862,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                     victim = next(iter(state.encounter.active_allies()), None)
                     if victim is None:
                         break
-                if victim is None and (ch.hp <= 0 or ch.death.dead or warded):
+                if victim is None and (ch.hp <= 0 or ch.death.dead or warded or _out_of_reach(state)):
                     break
             continue
         hp_before = ch.hp
@@ -884,7 +884,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
         if (move.get("also") and (victim is None or move.get("everyone")) and m.active and ch.hp > 0
                 and not ch.death.dead  # (a sphinx of valor's roar reaches the hero, whoever its claws were for)
-                and not state.encounter.swallowed_by  # (a behir can't Constrict the hero in its stomach)
+                and not _out_of_reach(state)  # (a behir can't Constrict the hero in its stomach)
                 and not (move.get("rope") and condition_source(ch, move["condition"]) == m.id)  # (an erinyes's
                 # rope: not again on someone it has tied up already)
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
@@ -1020,7 +1020,7 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
 def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False) -> list[Event]:
     """Its bonus action, before its action: a mage's Misty Step out of reach, an oni turning invisible, an
     incubus's Nightmare (Recharge 6). late: after its action instead (an elephant's Trample)."""
-    if rules.cannot_act(m.conditions) or m.ally or state.encounter.swallowed_by:
+    if rules.cannot_act(m.conditions) or m.ally or _out_of_reach(state):
         return []
     ch = state.character
     for sp in m.specials:
@@ -1176,7 +1176,8 @@ def _zone(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     Moonbeam where they stand. A save for half."""
     ch, enc = state.character, state.encounter
     sp = next((s for s in m.specials if s.get("zone") and s["name"] == m.concentrating), None)
-    if not sp or not m.active or ch.hp <= 0 or ch.death.dead or (sp["zone"] == "aura" and m.range != "close"):
+    if (not sp or not m.active or ch.hp <= 0 or ch.death.dead or "banished" in ch.conditions
+            or (sp["zone"] == "aura" and m.range != "close")):
         return []
     stamp = [enc.round, enc.turn]
     if sp.get("burned") == stamp:  # (only once a turn)
@@ -1503,7 +1504,7 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
             events += actions.set_condition(state, c, False)
     events += _smothering(state, dice) + _bleed(state, dice) + _shock(state, dice) + _fester(state, dice)
     events += _stomach(state, dice)
-    if ch.hp <= 0:
+    if ch.hp <= 0 or "banished" in ch.conditions:  # (in a gold dragon's demiplane: no aura reaches)
         return events
     for m in enc.active_enemies() if enc else []:
         for sp in m.specials:
@@ -1969,7 +1970,7 @@ def _spell_rays(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Ev
         if ch.hp <= 0 or ch.death.dead or not m.active:
             break
         events += _monster_attack(state, dice, m, atk)
-    if sp.get("burst") and ch.hp > 0 and not ch.death.dead and m.active:
+    if sp.get("burst") and not ch.death.dead and m.active:  # (it explodes even on a hero the shard dropped)
         events += _breath(state, dice, m, {"name": f"{sp['name']} (the shard explodes)", **sp["burst"]})
     return events
 
@@ -2156,6 +2157,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         timer = ch.condition_timers.get(cond) if cond in ch.conditions else None
         if rules.no_reactions([cond, sp.get("with") or ""]) and cond in ch.conditions:
             state.encounter.reaction_used = True
+        if cond == "banished" and cond in ch.conditions and ch.grappled_by:  # (gone from the grip that held them)
+            events += actions.release_grapple(state)
         if sp.get("vines") and cond in ch.conditions and not ch.grappled_by:  # (Entangle: /escape the plants)
             ch.grappled_by = {"id": None, "dc": sp["dc"], "name": "the vines", "cond": cond, "athletics": True}
             events[-1].text += f" [dim](Break free with an action: /escape, DC {sp['dc']}.)[/dim]"
@@ -2682,6 +2685,12 @@ def heal_ally(state: GameState, ally: Combatant | Companion, amount: int) -> lis
     elif before == 0 and ally.hp > 0:
         events.append(info(f"[#9ece6a]{ally.name} comes round.[/]", f"{ally.name} is conscious again"))
     return events
+
+
+def _out_of_reach(state: GameState) -> bool:
+    """Nothing in the fight can get at the hero: they're inside a monster, or banished to a gold dragon's
+    demiplane."""
+    return bool(state.encounter.swallowed_by) or "banished" in state.character.conditions
 
 
 def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None:
@@ -3317,6 +3326,8 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                             "has disadvantage)"))
     if on_hit.get("marked") and state.encounter and ch.hp > 0:
         state.encounter.marked_by = m.id
+        if on_hit["marked"] == "end":  # (a dragon's Guiding Bolt: until the end of its next turn, 1 if cast in its
+            m.flags["mark_lasts"] = ["mark", int(state.encounter.current() is m)]  # own turn: that one doesn't count)
         events.append(Event("combat", "   It leaves you exposed: the next attack against you has advantage.",
                             f"{m.name} leaves the PC exposed (next attack on them has advantage)"))
     if charge and charge.get("then") and ch.hp > 0 and m.active:  # (an allosaurus pounces, then bites)
@@ -3636,7 +3647,8 @@ def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
                 sp.get("condition"))  # (a halfling's Brave against a tarrasque's Bellow)
     save_events, ok = actions.saving_throw(
         state, dice, sp["save"], sp["dc"], vs_condition=fear, why=f"against {m.name}'s {sp['name']}",
-        stakes=f"{total} {kind} damage, half if you succeed.",
+        stakes=f"{total} {kind} damage, half if you succeed." if sp.get("half") else f"{total} {kind} damage if you "
+                                                                                  "fail.",
         cover=player_cover(state, m) if sp["save"] == "DEX" else "")
     events += save_events
     evasion = (sp["save"] == "DEX" and ch.cls in ("rogue", "monk") and ch.level >= 7
@@ -3688,6 +3700,13 @@ def end_monster_concentration(state: GameState, m: Combatant, why: str = "") -> 
 def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None) -> list[Event]:
     """The end of a creature's turn: Spirit Guardians, repeat saves (Hold Person...), then timed conditions."""
     events = []
+    if "mark_lasts" in m.flags:  # (its Guiding Bolt's Advantage: gone at the end of its next turn)
+        if m.flags["mark_lasts"][1]:
+            m.flags["mark_lasts"][1] = 0
+        else:
+            del m.flags["mark_lasts"]
+            if state and state.encounter and state.encounter.marked_by == m.id:
+                state.encounter.marked_by = ""
     if state and state.encounter:  # (poisoned by its Ray of Sickness until the end of its next turn)
         ch = state.character
         for c, t in list(ch.condition_timers.items()):
@@ -3696,7 +3715,7 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
     if (state and dice and m.active and "fire aura" in m.traits and m.range == "close" and not m.ally
             and not (m.kind == "azer" and rules.cannot_act(m.conditions))  # (only an azer's goes out when it can't
             and not state.character.death.dead  # act; a fire elemental's or salamander's always burns)
-            and not state.encounter.swallowed_by):  # (inside a remorhaz or behir: total cover)
+            and not _out_of_reach(state)):  # (inside a remorhaz or behir: total cover; banished)
         stats = M.MONSTERS.get(m.kind, {})
         r = dice.roll(stats.get("aura_dice", "1d10"))  # (a salamander's: 2d6)
         aura = stats.get("aura_name", "Fire Aura")  # (a remorhaz's Heat Aura)
