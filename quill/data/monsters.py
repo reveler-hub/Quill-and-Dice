@@ -293,6 +293,26 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      and its Wall of Fire burning on after the first blast, the genies' Elemental Restoration, a horned devil's
      Diabolical Restoration and Hurl Flame setting things alight, a remorhaz's burrowing and swallowing a second
      creature, a roc flying off elsewhere, a sphinx of lore's spells, lair and Inscrutable.
+     CR 12 to 14: "rope" on an "also" (an erinyes's Entangling Rope: restrained until it dies, and not used
+     again on someone it has tied up); "parry": 4 (its Parry); the "greater magic resistance" trait (a
+     rakshasa: it succeeds on every save against the hero's magic, and their spell attacks miss it) and
+     "blessed bane" (piercing from a hero under Bless hurts it double); condition "forsaken" (its Cursed Touch:
+     no benefit from short or long rests until Remove Curse); "hurt_ends" on a condition (a nalfeshnee's Horror
+     Nimbus: frightened until the hero takes damage, a save made and that nalfeshnee's nimbus can't touch them)
+     and "pursuit" on a reaction (its Pursuit: when the hero ends a move, it teleports up to them); "reach" on
+     a recharge blast (a storm giant's Lightning Storm, from 500 feet) and "with" on a hit (its Thunderbolt:
+     blinded and deafened); condition "numbed" (an ice devil's Ice Spear, until the end of its next turn: no
+     bonus actions or reactions, 10 feet less speed, move or act, not both); "gentle" on a Bite (a vampire's:
+     its damage doesn't break its own charm, and while the hero is charmed by it, it bites and holds back its
+     other blows, legendary ones too), a vampire's Charm (Charm Person: any other damage ends it) and the
+     "misty escape" trait (at 0 HP it flees as mist, not destroyed). An archmage casts Invisibility once a
+     fight (at will, but each casting costs it its attacks). Left to the GM: an erinyes's rope as an object (AC
+     20, 90 HP: breaking it frees the hero) and releasing someone; an archmage's Fly, Mind Blank (cast before
+     the fight: its charm immunity), Scrying, Teleport and other spells; a nalfeshnee's Teleport as an action
+     and its nimbus ending out of sight; a rakshasa's spells and disguises; a storm giant's Control Weather;
+     a vampire's Shape-Shift, Spider Climb, weaknesses (sunlight, running water, a stake, invitations) and its
+     victims rising as spawn; an ice devil's wall staying up (it pushes the hero aside and can block the way),
+     and the devils' and demons' Restoration.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2477,6 +2497,88 @@ MONSTERS: dict[str, dict] = {
         "legendary": {"uses": 3, "actions": [{"name": "Weight of Years", "special": "Weight of Years", "once": True},
                                              {"name": "Arcane Prowl", "attack": "Claw", "move": 30}]},
         "legendary_resistance": 3,
+    },    "erinyes": {
+        "name": "Erinyes", "type": "fiend", "ac": 18, "hp": 178, "cr": "12", "fly": 60, "multiattack": 3,
+        "abilities": _ab(18, 16, 18, 14, 14, 18), "saves": {"DEX": 7, "CON": 8, "CHA": 8}, "resist": ["cold"],
+        "immune": ["fire", "poison"], "condition_immune": ["poisoned"], "traits": ["magic resistance"],
+        "attacks": [_atk("Withering Sword", 8, "2d8+4", "slashing", extra=[("2d10", "necrotic")])],
+        "specials": [{"name": "Entangling Rope", "also": True, "save": "STR", "dc": 16, "reach": 120, "sees": True,
+                      "damage": "4d6", "type": "force", "condition": "restrained", "until_dies": True, "rope": True},
+                     {"name": "Parry", "reaction": True, "parry": 4}],
+    },
+    "archmage": {
+        "name": "Archmage", "type": "humanoid", "ac": 17, "hp": 170, "cr": "12", "multiattack": 4,
+        "abilities": _ab(10, 14, 12, 20, 15, 16), "saves": {"INT": 9, "WIS": 6}, "immune": ["psychic"],
+        "condition_immune": ["charmed"], "traits": ["magic resistance"],
+        "attacks": [_atk("Arcane Burst", 9, "4d10+5", "force", thrown=True)],
+        "specials": [{"name": "Lightning Bolt", "instead": True, "spell": True, "uses": 2, "save": "DEX", "dc": 17,
+                      "area": "100-foot line", "damage": "12d6", "type": "lightning", "half": True},
+                     {"name": "Cone of Cold", "instead": True, "spell": True, "uses": 1, "save": "CON", "dc": 17,
+                      "area": "60-foot cone", "damage": "12d8", "type": "cold", "half": True},
+                     {"name": "Invisibility", "instead": True, "spell": True, "invisible": True, "uses": 1,
+                      "concentration": True},
+                     {"name": "Misty Step", "bonus": True, "spell": True, "teleport": True, "uses": 3},
+                     {"name": "Protective Magic", "reaction": True, "spell": True, "shield": True,
+                      "counterspell": True, "uses": 3, "dc": 17}],
+    },
+    "nalfeshnee": {
+        "name": "Nalfeshnee", "size": "large", "type": "fiend", "ac": 18, "hp": 184, "cr": "13", "speed": 20,
+        "fly": 30, "multiattack": 3, "abilities": _ab(21, 10, 22, 19, 12, 15),
+        "saves": {"CON": 11, "INT": 9, "WIS": 6, "CHA": 7}, "resist": ["cold", "fire", "lightning"],
+        "immune": ["poison"], "condition_immune": ["frightened", "poisoned"], "traits": ["magic resistance"],
+        "attacks": [_atk("Rend", 10, "2d10+5", "slashing", reach=10, extra=[("2d10", "force")])],
+        "specials": [{"name": "Horror Nimbus", "bonus": True, "recharge": 5, "save": "WIS", "dc": 15, "reach": 15,
+                      "damage": "8d6", "type": "psychic", "condition": "frightened", "rounds": 10,
+                      "hurt_ends": True, "shrug": True},
+                     {"name": "Pursuit", "reaction": True, "pursuit": 120}],
+    },
+    "rakshasa": {
+        "name": "Rakshasa", "type": "fiend", "ac": 17, "hp": 221, "cr": "13", "speed": 40, "multiattack": 3,
+        "abilities": _ab(14, 17, 18, 13, 16, 20), "condition_immune": ["charmed", "frightened"],
+        "traits": ["greater magic resistance", "blessed bane"],
+        "attacks": [_atk("Cursed Touch", 10, "2d6+5", "slashing", extra=[("3d12", "necrotic")],
+                         on_hit={"condition": "forsaken"})],
+        "specials": [{"name": "Baleful Command", "instead": True, "recharge": 5, "save": "WIS", "dc": 18,
+                      "reach": 30, "area": "30-foot emanation", "damage": "8d6", "type": "psychic",
+                      "condition": "frightened", "with": "incapacitated", "its_turn": True}],
+    },
+    "storm giant": {
+        "name": "Storm Giant", "size": "huge", "type": "giant", "ac": 16, "hp": 230, "cr": "13", "speed": 50,
+        "fly": 25, "hover": True, "swim": 50, "multiattack": 2, "abilities": _ab(29, 14, 20, 16, 20, 18),
+        "saves": {"STR": 14, "CON": 10, "WIS": 10, "CHA": 9}, "resist": ["cold"], "immune": ["lightning", "thunder"],
+        "attacks": [_atk("Storm Sword", 14, "4d6+9", "slashing", reach=10, extra=[("3d8", "lightning")]),
+                    _atk("Thunderbolt", 14, "2d12+9", "lightning", True,
+                         on_hit={"condition": "blinded", "with": "deafened", "its_turn": True})],
+        "specials": [{"name": "Lightning Storm", "recharge": 5, "save": "DEX", "dc": 18, "reach": 500,
+                      "area": "10-foot-radius cylinder", "damage": "10d10", "type": "lightning", "half": True}],
+    },
+    "vampire": {
+        "name": "Vampire", "type": "undead", "ac": 16, "hp": 195, "cr": "13", "speed": 40,
+        "abilities": _ab(18, 18, 18, 17, 15, 18), "saves": {"DEX": 9, "CON": 9, "WIS": 7, "CHA": 9},
+        "resist": ["necrotic"], "multiattack": 2, "traits": ["misty escape"],
+        "attacks": [_atk("Grave Strike", 9, "1d8+4", "bludgeoning", extra=[("2d6", "necrotic")],
+                         on_hit={"grapple": 14, "max_size": "large"})],
+        "specials": [{"name": "Bite", "also": True, "needs_held": True, "gentle": True, "save": "CON", "dc": 17,
+                      "reach": 5, "damage": "1d4+4", "type": "piercing", "extra": [("3d8", "necrotic")],
+                      "drain": "necrotic", "heals": True},
+                     {"name": "Charm", "bonus": True, "recharge": 5, "spell": True, "humanoid": True, "save": "WIS",
+                      "dc": 17, "save_adv": 1, "reach": 30, "sees": True, "condition": "charmed", "minutes": 1440,
+                      "wakes": True},
+                     {"name": "Beguile", "legendary_only": True, "spell": True, "save": "WIS", "dc": 17,
+                      "reach": 60, "condition": "commanded", "rounds": 1}],
+        "legendary": {"uses": 3, "actions": [{"name": "Beguile", "special": "Beguile", "once": True},
+                                             {"name": "Deathless Strike", "attack": "Grave Strike", "move": 20}]},
+        "legendary_resistance": 3,
+    },
+    "ice devil": {
+        "name": "Ice Devil", "size": "large", "type": "fiend", "ac": 18, "hp": 228, "cr": "14", "speed": 40,
+        "multiattack": 3, "abilities": _ab(21, 14, 18, 18, 15, 18), "saves": {"DEX": 7, "CON": 9, "WIS": 7, "CHA": 9},
+        "immune": ["cold", "fire", "poison"], "condition_immune": ["poisoned"], "traits": ["magic resistance"],
+        "attacks": [_atk("Ice Spear", 10, "2d8+5", "piercing", thrown=True, extra=[("3d6", "cold")],
+                         on_hit={"condition": "numbed", "its_turn": "end"}),
+                    _atk("Tail", 10, "3d6+5", "bludgeoning", reach=10, one=True, extra=[("4d8", "cold")])],
+        "specials": [{"name": "Ice Wall", "recharge": 6, "spell": True, "save": "DEX", "dc": 17, "reach": 120,
+                      "damage": "14d6", "type": "cold", "half": True}],
     },
 }
 

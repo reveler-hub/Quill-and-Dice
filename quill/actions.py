@@ -277,8 +277,9 @@ def arm_inspiration(state: GameState) -> list[Event]:
 # ── HP ──────────────────────────────────────────────────────────────────────
 
 def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, str]], dtype: str = "",
-                  crit: bool = False) -> list[Event]:
-    """Hurt the player. amount can be a number of one type, or [(amount, type), ...] from one hit."""
+                  crit: bool = False, spares: str = "") -> list[Event]:
+    """Hurt the player. amount can be a number of one type, or [(amount, type), ...] from one hit. spares: the
+    monster whose damage-breaks-it conditions this doesn't break (a vampire's Bite and its charm)."""
     ch = state.character
     events: list[Event] = []
     parts = amount if isinstance(amount, list) else [(amount, dtype)]
@@ -346,7 +347,8 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                                       why="as the pain shakes your mind free",
                                       stakes=f"If it works, you're no longer {c}.")
                 events += ev + (set_condition(state, c, False) if ok else [])
-        woken = [c for c, t in ch.condition_timers.items() if t.get("wakes") and c in ch.conditions]
+        woken = [c for c, t in ch.condition_timers.items() if (t.get("wakes") or t.get("hurt_ends"))
+                 and c in ch.conditions and not (spares and t.get("by") == spares)]  # (a nalfeshnee's fear too)
         if ch.hp > 0 and woken:  # (a dragon's Sleep Breath, a Hypnotic Pattern: damage snaps you out of it)
             events.append(info("   The pain jolts you awake." if "unconscious" in woken else
                                "   The pain snaps you out of it.", "PC snaps out of " + ", ".join(woken) + " (damage)"))
@@ -660,6 +662,12 @@ def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
         return None
     if not enc.is_player_turn:
         return "It's not your turn."
+    if "numbed" in state.character.conditions:  # (an ice devil's spear)
+        if cost == "bonus":
+            return "The ice devil's spear has numbed you: no bonus actions until the end of its next turn."
+        if enc.moved and not (cost == "attack" and enc.attacks_left > 0):
+            return ("The ice devil's spear has numbed you: you can move or take an action this turn, not both, "
+                    "and you've moved.")
     slowed = rules.one_action(state.character.conditions)
     if slowed and (enc.bonus_used if cost != "bonus" else enc.action_used):
         return (f"You can take an action or a bonus action this turn, not both, and you've used your "
@@ -823,6 +831,9 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
     end_hiding(state)  # an hour of rest: you're not crouched in the shadows any more
     state.advance(60)
     events += expire_conditions(state)
+    if "forsaken" in ch.conditions:  # (a rakshasa's curse)
+        return events + [info("   You rest, but the rakshasa's curse gives you no ease: nothing comes back.",
+                              "PC is cursed (forsaken): the short rest restores nothing")]
     if "restless" in ch.conditions:  # (an incubus's curse)
         return events + [info("   You rest, but the incubus's curse gives you no ease: nothing comes back.",
                               "PC is cursed (restless): the short rest restores nothing")]
@@ -993,6 +1004,13 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
         h, m = divmod(wait, 60)
         return [error(f"You can't take another long rest yet: you need 16 hours after the last one ends "
                       f"(another {h}h {m:02d}m). A short rest still works.")]
+    if "forsaken" in ch.conditions:  # (a rakshasa's curse: the hours pass, and nothing comes back)
+        end_hiding(state)
+        state.advance(8 * 60)
+        state.last_long_rest = state.clock
+        return [Event("info", "🌙 [b]Long rest[/b] (8 hours), but the rakshasa's curse gives you no benefit: no "
+                              "HP, hit dice or spell slots come back. Remove Curse ends it.",
+                      "PC takes a long rest but is cursed (forsaken): nothing restored")] + expire_conditions(state)
     sick, sick_events = ch.sickness, []
     if sick:  # (a death dog's disease: a save each day to shake it off)
         sick_events, ok = saving_throw(state, dice or Dice(), sick["save"], sick["dc"],

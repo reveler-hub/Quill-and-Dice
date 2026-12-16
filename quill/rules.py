@@ -209,6 +209,11 @@ CONDITIONS: dict[str, dict] = {
     "grappled": {"speed0": True,
                  "desc": "Your speed is 0, and you have disadvantage on attacks against anyone except the grappler. "
                          "Spend your action to escape with an Athletics or Acrobatics check."},
+    "numbed": {"one_action": True,
+               "desc": "Numbed by an ice devil's spear: no bonus actions or reactions, 10 feet less speed, and on "
+                       "your turn you can move or take one action, not both (until the end of its next turn)."},
+    "forsaken": {"desc": "A rakshasa's curse: you get nothing from short or long rests (no HP, hit dice or spell "
+                         "slots back) until Remove Curse or similar magic ends it."},
     "reeking": {"one_action": True,
                 "desc": "Sickened by a dretch's stench: on your turn, an action or a bonus action, not both, and no "
                         "reactions."},

@@ -3,6 +3,23 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 17th December 2026
+- ✅ More monsters, CR 12 to 14: all 7 (295 in all): an erinyes, an archmage, a nalfeshnee, a rakshasa, a storm
+  giant, a vampire and an ice devil.
+  - An erinyes cuts three times with its withering sword and ties you up with its magic rope (restrained until
+    it dies), and parries your blows.
+  - An archmage blasts with Arcane Bursts, a level 7 Lightning Bolt and a level 9 Cone of Cold, turns
+    invisible, steps away and wards itself with Shield or Counterspell.
+  - A nalfeshnee's Horror Nimbus scares you until you're hurt, and when you back off it teleports right up to
+    you.
+  - A rakshasa shrugs off every spell (saves and spell attacks), takes double piercing from a hero under
+    Bless, leaves you frightened and unable to act with its Baleful Command, and its touch curses you so rests
+    give you nothing until Remove Curse.
+  - A storm giant calls down lightning from 500 feet away, and its thunderbolts blind and deafen you.
+  - A vampire grabs you and drinks your blood (your max HP drops, it heals), charms you so it can feed
+    without a fight, commands you to grovel between turns, and at 0 HP turns to mist and escapes.
+  - An ice devil raises a wall of ice on you, and its spears numb you: no bonus actions or reactions, slower,
+    and you can move or act, not both.
+  - Live: DeepSeek V4 Flash ran all seven against Wren (level 19 or 20 for the test).
 - ✅ More monsters, CR 11: all 7 (288 in all): a behir, a djinni, an efreeti, a horned devil, a remorhaz, a roc
   and a sphinx of lore.
   - A behir breathes a long line of lightning, bites, wraps round you and swallows you; its acid burns you at

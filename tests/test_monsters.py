@@ -29,7 +29,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
                                                  "by5", "burning", "disease", "sick", "corrode", "sap_str", "drain",
                                                  "curse", "more", "smother", "sticky", "absorbs", "stabilizes",
-                                                 "no_heal", "wound", "rot"}, key
+                                                 "no_heal", "wound", "rot", "with"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage", "grappled_damage"):
@@ -45,7 +45,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "acid body", "loathsome limbs",
                                             "barbed hide", "aversion to fire", "lightning absorption",
                                             "invisibility", "evasion", "multiple heads", "acid absorption",
-                                            "mucus cloud"}, key
+                                            "mucus cloud", "greater magic resistance", "blessed bane",
+                                            "misty escape"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -54,7 +55,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
                                                 "swim_charge", "parry", "antennae", "ingenuity", "images",
-                                                "war_cry", "hasten", "swoop"))
+                                                "war_cry", "hasten", "swoop", "pursuit"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces") or sp.get("reaction")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
@@ -3179,3 +3180,82 @@ def test_a_behirs_acid_burns_a_hero_down_inside_it_with_no_one_else_left():
     ch.hp, ch.death.stable = 0, True
     text = texts(combat.monster_turn(s, Dice(Scripted([1] * 6)), m))
     assert "stomach acid" in text and ch.death.failures >= 1
+
+
+def test_an_erinyes_cuts_three_times_then_ties_you_up_until_it_dies():
+    s, m, text = _caster("erinyes", [15, 1, 1, 1, 1] * 3 + [1, 1, 1, 1, 1], rng="close")
+    ch = s.character
+    assert text.count("Withering Sword") == 3 and "Entangling Rope" in text and ch.hp == 300 - 24 - 4
+    assert "restrained" in ch.conditions
+    text = texts(combat.monster_turn(s, Dice(Scripted([5] * 30)), m))
+    assert "Entangling Rope" not in text
+    combat.damage_monster(s, Dice(Scripted([])), m, {"force": 999})
+    assert "restrained" not in ch.conditions
+    assert {"name": "Parry", "reaction": True, "parry": 4} in M.MONSTERS["erinyes"]["specials"]
+
+
+def test_an_archmage_opens_with_a_level_7_lightning_bolt():
+    s, _, text = _caster("archmage", [1] * 12 + [1])
+    assert "casts Lightning Bolt" in text and s.character.hp == 288
+
+
+def test_a_nalfeshnees_horror_nimbus_frightens_until_you_are_hurt_and_it_pursues_you():
+    s, m, text = _caster("nalfeshnee", [1] * 8 + [1] + [15, 1, 1, 1, 1] * 3, rng="close")
+    ch = s.character
+    assert "Horror Nimbus" in text and "snaps you out of it" in text and "frightened" not in ch.conditions
+    assert ch.hp == 300 - 8 - 27
+    _hero_turn(s)
+    s.encounter.disengaged = True  # (an opportunity attack would use up its reaction)
+    text = texts(combat.move_player(s, Dice(Scripted([1] * 10)), "far"))
+    assert "teleports right up to you" in text and m.range == "close" and m.reaction_used
+
+
+def test_a_rakshasa_commands_curses_your_rest_and_shrugs_off_spells():
+    s, m, text = _caster("rakshasa", [1] * 8 + [1], rng="close")
+    ch = s.character
+    assert "Baleful Command" in text and {"frightened", "incapacitated"} <= set(ch.conditions) and ch.hp == 292
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [15, 1, 1, 1, 1, 1] * 3)), m))
+    assert text.count("Cursed Touch") == 3 and "forsaken" in ch.conditions and ch.hp == 292 - 30
+    assert combat._monster_save(Dice(Scripted([1])), m, "DEX", 30, magic=True)[1]
+    _hero_turn(s)
+    s.character.effects.append("bless")
+    assert "hurts it double" in texts(combat.damage_monster(s, Dice(Scripted([])), m, {"piercing": 10}))
+    assert m.hp == m.hp_max - 20
+    s.encounter = None
+    hp, s.last_long_rest = ch.hp, None
+    assert "no benefit" in texts(actions.long_rest(s)) and ch.hp == hp
+
+
+def test_a_storm_giant_calls_lightning_from_afar_and_its_thunderbolt_blinds_and_deafens():
+    s, m, text = _caster("storm giant", [1] * 10 + [1])
+    ch = s.character
+    assert "Lightning Storm" in text and m.range == "far" and ch.hp == 290
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [15, 1, 1] + [5, 5])), m))
+    assert "Thunderbolt" in text and {"blinded", "deafened"} <= set(ch.conditions)
+
+
+def test_a_vampire_charms_you_then_only_bites_and_other_harm_breaks_the_charm():
+    s, m, text = _caster("vampire", [1, 1] + [1, 1, 1, 1] + [1], rng="close")
+    ch = s.character
+    assert "Charm" in text and "Bite" in text and "Grave Strike" not in text
+    assert "charmed" in ch.conditions and ch.hp_max == 297 and ch.hp == 300 - 8
+    text = texts(combat._legendary_action(s, Dice(Scripted([1])), m))
+    assert text.count("Beguile") == 1 and "commanded" in ch.conditions
+    assert "Grave Strike" not in texts(combat._legendary_action(s, Dice(Scripted([15, 1, 1, 1])), m))
+    actions.damage_player(s, Dice(Scripted([])), 5, "fire")
+    assert "charmed" not in ch.conditions
+    assert "turns to mist" in texts(combat.damage_monster(s, Dice(Scripted([])), m, {"radiant": 999}))
+
+
+def test_an_ice_devils_wall_then_tail_and_spears_that_numb_you():
+    s, m, text = _caster("ice devil", [1] * 14 + [1], rng="close")
+    ch = s.character
+    assert "Ice Wall" in text and ch.hp == 286
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [15, 1, 1, 1, 1, 1, 1, 1] + [15, 1, 1, 1, 1, 1] * 2)), m))
+    assert "Tail" in text and text.count("Ice Spear") == 2 and ch.hp == 286 - 12 - 20
+    assert "numbed" in ch.conditions and s.encounter.reaction_used
+    _hero_turn(s)
+    assert "bonus" in actions.spend(s, "bonus") and s.encounter.reaction_used
+    assert "Dash" in texts(combat.move_player(s, Dice(Scripted([1] * 10)), "far"))  # (20 feet: too slow)
+    s.encounter.moved = True
+    assert "not both" in actions.spend(s, "action")

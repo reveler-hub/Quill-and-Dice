@@ -709,7 +709,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                     and victim is None and not s.get("bonus") and not s.get("instead") and not s.get("replaces")
                     and not s.get("aura") and not s.get("also") and not s.get("reaction")
                     and not (s.get("web") and "invisible" in ch.conditions)), None)
-    if special and not near and _area_feet(special) and _area_feet(special) < FAR_GAP:  # (too short: come closer)
+    if (special and not near and _area_feet(special)  # (too short: come closer; a storm giant's Lightning Storm
+            and max(_area_feet(special), special.get("reach", 0)) < FAR_GAP):  # strikes from 500 feet)
         if _closing(m, stood, state.encounter.underwater) == "walk" and not rules.cannot_move(m.conditions):
             events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
             near = True
@@ -774,6 +775,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                     swap = None
                     if ch.hp <= 0 or ch.death.dead:
                         return events + _tick(m, state, dice)
+    gentle = next((s for s in m.specials if s.get("gentle") and condition_source(ch, "charmed") == m.id
+                   and m.range == "close"), None) if victim is None and _lulled(state, m) else None
+    if gentle:  # (a vampire drinks from the one it has charmed: its Bite doesn't break the charm)
+        return events + _use_swap(state, dice, m, gentle) + _tick(m, state, dice)
     if victim is None and _lulled(state, m):  # (it lets its Sleep work: a blow would wake you)
         events.append(Event("combat", f"[dim]{m.name} holds back, letting its magic take hold.[/dim]",
                             f"{m.name} doesn't attack the PC, who would wake if hurt"))
@@ -838,6 +843,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
         if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
                 and not state.encounter.swallowed_by  # (a behir can't Constrict the hero in its stomach)
+                and not (move.get("rope") and condition_source(ch, move["condition"]) == m.id)  # (an erinyes's
+                # rope: not again on someone it has tied up already)
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
                 and not _spent(m, move)  # (a glabrezu's Power Word Stun: once a day)
                 and not (move.get("no_save") and ch.hp > move.get("hp_limit", ch.hp))  # (no use on a tough hero)
@@ -850,7 +857,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 # own fear; a chain devil's fiery chain still burns someone already bound)
                 and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)
                 and (not move.get("needs_held") or ch.grappled_by or "restrained" in ch.conditions
-                     or rules.cannot_act(ch.conditions))):  # (a vampire spawn bites only someone who can't fight it)
+                     or rules.cannot_act(ch.conditions)  # (a vampire spawn bites only someone who can't fight it,
+                     or condition_source(ch, "charmed") == m.id)):  # a vampire someone it has charmed: willing)
             if move.get("corrode"):  # (a rust monster's antennae, twice)
                 for _ in range(move.get("times", 1)):
                     events += _antennae(state, dice, m, move)
@@ -1043,6 +1051,7 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
               and not _lulled(state, m)  # (its Nightmare's damage would break its own Hypnotic Pattern)
               and (sp.get("worse") or {}).get("condition") not in ch.conditions  # (a basilisk: not on stone)
               and not (sp.get("sees") and "invisible" in ch.conditions)  # (a pirate's Charm: one it can see)
+              and not (sp.get("humanoid") and ch.form)  # (a vampire's Charm Person: not a druid in a beast's shape)
               and not (sp.get("shrug") and f"{sp['name']} shrugged" in m.used)  # (a cloaker's Moan, once resisted)
               and not (sp.get("grapple") and (ch.grappled_by or "invisible" in ch.conditions))):  # (a bugbear's
             # Quick Grapple: not on someone already held, or that it can't see)
@@ -1156,7 +1165,7 @@ def hero_swims(ch) -> bool:
             or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
 
 
-SLOWING = ("slowed", "sluggish", "chilled")  # (conditions that cut the hero's speed)
+SLOWING = ("slowed", "sluggish", "chilled", "numbed")  # (conditions that cut the hero's speed)
 
 
 def hero_slowed(ch) -> str:
@@ -1168,9 +1177,9 @@ def hero_slowed(ch) -> str:
 
 
 def hero_speed(ch) -> int:
-    """The hero's speed this turn, after slowed or a Slow spell (halved) and chilled (10 feet less)."""
+    """The hero's speed this turn, after slowed or a Slow spell (halved) and chilled or numbed (10 feet less)."""
     speed = ch.speed // 2 if "slowed" in ch.conditions or "sluggish" in ch.conditions else ch.speed
-    return max(0, speed - (10 if "chilled" in ch.conditions else 0))
+    return max(0, speed - (10 if "chilled" in ch.conditions or "numbed" in ch.conditions else 0))
 
 
 def hero_breathes_water(ch) -> bool:
@@ -1512,7 +1521,7 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
                 and _reaches(state, m, sp, m.range == "close")):
             return _drain_action(state, dice, m, la, sp)  # (an aboleth's Psychic Drain, a sphinx's Weight of Years)
         atk = next((a for a in m.attacks if a["name"] == la.get("attack")), None)
-        if not atk or ch.hp <= 0 or enc.swallowed_by:
+        if not atk or ch.hp <= 0 or enc.swallowed_by or _lulled(state, m):  # (a vampire won't break its charm)
             continue
         if m.range == "far" and la.get("move", 0) < FAR_GAP:
             continue
@@ -1533,7 +1542,7 @@ def _drain_action(state: GameState, dice: Dice, m: Combatant, la: dict, sp: dict
     if la.get("once"):
         la["spent"] = True
     swap = _use_swap(state, dice, m, sp)
-    said = next((e for e in swap if e.text.endswith(f"uses {sp['name']}![/]")), None)
+    said = next((e for e in swap if e.text.endswith((f"uses {sp['name']}![/]", f"casts {sp['name']}![/]"))), None)
     if said and la["name"] == sp["name"]:  # (one line, not two: "uses Weight of Years")
         said.text += " [dim](a legendary action)[/dim]"
         said.gm = (said.gm or "") + " (a legendary action)"
@@ -1931,7 +1940,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     if rolled:
         full = rolled.total // 2 if sp.get("half_on_save") and _evades(state, sp) else rolled.total
         taken = full // 2 if sp["type"] in ch.resist else full
-        events += actions.damage_player(state, dice, [(full, sp["type"])] + [(r.total, t) for r, t in more])
+        events += actions.damage_player(state, dice, [(full, sp["type"])] + [(r.total, t) for r, t in more],
+                                        spares=m.id if sp.get("gentle") else "")  # (a vampire's charm holds)
         if isinstance(sp.get("drain"), str):  # (a vampire spawn's Bite: only the necrotic part)
             taken = sum(r.total // (2 if t in ch.resist else 1) for r, t in more if t == sp["drain"])
         if sp.get("drain"):
@@ -1993,7 +2003,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
             timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn",
-                                             "hurt_save", "festers", "fester_type", "weak", "until_dies")
+                                             "hurt_save", "festers", "fester_type", "weak", "until_dies",
+                                             "hurt_ends")
                           if sp.get(k)})  # (its_turn: until the start of its next turn)
             if sp.get("its_turn") == "end":  # (until the END of its next turn)
                 del timer["its_turn"]
@@ -3031,6 +3042,12 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events += actions.set_condition(state, cond, True, rounds=on_hit.get("rounds"), minutes=on_hit.get("minutes"))
         if on_hit.get("until_dies") and cond in ch.condition_timers:  # (an incubus's curse ends when it dies)
             ch.condition_timers[cond]["until_dies"] = True
+    if cond and on_hit.get("with") and cond in ch.conditions and on_hit["with"] not in ch.conditions:
+        events += actions.set_condition(state, on_hit["with"], True)  # (a storm giant's Thunderbolt: deafened too)
+        if on_hit["with"] in ch.conditions:
+            ch.condition_timers[on_hit["with"]] = dict(ch.condition_timers.get(cond, {}))
+    if cond and cond in ch.conditions and rules.one_action([cond]) and state.encounter:
+        state.encounter.reaction_used = True  # (an ice devil's spear: no reactions)
     timer = ch.condition_timers.get(cond) or {}
     if on_hit.get("no_heal") and cond in ch.conditions and timer.get("its_turn") and timer.get("by") == m.id:
         timer["no_heal"] = True  # (a bearded devil's poison: no healing while it lasts)
@@ -3558,6 +3575,10 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
             notes.append(f"vulnerable to {kind}: double")
         total += amount
     enc = state.encounter
+    if (parts.get("piercing") and "blessed bane" in m.traits and enc and enc.is_player_turn
+            and "bless" in state.character.effects):  # (a rakshasa: piercing from someone under Bless)
+        total += parts["piercing"] // (2 if "piercing" in m.resist else 1)
+        notes.append("Bless: piercing hurts it double")
     if parts.get("fire") and enc and enc.underwater and "fire" not in m.immune + m.resist:  # (water dampens it)
         cut = parts["fire"] - parts["fire"] // 2
         total -= cut * (2 if "fire" in m.vulnerable else 1)
@@ -3648,6 +3669,13 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         events.append(Event("combat", f"[b #9ece6a]💤 {m.name} drops, out cold (alive)![/]", f"{m.name} is knocked out, "
                                       "not killed") if spared else
                       Event("combat", f"[b #9ece6a]☠ {m.name} falls![/]", f"{m.name} is defeated"))
+        if "misty escape" in m.traits and not spared:  # (a vampire: not destroyed, it flees as mist)
+            events.append(Event("combat", "   [#e0af68]…but it turns to mist and drifts away, out of the fight.[/] "
+                                          "[dim](It isn't destroyed: it's making for its resting place, where it "
+                                          "must get to within 2 hours.)[/dim]",
+                                f"{m.name} uses Misty Escape: out of the fight as mist, not destroyed; it must reach "
+                                "its resting place within 2 hours (the GM can play out hunting it, sunlight or "
+                                "running water)"))
         if (ch.subclass == "fiend" and ch.level >= 3 and ch.hp > 0 and not m.ally and enc
                 and (enc.is_player_turn or m.range == "close")):  # Dark One's Blessing
             events += actions.gain_temp_hp(state, max(1, ch.mod("CHA") + ch.level), "Dark One's Blessing")
@@ -5266,6 +5294,9 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error("Steady Aim set your speed to 0 for the rest of this turn.")]
     if enc.moves_left <= 0:
         return [error("You've already used your movement this turn. Dash (/dash) to move again.")]
+    if "numbed" in ch.conditions and enc.action_used:  # (an ice devil's spear)
+        return [error("The ice devil's spear has numbed you: you can move or take an action this turn, not both, "
+                      "and you've taken an action.")]
     if to == "stand":
         if "prone" not in ch.conditions:
             return [error("You're already on your feet.")]
@@ -5322,7 +5353,23 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
     enc.moves_left -= cost
     enc.moved = True
     if ch.hp > 0:
-        events += _take_cover(state, cover if cover in rules.COVER else "")
+        events += _take_cover(state, cover if cover in rules.COVER else "") + _pursuit(state)
+    return events
+
+
+def _pursuit(state: GameState) -> list[Event]:
+    """A nalfeshnee's Pursuit (its reaction): when the hero ends a move within 120 feet of it, it teleports right
+    up to them, if it can see them."""
+    enc, ch, events = state.encounter, state.character, []
+    for m in enc.active_enemies() if enc else []:
+        sp = next((s for s in m.specials if s.get("pursuit")), None)
+        if (not sp or m.reaction_used or m.range != "far" or rules.cannot_act(m.conditions)
+                or "invisible" in ch.conditions or enc.swallowed_by):
+            continue
+        m.reaction_used = True
+        m.range, m.cover = "close", ""
+        events.append(Event("combat", f"[#f7768e]{m.name} teleports right up to you![/] [dim](its reaction: "
+                                      f"{sp['name']})[/dim]", f"{m.name} teleports into reach ({sp['name']})"))
     return events
 
 
@@ -5762,6 +5809,9 @@ def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool =
 def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool,
                        adv: int, magic: bool) -> tuple[Event, bool]:
     ab = ability.upper()[:3]
+    if magic and "greater magic resistance" in t.traits:  # (a rakshasa: no spell touches it)
+        return Event("roll", f"   {t.name} {ab} save · succeeds automatically (Greater Magic Resistance)",
+                     f"{t.name} succeeds (Greater Magic Resistance)"), True
     if magic and "magic resistance" in t.traits:
         adv = rules.combine(adv, 1)
     if ("bloodied frenzy" in t.traits and t.bloodied) or "authority" in t.flags:  # (a Bloodied berserker; a
@@ -6479,6 +6529,9 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
     covered += " (Shield +5)" if shielded else ""
+    if "greater magic resistance" in t.traits and (hit or crit):  # (a rakshasa: spell attacks always miss it)
+        hit = crit = False
+        covered += " (Greater Magic Resistance: spell attacks miss it)"
     if ranged is not True:  # (a melee spell attack: a noble can Parry it)
         hit, ac, parried = _parry(t, r, ac, hit, crit)
         shielded += parried + _riposte(state, dice, t, parried)
