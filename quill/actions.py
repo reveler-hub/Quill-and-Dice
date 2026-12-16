@@ -1362,7 +1362,7 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
     if linked and linked in ch.conditions:
         ch.conditions.remove(linked)
         ch.condition_timers.pop(linked, None)
-        if rules.one_action([linked]) and state.encounter:  # (a dretch's stench goes with the poison)
+        if rules.no_reactions([linked]) and state.encounter:  # (a dretch's stench goes with the poison)
             state.encounter.reaction_used = False
     if c in ch.conditions:
         ch.conditions.remove(c)
@@ -1375,7 +1375,7 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                     ch.conditions.remove(more)
             if c == "grappled" or not also:
                 ch.grappled_by = None
-        if rules.one_action([c]) and state.encounter:  # (it ends with your turn: your reaction is back)
+        if rules.no_reactions([c]) and state.encounter:  # (it ends with your turn: your reaction is back)
             state.encounter.reaction_used = False
         return [Event("info", f"[#9ece6a]You are no longer {c}.[/]", f"PC no longer {c}")]
     return []

@@ -109,7 +109,7 @@ def test_tool_calls_run_locally_and_results_go_back():
 
 def test_bad_tool_call_is_reported_as_error():
     state, client, gm = make([
-        reply(("start_combat", {"enemies": [{"kind": "tarrasque"}]}), stop="tool_use"),
+        reply(("start_combat", {"enemies": [{"kind": "beholder"}]}), stop="tool_use"),
         reply("Never mind."),
     ])
     gm.turn("Hi")

@@ -337,6 +337,31 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      reach the hero, not their companions; companions' blows don't draw a parry or a Whirlwind of Sand; the
      Truesight of the mummy lord, marilith, planetar and sphinx of valor (an invisible hero gets no cover from it,
      so their moves don't need to see).
+     The bosses, CR 19 to 30: condition "jolted" (a balor's Lightning Blade: no reactions until the start of its
+     next turn); a "death_burst" with "extra" damage whose 30-foot area reaches the hero out of its reach (a balor's
+     Death Throes, fire and force); "awake" on an "aura" (a pit fiend's Fear Aura: not while it's Incapacitated);
+     on_hit "repeat", "festers" and "fester_text" (its Bite's poison: a save at the end of each turn, 6d6 at the
+     start of each, and with "no_heal" no healing, for a minute); its Hellfire Spellcasting is two Fireballs from
+     afar ("times"); "kill" (Power Word Kill, a solar's Slaying Bow: a hero with that many HP or fewer dies, and
+     it's kept for then); a legendary "teleport" ("away": a lich's Deathly Teleport, out of reach with necrotic to
+     the hero beside it; "toward": a solar's Radiant Teleport, to the hero's side, a DEX save for half); a lich's
+     Paralyzing Touch first up close (its bursts then crit), Finger of Death only from afar, Disrupt Life and Fear
+     (Frightening Gaze) as legendary actions; "condition", "with" and "rounds" on an area blast (a tarrasque's
+     Thunderous Bellow: deafened and frightened to the end of the hero's next turn); on a "swallow": "damage" (a
+     kraken's beak bites as it swallows), "hero_start" (its acid burns at the start of the hero's turns), "sighted"
+     (restrained inside, not blinded) and "gut" (the damage from inside that may make it throw up: 50 for a kraken,
+     60 for a tarrasque); "everyone" on its Swallow and Lightning Strike (they reach the hero whoever its tentacles
+     went for); "underwater" on a legendary special (a kraken's Toxic Ink); "quake" (a tarrasque's World-Shaking
+     Movement: no save, prone if Medium or smaller, and concentration lost) with a legendary "move" (it strides up
+     first); the "reflective carapace" trait (a Magic Missile or a ranged spell attack at a tarrasque: a d6, and
+     only a 6 does anything, turning the spell back on the caster). Left to the GM: the bosses' Restoration (a
+     balor, pit fiend or solar reborn at home, a lich's spirit jar); a balor's Teleport for other demons; a pit
+     fiend's Hold Monster and Wall of Fire; a lich's other spells (Fireball and Lightning Bolt at will are weaker
+     than its three bursts; Animate Dead, Chain Lightning, Dimension Door, Invisibility, Plane Shift and Scrying),
+     its lair and Deathly Teleport hurting others; a solar's spells, Divine Aid other than Cure Wounds, and Divine
+     Awareness; a kraken's Fling, Siege Monster, Toxic Ink's move, lair and four swallowed at once; a tarrasque's
+     burrowing, climbing, Siege Monster and six swallowed at once; the Truesight of the balor, pit fiend, lich,
+     solar and kraken, and the tarrasque's Blindsight.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2702,6 +2727,125 @@ MONSTERS: dict[str, dict] = {
         "legendary": {"uses": 3, "actions": [{"name": "Arcane Prowl", "attack": "Claw", "move": 30},
                                              {"name": "Weight of Years", "special": "Weight of Years", "once": True}]},
         "legendary_resistance": 3,
+    },
+    "balor": {
+        "name": "Balor", "size": "huge", "type": "fiend", "ac": 19, "hp": 287, "cr": "19", "speed": 40, "fly": 80,
+        "multiattack": 2, "sequence": ["Flame Whip", "Lightning Blade"], "prefers": "melee",
+        "abilities": _ab(26, 15, 22, 20, 16, 22), "saves": {"CON": 12, "WIS": 9}, "resist": ["cold", "lightning"],
+        "immune": ["fire", "poison"], "condition_immune": ["charmed", "frightened", "poisoned"],
+        "traits": ["fire aura", "magic resistance"], "aura_dice": "3d8",
+        "death_burst": {"name": "Death Throes", "save": "DEX", "dc": 20, "damage": "9d6", "type": "fire",
+                        "extra": [("9d6", "force")], "area": "30-foot emanation"},
+        "attacks": [_atk("Flame Whip", 14, "3d6+8", "force", reach=30, extra=[("5d6", "fire")],
+                         on_hit={"pull": True, "condition": "prone", "max_size": "huge"}),
+                    _atk("Lightning Blade", 14, "3d8+8", "force", reach=10, extra=[("4d10", "lightning")],
+                         on_hit={"condition": "jolted", "its_turn": True})],
+        "specials": [{"name": "Teleport", "bonus": True, "teleport": "toward"}],
+        "legendary_resistance": 3,
+    },
+    "pit fiend": {
+        "name": "Pit Fiend", "size": "large", "type": "fiend", "ac": 21, "hp": 337, "cr": "20", "speed": 30,
+        "fly": 60, "multiattack": 4, "sequence": ["Bite", "Devilish Claw", "Devilish Claw", "Fiery Mace"],
+        "abilities": _ab(26, 14, 24, 22, 18, 24), "saves": {"DEX": 8, "WIS": 10}, "resist": ["cold"],
+        "immune": ["fire", "poison"], "condition_immune": ["poisoned"], "traits": ["magic resistance"],
+        "attacks": [_atk("Bite", 14, "3d6+8", "piercing", reach=10,
+                         on_hit={"save": "CON", "dc": 21, "condition": "poisoned", "rounds": 10, "repeat": True,
+                                 "no_heal": True, "festers": "6d6",
+                                 "fester_text": "The pit fiend's poison burns in your veins"}),
+                    _atk("Devilish Claw", 14, "4d8+8", "necrotic", reach=10),
+                    _atk("Fiery Mace", 14, "4d6+8", "force", reach=10, extra=[("6d6", "fire")])],
+        "specials": [{"name": "Fear Aura", "aura": True, "near": True, "awake": True, "uses": 1, "save": "WIS",
+                      "dc": 21, "condition": "frightened", "desc": "a dread so heavy it pins you where you stand."},
+                     {"name": "Fireball", "instead": True, "spell": True, "recharge": 4, "afar": True, "times": 2,
+                      "save": "DEX", "dc": 21, "reach": 150, "area": "20-foot-radius sphere", "damage": "10d6",
+                      "type": "fire", "half": True}],
+        "legendary_resistance": 4,
+    },
+    "lich": {
+        "name": "Lich", "type": "undead", "ac": 20, "hp": 315, "cr": "21", "speed": 30, "multiattack": 3,
+        "abilities": _ab(11, 16, 16, 21, 14, 16), "saves": {"DEX": 10, "CON": 10, "INT": 12, "WIS": 9},
+        "resist": ["cold", "lightning"], "immune": ["necrotic", "poison"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "poisoned"],
+        "attacks": [_atk("Eldritch Burst", 12, "4d12+5", "force", thrown=True),
+                    _atk("Paralyzing Touch", 12, "3d6+5", "cold", one=True,
+                         on_hit={"condition": "paralyzed", "its_turn": True})],
+        "specials": [{"name": "Power Word Kill", "instead": True, "spell": True, "uses": 1, "no_save": True,
+                      "reach": 60, "kill": 100, "damage": "12d12", "type": "psychic"},
+                     {"name": "Finger of Death", "instead": True, "spell": True, "uses": 1, "afar": True, "save": "CON",
+                      "dc": 20, "reach": 60, "damage": "7d8+30", "type": "necrotic", "half_on_save": True},
+                     {"name": "Protective Magic", "reaction": True, "spell": True, "shield": True,
+                      "counterspell": True, "dc": 20},
+                     {"name": "Disrupt Life", "legendary_only": True, "save": "CON", "dc": 20,
+                      "area": "20-foot emanation", "damage": "9d6", "type": "necrotic", "half": True},
+                     {"name": "Frightening Gaze", "legendary_only": True, "spell": True, "save": "WIS", "dc": 20,
+                      "reach": 30, "condition": "frightened", "rounds": 10, "repeat": True, "concentration": True}],
+        "legendary": {"uses": 3, "actions": [{"name": "Disrupt Life", "special": "Disrupt Life", "once": True},
+                                             {"name": "Frightening Gaze", "special": "Frightening Gaze",
+                                              "once": True},
+                                             {"name": "Deathly Teleport", "teleport": "away", "damage": "2d10",
+                                              "type": "necrotic"}]},
+        "legendary_resistance": 4,
+    },
+    "solar": {
+        "name": "Solar", "size": "large", "type": "celestial", "ac": 21, "hp": 297, "cr": "21", "speed": 50,
+        "fly": 150, "hover": True, "multiattack": 2, "abilities": _ab(26, 22, 26, 25, 25, 30),
+        "immune": ["poison", "radiant"], "condition_immune": ["charmed", "exhaustion", "frightened", "poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Flying Sword", 15, "4d6+8", "slashing", reach=10, thrown=True, extra=[("8d8", "radiant")])],
+        "specials": [{"name": "Slaying Bow", "replaces": 1, "save": "DEX", "dc": 21, "reach": 600, "kill": 100,
+                      "damage": "4d8+6", "type": "piercing", "extra": [("8d8", "radiant")]},
+                     {"name": "Divine Aid", "bonus": True, "spell": True, "uses": 3, "heal": "4d8+10"},
+                     {"name": "Blinding Gaze", "legendary_only": True, "save": "CON", "dc": 25, "reach": 120,
+                      "condition": "blinded", "rounds": 10}],
+        "legendary": {"uses": 3, "actions": [{"name": "Blinding Gaze", "special": "Blinding Gaze", "once": True},
+                                             {"name": "Radiant Teleport", "teleport": "toward", "save": "DEX",
+                                              "dc": 25, "damage": "2d10", "type": "radiant",
+                                              "area": "10-foot emanation"}]},
+        "legendary_resistance": 4,
+    },
+    "kraken": {
+        "name": "Kraken", "size": "gargantuan", "type": "monstrosity", "ac": 18, "hp": 481, "cr": "23", "speed": 30,
+        "swim": 120, "multiattack": 2, "abilities": _ab(30, 11, 26, 22, 18, 20),
+        "saves": {"STR": 17, "DEX": 7, "CON": 15, "WIS": 11}, "immune": ["cold", "lightning"],
+        "condition_immune": ["frightened", "grappled", "paralyzed", "restrained"],
+        "attacks": [_atk("Tentacle", 17, "4d6+10", "bludgeoning", reach=30,
+                         on_hit={"grapple": 20, "restrains": True})],
+        "specials": [{"name": "Swallow", "also": True, "either": True, "everyone": True, "needs_grappled": True,
+                      "max_size": "large", "save": "DEX", "dc": 25, "reach": 30, "damage": "3d8+10", "type": "piercing",
+                      "swallow": {"acid": "7d6", "hero_start": True, "sighted": True, "regurgitate": 25,
+                                  "gut": 50}},
+                     {"name": "Lightning Strike", "also": True, "either": True, "everyone": True, "save": "DEX",
+                      "dc": 23, "reach": 120, "damage": "6d10", "type": "lightning", "half_on_save": True},
+                     {"name": "Toxic Ink", "legendary_only": True, "underwater": True, "save": "CON", "dc": 23,
+                      "area": "15-foot emanation", "condition": "blinded", "with": "poisoned", "its_turn": "end"}],
+        "legendary": {"uses": 3, "actions": [{"name": "Toxic Ink", "special": "Toxic Ink", "once": True},
+                                             {"name": "Storm Bolt", "special": "Lightning Strike"}]},
+        "legendary_resistance": 4,
+    },
+    "tarrasque": {
+        "name": "Tarrasque", "size": "gargantuan", "type": "monstrosity", "ac": 25, "hp": 697, "cr": "30",
+        "speed": 60, "multiattack": 4, "sequence": ["Bite", "Claw", "Claw", "Claw"], "prefers": "melee",
+        "abilities": _ab(30, 11, 30, 3, 11, 11), "saves": {"DEX": 9, "INT": 5, "WIS": 9, "CHA": 9}, "resist": BPS,
+        "immune": ["fire", "poison"],
+        "condition_immune": ["charmed", "deafened", "frightened", "paralyzed", "poisoned"],
+        "traits": ["magic resistance", "reflective carapace"],
+        "attacks": [_atk("Bite", 19, "4d12+10", "piercing", reach=15,
+                         on_hit={"grapple": 20, "restrains": True}),
+                    _atk("Claw", 19, "4d8+10", "slashing", reach=15),
+                    _atk("Tail", 19, "3d8+10", "bludgeoning", reach=30,
+                         on_hit={"condition": "prone", "max_size": "huge"})],
+        "specials": [{"name": "Thunderous Bellow", "recharge": 5, "save": "CON", "dc": 27, "area": "150-foot cone",
+                      "damage": "12d12", "type": "thunder", "half": True, "condition": "deafened",
+                      "with": "frightened", "rounds": 1},
+                     {"name": "Swallow", "bonus": True, "late": True, "needs_grappled": True, "max_size": "large",
+                      "save": "STR", "dc": 27,
+                      "swallow": {"acid": "16d6", "start": True, "regurgitate": 20, "gut": 60}},
+                     {"name": "World-Shaking Movement", "legendary_only": True, "no_save": True,
+                      "area": "60-foot emanation", "condition": "prone", "cond_max_size": "medium", "quake": True}],
+        "legendary": {"uses": 3, "actions": [{"name": "World-Shaking Movement", "special": "World-Shaking Movement",
+                                              "once": True, "move": 60},
+                                             {"name": "Onslaught", "attack": "Claw", "move": 30}]},
+        "legendary_resistance": 6,
     },
 }
 

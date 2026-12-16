@@ -3,6 +3,26 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 17th December 2026
+- ✅ More monsters, the bosses, CR 19 to 30: all 6 (308 in all): a balor, a pit fiend, a lich, a solar, a kraken
+  and a tarrasque.
+  - A balor teleports to your side, lashes you with its flame whip (dragging you down) and its lightning blade
+    (no reactions until its next turn), burns everyone beside it, and explodes when it dies, 30 feet round.
+  - A pit fiend bites (a poison that burns every turn and stops all healing for a minute), claws and maces you,
+    frightens you when you come near, and from afar casts two Fireballs at once.
+  - A lich paralyses you with a touch, then its Eldritch Bursts land as critical hits. From afar it casts Finger
+    of Death, and once you're down to 100 HP or fewer, Power Word Kill. Between turns it drains life round it,
+    frightens you, and teleports away from you. It wards itself with Shield and Counterspell.
+  - A solar's flying sword strikes up close or from afar, and its Slaying Bow kills anyone worn down to 100 HP or
+    fewer. Between turns it blinds you with its gaze or flashes to your side in a burst of light.
+  - A kraken's tentacles grab you from 30 feet, it swallows you (its acid burns at the start of your turns) or
+    strikes with lightning, and underwater it blinds and poisons you with ink.
+  - A tarrasque bites, holds and claws you, swallows you whole, and its bellow deafens and frightens you. Between
+    turns it strikes again or shakes the ground (you fall prone and lose concentration). Its shell turns aside
+    Magic Missile and spell attacks, and sometimes sends them back at you.
+  - Live: DeepSeek V4 Flash ran all six against Wren (level 20, some with two companions). It found that a hero
+    paralysed with no save was only told "Your turn!", so the GM made up a save to break free: now the turn says
+    you can't act and when it ends. And the kraken's lightning skipped you while its tentacles went for a
+    companion. Both are fixed.
 - ✅ More monsters, CR 15 to 17: all 7 (302 in all): a mummy lord, a purple worm, an iron golem, a marilith, a
   planetar, a dragon turtle and a sphinx of valor.
   - A mummy lord's fist curses you (no healing, and long rests give you nothing) and its glare paralyses you.

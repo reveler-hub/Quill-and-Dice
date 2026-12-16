@@ -216,6 +216,9 @@ CONDITIONS: dict[str, dict] = {
                          "slots back) until Remove Curse or similar magic ends it."},
     "withered": {"desc": "A mummy lord's curse, on top of its rot: a long rest gives you nothing at all (no HP, hit "
                          "dice or spell slots back), and your max HP still drops by 3d6. Remove Curse ends both."},
+    "jolted": {"no_reactions": True,
+               "desc": "Jolted by a balor's Lightning Blade: you can't take reactions (no opportunity attacks, no "
+                       "Shield) until the start of its next turn."},
     "reeking": {"one_action": True,
                 "desc": "Sickened by a dretch's stench: on your turn, an action or a bonus action, not both, and no "
                         "reactions."},
@@ -296,6 +299,11 @@ def attacked_effect(conditions: list[str], near: bool) -> int:
 def one_action(conditions: list[str]) -> bool:
     """Slowed, or sickened by a dretch: an action or a bonus action a turn, not both, and no reactions."""
     return any(CONDITIONS.get(c, {}).get("one_action") for c in conditions)
+
+
+def no_reactions(conditions: list[str]) -> bool:
+    """No reactions: slowed, sickened by a dretch, or jolted by a balor's Lightning Blade."""
+    return one_action(conditions) or any(CONDITIONS.get(c, {}).get("no_reactions") for c in conditions)
 
 
 def cannot_act(conditions: list[str]) -> bool:

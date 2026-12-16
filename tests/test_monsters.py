@@ -29,7 +29,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
                                                  "by5", "burning", "disease", "sick", "corrode", "sap_str", "drain",
                                                  "curse", "more", "smother", "sticky", "absorbs", "stabilizes",
-                                                 "no_heal", "wound", "rot", "with", "lasting"}, key
+                                                 "no_heal", "wound", "rot", "with", "lasting", "repeat",
+                                                 "festers", "fester_text"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage", "grappled_damage"):
@@ -46,7 +47,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "barbed hide", "aversion to fire", "lightning absorption",
                                             "invisibility", "evasion", "multiple heads", "acid absorption",
                                             "mucus cloud", "greater magic resistance", "blessed bane",
-                                            "misty escape", "fire absorption", "reactive"}, key
+                                            "misty escape", "fire absorption", "reactive",
+                                            "reflective carapace"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -55,7 +57,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
                                                 "swim_charge", "parry", "antennae", "ingenuity", "images",
-                                                "war_cry", "hasten", "swoop", "pursuit"))
+                                                "war_cry", "hasten", "swoop", "pursuit", "no_save"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces") or sp.get("reaction")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
@@ -3483,3 +3485,187 @@ def test_a_mummy_lords_legendary_glare_once_then_a_strike_from_afar():
     assert "Dread Command" in text
     text = texts(combat._legendary_action(s, Dice(Scripted([15] + [1] * 6)), m))
     assert "Channel Negative Energy" in text and m.range == "far"
+
+
+def test_a_balors_whip_knocks_you_down_and_its_blade_takes_your_reactions():
+    whip, blade = [15] + [1] * 8, [15, 15] + [1] * 7  # (prone: its blade has Advantage)
+    s, m, text = _caster("balor", whip + blade + [1, 1, 1], rng="close")
+    ch = s.character
+    assert "Flame Whip" in text and "Lightning Blade" in text and "Fire Aura" in text
+    assert ch.hp == 300 - 16 - 15 - 3 and {"prone", "jolted"} <= set(ch.conditions)
+    _hero_turn(s)
+    assert s.encounter.reaction_used  # (no opportunity attacks, no Shield)
+    combat.monster_turn(s, Dice(Scripted([1] * 30)), m)
+    assert "jolted" not in ch.conditions
+
+
+def test_a_balor_teleports_to_you_and_explodes_when_it_dies():
+    s, m, text = _caster("balor", [1] * 30)
+    assert "teleports" in text and m.range == "close"
+    m.range, m.hp = "far", 1
+    text = texts(combat.damage_monster(s, Dice(Scripted([1] * 18 + [1])), m, {"force": 10}))
+    assert "explodes" in text and s.character.hp < 300 - 18 + 3  # (30 feet: it reaches you out of its reach)
+
+
+def test_a_pit_fiends_bite_poisons_burns_and_stops_healing_and_its_aura_frightens():
+    bite, claw, mace = [15, 1, 1, 1, 1], [15] + [1] * 4, [15] + [1] * 10
+    s, _, text = _caster("pit fiend", bite + claw + claw + mace, rng="close")
+    ch = s.character
+    assert ch.hp == 300 - 11 - 12 - 12 - 18 and "poisoned" in ch.conditions
+    timer = ch.condition_timers["poisoned"]
+    assert timer["festers"] == "6d6" and timer["no_heal"] and timer["save"] == "CON" and timer["rounds"] == 10
+    text = texts(combat._auras(s, Dice(Scripted([1] * 6 + [1]))))
+    assert "poison burns" in text and ch.hp == 247 - 6 and "Fear Aura" in text and "frightened" in ch.conditions
+    assert "can't regain HP" in texts(actions.heal_player(s, 10)) and ch.hp == 241
+
+
+def test_a_pit_fiend_far_off_casts_two_fireballs():
+    s, _, text = _caster("pit fiend", [1] * 10 + [1] + [1] * 10 + [1])
+    assert text.count("Fireball (20-foot-radius sphere)") == 2 and s.character.hp == 280
+
+
+def test_a_lich_paralyses_you_then_its_bursts_crit():
+    s, _, text = _caster("lich", [15, 1, 1, 1] + ([15, 15] + [1] * 8) * 2, rng="close")
+    assert "Paralyzing Touch" in text and "Finger of Death" not in text
+    assert s.character.hp == 300 - 8 - 13 - 13 and "paralyzed" in s.character.conditions
+
+
+def test_power_word_kill_waits_until_it_would_kill():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "lich", "range": "far"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp_max, ch.hp = 140, 101
+    m.used.append("Finger of Death")
+    assert "Power Word Kill" not in texts(combat.monster_turn(s, Dice(Scripted([1] * 30)), m))
+    ch.hp = 100
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 30)), m))
+    assert "Power Word Kill" in text and ch.death.dead and ch.hp == 0
+
+
+def test_a_lichs_legendary_actions():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "lich", "range": "close"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    text = texts(combat._legendary_action(s, Dice(Scripted([1] * 9 + [1])), m))
+    assert "Disrupt Life" in text and ch.hp == 291
+    text = texts(combat._legendary_action(s, Dice(Scripted([1])), m))
+    assert "Frightening Gaze" in text and "frightened" in ch.conditions
+    text = texts(combat._legendary_action(s, Dice(Scripted([3, 3])), m))
+    assert "Deathly Teleport" in text and m.range == "far" and ch.hp == 285
+    assert not combat._legendary_action(s, Dice(Scripted([1] * 10)), m)  # (far: nothing left to do)
+
+
+def test_a_solars_slaying_bow_kills_only_the_worn_down():
+    s, _, text = _caster("solar", [1] * 40)
+    assert "Slaying Bow" not in text and "Flying Sword" in text
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "solar", "range": "far"}])
+    s.character.hp = 100
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 30)), enemy(s)))
+    assert "Slaying Bow" in text and s.character.death.dead
+
+
+def test_a_solars_legendary_gaze_and_radiant_teleport():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "solar", "range": "far"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    assert "Blinding Gaze" in texts(combat._legendary_action(s, Dice(Scripted([1])), m))
+    assert "blinded" in ch.conditions and ch.condition_timers["blinded"]["rounds"] == 10
+    text = texts(combat._legendary_action(s, Dice(Scripted([5, 5, 1])), m))
+    assert "Radiant Teleport" in text and m.range == "close" and ch.hp == 290
+
+
+def test_a_kraken_grabs_swallows_and_digests_you_at_the_start_of_your_turns():
+    s, m, text = _caster("kraken", [15, 1, 1, 1, 1] + [15, 15, 1, 1, 1, 1] + [1, 1] + [1, 1, 1])  # (restrained:
+    # its tentacle has Advantage, and your DEX save Disadvantage)
+    ch = s.character
+    assert "swallows you" in text and s.encounter.swallowed_by == m.id and ch.hp == 300 - 14 - 14 - 13
+    assert "restrained" in ch.conditions and "blinded" not in ch.conditions
+    text = texts(combat._auras(s, Dice(Scripted([1] * 7))))
+    assert "acid" in text and ch.hp == 252
+    m.flags["gutted"] = ["turn", 49]
+    assert not combat._regurgitate(s, Dice(Scripted([1])))
+    m.flags["gutted"], m.resist_left = ["turn", 50], 0  # (else it would spend a Legendary Resistance)
+    assert "throws you up" in texts(combat._regurgitate(s, Dice(Scripted([1]))))
+    assert not s.encounter.swallowed_by
+
+
+def test_a_kraken_that_holds_no_one_strikes_with_lightning_and_inks_only_underwater():
+    s, m, text = _caster("kraken", [1, 1] + [1] * 6 + [1])
+    assert "Lightning Strike" in text and s.character.hp == 294
+    m.range = "close"
+    assert "Storm Bolt" in texts(combat._legendary_action(s, Dice(Scripted([1] * 7)), m))
+    s.encounter.underwater = True
+    assert "Toxic Ink" in texts(combat._legendary_action(s, Dice(Scripted([1])), m))
+    assert {"blinded", "poisoned"} <= set(s.character.conditions)
+
+
+def test_a_tarrasques_bellow_deafens_and_frightens_you():
+    s, _, text = _caster("tarrasque", [1] * 12 + [1], rng="close")
+    assert "Thunderous Bellow" in text and s.character.hp == 288
+    assert {"deafened", "frightened"} <= set(s.character.conditions)
+
+
+def test_a_tarrasque_bites_claws_and_swallows_you():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "tarrasque", "range": "close"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    _sp(m, "Thunderous Bellow")["ready"] = False
+    claw = [15, 15, 1, 1, 1, 1]
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [15, 1, 1, 1, 1] + claw * 3 + [1])), m))
+    assert text.count("Claw") == 3 and "swallows you" in text and ch.hp == 300 - 14 - 42
+    assert s.encounter.swallowed_by == m.id and {"blinded", "restrained"} <= set(ch.conditions)
+
+
+def test_a_tarrasques_shock_wave_knocks_you_down_and_breaks_your_concentration():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "tarrasque", "range": "far"}])
+    m = enemy(s)
+    s.character.concentration = "hunter's mark"
+    text = texts(combat._legendary_action(s, Dice(Scripted([1] * 10)), m))
+    assert "World-Shaking Movement" in text and "prone" in s.character.conditions and m.range == "close"
+    assert not s.character.concentration
+
+
+def test_a_tarrasques_carapace_turns_spells_aside_or_back():
+    from quill import commands
+    from quill.state import GameState
+    from tests.test_engine import premade
+    for six, hurt in ((1, False), (6, True)):
+        s = GameState(premade("wizard"), location="Test")
+        d = Dice(Scripted([20, 1, six, 15, 5] + [1] * 10))
+        combat.start_combat(s, d, [{"kind": "tarrasque", "range": "far"}])
+        before = s.character.hp
+        text = texts(commands.handle(s, d, "/cast fire bolt at tarrasque").events)
+        assert "Reflective Carapace" in text and enemy(s).hp == 697
+        assert (s.character.hp < before) == hurt, text
+
+
+def test_a_hero_who_cant_act_is_told_so_and_when_it_ends():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "lich", "range": "close"}])
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if not c.is_player)
+    s.encounter.combatants[s.encounter.turn].used.append("Finger of Death")
+    text = texts(combat._run_until_player(s, Dice(Scripted([15, 1, 1, 1] + [1] * 40))))
+    assert "but you're paralyzed until the start of Lich's next turn: you can't act" in text
+
+
+def test_a_krakens_lightning_reaches_the_hero_while_its_tentacles_go_for_a_companion():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "kraken", "range": "far"}])
+    m = enemy(s)
+    friend = combat.make_monster("guard", "Mara", "ally-1")
+    friend.ally, friend.range, friend.hp = True, "close", 100
+    s.encounter.combatants.append(friend)
+    s.character.hp = s.character.hp_max = 300
+    text = texts(combat.monster_turn(s, Dice(Scripted([2] + [1, 1] + [1] * 6 + [1])), m))  # (2: it goes for Mara)
+    assert "Mara" in text and "Lightning Strike" in text and s.character.hp == 294

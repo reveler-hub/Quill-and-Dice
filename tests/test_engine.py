@@ -199,5 +199,5 @@ def test_gm_summary_is_compact():
 def test_unknown_tool_and_bad_input_are_reported():
     s, d = game()
     assert gm_tools.dispatch(s, d, "nope", {})[0].startswith("error")
-    assert gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "tarrasque"}]})[0].startswith("error")
+    assert gm_tools.dispatch(s, d, "start_combat", {"enemies": [{"kind": "beholder"}]})[0].startswith("error")
     assert gm_tools.dispatch(s, d, "damage_player", {"dice": "lots", "reason": "x"})[0].startswith("error")

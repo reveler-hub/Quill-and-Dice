@@ -21,14 +21,13 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **Every monster in the SRD, out together in one big release.** The game has 302 of the 330 stat blocks in the
+- **Every monster in the SRD, out together in one big release.** The game has 308 of the 330 stat blocks in the
   official SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
-  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one up to CR 17 that fights,
-  apart from the dragons (see Completed.md). The other 28 come next, and then all of them go out in one release.
-  Copy the stats from the official PDF, never a fan copy.
-  - **The last 26: the bosses and the dragons,** in three batches. The dragons go together, since every dragon
-    of a colour shares its abilities:
-    - CR 19 to 30, the bosses: balor, pit fiend, lich, solar, kraken, tarrasque.
+  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one that fights, apart from
+  the adult and ancient dragons (see Completed.md). The other 22 come next, and then all of them go out in one
+  release. Copy the stats from the official PDF, never a fan copy.
+  - **The last 20: the dragons,** in two batches. The dragons go together, since every dragon of a colour
+    shares its abilities:
     - All 10 adult dragons.
     - All 10 ancient dragons.
     Most of what they need is built already (breath weapons, legendary actions and resistances, spellcasting,
