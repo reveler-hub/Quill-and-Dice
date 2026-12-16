@@ -298,6 +298,8 @@ class GameState:
                 cover = [f"{e.cover} cover"] if e.cover and e.range == "far" else []
                 where = "far, in the air" if e.aloft else e.range
                 stuck = ["attached to the player"] if "attached" in e.flags else []
+                stuck += [f"{e.multiattack} heads"] if "multiple heads" in e.traits else []
+                stuck += [f"{e.flags['images'][1]} mirror images"] if "images" in e.flags else []
                 bits = [e.health_word()] + ([where] + cover + e.conditions + stuck if e.active else [])
                 return f"{e.name} ({', '.join(bits)})"
             foes = "; ".join(foe(e) for e in enc.enemies())

@@ -44,7 +44,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "fire aura", "damage transfer", "split", "aura of authority",
                                             "acid body", "loathsome limbs",
                                             "barbed hide", "aversion to fire", "lightning absorption",
-                                            "invisibility"}, key
+                                            "invisibility", "evasion", "multiple heads"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -52,7 +52,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
         assert ("flyby" not in m.get("traits", []) or m.get("fly")) and ("hover" not in m or m.get("fly")), key
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
-                                                "swim_charge", "parry", "antennae", "ingenuity"))
+                                                "swim_charge", "parry", "antennae", "ingenuity", "images",
+                                                "war_cry"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces") or sp.get("reaction")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
@@ -2594,3 +2595,158 @@ def test_a_slowed_hero_has_to_dash_to_close_in():
     assert any("/dash first" in c for _, cmds in combat.turn_options(s) for c in cmds)
     combat.take_action(s, d, "dash")
     assert "You close in" in texts(combat.move_player(s, d, "close", m.name)) and m.range == "close"
+
+
+def _hero_turn(s):
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    combat._begin_player_turn(s)
+
+
+def test_an_assassin_stabs_three_times_with_poison_or_shoots_from_afar():
+    s, _, text = _caster("assassin", [15, 3, 3, 3, 3, 3, 3] * 3, rng="close")
+    assert text.count("Shortsword") == 3 and s.character.hp == 300 - 3 * 22
+    assert "poisoned" in s.character.conditions and s.character.condition_timers["poisoned"].get("its_turn")
+    s, _, text = _caster("assassin", [15, 3] + [3] * 6 + [15, 3] + [3] * 6 + [15, 3] + [3] * 6)
+    assert text.count("Light Crossbow") == 3 and s.character.hp == 300 - 3 * 25
+
+
+def test_an_assassins_evasion():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "assassin"}])
+    m = enemy(s)
+    assert (combat._saved_damage(m, "DEX", True, 30), combat._saved_damage(m, "DEX", False, 30)) == (0, 15)
+    assert combat._saved_damage(m, "CON", False, 30) == 30
+    m.conditions.append("stunned")
+    assert combat._saved_damage(m, "DEX", True, 30) == 15
+
+
+def test_a_chain_devil_binds_you_with_chains_and_a_fiery_one():
+    s, m, text = _caster("chain devil", [15, 3, 3, 15, 3, 3], rng="close")
+    assert text.count("Chain ·") == 2 and s.character.hp == 280 and "restrained" in s.character.conditions
+    assert s.character.grappled_by["dc"] == 14 and "Infernal Chain" not in text  # (already bound)
+    s, m, text = _caster("chain devil", [1, 1, 2, 2, 1], rng="close")
+    assert "Conjure Infernal Chain" in text and s.character.hp == 292 and "restrained" in s.character.conditions
+    assert "its_turn_end" in s.character.condition_timers["restrained"]
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "chain devil", "range": "far"}])
+    m = enemy(s)
+    sp = next(x for x in m.specials if x.get("pull"))
+    text = texts(combat._use_swap(s, Dice(Scripted([2, 2, 1])), m, sp))
+    assert "drags you right up" in text and m.range == "close"
+
+
+def test_a_chain_devils_unnerving_gaze_is_its_reaction():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "chain devil", "range": "far"}])
+    m = enemy(s)
+    _hero_turn(s)
+    m.used, m.reaction_used = [], False  # (as the fight began, it may already have glared)
+    s.character.conditions = []
+    text = texts(combat._auras(s, Dice(Scripted([1]))))
+    assert "Unnerving Gaze" in text and "frightened" in s.character.conditions and m.reaction_used
+    m.reaction_used = False
+    s.character.conditions.append("invisible")
+    combat._begin_player_turn(s)
+    assert "Unnerving Gaze" not in texts(combat._auras(s, Dice(Scripted([1]))))
+
+
+def test_a_cloaker_wraps_round_you_and_shares_the_damage():
+    s, m, text = _caster("cloaker", [15, 3, 3, 3] + [15, 15, 5] * 2, rng="close")
+    assert "Phantasms" in text and m.flags["images"][1] == 3
+    assert "wraps itself round you" in text and "blinded" in s.character.conditions and "attached" in m.flags
+    assert s.character.hp == 300 - 12 - 8 - 8 and text.count("Tail") == 2
+    hp = s.character.hp
+    combat.damage_monster(s, Dice(Scripted([])), m, 20, "slashing")
+    assert m.hp == m.hp_max - 10 and s.character.hp == hp - 10
+    _hero_turn(s)
+    text = texts(combat.escape(s, Dice(Scripted([20]))))
+    assert "attached" not in m.flags and "blinded" not in s.character.conditions
+
+
+def test_a_cloakers_mirror_images_take_the_hits():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "cloaker", "range": "far"}])
+    m = enemy(s)
+    m.flags["images"] = ["images", 3]
+    _hero_turn(s)
+    text = texts(combat.player_attack(s, Dice(Scripted([18, 1, 1, 4])), m.id, "longbow"))
+    assert "illusory copy" in text and m.hp == m.hp_max and m.flags["images"][1] == 2
+    s.encounter.action_used, s.encounter.attacks_left = False, 0
+    text = texts(combat.player_attack(s, Dice(Scripted([18, 1, 2, 5, 5])), m.id, "longbow"))
+    assert "the real Cloaker" in text and m.hp < m.hp_max
+
+
+def test_a_cloakers_moan_frightens_until_shrugged_off():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "cloaker", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.used.append("Phantasms")
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1, 1])), m))
+    assert "Moan" in text and "frightened" in s.character.conditions
+    s.character.conditions.remove("frightened")
+    s.character.condition_timers.pop("frightened", None)
+    combat.monster_turn(s, Dice(Scripted([20, 1, 1, 1])), m)
+    assert "Moan shrugged" in m.used
+    assert "Moan" not in texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+
+
+def test_a_frost_giants_war_cry_and_chilling_arrows():
+    s, m, text = _caster("frost giant", [5, 5] + [15, 15, 3, 3, 3, 3] * 2, rng="close")
+    assert "War Cry" in text and m.temp_hp == 15 and "war cry" in text and s.character.hp == 300 - 36
+    s, m, text = _caster("frost giant", [5, 5] + [15, 15, 3, 3, 3, 3] * 2)
+    assert text.count("Great Bow") == 2 and s.character.hp == 300 - 36 and "chilled" in s.character.conditions
+    assert combat.hero_slowed(s.character) == "chilled"
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "frost giant", "range": "close"}])
+    m = enemy(s)
+    m.flags["roused"], m.specials[0]["ready"] = [m.id, 0], False
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 5)), m))
+    assert "roused" not in m.flags and "war cry" not in text  # (its Advantage ends at the start of its next turn)
+
+
+def test_a_hezrous_stench_poisons_you_every_turn_it_can():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "hezrou", "range": "close"}])
+    _hero_turn(s)
+    assert "Stench" in texts(combat._auras(s, Dice(Scripted([1])))) and "poisoned" in s.character.conditions
+    combat._begin_player_turn(s)
+    combat._auras(s, Dice(Scripted([20])))
+    assert "poisoned" not in s.character.conditions
+    combat._begin_player_turn(s)
+    assert "Stench" in texts(combat._auras(s, Dice(Scripted([1]))))  # (no immunity for a success)
+    s, _, text = _caster("hezrou", [15, 3, 3, 3] * 3, rng="close")
+    assert text.count("Rend") == 3 and s.character.hp == 300 - 3 * 13
+
+
+def test_a_hydra_loses_heads_and_grows_two_back_unless_burned():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "hydra", "range": "close"}])
+    m = enemy(s)
+    m.hp = 150
+    text = texts(combat.damage_monster(s, d, m, 15) + combat.damage_monster(s, d, m, 15))
+    assert "heads dies" in text and m.multiattack == 4
+    combat.damage_monster(s, d, m, 30)
+    assert m.multiattack == 4  # (once a turn)
+    combat._loathsome(s)
+    assert "grows 2 new heads" in texts(combat._regrow_heads(m)) and m.multiattack == 6 and m.hp == 110
+    combat.damage_monster(s, d, m, {"fire": 30})
+    combat._loathsome(s)
+    assert "don't grow back" in texts(combat._regrow_heads(m)) and m.multiattack == 5
+    s.character.hp = s.character.hp_max = 300
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 5)), m))
+    assert text.count("Bite") == 5
+    m.multiattack = 1
+    combat.damage_monster(s, d, m, 30)
+    assert m.status == "dead"
+
+
+def test_a_hydras_reactive_heads_make_more_opportunity_attacks():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "hydra", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.reaction_used = True
+    assert "opportunity attack" in texts(combat._opportunity_attack(s, Dice(Scripted([1])), m))
+    m.multiattack, m.flags = 1, {}
+    assert not combat._opportunity_attack(s, Dice(Scripted([1])), m)

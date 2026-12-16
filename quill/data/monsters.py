@@ -239,6 +239,19 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      "afar" on an "instead" with damage (a giant ape's Boulder Toss: only when the hero is out of its fists'
      reach). Left to the GM: a shield guardian's amulet (Bound, Spell Storing, Protection), a giant ape's Leap
      and climbing, a copper dragon's climbing.
+     CR 8: the "evasion" trait (an assassin: on a DEX save for half, none if it succeeds and half if it fails);
+     "pull" on a special (a chain devil's Conjure Infernal Chain: a failed save drags a hero that size or smaller
+     up to it); "gaze" on an "aura" (its Unnerving Gaze: its reaction, on a hero it can see); on_hit "attach" with
+     "blinds" (a cloaker wraps round the hero: blinded, and with "damage transfer" it takes half of any damage and
+     they take the same, until they pull it off with /escape); "images" on a bonus action (its Phantasms: Mirror
+     Image, a d6 for each copy on each hit, and a 3 or higher hits a copy instead); "war_cry" on a bonus action (a
+     frost giant: temporary HP and Advantage on attacks until its next turn, for itself or a friend); on_hit
+     condition "chilled" (its Great Bow: 10 feet off the hero's speed, so they Dash to get into or out of reach,
+     as when slowed); the "multiple heads" trait (a hydra: its Multiattack is its heads, 25 damage in a turn kills
+     one, two grow back at the end of its turn with 20 HP unless it took fire, and each head beyond one gives it
+     another opportunity attack). Left to the GM: an assassin hiding, the devils' and the hezrou's Restoration, a
+     hezrou's Leap, a cloaker's Light Sensitivity and its images ending in bright light, a hydra holding its
+     breath, a chain devil's second chain on someone else.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2155,6 +2168,63 @@ MONSTERS: dict[str, dict] = {
         "attacks": [_atk("Shock", 4, "2d8+2", "lightning")],
         "specials": [{"name": "Consume Life", "bonus": True, "consume": "3d6", "save": "CON", "dc": 10},
                      {"name": "Vanish", "bonus": True, "invisible": True, "concentration": True}],
+    },
+    "assassin": {
+        "name": "Assassin", "type": "humanoid", "ac": 16, "hp": 97, "cr": "8", "multiattack": 3,
+        "abilities": _ab(11, 18, 14, 16, 11, 10), "saves": {"DEX": 7, "INT": 6}, "resist": ["poison"],
+        "traits": ["evasion", "nimble escape"],
+        "attacks": [_atk("Shortsword", 7, "1d6+4", "piercing", extra=[("5d6", "poison")],
+                         on_hit={"condition": "poisoned", "its_turn": True}),
+                    _atk("Light Crossbow", 7, "1d8+4", "piercing", True, extra=[("6d6", "poison")])],
+    },
+    "chain devil": {
+        "name": "Chain Devil", "type": "fiend", "ac": 15, "hp": 85, "cr": "8", "multiattack": 2,
+        "abilities": _ab(18, 15, 18, 11, 12, 14), "saves": {"CON": 7, "WIS": 4},
+        "resist": ["bludgeoning", "cold", "piercing", "slashing"], "immune": ["fire", "poison"],
+        "condition_immune": ["poisoned"], "traits": ["magic resistance"],
+        "attacks": [_atk("Chain", 7, "2d6+4", "slashing", reach=10,
+                         on_hit={"grapple": 14, "restrains": True, "max_size": "large"})],
+        "specials": [{"name": "Conjure Infernal Chain", "also": True, "save": "DEX", "dc": 15, "reach": 60,
+                      "damage": "2d4+4", "type": "fire", "condition": "restrained", "its_turn": "end",
+                      "pull": "large"},
+                     {"name": "Unnerving Gaze", "aura": True, "gaze": True, "sight": True, "uses": 1, "save": "WIS",
+                      "dc": 15, "condition": "frightened",
+                      "desc": "its eyes promise you every torment of the Nine Hells."}],
+    },
+    "cloaker": {
+        "name": "Cloaker", "size": "large", "type": "aberration", "ac": 14, "hp": 91, "cr": "8", "speed": 10,
+        "fly": 40, "multiattack": 3, "sequence": ["Attach", "Tail", "Tail"], "abilities": _ab(17, 15, 12, 13, 14, 7),
+        "condition_immune": ["frightened"], "traits": ["damage transfer"],
+        "attacks": [_atk("Attach", 6, "3d6+3", "piercing", on_hit={"attach": {"dc": 14, "blinds": True},
+                                                                   "max_size": "large"}),
+                    _atk("Tail", 6, "1d10+3", "slashing", reach=10)],
+        "specials": [{"name": "Phantasms", "bonus": True, "uses": 1, "images": 3},
+                     {"name": "Moan", "bonus": True, "save": "WIS", "dc": 13, "reach": 60, "condition": "frightened",
+                      "its_turn": "end", "shrug": True}],
+    },
+    "frost giant": {
+        "name": "Frost Giant", "size": "huge", "type": "giant", "ac": 15, "hp": 149, "cr": "8", "speed": 40,
+        "multiattack": 2, "abilities": _ab(23, 9, 21, 9, 10, 12), "saves": {"CON": 8, "WIS": 3, "CHA": 4},
+        "immune": ["cold"],
+        "attacks": [_atk("Frost Axe", 9, "2d12+6", "slashing", reach=10, extra=[("2d8", "cold")]),
+                    _atk("Great Bow", 9, "2d10+6", "piercing", True, extra=[("2d6", "cold")],
+                         on_hit={"condition": "chilled", "rounds": 1})],
+        "specials": [{"name": "War Cry", "bonus": True, "recharge": 5, "war_cry": "2d10+5"}],
+    },
+    "hezrou": {
+        "name": "Hezrou", "size": "large", "type": "fiend", "ac": 18, "hp": 157, "cr": "8", "multiattack": 3,
+        "abilities": _ab(19, 17, 20, 5, 12, 13), "saves": {"STR": 7, "CON": 8, "WIS": 4},
+        "resist": ["cold", "fire", "lightning"], "immune": ["poison"], "condition_immune": ["poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Rend", 7, "1d4+4", "slashing", extra=[("2d8", "poison")])],
+        "specials": [{"name": "Stench", "aura": True, "near": True, "save": "CON", "dc": 16, "condition": "poisoned",
+                      "desc": "its reek is so foul you can barely keep your stomach down."}],
+    },
+    "hydra": {
+        "name": "Hydra", "size": "huge", "type": "monstrosity", "ac": 15, "hp": 184, "cr": "8", "speed": 40,
+        "swim": 40, "multiattack": 5, "abilities": _ab(20, 12, 20, 2, 10, 7), "traits": ["multiple heads"],
+        "condition_immune": ["blinded", "charmed", "deafened", "frightened", "stunned", "unconscious"],
+        "attacks": [_atk("Bite", 8, "1d10+5", "piercing", reach=10)],
     },
 }
 

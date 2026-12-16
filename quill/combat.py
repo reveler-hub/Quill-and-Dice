@@ -472,6 +472,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
         elif c.active:
             events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
+            events += _regrow_heads(c)
             _its_turn_over(enc, c)
             events += _loathsome(state)
             if enc.active_enemies() and state.encounter:
@@ -579,6 +580,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
     m.legendary_left = m.legendary_uses  # (its legendary actions come back)
     m.flags.pop("poised", None)  # (a pirate's Riposte hit set up nothing for its own turn)
+    m.flags.pop("snaps", None)  # (a hydra's Reactive Heads are back)
+    for e in state.encounter.combatants:  # (its War Cry's Advantage lasts until the start of its next turn)
+        if e.flags.get("roused", [""])[0] == m.id:
+            del e.flags["roused"]
     for flag in ("frozen", "averse"):  # (until the end of this turn)
         if flag in m.flags:
             m.flags[flag][1] = 1
@@ -933,6 +938,23 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
                                         "appears beside you.", f"{m.name} casts {sp['name']} (concentration)")] \
                     + _spirit_blade(state, dice, m, sp)
             continue
+        if sp.get("images"):  # (a cloaker's Phantasms: Mirror Image)
+            if "images" not in m.flags:
+                m.used.append(sp["name"])
+                m.flags["images"] = ["images", sp["images"]]
+                return [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}:[/] {sp['images']} illusory copies of it "
+                                        "flicker around it. [dim](Mirror Image: each time you hit it with an attack "
+                                        "roll, a d6 for each copy, and on any 3 or higher you hit a copy instead, "
+                                        "which vanishes. It can't fool you while you can't see.)[/dim]",
+                              f"{m.name} uses {sp['name']} (bonus action): Mirror Image, {sp['images']} duplicates")]
+            continue
+        if sp.get("war_cry"):  # (a frost giant's War Cry: temporary HP and Advantage, for it or a friend)
+            who = next((e for e in [m] + state.encounter.active_enemies() if not e.temp_hp and e.attacks
+                        and not rules.cannot_act(e.conditions)), None)
+            if who and ch.hp > 0:
+                sp["ready"] = False
+                return _war_cry(state, dice, m, sp, who)
+            continue
         if sp.get("swim_charge"):  # (a sahuagin's Aquatic Charge: it swims straight at you)
             if state.encounter.underwater and m.range == "far" and not rules.cannot_move(m.conditions):
                 _charge(m)
@@ -966,11 +988,25 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
               and not _lulled(state, m)  # (its Nightmare's damage would break its own Hypnotic Pattern)
               and (sp.get("worse") or {}).get("condition") not in ch.conditions  # (a basilisk: not on stone)
               and not (sp.get("sees") and "invisible" in ch.conditions)  # (a pirate's Charm: one it can see)
+              and not (sp.get("shrug") and f"{sp['name']} shrugged" in m.used)  # (a cloaker's Moan, once resisted)
               and not (sp.get("grapple") and (ch.grappled_by or "invisible" in ch.conditions))):  # (a bugbear's
             # Quick Grapple: not on someone already held, or that it can't see)
             sp["ready"] = not sp.get("recharge")
             return _use_swap(state, dice, m, sp)
     return []
+
+
+def _war_cry(state: GameState, dice: Dice, m: Combatant, sp: dict, who: Combatant) -> list[Event]:
+    """A frost giant's War Cry: it or a friend gains temporary HP and Advantage on attacks until the start of the
+    giant's next turn."""
+    r = dice.roll(sp["war_cry"])
+    who.temp_hp = max(who.temp_hp, r.total)
+    who.flags["roused"] = [m.id, 0]
+    target = "itself" if who is m else who.name
+    return [Event("combat", f"[#f7768e]{m.name} lets out a War Cry, rousing {target}![/] {r.detail()} temporary HP, "
+                            "and Advantage on its attacks until the giant's next turn. [dim](its bonus action)[/dim]",
+                  f"{m.name} uses {sp['name']} (bonus action) on {target}: {who.temp_hp} temp HP and Advantage on "
+                  f"attacks until the start of {m.name}'s next turn")]
 
 
 ZONE_TEXT = {"aura": "Spirits swirl around {m}: they burn anyone who comes within 15 feet or ends their turn "
@@ -1032,13 +1068,14 @@ def hero_swims(ch) -> bool:
             or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
 
 
-SLOWING = ("slowed",)  # (conditions that cut the hero's speed)
+SLOWING = ("slowed", "chilled")  # (conditions that cut the hero's speed)
 
 
 def hero_slowed(ch) -> str:
-    """Why the hero's speed is under 30 feet ("slowed": a copper dragon's breath halves it), so one move no longer
-    gets them into or out of reach: they have to Dash. "" if it isn't."""
-    speed = ch.speed // 2 if "slowed" in ch.conditions else ch.speed
+    """Why the hero's speed is under 30 feet ("slowed": a copper dragon's breath halves it; "chilled": a frost
+    giant's arrow takes 10 feet off), so one move no longer gets them into or out of reach: they have to Dash.
+    "" if it isn't."""
+    speed = (ch.speed // 2 if "slowed" in ch.conditions else ch.speed) - (10 if "chilled" in ch.conditions else 0)
     why = [c for c in SLOWING if c in ch.conditions]
     return " and ".join(why) if why and speed < FAR_GAP else ""
 
@@ -1176,6 +1213,26 @@ def _deflect_missile(state: GameState, dice: Dice, t: Combatant, totals: dict[st
     return events
 
 
+def _mirror_image(state: GameState, dice: Dice, t: Combatant) -> tuple[bool, list[Event]]:
+    """A hit on a monster with Mirror Image up (a cloaker's Phantasms): a d6 for each copy left, and on any 3 or
+    higher a copy is hit instead and vanishes. Returns (still a hit, events). A blinded hero isn't fooled."""
+    images = t.flags.get("images")
+    if not images or "blinded" in state.character.conditions:
+        return True, []
+    rolls = [dice.roll("1d6").total for _ in range(images[1])]
+    shown = " ".join(str(n) for n in rolls)
+    if max(rolls) < 3:
+        return True, [Event("roll", f"   👥 Mirror Image · d6 {shown}: you strike the real {t.name}.",
+                            f"Mirror Image: the PC's hit lands on the real {t.name}")]
+    images[1] -= 1
+    if not images[1]:
+        del t.flags["images"]
+    left = f"{images[1]} left" if images[1] else "that was the last one"
+    return False, [Event("combat", f"   👥 Mirror Image · d6 {shown}: you hit an illusory copy of {t.name}, and it "
+                                   f"vanishes ({left}).",
+                         f"Mirror Image: the PC's hit strikes one of {t.name}'s duplicates instead ({left})")]
+
+
 def _riposte(state: GameState, dice: Dice, t: Combatant, parried: list[Event]) -> list[Event]:
     """A pirate captain's Riposte: when its Parry makes the hero's melee attack miss, it thrusts back."""
     sp = next((s for s in t.specials if s.get("riposte")), None)
@@ -1279,8 +1336,13 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
                 if not rules.cannot_act(m.conditions) and "babbling" not in ch.conditions and state.encounter:
                     events += _gibber(state, dice, m, sp)
                 continue
-            if (sp.get("sight") and "blinded" in ch.conditions) or sp["condition"] in ch.conditions:
+            if (sp.get("sight") and ("blinded" in ch.conditions or "invisible" in m.conditions)) \
+                    or sp["condition"] in ch.conditions:
                 continue  # (a hag's face has to be seen; a poison that lasts longer isn't cut short)
+            if sp.get("gaze"):  # (a chain devil's Unnerving Gaze: its reaction, on someone it can see)
+                if rules.cannot_act(m.conditions) or m.reaction_used or "invisible" in ch.conditions:
+                    continue
+                m.reaction_used = True
             lasts = "frightened of it this turn" if sp["condition"] == "frightened" else \
                 f"{sp['condition']} until the start of your next turn"
             events.append(info(f"[#f7768e]{m.name}'s {sp['name']}:[/] {sp['desc']}", f"{m.name}'s {sp['name']}"))
@@ -1501,6 +1563,14 @@ def _evades(state: GameState, sp: dict) -> bool:
             and not rules.cannot_act(ch.conditions))
 
 
+def _saved_damage(t: Combatant, ability: str, ok: bool, total: int, half: bool = True) -> int:
+    """The damage a monster takes from a save against it: half (or none) on a success, all on a failure. Evasion
+    (an assassin), on a DEX save for half: none on a success, half on a failure, unless it can't act."""
+    if half and ability == "DEX" and "evasion" in t.traits and not rules.cannot_act(t.conditions):
+        return 0 if ok else total // 2
+    return (total // 2 if half else 0) if ok else total
+
+
 def _renews(ch, m: Combatant, move: dict) -> bool:
     """A mummy's Dreadful Glare again on the hero its last glare frightened: the old fear goes (quietly), and a
     new failed save starts it over."""
@@ -1667,6 +1737,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     bad = [f"{rolled.total} {sp['type']} damage"] if rolled else []
     bad += ["your max HP drops by as much"] if sp.get("drain") else []
     bad += ["you're pushed out of its reach"] if sp.get("push") else []
+    bad += ["you're dragged up to it"] if sp.get("pull") and m.range == "far" else []
     bad += ["you're grabbed"] if sp.get("grapple") and not ch.grappled_by else []
     bad += [f"you're {cond}{lasts}" + (f" (and {sp['with']})" if sp.get("with") else "")] if cond else []
     if sp.get("drops") and ch.hp <= sp["drops"]:
@@ -1724,6 +1795,10 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         m.range = "far"
         events.append(Event("combat", f"   The blast hurls you back, out of {m.name}'s reach.",
                             f"{m.name} pushes the PC out of reach"))
+    if (sp.get("pull") and m.range == "far" and not ch.grappled_by and ch.hp > 0
+            and SIZES.index(ch.size) <= SIZES.index(sp["pull"])):  # (a chain devil's Infernal Chain reels you in)
+        m.range, m.cover = "close", ""
+        events.append(Event("combat", f"   The chain drags you right up to {m.name}.", f"{m.name} pulls the PC close"))
     if sp.get("grapple") and not ch.grappled_by and ch.hp > 0:
         ch.grappled_by = {"id": m.id, "dc": sp["grapple"], "name": m.name}
         events += actions.set_condition(state, "grappled", True)
@@ -1956,6 +2031,7 @@ def _loathsome(state: GameState) -> list[Event]:
     exhaustion (−2 to its attacks and saves) until it regains HP."""
     enc, events = state.encounter, []
     for m in list(enc.combatants) if enc else []:
+        m.flags.pop("head_cut", None)  # (a hydra's 25 damage counts a turn at a time)
         cut = m.flags.pop("slashed", None)
         if not cut or cut[1] < 15 or not m.bloodied or m.status != "active" or m.used.count("limb") >= 4:
             continue
@@ -1975,6 +2051,49 @@ def _loathsome(state: GameState) -> list[Event]:
                             f"{m.name} loses a limb (Loathsome Limbs): {limb.name} joins the fight, {limb.hp} HP, "
                             f"acting after it; {m.name} has {m.flags['limbless'][1]} exhaustion until it regains HP"))
     return events
+
+
+def _behead(m: Combatant, total: int, parts: dict[str, int]) -> list[Event]:
+    """A hydra's Multiple Heads: 25 or more damage in a single turn kills one of its heads (once a turn), and it
+    dies with its last. Fire since its last turn stops the heads growing back."""
+    if parts.get("fire") and "fire" not in m.immune:
+        m.flags["cauterized"] = ["heads", 0]
+    hurt = m.flags.setdefault("head_cut", ["turn", 0])
+    if hurt[0] == "done" or not total:
+        return []
+    hurt[1] += total
+    if hurt[1] < 25:
+        return []
+    hurt[0] = "done"
+    m.multiattack = max(0, m.multiattack - 1)
+    m.flags["heads_lost"] = ["heads", m.flags.get("heads_lost", ["heads", 0])[1] + 1]
+    if not m.multiattack:
+        m.hp = 0
+        return [Event("combat", f"   [b #9ece6a]{m.name}'s last head dies![/]", f"{m.name}'s last head dies")]
+    grow = ("Its stump is seared: it won't grow back." if "cauterized" in m.flags else
+            "At the end of its turn it grows two in its place, unless fire burns it first.")
+    return [Event("combat", f"   [b #9ece6a]One of {m.name}'s heads dies![/] [dim]({m.multiattack} left. {grow})[/dim]",
+                  f"One of {m.name}'s heads dies (25+ damage this turn): {m.multiattack} heads left; it grows two "
+                  "back for each at the end of its turn unless it takes fire damage first")]
+
+
+def _regrow_heads(m: Combatant) -> list[Event]:
+    """The end of a hydra's turn: two heads for each that died since its last turn, and 20 HP back, unless it
+    took fire damage since then."""
+    if "multiple heads" not in m.traits:
+        return []
+    lost = m.flags.pop("heads_lost", ["heads", 0])[1]
+    burned = m.flags.pop("cauterized", None)
+    if not lost or not m.active:
+        return []
+    if burned:
+        return [Event("combat", f"   [dim]{m.name}'s burned stumps don't grow back.[/dim]",
+                      f"{m.name} grows no new heads (fire): {m.multiattack} heads")]
+    m.multiattack += 2 * lost
+    back = min(20, m.hp_max - m.hp)
+    m.hp += back
+    return [Event("combat", f"   [#e0af68]{m.name} grows {2 * lost} new heads, {m.multiattack} now, and regains {back} "
+                            "HP![/]", f"{m.name} grows {2 * lost} heads ({m.multiattack} now) and regains {back} HP")]
 
 
 def _limbless(m: Combatant) -> int:
@@ -2405,8 +2524,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if m.bloodied and ("bloodied fury" in m.traits or "bloodied frenzy" in m.traits):
         sources.append(1)
         why.append("bloodied fury")
-    if "attached" in m.flags:  # (a darkmantle wrapped round you)
-        sources.append(1)
+    grip = (m.flags.get("attached") or [0, None])[1]
+    if "attached" in m.flags and not (isinstance(grip, dict) and grip.get("blinds")):  # (a darkmantle wrapped
+        sources.append(1)  # round you; a cloaker's Advantage comes from your being blinded)
         why.append("clinging to you")
     if "blood frenzy" in m.traits and ch.hp < ch.hp_max:
         sources.append(1)
@@ -2417,6 +2537,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "authority" in m.flags:
         sources.append(1)
         why.append("aura of authority")
+    if "roused" in m.flags:  # (a frost giant's War Cry)
+        sources.append(1)
+        why.append("war cry")
     shot = bool(atk.get("ranged") or (atk.get("thrown") and not near))  # (a merfolk's spear, thrown)
     drag = _water_drag(enc, bool(m.swim), shot, atk["type"])
     if drag:
@@ -2609,7 +2732,7 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
                                     "an action and a DC 12 Wisdom (Medicine) check: /escape.)[/dim]")
     limit = on_hit.get("max_size")
     if limit and SIZES.index(ch.size) > SIZES.index(limit):  # ("If the target is a Medium or smaller creature")
-        what = "grab" if on_hit.get("grapple") else "knock down"
+        what = "grab" if on_hit.get("grapple") or on_hit.get("attach") else "knock down"
         events.append(info(f"[dim]   You're too big for {m.name}'s {atk['name']} to {what}.[/dim]",
                            f"PC is too big ({ch.size}) for {m.name}'s {atk['name']} effect"))
         on_hit = {}
@@ -2617,6 +2740,17 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events.append(info(f"   {m.name} rushed in: the blow knocks you flat.", f"{m.name}'s charge knocks the PC prone"))
         events += actions.set_condition(state, "prone", True)
     if on_hit.get("attach") and ch.hp > 0 and isinstance(on_hit["attach"], dict):
+        if "attached" not in m.flags and on_hit["attach"].get("blinds"):  # (a cloaker wraps itself round you)
+            m.flags["attached"] = ["attached", dict(on_hit["attach"])]
+            events.append(Event("combat", f"   [#e0af68]{m.name} wraps itself round you![/] [dim](You can't see while "
+                                          "it's on you. Hurt it and it takes only half: you take the other half. "
+                                          "Pull it off with an action: /escape, a Strength (Athletics) check, DC "
+                                          f"{on_hit['attach']['dc']}.)[/dim]",
+                                f"{m.name} attaches to the PC: blinded, and damage to it is halved and shared with "
+                                "them, until they pull it off"))
+            events += actions.set_condition(state, "blinded", True, hold=False)
+            if "blinded" in ch.conditions:
+                ch.condition_timers["blinded"] = {"by": m.id, "covered": True}
         if "attached" not in m.flags:  # (a darkmantle wraps itself round you)
             m.flags["attached"] = ["attached", dict(on_hit["attach"])]
             events.append(Event("combat", f"   [#e0af68]{m.name} clings to you![/] [dim](Its attacks on you have "
@@ -3152,9 +3286,14 @@ def _clear_condition(m: Combatant, cond: str) -> None:
 
 
 def _opportunity_attack(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
-    """An enemy's reaction when the player leaves its reach."""
-    if not m.active or m.reaction_used or rules.cannot_act(m.conditions) or not m.melee_attack:
+    """An enemy's reaction when the player leaves its reach. A hydra's Reactive Heads: one more opportunity attack
+    for each head beyond one."""
+    snaps = m.flags.get("snaps", ["snaps", 0])[1]
+    spare = m.reaction_used and "multiple heads" in m.traits and snaps < m.multiattack - 1
+    if not m.active or (m.reaction_used and not spare) or rules.cannot_act(m.conditions) or not m.melee_attack:
         return []
+    if spare:
+        m.flags["snaps"] = ["snaps", snaps + 1]
     m.reaction_used = True
     warded, ev = _sanctuary_holds(state, dice, m)
     if warded:
@@ -3209,8 +3348,8 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         for c in ("frightened", "incapacitated"):
             _clear_condition(m, c)
     shared = 0
-    if "damage transfer" in m.traits and total and _holding(state, m):  # (a rug of smothering: half, and the
-        total = shared = total // 2  # one it wraps takes the same)
+    if "damage transfer" in m.traits and total and (_holding(state, m) or "attached" in m.flags):  # (a rug of
+        total = shared = total // 2  # smothering, a cloaker: half, and the one it wraps takes the same)
         notes.append("halved: it's wrapped round you")
     if "loathsome limbs" in m.traits and parts.get("slashing") and "slashing" not in m.immune:
         cut = m.flags.setdefault("slashed", ["turn", 0])  # (a troll: 15 slashing in a turn costs it a limb)
@@ -3221,6 +3360,7 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         m.temp_hp -= soak
         notes.append(f"{soak} taken off its temporary HP")
     m.hp = max(0, m.hp - total + soak)
+    heads = _behead(m, total, parts) if "multiple heads" in m.traits and m.hp else []
     if soaked and (m.hp or total < m.hp_max):  # (a flesh golem, a shambling mound: lightning heals it)
         m.hp = min(m.hp_max, m.hp + soaked)
     kinds = "/".join(k for k in parts if parts[k]) or "no"
@@ -3230,6 +3370,7 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         events.append(Event("combat", f"   You take as much, wrapped up in {m.name}.",
                             f"PC takes {shared} too ({m.name}'s damage transfer)"))
         events += actions.damage_player(state, dice, shared, next((k for k in parts if parts[k]), "bludgeoning"))
+    events += heads
     if ("split" in m.traits and m.hp >= 10 and m.size in ("large", "medium") and not m.reaction_used and enc
             and not rules.cannot_act(m.conditions)
             and ((m.bloodied and not was_bloodied) or "lightning" in parts or "slashing" in parts)):
@@ -3296,10 +3437,11 @@ def _detach(state: GameState, m: Combatant) -> list[Event]:
     ch = state.character
     grip = (m.flags.pop("attached", None) or [None, None])[1]
     events = []
-    if isinstance(grip, dict) and grip.get("covering"):
+    if isinstance(grip, dict) and (grip.get("covering") or grip.get("blinds")):
         if (ch.condition_timers.get("blinded") or {}).get("covered"):
             events += actions.set_condition(state, "blinded", False)
-        events += _breathe_again(state)
+        if grip.get("covering"):  # (a cloaker leaves you your breath)
+            events += _breathe_again(state)
     return events
 
 
@@ -3863,6 +4005,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if not ranged:
         hit, ac, parried = _parry(t, r, ac, hit, crit)
         shielded += parried + _riposte(state, dice, t, parried)
+    if hit:  # (a cloaker's Phantasms: the blow lands on a copy)
+        hit, mirrored = _mirror_image(state, dice, t)
+        shielded, crit = shielded + mirrored, crit and hit
     if hit:
         shielded += _reflexive_antennae(state, dice, t)
     if hit and not ranged:
@@ -5188,7 +5333,7 @@ def breath_weapon(state: GameState, dice: Dice, targets: list[str] | None = None
     for t in chosen:
         ev, ok = _monster_save(dice, t, "DEX", dc, cover=True)
         events.append(ev)
-        events += damage_monster(state, dice, t, {dtype: r.total // 2 if ok else r.total})
+        events += damage_monster(state, dice, t, {dtype: _saved_damage(t, "DEX", ok, r.total)})
     return events + _reveal(state) + _check_end(state)
 
 
@@ -5220,7 +5365,7 @@ def _dragons_breath(state: GameState, dice: Dice, targets: list[str] | None = No
     for t in chosen:
         ev, ok = _monster_save(dice, t, "DEX", dc, cover=True, magic=True)
         events.append(ev)
-        events += damage_monster(state, dice, t, {dtype: r.total // 2 if ok else r.total})
+        events += damage_monster(state, dice, t, {dtype: _saved_damage(t, "DEX", ok, r.total)})
     return events + _reveal(state) + _check_end(state)
 
 
@@ -5540,8 +5685,7 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
             ev, saved = _monster_save(dice, t, save, dc, cover=True)
             events.append(ev)
             success = not saved
-            if saved:
-                amount = amount // 2 if half else 0
+            amount = _saved_damage(t, save, saved, amount, half)
         elif resolve == "contest":
             mine, notes = d20_test(state, dice, ch.skill_parts(skill),
                                    rules.combine(rules.condition_effect(ch.conditions, "check"),
@@ -5853,7 +5997,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 ev.text += " [dim](Heightened: disadvantage)[/dim]"
             events.append(ev)
             if dmg:
-                amount = (dmg.total // 2 if sp.get("half") or potent else 0) if ok else dmg.total
+                amount = (dmg.total // 2 if potent and not sp.get("half") else 0) if ok else dmg.total
+                if sp.get("half"):  # (an assassin's Evasion)
+                    amount = _saved_damage(t, sp["save"], ok, dmg.total)
                 events += damage_monster(state, dice, t, {sp["type"]: amount})
             flag = sp.get("flag")
             if flag and not ok and t.active:
@@ -6073,6 +6219,9 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     if ranged is not True:  # (a melee spell attack: a noble can Parry it)
         hit, ac, parried = _parry(t, r, ac, hit, crit)
         shielded += parried + _riposte(state, dice, t, parried)
+    if hit:  # (a cloaker's Phantasms: the spell strikes a copy)
+        hit, mirrored = _mirror_image(state, dice, t)
+        shielded, crit = shielded + mirrored, crit and hit
     if hit:  # (a rust monster's antennae lash out)
         shielded += _reflexive_antennae(state, dice, t)
     if hit and ranged is not True:  # (a black pudding burns the hand that touches it)

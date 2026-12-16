@@ -2,6 +2,21 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 16th December 2026
+- ✅ More monsters, stage 13, part 14: all 6 at CR 8 (267 in all): an assassin, a chain devil, a cloaker, a frost
+  giant, a hezrou and a hydra.
+  - An assassin stabs three times with poison (or shoots from afar), dodges blasts with Evasion, and slips away
+    when hurt.
+  - A chain devil binds you in its chains, drags you in with a fiery one, and its gaze can frighten you.
+  - A cloaker wraps round you (you can't see, and hurting it hurts you too), moans to frighten you, and hides
+    among mirror images of itself.
+  - A frost giant's war cry gives it temporary HP and Advantage, and its arrows slow you.
+  - A hezrou's stench poisons you each turn you start beside it.
+  - A hydra bites once per head; 25 damage in a turn kills a head, and two grow back unless you burn it.
+  - Slowed (and a frost giant's chill) now cuts your speed: one move no longer gets you into or out of reach.
+  - Live: DeepSeek V4 Flash's cloaker hid among its mirror images, the chain devil's gaze frightened Wren and its
+    chain bound them, and the two dropped Wren in round 2.
+
 ## 15th December 2026
 - ✅ More monsters, stage 13, part 13: all 4 at CR 7 (261 in all): a giant ape, a shield guardian, a stone giant
   and a young copper dragon.

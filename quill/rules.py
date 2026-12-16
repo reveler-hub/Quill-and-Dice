@@ -241,6 +241,8 @@ CONDITIONS: dict[str, dict] = {
                            "advantage."},
     "restless": {"desc": "Cursed: you get nothing from short rests (no hit dice, nothing back), for 24 hours or "
                          "until the incubus that cursed you dies."},
+    "chilled": {"desc": "Your speed drops by 10 feet, so one move may not get you into or out of reach: Dash "
+                        "first. (A frost giant's arrow, until the end of your next turn.)"},
     "slowed": {"one_action": True,
                "desc": "You can't take reactions, your speed is halved, and on your turn you can take an action or "
                        "a bonus action, not both. (A copper dragon's Slowing Breath.)"},
