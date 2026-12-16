@@ -451,6 +451,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                 return events + end_combat(state, "player_down", award_xp=False)
             if ch.hp <= 0:
                 events += _burn(state, dice) + _smothering(state, dice) + _shock(state, dice) + _fester(state, dice)
+                events += _stomach(state, dice)  # (a kraken's acid burns the dying too)
                 if not ch.death.stable and not ch.death.dead:
                     events += actions.death_save(state, dice)
                 if ch.death.dead or (ch.death.stable and not enc.active_allies()):
@@ -471,6 +472,13 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                         "could stabilize_player or heal_player them; the player presses /end to go on")]
             else:
                 events += _begin_player_turn(state) + _auras(state, dice)
+                if ch.death.dead:  # (a kraken's acid or a pit fiend's poison finished you)
+                    return events + end_combat(state, "player_down", award_xp=False)
+                if ch.hp <= 0:  # (it dropped you: your death saves start next turn)
+                    return events + [Event(
+                        "combat", "[b #f7768e]▶ Your turn: you're dying.[/] [dim]You can't act. /end (F2) moves on "
+                                  "to your next death save, unless someone helps you first.[/dim]",
+                        "PC's turn: dropped to 0 HP at its start; the player presses /end")]
                 stuck = next((k for k in ch.conditions if rules.cannot_act([k])), None) if ch.hp > 0 else None
                 if stuck:  # (a lich's Paralyzing Touch: no save, it just wears off; say so, or the GM invents one)
                     note = _how_it_ends(state, stuck)
@@ -3082,6 +3090,17 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
     if (on_hit.get("lasting") and sick and ch.hp <= 0 and not ch.death.dead
             and sick not in ch.conditions):  # (a rakshasa's curse: on anyone it hits, even the one it drops)
         events += actions.set_condition(state, sick, True, hold=False)
+    if (on_hit.get("festers") and on_hit.get("save") and ch.hp <= 0 and not ch.death.dead and sick
+            and sick not in ch.conditions):  # (a pit fiend's bite poisons even the one it drops: no healing them)
+        ev, ok = actions.saving_throw(state, dice, on_hit["save"], on_hit["dc"], vs_condition=sick,
+                                      why=f"against {m.name}'s {atk['name']}", stakes=f"If it fails, you're {sick}.")
+        events += ev
+        if not ok:
+            events += actions.set_condition(state, sick, True, rounds=on_hit.get("rounds"), save=on_hit["save"],
+                                            dc=on_hit["dc"], hold=False)
+            if sick in ch.condition_timers:
+                ch.condition_timers[sick].update({k: on_hit[k] for k in ("festers", "fester_text", "no_heal")
+                                                  if on_hit.get(k)}, by=m.id)
     if ch.hp <= 0:
         return events
     if on_hit.get("wound") and "wounded" not in ch.conditions:  # (a bearded devil's glaive)
@@ -3567,8 +3586,10 @@ def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
     area = f" ({sp['area']})" if sp.get("area") else ""
     events = [Event("roll", f"   💥 {sp['name']}{area}: " + " + ".join(f"{r.detail()} {t}" for r, t in parts),
                     f"{sp['name']}: " + " + ".join(f"{r.total} {t}" for r, t in parts))]
+    fear = next((c for c in (sp.get("condition"), sp.get("with")) if c in ("charmed", "frightened")),
+                sp.get("condition"))  # (a halfling's Brave against a tarrasque's Bellow)
     save_events, ok = actions.saving_throw(
-        state, dice, sp["save"], sp["dc"], why=f"against {m.name}'s {sp['name']}",
+        state, dice, sp["save"], sp["dc"], vs_condition=fear, why=f"against {m.name}'s {sp['name']}",
         stakes=f"{total} {kind} damage, half if you succeed.",
         cover=player_cover(state, m) if sp["save"] == "DEX" else "")
     events += save_events
@@ -6703,9 +6724,11 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
     ch, events = state.character, []
     near = t.range == "close"
     ranged = sp.get("ranged", True)
-    if ranged is True and "reflective carapace" in t.traits:  # (a tarrasque: the spell glances off, or comes back)
-        back, events = _carapace(dice, t)
-        return events + (_reflected(state, dice, key, sp, attack_parts, extra_levels) if back else [])
+    if ranged is True and "reflective carapace" in t.traits:  # (a tarrasque: the spell glances off, or comes back;
+        bounced = sp.setdefault("bounced", {})  # one d6 for the spell, not for each ray)
+        if t.id not in bounced:
+            bounced[t.id], events = _carapace(dice, t)
+        return events + (_reflected(state, dice, key, sp, attack_parts, extra_levels) if bounced[t.id] else [])
     sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t),
                -1 if ranged is True and _threatened(state) else 0,
                1 if "innate sorcery" in ch.effects and key in S.CLASS_SPELLS.get(ch.cls, []) else 0]

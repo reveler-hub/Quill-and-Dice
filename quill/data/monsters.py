@@ -341,27 +341,30 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      next turn); a "death_burst" with "extra" damage whose 30-foot area reaches the hero out of its reach (a balor's
      Death Throes, fire and force); "awake" on an "aura" (a pit fiend's Fear Aura: not while it's Incapacitated);
      on_hit "repeat", "festers" and "fester_text" (its Bite's poison: a save at the end of each turn, 6d6 at the
-     start of each, and with "no_heal" no healing, for a minute); its Hellfire Spellcasting is two Fireballs from
-     afar ("times"); "kill" (Power Word Kill, a solar's Slaying Bow: a hero with that many HP or fewer dies, and
-     it's kept for then); a legendary "teleport" ("away": a lich's Deathly Teleport, out of reach with necrotic to
-     the hero beside it; "toward": a solar's Radiant Teleport, to the hero's side, a DEX save for half); a lich's
-     Paralyzing Touch first up close (its bursts then crit), Finger of Death only from afar, Disrupt Life and Fear
-     (Frightening Gaze) as legendary actions; "condition", "with" and "rounds" on an area blast (a tarrasque's
-     Thunderous Bellow: deafened and frightened to the end of the hero's next turn); on a "swallow": "damage" (a
-     kraken's beak bites as it swallows), "hero_start" (its acid burns at the start of the hero's turns), "sighted"
-     (restrained inside, not blinded) and "gut" (the damage from inside that may make it throw up: 50 for a kraken,
-     60 for a tarrasque); "everyone" on its Swallow and Lightning Strike (they reach the hero whoever its tentacles
-     went for); "underwater" on a legendary special (a kraken's Toxic Ink); "quake" (a tarrasque's World-Shaking
-     Movement: no save, prone if Medium or smaller, and concentration lost) with a legendary "move" (it strides up
-     first); the "reflective carapace" trait (a Magic Missile or a ranged spell attack at a tarrasque: a d6, and
-     only a 6 does anything, turning the spell back on the caster). Left to the GM: the bosses' Restoration (a
-     balor, pit fiend or solar reborn at home, a lich's spirit jar); a balor's Teleport for other demons; a pit
-     fiend's Hold Monster and Wall of Fire; a lich's other spells (Fireball and Lightning Bolt at will are weaker
-     than its three bursts; Animate Dead, Chain Lightning, Dimension Door, Invisibility, Plane Shift and Scrying),
-     its lair and Deathly Teleport hurting others; a solar's spells, Divine Aid other than Cure Wounds, and Divine
-     Awareness; a kraken's Fling, Siege Monster, Toxic Ink's move, lair and four swallowed at once; a tarrasque's
-     burrowing, climbing, Siege Monster and six swallowed at once; the Truesight of the balor, pit fiend, lich,
-     solar and kraken, and the tarrasque's Blindsight.
+     start of each, and with "no_heal" no healing, for a minute, even on a hero it drops); its Hellfire Spellcasting
+     is two Fireballs from afar ("times"); "kill" (Power Word Kill, a solar's Slaying Bow: a hero with that many HP
+     or fewer dies, and it's kept for then); a legendary "teleport" ("away": a lich's Deathly Teleport, out of reach
+     with necrotic to the hero beside it; "toward": a solar's Radiant Teleport, to the hero's side, a DEX save for
+     half); a lich's Paralyzing Touch first up close (its bursts then crit), Finger of Death only from afar, Disrupt
+     Life and Fear (Frightening Gaze: no save to shake it, since the hero can still see the lich, so it lasts a
+     minute unless the lich loses concentration) as legendary actions; "condition", "with" and "rounds" on an area
+     blast (a tarrasque's Thunderous Bellow: deafened and frightened to the end of the hero's next turn); on a
+     "swallow": "damage" (a kraken's beak bites as it swallows), "hero_start" (its acid burns at the start of the
+     hero's turns), "sighted" (restrained inside, not blinded) and "gut" (the damage from inside that may make it
+     throw up: 50 for a kraken, 60 for a tarrasque); "everyone" on its Swallow and Lightning Strike (they reach the
+     hero whoever its tentacles went for); "underwater" on a legendary special (a kraken's Toxic Ink); "quake" (a
+     tarrasque's World-Shaking Movement: no save, prone if Medium or smaller, and concentration lost) with a
+     legendary "move" (it strides up first), and its Onslaught a Claw up close or its Tail from afar; the
+     "reflective carapace" trait (a Magic Missile or a ranged spell attack at a tarrasque: a d6, once for the spell
+     however many rays, and only a 6 does anything, turning the spell's damage back on the caster). Left to the GM:
+     the bosses' Restoration (a balor, pit fiend or solar reborn at home, a lich's spirit jar); a balor's Teleport
+     for other demons; a pit fiend's Hold Monster and Wall of Fire; a Fear's flight and dropped weapons; a lich's
+     other spells (Fireball and Lightning Bolt at will are weaker than its three bursts; Animate Dead, Chain
+     Lightning, Dimension Door, Invisibility, Plane Shift and Scrying), its lair and Deathly Teleport hurting
+     others; a solar's spells, Divine Aid other than Cure Wounds, and Divine Awareness; a kraken's Fling, Siege
+     Monster, Toxic Ink's move, lair and four swallowed at once; a tarrasque's Tail in its Multiattack (three Claws
+     here), its burrowing, climbing, Siege Monster and six swallowed at once; the Truesight of the balor, pit fiend,
+     lich, solar and kraken, and the tarrasque's Blindsight.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2778,7 +2781,7 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Disrupt Life", "legendary_only": True, "save": "CON", "dc": 20,
                       "area": "20-foot emanation", "damage": "9d6", "type": "necrotic", "half": True},
                      {"name": "Frightening Gaze", "legendary_only": True, "spell": True, "save": "WIS", "dc": 20,
-                      "reach": 30, "condition": "frightened", "rounds": 10, "repeat": True, "concentration": True}],
+                      "reach": 30, "condition": "frightened", "rounds": 10, "concentration": True}],
         "legendary": {"uses": 3, "actions": [{"name": "Disrupt Life", "special": "Disrupt Life", "once": True},
                                              {"name": "Frightening Gaze", "special": "Frightening Gaze",
                                               "once": True},
@@ -2844,7 +2847,8 @@ MONSTERS: dict[str, dict] = {
                       "area": "60-foot emanation", "condition": "prone", "cond_max_size": "medium", "quake": True}],
         "legendary": {"uses": 3, "actions": [{"name": "World-Shaking Movement", "special": "World-Shaking Movement",
                                               "once": True, "move": 60},
-                                             {"name": "Onslaught", "attack": "Claw", "move": 30}]},
+                                             {"name": "Onslaught", "attack": "Claw", "move": 30,
+                                              "ranged": "Tail"}]},
         "legendary_resistance": 6,
     },
 }

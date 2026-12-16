@@ -3669,3 +3669,53 @@ def test_a_krakens_lightning_reaches_the_hero_while_its_tentacles_go_for_a_compa
     s.character.hp = s.character.hp_max = 300
     text = texts(combat.monster_turn(s, Dice(Scripted([2] + [1, 1] + [1] * 6 + [1])), m))  # (2: it goes for Mara)
     assert "Mara" in text and "Lightning Strike" in text and s.character.hp == 294
+
+
+def test_a_dying_hero_inside_a_kraken_still_burns():
+    s, _, _ = _caster("kraken", [15, 1, 1, 1, 1] + [15, 15, 1, 1, 1, 1] + [1, 1] + [1, 1, 1])
+    ch = s.character
+    ch.hp = 0
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    text = texts(combat._run_until_player(s, Dice(Scripted([1] * 7 + [10]))))
+    assert "acid" in text and ch.death.failures >= 1
+
+
+def test_acid_at_the_start_of_your_turn_that_drops_you_doesnt_say_your_turn():
+    s, _, _ = _caster("kraken", [15, 1, 1, 1, 1] + [15, 15, 1, 1, 1, 1] + [1, 1] + [1, 1, 1])
+    s.character.hp = 5
+    s.encounter.turn = next(i for i, c in enumerate(s.encounter.combatants) if c.is_player)
+    text = texts(combat._run_until_player(s, Dice(Scripted([1] * 7))))
+    assert "you're dying" in text and "Your turn!" not in text
+
+
+def test_a_pit_fiends_bite_poisons_even_the_hero_it_drops():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "pit fiend", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = 5
+    combat._monster_attack(s, Dice(Scripted([15, 1, 1, 1, 1])), m, m.attacks[0])
+    assert s.character.hp == 0 and "poisoned" in s.character.conditions
+    assert "can't regain HP" in texts(actions.heal_player(s, 10))
+
+
+def test_a_brave_halfling_gets_advantage_against_a_tarrasques_bellow():
+    _, _, text = _caster("tarrasque", [1] * 12 + [1, 20], rng="close", species="halfling")
+    assert "(dropped 1)" in text  # (Brave: the save is rolled twice; even a 20 can't make DC 27)
+
+
+def test_a_tarrasque_lashes_its_tail_from_afar_between_turns():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "tarrasque", "range": "far"}])
+    m = enemy(s)
+    combat._legendary_action(s, Dice(Scripted([1] * 20)), m)  # (World-Shaking Movement brings it close)
+    m.range = "far"
+    text = texts(combat._legendary_action(s, Dice(Scripted([15, 1, 1, 1])), m))
+    assert "Tail" in text and m.range == "far"
+
+
+def test_a_lichs_fear_has_no_save_to_shake_it():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "lich", "range": "far"}])
+    m = enemy(s)
+    combat._use_swap(s, Dice(Scripted([1])), m, _sp(m, "Frightening Gaze"))
+    assert "save" not in s.character.condition_timers["frightened"]
