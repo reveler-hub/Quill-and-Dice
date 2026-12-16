@@ -280,9 +280,10 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      damage from inside in one of the hero's turns: a CON save against that DC or it throws them up, prone);
      "aura_name" with the "fire aura" trait (a remorhaz's Heat Aura, not on someone inside it); "wound" and
      "medicine" on a special (a horned devil's Infernal Tail: an infernal wound of that much, and the Medicine
-     DC to close it); "moves" on a concentration special (a djinni's Create Whirlwind: when the hero breaks
-     free, it moves the whirlwind back onto them) with "festers" and "fester_type" (6d6 thunder at the start of
-     each of the hero's turns while it holds them); "afar" on a spell that has uses (an efreeti's Wall of Fire,
+     DC to close it); "moves" on a concentration special (a djinni's Create Whirlwind: a save doesn't end
+     it, and with the hero free, it moves the whirlwind back onto them at the start of its turn, then attacks)
+     with "festers" and "fester_type" (6d6 thunder at the start of each of the hero's turns while it holds
+     them); "afar" on a spell that has uses (an efreeti's Wall of Fire,
      only when the hero is out of reach); "swoop" on a bonus action (a roc's Swoop: it flies that many feet up
      with the hero it holds and drops them, 1d6 for each 10 feet, prone; a monk's Slow Fall cuts it, a hero who
      can fly doesn't fall); a special with "legendary_only" (used only as a legendary action) and "exhaust" (a
@@ -2472,7 +2473,7 @@ MONSTERS: dict[str, dict] = {
                       "reach": 300, "damage": "10d6", "type": "psychic", "condition": "incapacitated",
                       "its_turn": True},
                      {"name": "Weight of Years", "legendary_only": True, "save": "CON", "dc": 16, "reach": 120,
-                      "sees": True, "exhaust": 1}],
+                      "exhaust": 1}],
         "legendary": {"uses": 3, "actions": [{"name": "Weight of Years", "special": "Weight of Years", "once": True},
                                              {"name": "Arcane Prowl", "attack": "Claw", "move": 30}]},
         "legendary_resistance": 3,

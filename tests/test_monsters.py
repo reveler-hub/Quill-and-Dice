@@ -3109,8 +3109,15 @@ def test_a_djinnis_whirlwind_holds_and_batters_you_and_it_moves_it_back():
     text = texts(combat.monster_turn(s, Dice(Scripted([5] * 20)), m))
     assert "Create Whirlwind" not in text and text.count("Storm Bolt") == 3
     actions.set_condition(s, "restrained", False)
-    text = texts(combat.monster_turn(s, Dice(Scripted([1])), m))
-    assert "Create Whirlwind" in text and "restrained" in ch.conditions
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [5] * 20)), m))
+    assert "sweeps its whirlwind over you" in text and "restrained" in ch.conditions
+    assert text.count("Storm Bolt") == 3  # (moving it is free: it still attacks)
+
+
+def test_saving_against_a_djinnis_whirlwind_doesnt_end_it():
+    s, m, text = _caster("djinni", [20])
+    assert "Create Whirlwind" in text and "restrained" not in s.character.conditions
+    assert m.concentrating == "Create Whirlwind"
 
 
 def test_an_efreeti_casts_wall_of_fire_only_from_afar():
@@ -3137,3 +3144,38 @@ def test_a_sphinx_of_lore_roars_then_ages_you_once_a_round_and_prowls():
     assert text.count("Weight of Years") == 1 and "legendary action" in text and ch.exhaustion == 1
     text = texts(combat._legendary_action(s, Dice(Scripted([15, 1, 1, 1])), m))
     assert "Arcane Prowl" in text and ch.exhaustion == 1 and ch.hp == 283
+
+
+def test_a_barbed_devil_holding_you_still_claws_then_whips_its_tail():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "barbed devil", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    s.character.grappled_by = {"id": m.id, "dc": 15, "name": m.name}
+    text = texts(combat.monster_turn(s, Dice(Scripted([5] * 30)), m))
+    assert "Claws" in text and "Tail" in text
+
+
+def test_a_behir_that_kills_a_companion_doesnt_constrict_the_hero_in_its_stomach():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "behir", "range": "close"}])
+    m = enemy(s)
+    friend = combat.make_monster("guard", "Mara", "ally-1")
+    friend.ally, friend.range, friend.hp = True, "close", 5
+    s.encounter.combatants.append(friend)
+    s.character.hp = s.character.hp_max = 300
+    s.encounter.swallowed_by = m.id
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 6 + [1, 15, 1, 1, 1, 1] + [1] * 10)), m))
+    assert not friend.active and "Constrict" not in text and not s.character.grappled_by
+    assert s.character.hp == 294
+
+
+def test_a_behirs_acid_burns_a_hero_down_inside_it_with_no_one_else_left():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "behir", "range": "close"}])
+    m = enemy(s)
+    ch = s.character
+    s.encounter.swallowed_by = m.id
+    ch.hp, ch.death.stable = 0, True
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] * 6)), m))
+    assert "stomach acid" in text and ch.death.failures >= 1

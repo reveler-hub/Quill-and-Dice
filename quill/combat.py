@@ -646,6 +646,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for sp in m.specials + [a for a in m.attacks if a.get("recharge")]:  # Recharge abilities roll a d6 at the
         if not sp.get("ready", True) and dice.roll("1d6").total >= sp.get("recharge", 6):  # start of its turn,
             sp["ready"] = True  # (even one that can't act this turn)
+    if state.encounter.swallowed_by == m.id and _gulp(m).get("start") and not _engulfed(state):
+        events += _digest(state, dice, m)  # (a behir's acid burns at the start of its turn, whatever else)
     if rules.cannot_act(m.conditions):
         if "turned" in m.flags and m.range == "close":
             m.range = "far"
@@ -672,10 +674,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     charged = False  # it rushed in this turn: a boar's Gore or a rhino's knocks you down
 
     if state.encounter.swallowed_by == m.id:  # (it can't bite while it has you inside: its stomach works on you)
-        gut = [] if _engulfed(state) else _digest(state, dice, m)
+        gut = [] if _engulfed(state) or _gulp(m).get("start") else _digest(state, dice, m)
         if not (_gulp(m).get("start") and state.encounter.active_allies() and ch.hp > 0 and not ch.death.dead):
-            return events + gut + _tick(m, state, dice)
-        events += gut  # (a behir's acid burns at the start of its turn, then it fights your friends)
+            return events + gut + _tick(m, state, dice)  # (a behir, its acid done, fights your friends)
     standing = ch.hp > 0
     bonus = _bonus_action(state, dice, m)
     events += bonus
@@ -696,6 +697,14 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events.append(Event("combat", f"{m.name} moves its {beam['name']} back onto you.",
                             f"{m.name} moves its {beam['name']} onto the PC (its action)"))
         return events + _zone(state, dice, m) + _tick(m, state, dice)
+    wind = next((s for s in m.specials if s.get("moves") and s["name"] == m.concentrating), None)
+    if (wind and victim is None and wind["condition"] not in ch.conditions and ch.hp > 0 and not ch.death.dead
+            and not state.encounter.swallowed_by):  # (a djinni moves its whirlwind onto you, free, then attacks)
+        events.append(Event("combat", f"{m.name} sweeps its whirlwind over you.",
+                            f"{m.name} moves its {wind['name']} onto the PC (free, at the start of its turn)"))
+        events += _use_swap(state, dice, m, wind)
+        if ch.hp <= 0 or ch.death.dead:
+            return events + _tick(m, state, dice)
     special = next((s for s in m.specials if s.get("recharge") and s["ready"] and not ch.grappled_by
                     and victim is None and not s.get("bonus") and not s.get("instead") and not s.get("replaces")
                     and not s.get("aura") and not s.get("also") and not s.get("reaction")
@@ -803,6 +812,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 break
             if not victim.active:  # it falls: the rest of the attacks go to someone else
                 victim = _pick_victim(state, dice, m)
+                if victim is None and state.encounter.swallowed_by:  # (not the hero inside a stomach)
+                    victim = next(iter(state.encounter.active_allies()), None)
+                    if victim is None:
+                        break
                 if victim is None and (ch.hp <= 0 or ch.death.dead or warded):
                     break
             continue
@@ -824,6 +837,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events += _use_swap(state, dice, m, swap)
     for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
         if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
+                and not state.encounter.swallowed_by  # (a behir can't Constrict the hero in its stomach)
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
                 and not _spent(m, move)  # (a glabrezu's Power Word Stun: once a day)
                 and not (move.get("no_save") and ch.hp > move.get("hp_limit", ch.hp))  # (no use on a tough hero)
@@ -917,9 +931,8 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue
         if sp.get("sees") and "invisible" in ch.conditions:  # (a gladiator bashes only someone it can see)
             continue
-        if (sp.get("concentration") and m.concentrating and not sp.get("invisible")
-                and not (sp.get("moves") and m.concentrating == sp["name"])):  # (a djinni moves its whirlwind
-            continue  # back onto you; otherwise it keeps the spell it has going: a druid's Moonbeam, not an Entangle)
+        if sp.get("concentration") and m.concentrating and not sp.get("invisible"):
+            continue  # (it keeps the spell it has going: a druid's Moonbeam, not an Entangle on top)
         if (sp.get("afar") or (sp.get("spell") and not _limited(sp))) and near and m.melee_attack and sp.get("damage"):
             continue  # (an at-will Magic Missile is for when you're out of its claws' reach; an efreeti's Wall of Fire)
         if sp.get("wound") and "wounded" in ch.conditions:  # (a horned devil's tail: one wound at a time)
@@ -1762,9 +1775,9 @@ def _seen(m: Combatant) -> None:
 
 def _lasting(m: Combatant) -> bool:
     """Its spell goes on whatever the hero does: its own Invisibility, Spirit Guardians, a Moonbeam, a Spiritual
-    Weapon (not a spell that holds the hero, which ends when they shake it off)."""
+    Weapon, a djinni's whirlwind (not a spell that holds the hero, which ends when they shake it off)."""
     sp = next((s for s in m.specials if s["name"] == m.concentrating), {})
-    return bool(sp.get("invisible") or sp.get("zone") or sp.get("weapon"))
+    return bool(sp.get("invisible") or sp.get("zone") or sp.get("weapon") or sp.get("moves"))
 
 
 def _focus_spell_first(state: GameState, m: Combatant) -> bool:
@@ -1901,8 +1914,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     if ok:
         if sp.get("shrug"):  # (a mummy's Dreadful Glare: immune to it now)
             m.used.append(f"{sp['name']} shrugged")
-        if sp.get("concentration"):  # (the spell ends on a success)
-            m.concentrating = ""
+        if sp.get("concentration") and not sp.get("moves"):  # (the spell ends on a success; a djinni's
+            m.concentrating = ""  # whirlwind stays, to be moved onto you again)
         if rolled and sp.get("half_on_save"):  # (Phantasmal Killer: half the damage, and it's over)
             evaded = _evades(state, sp)
             half = 0 if evaded else rolled.total // 2
@@ -2623,7 +2636,8 @@ def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
     that shrugged it off). A werewolf's curse takes over a wererat's."""
     curse = atk.get("on_hit", {}).get("curse")
     ch = state.character
-    if atk.get("on_hit", {}).get("grapple") and _holding(state, m):  # (a roc's Talons: it has you already)
+    if atk.get("on_hit", {}).get("grapple") and _holding(state, m) and not atk.get("first"):  # (a roc's Talons:
+        # it has you already; a barbed devil's Claws still come first)
         return False
     into = (M.MONSTERS.get(m.kind) or {}).get("name", m.name).lower()
     mine = "cursed" in ch.conditions and ch.condition_timers.get("cursed", {}).get("into", "wererat") == into
@@ -3435,7 +3449,7 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
     if (state and dice and m.active and "fire aura" in m.traits and m.range == "close" and not m.ally
             and not (m.kind == "azer" and rules.cannot_act(m.conditions))  # (only an azer's goes out when it can't
             and not state.character.death.dead  # act; a fire elemental's or salamander's always burns)
-            and state.encounter.swallowed_by != m.id):  # (inside a remorhaz: its belly burns instead)
+            and not state.encounter.swallowed_by):  # (inside a remorhaz or behir: total cover)
         stats = M.MONSTERS.get(m.kind, {})
         r = dice.roll(stats.get("aura_dice", "1d10"))  # (a salamander's: 2d6)
         aura = stats.get("aura_name", "Fire Aura")  # (a remorhaz's Heat Aura)
