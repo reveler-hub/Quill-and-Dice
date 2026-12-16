@@ -557,7 +557,7 @@ def _keep_rage(state: GameState) -> list[Event]:
     ch, enc = state.character, state.encounter
     if not ch.raging or enc.rage_fed:
         return []
-    if not enc.bonus_used and not rules.cannot_act(ch.conditions):
+    if not enc.bonus_used and not rules.cannot_act(ch.conditions) and "numbed" not in ch.conditions:
         enc.bonus_used = True
         return [info("[dim]🔥 You keep your Rage going (your bonus action).[/dim]",
                      "PC spends their bonus action to keep raging")]
@@ -1165,7 +1165,8 @@ def hero_swims(ch) -> bool:
             or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
 
 
-SLOWING = ("slowed", "sluggish", "chilled", "numbed")  # (conditions that cut the hero's speed)
+SLOWING = ("slowed", "sluggish", "chilled")  # (conditions that cut the hero's speed; "numbed" takes 10 feet off
+# too, but with no Dash to make it up, one move still gets a numbed hero into or out of reach)
 
 
 def hero_slowed(ch) -> str:
@@ -2934,6 +2935,9 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         events += actions.set_condition(state, sick, True, hold=False)
         if sick in ch.conditions:
             ch.condition_timers[sick] = {"its_turn": True, "by": m.id, "no_heal": True}
+    if (on_hit.get("lasting") and sick and ch.hp <= 0 and not ch.death.dead
+            and sick not in ch.conditions):  # (a rakshasa's curse: on anyone it hits, even the one it drops)
+        events += actions.set_condition(state, sick, True, hold=False)
     if ch.hp <= 0:
         return events
     if on_hit.get("wound") and "wounded" not in ch.conditions:  # (a bearded devil's glaive)
@@ -3044,8 +3048,11 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
             ch.condition_timers[cond]["until_dies"] = True
     if cond and on_hit.get("with") and cond in ch.conditions and on_hit["with"] not in ch.conditions:
         events += actions.set_condition(state, on_hit["with"], True)  # (a storm giant's Thunderbolt: deafened too)
-        if on_hit["with"] in ch.conditions:
-            ch.condition_timers[on_hit["with"]] = dict(ch.condition_timers.get(cond, {}))
+        if on_hit["with"] in ch.conditions:  # (its own clock, even if the first condition had none)
+            end = on_hit.get("its_turn") == "end"
+            ch.condition_timers[on_hit["with"]] = ({"its_turn_end": state.encounter.round, "by": m.id} if end
+                                                   else {"its_turn": True, "by": m.id}) if on_hit.get("its_turn") \
+                else dict(ch.condition_timers.get(cond, {}))
     if cond and cond in ch.conditions and rules.one_action([cond]) and state.encounter:
         state.encounter.reaction_used = True  # (an ice devil's spear: no reactions)
     timer = ch.condition_timers.get(cond) or {}
@@ -4379,7 +4386,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
 def smite_options(state: GameState) -> list[tuple[str, int]]:
     """Ways to Divine Smite right now: (label, slot level), the free use first as slot 0. Empty if you can't."""
     ch, enc = state.character, state.encounter
-    if "divine smite" not in ch.spells or not enc or not enc.is_player_turn or enc.bonus_used or _voiceless(ch):
+    if ("divine smite" not in ch.spells or not enc or not enc.is_player_turn or enc.bonus_used or _voiceless(ch)
+            or "numbed" in ch.conditions):  # (an ice devil's spear: no bonus actions)
         return []
     out = [("free (Paladin's Smite, once per long rest)", 0)] if ch.uses_left("divine smite (free)") else []
     if not enc.slot_spell_cast:
@@ -4434,7 +4442,7 @@ def _smite_spell(state: GameState, t: Combatant) -> tuple[dict | None, list[Even
     ch, enc = state.character, state.encounter
     key, slot = enc.smite_with, enc.smite
     enc.smite_with, enc.smite = "", 0
-    if enc.bonus_used or enc.slot_spell_cast or not ch.slots_left(slot):
+    if enc.bonus_used or enc.slot_spell_cast or not ch.slots_left(slot) or "numbed" in ch.conditions:
         return None, [info(f"   [dim]{titled(key)} fizzles: no bonus action or slot left for it.[/dim]")]
     ch.slots_used[slot - 1] += 1
     enc.slot_spell_cast = enc.bonus_used = True
@@ -5359,12 +5367,12 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
 
 def _pursuit(state: GameState) -> list[Event]:
     """A nalfeshnee's Pursuit (its reaction): when the hero ends a move within 120 feet of it, it teleports right
-    up to them, if it can see them."""
-    enc, ch, events = state.encounter, state.character, []
+    up to them (its Truesight sees an invisible one)."""
+    enc, events = state.encounter, []
     for m in enc.active_enemies() if enc else []:
         sp = next((s for s in m.specials if s.get("pursuit")), None)
         if (not sp or m.reaction_used or m.range != "far" or rules.cannot_act(m.conditions)
-                or "invisible" in ch.conditions or enc.swallowed_by):
+                or enc.swallowed_by):  # (its Truesight sees an invisible hero)
             continue
         m.reaction_used = True
         m.range, m.cover = "close", ""

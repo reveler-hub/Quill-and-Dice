@@ -29,7 +29,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                                  "holds", "its_turn", "minutes", "until_dies", "attach",
                                                  "by5", "burning", "disease", "sick", "corrode", "sap_str", "drain",
                                                  "curse", "more", "smother", "sticky", "absorbs", "stabilizes",
-                                                 "no_heal", "wound", "rot", "with"}, key
+                                                 "no_heal", "wound", "rot", "with", "lasting"}, key
             assert set(a.get("charge") or {}) <= {"extra", "type", "damage", "prone", "then", "max_size"}, key
             assert not (a.get("charge") or {}).get("then") or (a["charge"]["then"] in names), key
             for k in ("bloodied_damage", "weak_damage", "grappled_damage"):
@@ -3256,8 +3256,7 @@ def test_an_ice_devils_wall_then_tail_and_spears_that_numb_you():
     assert "numbed" in ch.conditions and s.encounter.reaction_used
     _hero_turn(s)
     assert "bonus" in actions.spend(s, "bonus") and s.encounter.reaction_used
-    assert "Dash" in texts(combat.move_player(s, Dice(Scripted([1] * 10)), "far"))  # (20 feet: too slow)
-    s.encounter.moved = True
+    assert "back away" in texts(combat.move_player(s, Dice(Scripted([1] * 10)), "far"))  # (one move, no Dash)
     assert "not both" in actions.spend(s, "action")
 
 
@@ -3272,3 +3271,68 @@ def test_a_parting_blow_that_grabs_you_stops_you_backing_away():
     assert "can't get away" in text and "back away" not in text
     assert ("Goblin" in text) == goblin_first  # (no swing from it if the vampire grabbed you first)
     assert vampire.range == goblin.range == "close" and s.character.grappled_by
+
+
+def test_a_numbed_hero_can_still_make_one_move_but_no_smite():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "ice devil", "range": "close"}])
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    _hero_turn(s)
+    actions.set_condition(s, "numbed", True, hold=False)
+    s.encounter.disengaged = True
+    assert "back away" in texts(combat.move_player(s, Dice(Scripted([1] * 5)), "far"))
+    ch.spells.append("divine smite")
+    assert combat.smite_options(s) == []
+
+
+def test_truesight_finds_an_invisible_hero_but_a_vampire_must_see_you():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "erinyes", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    s.character.conditions.append("invisible")
+    text = texts(combat.monster_turn(s, Dice(Scripted([5] * 6 + [1, 1, 1, 1, 1])), m))
+    assert "Entangling Rope" in text
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "vampire", "range": "close"}])
+    m = enemy(s)
+    s.character.conditions.append("invisible")
+    assert "Beguile" not in texts(combat._legendary_action(s, Dice(Scripted([1] * 5)), m))
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "nalfeshnee", "range": "close"}])
+    m = enemy(s)
+    _hero_turn(s)
+    s.character.conditions.append("invisible")
+    s.encounter.disengaged = True
+    combat.move_player(s, Dice(Scripted([1] * 5)), "far")
+    assert m.range == "close"
+
+
+def test_a_rakshasa_curses_even_the_hero_it_drops_and_companions_still_rest():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "rakshasa", "range": "close"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = 5
+    combat._monster_attack(s, Dice(Scripted([15, 1, 1, 1, 1, 1])), m, m.attacks[0])
+    assert ch.hp == 0 and not ch.death.dead and "forsaken" in ch.conditions
+    from quill.state import Companion
+    s.encounter = None
+    ch.hp, ch.death.stable, s.last_long_rest = 1, True, None
+    s.companions.append(Companion("Mara", "guard", 0, 11))
+    assert "comes round" in texts(actions.short_rest(s, Dice(Scripted([3])))) and ch.hp == 1
+    s.companions[0].hp = 3
+    assert "companions are rested" in texts(actions.long_rest(s)) and s.companions[0].hp == 11 and ch.hp == 1
+
+
+def test_a_thunderbolt_deafens_on_its_own_clock():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "storm giant", "range": "far"}])
+    m = enemy(s)
+    ch = s.character
+    ch.hp = ch.hp_max = 300
+    actions.set_condition(s, "blinded", True, hold=False)
+    ch.condition_timers.pop("blinded", None)
+    combat._monster_attack(s, Dice(Scripted([15, 1, 1])), m, m.attacks[1])
+    assert ch.condition_timers["deafened"].get("its_turn")

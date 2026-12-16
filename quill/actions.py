@@ -820,6 +820,27 @@ def rest_problem(state: GameState) -> str | None:
     return None
 
 
+def _companions_short_rest(state: GameState) -> list[str]:
+    """An hour's rest for the companions: Bardic Inspiration fades, and a downed one comes round."""
+    regained = []
+    for comp in state.companions:
+        comp.inspired = 0  # (Bardic Inspiration lasts an hour)
+        if comp.down:  # an hour's rest brings a downed companion round
+            comp.hp = 1
+            regained.append(f"{comp.name} comes round with 1 HP")
+    return regained
+
+
+def _companions_long_rest(state: GameState) -> list[str]:
+    """A long rest for the companions: full HP, prayers and inspiration back."""
+    for comp in state.companions:
+        comp.hp = comp.hp_max
+        comp.prayed = False
+        comp.inspired = 0
+    state.former_companions.clear()  # wherever they are, they've rested too
+    return ["your companions are rested too"] if state.companions else []
+
+
 def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]:
     ch = state.character
     if rest_problem(state):
@@ -831,12 +852,13 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
     end_hiding(state)  # an hour of rest: you're not crouched in the shadows any more
     state.advance(60)
     events += expire_conditions(state)
-    if "forsaken" in ch.conditions:  # (a rakshasa's curse)
-        return events + [info("   You rest, but the rakshasa's curse gives you no ease: nothing comes back.",
-                              "PC is cursed (forsaken): the short rest restores nothing")]
-    if "restless" in ch.conditions:  # (an incubus's curse)
-        return events + [info("   You rest, but the incubus's curse gives you no ease: nothing comes back.",
-                              "PC is cursed (restless): the short rest restores nothing")]
+    curse = next((c for c in ("forsaken", "restless") if c in ch.conditions), "")  # (a rakshasa's, an incubus's)
+    if curse:
+        rested = _companions_short_rest(state)  # (the curse is the hero's alone)
+        who = "rakshasa" if curse == "forsaken" else "incubus"
+        return events + [info(f"   You rest, but the {who}'s curse gives you no ease: nothing comes back.",
+                              f"PC is cursed ({curse}): the short rest restores nothing for them")] \
+            + ([info(f"[dim]Regained: {', '.join(rested)}.[/dim]")] if rested else [])
     for _ in range(spend_dice):
         if ch.hp >= ch.hp_max:
             break
@@ -844,12 +866,7 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
         ch.hit_dice -= 1
         events.append(Event("roll", f"🎲 Hit die · {r.detail()}"))
         events += heal_player(state, max(1, r.total))
-    regained = _refresh(ch, short=True)
-    for comp in state.companions:
-        comp.inspired = 0  # (Bardic Inspiration lasts an hour)
-        if comp.down:  # an hour's rest brings a downed companion round
-            comp.hp = 1
-            regained.append(f"{comp.name} comes round with 1 HP")
+    regained = _refresh(ch, short=True) + _companions_short_rest(state)
     if ch.cls == "wizard":
         events += _arcane_recovery(ch)
     if ch.cls == "warlock" and any(ch.slots_used):  # Pact Magic: every slot back on a short rest
@@ -1008,9 +1025,12 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
         end_hiding(state)
         state.advance(8 * 60)
         state.last_long_rest = state.clock
+        rested = _companions_long_rest(state)  # (the curse is the hero's alone)
         return [Event("info", "🌙 [b]Long rest[/b] (8 hours), but the rakshasa's curse gives you no benefit: no "
-                              "HP, hit dice or spell slots come back. Remove Curse ends it.",
-                      "PC takes a long rest but is cursed (forsaken): nothing restored")] + expire_conditions(state)
+                              "HP, hit dice or spell slots come back. Remove Curse ends it."
+                              + (" Your companions are rested, though." if rested else ""),
+                      "PC takes a long rest but is cursed (forsaken): nothing restored for them"
+                      + ("; companions rested" if rested else ""))] + expire_conditions(state)
     sick, sick_events = ch.sickness, []
     if sick:  # (a death dog's disease: a save each day to shake it off)
         sick_events, ok = saving_throw(state, dice or Dice(), sick["save"], sick["dc"],
@@ -1066,13 +1086,7 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
             ch.conditions.remove("exhaustion")
     _refresh(ch, short=False)
     ch.prayed = False
-    for comp in state.companions:
-        comp.hp = comp.hp_max
-        comp.prayed = False
-        comp.inspired = 0
-    state.former_companions.clear()  # wherever they are, they've rested too
-    if state.companions:
-        notes.append("your companions are rested too")
+    notes += _companions_long_rest(state)
     if ch.spell_swaps:
         notes.append("you can change your prepared spells now (/swap old for new), before you move on")
     if ch.subclass == "land":

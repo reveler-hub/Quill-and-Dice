@@ -294,11 +294,13 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      Diabolical Restoration and Hurl Flame setting things alight, a remorhaz's burrowing and swallowing a second
      creature, a roc flying off elsewhere, a sphinx of lore's spells, lair and Inscrutable.
      CR 12 to 14: "rope" on an "also" (an erinyes's Entangling Rope: restrained until it dies, and not used
-     again on someone it has tied up); "parry": 4 (its Parry); the "greater magic resistance" trait (a
-     rakshasa: it succeeds on every save against the hero's magic, and their spell attacks miss it) and
-     "blessed bane" (piercing from a hero under Bless hurts it double); condition "forsaken" (its Cursed Touch:
-     no benefit from short or long rests until Remove Curse); "hurt_ends" on a condition (a nalfeshnee's Horror
-     Nimbus: frightened until the hero takes damage, a save made and that nalfeshnee's nimbus can't touch them)
+     again on someone it has tied up; its Truesight finds an invisible hero, as a nalfeshnee's does);
+     "parry": 4 (its Parry); the "greater magic resistance" trait (a rakshasa: it succeeds on every save
+     against the hero's magic, and their spell attacks miss it) and "blessed bane" (piercing from a hero under
+     Bless hurts it double); condition "forsaken" with "lasting" (its Cursed Touch: no benefit from short or
+     long rests until Remove Curse, even on a hero it drops; the hero's companions still rest); "hurt_ends" on
+     a condition (a nalfeshnee's Horror Nimbus: frightened until the hero takes damage, a save made and that
+     nalfeshnee's nimbus can't touch them)
      and "pursuit" on a reaction (its Pursuit: when the hero ends a move, it teleports up to them); "reach" on
      a recharge blast (a storm giant's Lightning Storm, from 500 feet) and "with" on a hit (its Thunderbolt:
      blinded and deafened); condition "numbed" (an ice devil's Ice Spear, until the end of its next turn: no
@@ -310,7 +312,7 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      20, 90 HP: breaking it frees the hero) and releasing someone; an archmage's Fly, Mind Blank (cast before
      the fight: its charm immunity), Scrying, Teleport and other spells; a nalfeshnee's Teleport as an action
      and its nimbus ending out of sight; a rakshasa's spells and disguises; a storm giant's Control Weather;
-     a vampire's Shape-Shift, Spider Climb, weaknesses (sunlight, running water, a stake, invitations) and its
+     a vampire's Shape-Shift, climbing, Spider Climb, weaknesses (sunlight, running water, a stake, invitations) and its
      victims rising as spawn; an ice devil's wall staying up (it pushes the hero aside and can block the way),
      and the devils' and demons' Restoration.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
@@ -2497,12 +2499,13 @@ MONSTERS: dict[str, dict] = {
         "legendary": {"uses": 3, "actions": [{"name": "Weight of Years", "special": "Weight of Years", "once": True},
                                              {"name": "Arcane Prowl", "attack": "Claw", "move": 30}]},
         "legendary_resistance": 3,
-    },    "erinyes": {
+    },
+    "erinyes": {
         "name": "Erinyes", "type": "fiend", "ac": 18, "hp": 178, "cr": "12", "fly": 60, "multiattack": 3,
         "abilities": _ab(18, 16, 18, 14, 14, 18), "saves": {"DEX": 7, "CON": 8, "CHA": 8}, "resist": ["cold"],
         "immune": ["fire", "poison"], "condition_immune": ["poisoned"], "traits": ["magic resistance"],
         "attacks": [_atk("Withering Sword", 8, "2d8+4", "slashing", extra=[("2d10", "necrotic")])],
-        "specials": [{"name": "Entangling Rope", "also": True, "save": "STR", "dc": 16, "reach": 120, "sees": True,
+        "specials": [{"name": "Entangling Rope", "also": True, "save": "STR", "dc": 16, "reach": 120,
                       "damage": "4d6", "type": "force", "condition": "restrained", "until_dies": True, "rope": True},
                      {"name": "Parry", "reaction": True, "parry": 4}],
     },
@@ -2537,7 +2540,7 @@ MONSTERS: dict[str, dict] = {
         "abilities": _ab(14, 17, 18, 13, 16, 20), "condition_immune": ["charmed", "frightened"],
         "traits": ["greater magic resistance", "blessed bane"],
         "attacks": [_atk("Cursed Touch", 10, "2d6+5", "slashing", extra=[("3d12", "necrotic")],
-                         on_hit={"condition": "forsaken"})],
+                         on_hit={"condition": "forsaken", "lasting": True})],
         "specials": [{"name": "Baleful Command", "instead": True, "recharge": 5, "save": "WIS", "dc": 18,
                       "reach": 30, "area": "30-foot emanation", "damage": "8d6", "type": "psychic",
                       "condition": "frightened", "with": "incapacitated", "its_turn": True}],
@@ -2565,7 +2568,7 @@ MONSTERS: dict[str, dict] = {
                       "dc": 17, "save_adv": 1, "reach": 30, "sees": True, "condition": "charmed", "minutes": 1440,
                       "wakes": True},
                      {"name": "Beguile", "legendary_only": True, "spell": True, "save": "WIS", "dc": 17,
-                      "reach": 60, "condition": "commanded", "rounds": 1}],
+                      "reach": 60, "sees": True, "condition": "commanded", "rounds": 1}],
         "legendary": {"uses": 3, "actions": [{"name": "Beguile", "special": "Beguile", "once": True},
                                              {"name": "Deathless Strike", "attack": "Grave Strike", "move": 20}]},
         "legendary_resistance": 3,
