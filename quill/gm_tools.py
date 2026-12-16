@@ -510,6 +510,10 @@ TOOLS: list[dict] = [
             "cover": {"type": "boolean", "description": "True if there's darkness, thick brush, crates or other "
                                                         "cover to hide behind here. A new location resets it to "
                                                         "false unless you say."},
+            "in_water": {"type": "boolean", "description": "True if the player is in water here (swimming, "
+                                                           "underwater). Only matters to an aboleth's curse "
+                                                           "(slimy): they heal only in water. A new location "
+                                                           "resets it to false unless you say."},
         }},
     },
 ]
@@ -1168,7 +1172,9 @@ def _set_scene(state, dice, a):
         if a["location"] != state.location:
             actions.end_hiding(state)  # somewhere new: your hiding place is behind you
         state.location = a["location"]
-        state.cover = False
+        state.cover = state.in_water = False
+    if "in_water" in a:
+        state.in_water = bool(a["in_water"])
     if "cover" in a:
         state.cover = bool(a["cover"])
         events.append(info(f"📍 [b]{state.location}[/b]", f"Location: {state.location}"))

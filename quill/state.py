@@ -167,6 +167,7 @@ class GameState:
     gm_prefix: str = ""  # fingerprint of the GM's instructions and actions its saved thinking was made with (API)
     last_long_rest: int | None = None  # when the last long rest ended (minutes since day 1 began)
     cover: bool = False  # the GM says there are places to hide here (darkness, thick brush, crates...)
+    in_water: bool = False  # the GM says the hero is in water here (an aboleth's curse lets them heal only there)
     # What the GM has handed out in its current reply (gold, XP, items), so its limits hold for the whole reply,
     # not just each tool call. Not saved: it starts empty with each reply.
     gm_reply: dict = field(default_factory=dict, repr=False)
@@ -354,7 +355,7 @@ class GameState:
             "gm_session_id": self.gm_session_id, "gm_connection": self.gm_connection, "gm_prefix": self.gm_prefix,
             "gemini_history": self.gemini_history, "local_history": self.local_history,
             "chatgpt_history": self.chatgpt_history,
-            "last_long_rest": self.last_long_rest, "cover": self.cover,
+            "last_long_rest": self.last_long_rest, "cover": self.cover, "in_water": self.in_water,
             "former_companions": self.former_companions, "replies": self.replies, "xp_awards": self.xp_awards,
             "treasure": self.treasure,
         }
@@ -383,7 +384,7 @@ class GameState:
             if isinstance(d.get("local_history"), list) else [],
             chatgpt_history=[m for m in d.get("chatgpt_history") or [] if isinstance(m, dict)]
             if isinstance(d.get("chatgpt_history"), list) else [],
-            last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False),
+            last_long_rest=d.get("last_long_rest"), cover=d.get("cover", False), in_water=d.get("in_water", False),
             former_companions=d.get("former_companions") or {},
             replies=max(0, int(d.get("replies") or 0)),
             xp_awards=[[int(r), int(n)] for r, n in (e for e in d.get("xp_awards") or [] if isinstance(e, list)

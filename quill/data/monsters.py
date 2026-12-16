@@ -272,7 +272,7 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      young gold dragon's 1d6). Left to the GM: an aboleth's Eldritch Restoration, Probing Telepathy, what a
      Dominated hero is made to do and the slimy curse's acid out of water; a deva's Shapechange, Commune, Raise
      Dead, Lesser Restoration and Remove Curse (its Divine Aid here is Cure Wounds); a guardian naga's other
-     spells and Celestial Restoration; Slow's spell failure; a stone golem's Immutable Form; a red dragon's
+     spells, Celestial Restoration and climbing; Slow's spell failure; a stone golem's Immutable Form; a red dragon's
      climbing; a gold dragon's swimming.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.

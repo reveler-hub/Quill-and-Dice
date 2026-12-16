@@ -2983,3 +2983,44 @@ def test_a_deva_heals_itself_with_divine_aid_and_strikes_with_radiance():
     m.hp = 100
     text = texts(combat.monster_turn(s, Dice(Scripted([4, 4] + [15, 3, 3, 3, 3, 3] * 2)), m))
     assert "Divine Aid" in text and m.hp == 113 and text.count("Holy Mace") == 2 and s.character.hp == 300 - 38
+
+
+def test_under_slow_nick_gives_no_second_attack():
+    from quill import commands
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin boss"}])
+    actions.set_condition(s, "sluggish", True, hold=False)
+    commands.handle(s, d, "/attack boss with shortsword")
+    assert "Slow" in texts(commands.handle(s, d, "/attack boss offhand").events)
+
+
+def test_an_aboleths_curse_lets_you_heal_in_water_outside_a_fight():
+    s, d = game(20, 1)
+    ch = s.character
+    actions.set_condition(s, "slimy", True, hold=False)
+    ch.hp = 5
+    actions.heal_player(s, 3)
+    assert ch.hp == 5
+    gm_tools.dispatch(s, d, "set_scene", {"in_water": True})
+    actions.heal_player(s, 3)
+    assert ch.hp == 8 and s.in_water
+    gm_tools.dispatch(s, d, "set_scene", {"location": "The Dry Shore"})
+    assert not s.in_water
+
+
+def test_a_guardian_naga_heals_itself_while_it_fights_a_companion():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "guardian naga", "range": "close"}])
+    m = enemy(s)
+    friend = combat.make_monster("guard", "Mara", "ally-1")
+    friend.ally, friend.range, friend.hp = True, "close", 100
+    s.encounter.combatants.append(friend)
+    s.character.hp, s.character.death.stable = 0, True  # (out cold: it fights the companion)
+    m.hp = 60
+    text = texts(combat.monster_turn(s, Dice(Scripted([4] * 12)), m))
+    assert "Cure Wounds" in text and m.hp == 112 and "Bite" not in text
+
+
+def test_a_saved_flame_strike_halves_the_whole_damage():
+    s, _, text = _caster("guardian naga", [1, 1, 1, 1, 1, 2] + [1, 1, 1, 1, 1, 2] + [20], rng="close")
+    assert "You take 7 fire and radiant damage" in text and s.character.hp == 293

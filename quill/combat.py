@@ -738,6 +738,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 return events + _tick(m, state, dice)
             victim = others[dice.roll(f"1d{len(others)}").total - 1] if len(others) > 1 else others[0]
             events.append(Event("combat", f"   It turns on {victim.name} instead.", f"{m.name} attacks {victim.name}"))
+    cure = _choose_swap(state, m, near, instead=True) if victim is not None else None
+    if cure and cure.get("heal"):  # (a guardian naga heals itself, whoever it's fighting)
+        return events + _use_swap(state, dice, m, cure) + _tick(m, state, dice)
     count, plan, swap = max(1, m.multiattack), list(m.sequence), None
     if m.flags.pop("hasted", None):  # (a clay golem's Hasten: one more Slam)
         count += 1
@@ -1432,7 +1435,8 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
         return _shimmer(state, dice, m, shields[0], hurt[0])
     for la in m.legendary:
         sp = next((s for s in m.specials if s["name"] == la.get("special")), None)
-        if sp and ch.hp > 0 and not ch.death.dead and _reaches(state, m, sp, m.range == "close"):
+        if (sp and ch.hp > 0 and not ch.death.dead and not enc.swallowed_by
+                and _reaches(state, m, sp, m.range == "close")):
             return _drain_action(state, dice, m, la, sp)  # (an aboleth's Psychic Drain)
         atk = next((a for a in m.attacks if a["name"] == la.get("attack")), None)
         if not atk or ch.hp <= 0 or enc.swallowed_by:
@@ -3268,6 +3272,7 @@ def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
             return 0 if evasion else (n // 2 if sp.get("half") else 0)
         return n // 2 if evasion else n
     taken = [(cut(r.total), t) for r, t in parts]
+    taken[0] = (taken[0][0] + cut(total) - sum(n for n, _ in taken), taken[0][1])  # (half the whole: 7 + 7 → 7)
     amount = sum(n for n, _ in taken)
     if evasion:
         events.append(info("   🌀 Evasion: you twist out of the worst of it.", "PC used Evasion"))
@@ -4014,6 +4019,8 @@ def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str 
     if ammo and not ch.find_item(ammo):
         return [error(f"You're out of {ammo}!")]
     nick = ch.has_mastery(wname) and w["mastery"] == "nick" and enc.attack_action
+    if nick and "sluggish" in ch.conditions:  # (Nick's attack is part of the Attack action: Slow allows one)
+        return [error("You're under a Slow spell: only one attack when you take the Attack action.")]
     if not nick:
         err = _spend(state, "bonus")
         if err:

@@ -544,7 +544,8 @@ def release_grapple(state: GameState) -> list[Event]:
 
 def dry_slime(state: GameState) -> bool:
     """Cursed by an aboleth's mucus and out of water: no HP comes back."""
-    return "slimy" in state.character.conditions and not (state.encounter and state.encounter.underwater)
+    wet = state.encounter.underwater if state.encounter else state.in_water
+    return "slimy" in state.character.conditions and not wet
 
 
 def heal_player(state: GameState, amount: int) -> list[Event]:
@@ -954,7 +955,8 @@ def come_round(state: GameState, dice: Dice) -> list[Event]:
             return events
     if dry_slime(state):  # (an aboleth's curse: no HP back out of water)
         return events + [info("[#f7768e]You're stable, but the aboleth's curse keeps you from regaining even 1 HP "
-                              "out of water. Get into water, or have the curse lifted (Remove Curse).[/]",
+                              "out of water. Get into water (the GM's set_scene, in_water), or have the curse "
+                              "lifted (Remove Curse).[/]",
                               "PC is stable at 0 HP but can't come round out of water: an aboleth's curse. "
                               "Water or Remove Curse")]
     if "rotting" in ch.conditions:  # (a mummy's rot: not even 1 HP comes back)
