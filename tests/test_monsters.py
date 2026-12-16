@@ -2621,9 +2621,9 @@ def test_an_assassins_evasion():
 
 
 def test_a_chain_devil_binds_you_with_chains_and_a_fiery_one():
-    s, m, text = _caster("chain devil", [15, 3, 3, 15, 3, 3], rng="close")
+    s, m, text = _caster("chain devil", [15, 3, 3, 15, 15, 3, 3, 2, 2, 20, 20], rng="close")
     assert text.count("Chain ·") == 2 and s.character.hp == 280 and "restrained" in s.character.conditions
-    assert s.character.grappled_by["dc"] == 14 and "Infernal Chain" not in text  # (already bound)
+    assert s.character.grappled_by["dc"] == 14 and "Conjure Infernal Chain" in text  # (held, it still burns)
     s, m, text = _caster("chain devil", [1, 1, 2, 2, 1], rng="close")
     assert "Conjure Infernal Chain" in text and s.character.hp == 292 and "restrained" in s.character.conditions
     assert "its_turn_end" in s.character.condition_timers["restrained"]
@@ -2750,3 +2750,47 @@ def test_a_hydras_reactive_heads_make_more_opportunity_attacks():
     assert "opportunity attack" in texts(combat._opportunity_attack(s, Dice(Scripted([1])), m))
     m.multiattack, m.flags = 1, {}
     assert not combat._opportunity_attack(s, Dice(Scripted([1])), m)
+
+
+def test_a_chain_devils_grab_keeps_you_restrained_after_the_fiery_chain_ends():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "chain devil", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    actions.set_condition(s, "restrained", True, hold=False)
+    s.character.condition_timers["restrained"] = {"its_turn_end": s.encounter.round, "by": m.id}
+    combat.monster_turn(s, Dice(Scripted([15, 15, 3, 3, 1, 1, 2, 2, 20, 20])), m)
+    assert s.character.grappled_by and "restrained" in s.character.conditions
+    s.character.conditions.append("invisible")
+    assert "Infernal Chain" not in texts(combat.monster_turn(s, Dice(Scripted([1, 1, 1])), m))
+
+
+def test_a_frost_giants_war_cry_ends_when_it_dies():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "frost giant"}, {"kind": "hezrou"}])
+    giant = next(e for e in s.encounter.enemies() if e.kind == "frost giant")
+    friend = next(e for e in s.encounter.enemies() if e.kind == "hezrou")
+    friend.flags["roused"] = [giant.id, 0]
+    combat.damage_monster(s, d, giant, 999)
+    assert "roused" not in friend.flags
+
+
+def test_mirror_images_dont_fool_a_blinded_companion():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "cloaker"}])
+    m = enemy(s)
+    m.flags["images"] = ["images", 3]
+    pal = combat.make_monster("hezrou", "Pal", "pal")
+    pal.conditions.append("blinded")
+    assert combat._mirror_image(s, Dice(Scripted([6, 6, 6])), m, pal) == (True, [])
+    assert not combat._mirror_image(s, Dice(Scripted([6, 6, 6])), m)[0]
+
+
+def test_slowed_and_chilled_is_too_slow_to_reach_even_with_a_dash():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "stone giant", "range": "far"}])
+    m = enemy(s)
+    _hero_turn(s)
+    s.character.conditions += ["slowed", "chilled"]
+    combat.take_action(s, d, "dash")
+    assert "can't get there this turn" in texts(combat.move_player(s, d, "close", m.name)) and m.range == "far"

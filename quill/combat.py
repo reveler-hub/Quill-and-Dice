@@ -782,6 +782,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events.append(Event("combat", f"[dim]{m.name} can't reach you from where it is{why}.[/dim]",
                                 f"{m.name} can't reach the PC"))
             break
+        if victim is not None and "attached" in m.flags and atk.get("on_hit", {}).get("attach"):
+            continue  # (a cloaker wrapped round the hero can't Attach to anyone else)
         if victim is not None:
             events += _monster_attack_ally(state, dice, m, atk, adv, victim)
             if not m.active:
@@ -812,9 +814,11 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
                 and not (move.get("sight") and "blinded" in ch.conditions)
                 and not (move.get("shrug") and (f"{move['name']} shrugged" in m.used or "invisible" in ch.conditions))
-                and not (move.get("spell") and "invisible" in ch.conditions)  # (a succubus's Charm: one it sees)
-                and (move.get("condition") not in ch.conditions or _renews(ch, m, move))  # (a doppelganger's
-                # Unsettling Visage: not on someone already frightened; a mummy's glare renews its own fear)
+                and not ((move.get("spell") or move.get("sees")) and "invisible" in ch.conditions)  # (a succubus's
+                # Charm, a chain devil's Infernal Chain: on one it can see)
+                and (move.get("condition") not in ch.conditions or _renews(ch, m, move) or move.get("damage"))
+                # (a doppelganger's Unsettling Visage: not on someone already frightened; a mummy's glare renews its
+                # own fear; a chain devil's fiery chain still burns someone already bound)
                 and (not move.get("needs_condition") or condition_source(ch, move["needs_condition"]) == m.id)
                 and (not move.get("needs_held") or ch.grappled_by or "restrained" in ch.conditions
                      or rules.cannot_act(ch.conditions))):  # (a vampire spawn bites only someone who can't fight it)
@@ -1075,9 +1079,14 @@ def hero_slowed(ch) -> str:
     """Why the hero's speed is under 30 feet ("slowed": a copper dragon's breath halves it; "chilled": a frost
     giant's arrow takes 10 feet off), so one move no longer gets them into or out of reach: they have to Dash.
     "" if it isn't."""
-    speed = (ch.speed // 2 if "slowed" in ch.conditions else ch.speed) - (10 if "chilled" in ch.conditions else 0)
     why = [c for c in SLOWING if c in ch.conditions]
-    return " and ".join(why) if why and speed < FAR_GAP else ""
+    return " and ".join(why) if why and hero_speed(ch) < FAR_GAP else ""
+
+
+def hero_speed(ch) -> int:
+    """The hero's speed this turn, after slowed (halved) and chilled (10 feet less)."""
+    speed = ch.speed // 2 if "slowed" in ch.conditions else ch.speed
+    return max(0, speed - (10 if "chilled" in ch.conditions else 0))
 
 
 def hero_breathes_water(ch) -> bool:
@@ -1213,11 +1222,12 @@ def _deflect_missile(state: GameState, dice: Dice, t: Combatant, totals: dict[st
     return events
 
 
-def _mirror_image(state: GameState, dice: Dice, t: Combatant) -> tuple[bool, list[Event]]:
+def _mirror_image(state: GameState, dice: Dice, t: Combatant, by: Combatant | None = None) -> tuple[bool, list[Event]]:
     """A hit on a monster with Mirror Image up (a cloaker's Phantasms): a d6 for each copy left, and on any 3 or
-    higher a copy is hit instead and vanishes. Returns (still a hit, events). A blinded hero isn't fooled."""
+    higher a copy is hit instead and vanishes. Returns (still a hit, events). by: a companion attacking (else the
+    hero). A blinded attacker isn't fooled."""
     images = t.flags.get("images")
-    if not images or "blinded" in state.character.conditions:
+    if not images or "blinded" in (by.conditions if by else state.character.conditions):
         return True, []
     rolls = [dice.roll("1d6").total for _ in range(images[1])]
     shown = " ".join(str(n) for n in rolls)
@@ -1739,7 +1749,8 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     bad += ["you're pushed out of its reach"] if sp.get("push") else []
     bad += ["you're dragged up to it"] if sp.get("pull") and m.range == "far" else []
     bad += ["you're grabbed"] if sp.get("grapple") and not ch.grappled_by else []
-    bad += [f"you're {cond}{lasts}" + (f" (and {sp['with']})" if sp.get("with") else "")] if cond else []
+    bad += [f"you're {cond}{lasts}" + (f" (and {sp['with']})" if sp.get("with") else "")] \
+        if cond and cond not in ch.conditions else []
     if sp.get("drops") and ch.hp <= sp["drops"]:
         bad = ["you drop to 0 HP"]
     ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond, adv=sp.get("save_adv", 0),
@@ -2314,6 +2325,8 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     sources += [-1] if "averse" in m.flags else []  # (a flesh golem shrinking from fire)
     if m.flags.pop("poised", None):  # (a pirate captain's Rapier hit sets up its next attack)
         sources.append(1)
+    if "roused" in m.flags:  # (a frost giant's War Cry)
+        sources.append(1)
     r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
@@ -2390,13 +2403,16 @@ def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: 
         boost = dice.roll(f"1d{comp.inspired}")
         comp.inspired = 0
         hit = r.total + boost.total >= ac
+    mirrored: list[Event] = []
+    if hit:  # (a cloaker's Phantasms: a companion can be fooled too)
+        hit, mirrored = _mirror_image(state, dice, t, a)
     crit = hit and (r.natural == 20 or rules.auto_crit(t.conditions, near))
     shown = f"{r.detail()} + {boost.detail()} [dim](Bardic Inspiration)[/dim] = {r.total + boost.total}" if boost \
         else r.detail()
     events = [Event("roll", f"🛡 [#9ece6a]{a.name}[/] → {t.name} · {atk['name']} · {shown} vs AC {ac}{covered} · "
                             f"{CRIT if crit else HIT if hit else MISS}",
                     f"{a.name} attacks {t.name}{' (with Bardic Inspiration)' if boost else ''}: "
-                    f"{'crit' if crit else 'hit' if hit else 'miss'}")]
+                    f"{'crit' if crit else 'hit' if hit else 'miss'}")] + mirrored
     if not hit:
         return events
     totals: dict[str, int] = {}
@@ -2840,6 +2856,8 @@ def _on_hit_effects(state: GameState, dice: Dice, m: Combatant, atk: dict, charg
         also = on_hit.get("holds") or ("restrained" if on_hit.get("restrains") else None)
         if also:  # (a crocodile's jaws: restrained while it holds you; a roper's tentacle: poisoned)
             ch.grappled_by["also"] = also
+            if also in ch.conditions:  # (already bound by a fiery chain: now it lasts as long as the grab)
+                ch.condition_timers.pop(also, None)
             events += actions.set_condition(state, also, True, hold=False)
             events[-1].text += f" [dim](For as long as {m.name} holds you.)[/dim]"
         for more in on_hit.get("more", []):  # (a rug: blinded too, unless they already were)
@@ -3045,7 +3063,7 @@ def _hellish_rebuke(state: GameState, dice: Dice, m: Combatant, taken: int) -> l
     return [Event("info", f"   🔥 [#bb9af7]Hellish Rebuke![/] Flames engulf {m.name}.", f"PC casts Hellish Rebuke "
                                                                                        f"at {m.name}"),
             ev, Event("roll", f"   🎲 Fire · {dmg.detail()}" + (" (halved)" if ok else ""))] + \
-        damage_monster(state, dice, m, {"fire": dmg.total // 2 if ok else dmg.total})
+        damage_monster(state, dice, m, {"fire": _saved_damage(m, "DEX", ok, dmg.total)})
 
 
 def _storms_thunder(state: GameState, dice: Dice, m: Combatant, taken: int) -> list[Event]:
@@ -3454,8 +3472,11 @@ def _monster_gone(state: GameState, m: Combatant) -> list[Event]:
     if state.encounter and state.encounter.swallowed_by == m.id:
         events += free_swallowed(state, f"You crawl out of {m.name}.", prone=not _engulfed(state))
     events += end_monster_concentration(state, m)
-    if state.encounter:  # (a Shimmering Shield it gave ends with it)
+    if state.encounter:  # (a Shimmering Shield it gave ends with it, and so does its War Cry's Advantage)
         _its_turn_over(state.encounter, m)
+        for e in state.encounter.combatants:
+            if e.flags.get("roused", [""])[0] == m.id:
+                del e.flags["roused"]
     for c, t in list(ch.condition_timers.items()):  # (a harpy's song ends with the harpy)
         if ((t.get("lure") or t.get("its_turn") or t.get("its_turn_end") is not None
              or (t.get("until_dies") and m.status == "dead")) and t.get("by") == m.id):  # (an incubus's curse
@@ -3807,6 +3828,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             move.append("/stand")
         elif rules.cannot_move(ch.conditions) or ch.grappled_by:
             move.append("you can't move (speed 0)")
+        elif hero_slowed(ch) and FAR_GAP > hero_speed(ch) * max(2, enc.moves_left):
+            move.append(f"you're {hero_slowed(ch)}: too slow to get into or out of reach this turn")
         elif hero_slowed(ch) and enc.moves_left < 2:
             move.append(f"you're {hero_slowed(ch)}: /dash first, then move")
         else:
@@ -4005,9 +4028,10 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if not ranged:
         hit, ac, parried = _parry(t, r, ac, hit, crit)
         shielded += parried + _riposte(state, dice, t, parried)
+    decoy = False
     if hit:  # (a cloaker's Phantasms: the blow lands on a copy)
         hit, mirrored = _mirror_image(state, dice, t)
-        shielded, crit = shielded + mirrored, crit and hit
+        shielded, crit, decoy = shielded + mirrored, crit and hit, not hit
     if hit:
         shielded += _reflexive_antennae(state, dice, t)
     if hit and not ranged:
@@ -4027,7 +4051,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     mastery = w["mastery"] if ch.has_mastery(wname) else None
     mod = ch.mod(ab)
     if not hit:
-        if mastery == "graze" and mod > 0:
+        if mastery == "graze" and mod > 0 and not decoy:  # (a hit on a mirror image isn't a miss)
             events.append(Event("roll", f"   ✂ Graze: {mod} {w['type']} damage even on a miss"))
             events += damage_monster(state, dice, t, {w["type"]: mod})
         return events
@@ -4654,6 +4678,9 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     covered += " (Shield +5)" if shielded else ""
     hit, ac, parried = _parry(t, r, ac, hit, crit)
     shielded += parried + _riposte(state, dice, t, parried)
+    if hit:  # (a cloaker's Phantasms)
+        hit, mirrored = _mirror_image(state, dice, t)
+        shielded, crit = shielded + mirrored, crit and hit
     crit = crit or (hit and rules.auto_crit(t.conditions, True))
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
     events.append(Event("roll", with_notes(f"🐾 [b]{atk['name']}[/b] → {t.name} · {r.detail()} vs AC {ac}{covered} · "
@@ -5025,11 +5052,12 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         return [error("You're on the ground. Stand up first (/stand), which uses your movement.")]
     swimming = enc.underwater and not hero_swims(ch)  # (each foot of swimming costs 2)
     slow = hero_slowed(ch)
-    cost = (2 if swimming else 1) * (2 if slow else 1)
+    cost = (2 if swimming else 1) * (-(-FAR_GAP // max(5, hero_speed(ch))) if slow else 1)  # (moves to cover 30 ft)
     if cost > enc.moves_left:
         why = (f"You're {slow}: your speed is under 30 feet, " if slow else "Swimming takes twice the movement, ")
         if cost > 2:
-            return [error(f"{why}and swimming takes twice that: you can't get there this turn.")]
+            more = "and swimming takes twice that: " if swimming else ""
+            return [error(f"{why}{more}you can't get there this turn, even with a Dash.")]
         return [error(f"{why}so one move isn't enough to get there. Dash first (/dash), then move.")]
 
     if to == "close":
@@ -5674,9 +5702,14 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
                                 label=f"Improvised attack on {t.name}")
             crit = r.natural == 20
             success = crit or (r.natural != 1 and r.total >= ac)
+            mirrored: list[Event] = []
+            if success:  # (a cloaker's Phantasms)
+                success, mirrored = _mirror_image(state, dice, t)
+                crit = crit and success
             events.append(Event("roll", with_notes(f"🎯 Improvised attack → {t.name} · {r.detail()} vs AC {ac}{covered} · "
                                                    f"{CRIT if crit else HIT if success else MISS}", notes),
                                 gm_notes(f"{t.name}: {'crit' if crit else 'hit' if success else 'miss'}", notes)))
+            events += mirrored
             if success and damage:
                 d = dice.roll(damage, crit=crit)
                 events.append(Event("roll", f"   🎲 Damage · {d.detail()}{_weaken_roll(state, dice, d)}"))

@@ -2186,7 +2186,7 @@ MONSTERS: dict[str, dict] = {
                          on_hit={"grapple": 14, "restrains": True, "max_size": "large"})],
         "specials": [{"name": "Conjure Infernal Chain", "also": True, "save": "DEX", "dc": 15, "reach": 60,
                       "damage": "2d4+4", "type": "fire", "condition": "restrained", "its_turn": "end",
-                      "pull": "large"},
+                      "pull": "large", "sees": True},
                      {"name": "Unnerving Gaze", "aura": True, "gaze": True, "sight": True, "uses": 1, "save": "WIS",
                       "dc": 15, "condition": "frightened",
                       "desc": "its eyes promise you every torment of the Nine Hells."}],
