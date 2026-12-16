@@ -2868,3 +2868,14 @@ def test_a_treant_slams_up_close_and_hurls_bark_only_when_it_cant_get_there():
     m.conditions.append("restrained")
     text = texts(combat.monster_turn(s, Dice(Scripted([15, 15, 3, 3, 3, 3])), m))
     assert text.count("Hail of Bark") == 1 and "Slam" not in text and s.character.hp == 282
+
+
+def test_a_glabrezus_power_word_stun_is_once_a_day_and_not_on_a_tough_hero():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "glabrezu", "range": "close"}])
+    m = enemy(s)
+    combat.monster_turn(s, Dice(Scripted([1, 1])), m)
+    actions.set_condition(s, "stunned", False)
+    assert "Power Word Stun" not in texts(combat.monster_turn(s, Dice(Scripted([1, 1])), m))
+    s, m, text = _caster("glabrezu", [1, 1], rng="close")
+    assert "Power Word Stun" not in text and not m.used

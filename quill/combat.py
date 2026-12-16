@@ -819,6 +819,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     for move in m.specials:  # ("...and uses Constrict": every turn, after its attacks)
         if (move.get("also") and victim is None and m.active and ch.hp > 0 and not ch.death.dead
                 and _reaches(state, m, move, m.range == "close") and move.get("ready", True)
+                and not _spent(m, move)  # (a glabrezu's Power Word Stun: once a day)
+                and not (move.get("no_save") and ch.hp > move.get("hp_limit", ch.hp))  # (no use on a tough hero)
                 and not (move.get("sight") and "blinded" in ch.conditions)
                 and not (move.get("shrug") and (f"{move['name']} shrugged" in m.used or "invisible" in ch.conditions))
                 and not ((move.get("spell") or move.get("sees")) and "invisible" in ch.conditions)  # (a succubus's
