@@ -223,7 +223,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
         sources.append(1)  # Dwarven Resilience, Fey Ancestry, Brave
     parts = ch.save_parts(ab) + ([(f"{cover} cover", rules.COVER[cover])] if ab == "DEX" and cover in rules.COVER
-                                 else [])
+                                 else []) + ([("Slow", -2)] if ab == "DEX" and "sluggish" in ch.conditions else [])
     r, notes = d20_test(state, dice, parts, rules.combine(*sources), dc,
                         label=label + (f": {why}" if why else ""), stakes=stakes)
     events, ok = _resolve_d20(label, r, dc, notes)
@@ -341,7 +341,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
         for c, t in list(ch.condition_timers.items()):  # (Dominate Person: each hurt, another save)
             if t.get("hurt_save") and c in ch.conditions and ch.hp > 0:
                 ev, ok = saving_throw(state, dice, t["hurt_save"]["save"], t["hurt_save"]["dc"], vs_condition=c,
-                                      adv=1 if state.encounter else 0, why="as the pain shakes your mind free",
+                                      adv=t["hurt_save"].get("adv", 1) if state.encounter else 0,  # (Dominate
+                                      # Person in a fight; an aboleth's Dominate Mind gives no Advantage)
+                                      why="as the pain shakes your mind free",
                                       stakes=f"If it works, you're no longer {c}.")
                 events += ev + (set_condition(state, c, False) if ok else [])
         woken = [c for c, t in ch.condition_timers.items() if t.get("wakes") and c in ch.conditions]
@@ -540,13 +542,21 @@ def release_grapple(state: GameState) -> list[Event]:
     return [Event("info", f"[#9ece6a]You're free of {what}.[/]", f"PC no longer {cond}")]
 
 
+def dry_slime(state: GameState) -> bool:
+    """Cursed by an aboleth's mucus and out of water: no HP comes back."""
+    return "slimy" in state.character.conditions and not (state.encounter and state.encounter.underwater)
+
+
 def heal_player(state: GameState, amount: int) -> list[Event]:
     ch = state.character
     if ch.death.dead:
         return [error("The dead can't be healed by ordinary means.")]
     blocked = [c for c, t in ch.condition_timers.items() if t.get("no_heal") and c in ch.conditions]
-    if "rotting" in ch.conditions or blocked:  # (a mummy's rot, a bearded devil's poison)
-        why = "a mummy's rot" if "rotting" in ch.conditions else "the poison in you"
+    if dry_slime(state):
+        blocked.append("slimy")
+    if "rotting" in ch.conditions or blocked:  # (a mummy's rot, a bearded devil's poison, an aboleth's curse)
+        why = ("a mummy's rot" if "rotting" in ch.conditions else
+               "the aboleth's curse (only underwater)" if "slimy" in blocked else "the poison in you")
         return [info(f"[#f7768e]You can't regain HP: {why} stops it.[/]", f"PC can't regain HP ({why})")]
     if amount > 0 and "wounded" in ch.conditions:  # (healing closes an infernal wound)
         set_condition(state, "wounded", False)
@@ -671,7 +681,8 @@ def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
     enc.action_used = True
     if cost == "attack":
         enc.attack_action = True
-        enc.attacks_left = state.character.attacks_per_action - 1
+        enc.attacks_left = 0 if "sluggish" in state.character.conditions else state.character.attacks_per_action - 1
+        # (a Slow spell: only one attack)
     else:
         enc.attacks_left = 0
     return None
@@ -941,6 +952,11 @@ def come_round(state: GameState, dice: Dice) -> list[Event]:
             events += death_save(state, dice)  # (6 seconds each: too short to move the clock)
         if ch.death.dead or ch.hp > 0:
             return events
+    if dry_slime(state):  # (an aboleth's curse: no HP back out of water)
+        return events + [info("[#f7768e]You're stable, but the aboleth's curse keeps you from regaining even 1 HP "
+                              "out of water. Get into water, or have the curse lifted (Remove Curse).[/]",
+                              "PC is stable at 0 HP but can't come round out of water: an aboleth's curse. "
+                              "Water or Remove Curse")]
     if "rotting" in ch.conditions:  # (a mummy's rot: not even 1 HP comes back)
         return events + [info("[#f7768e]You're stable, but the mummy's rot keeps you from regaining even 1 HP. "
                               "Only Remove Curse (then healing) can bring you round.[/]",
@@ -996,6 +1012,9 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
     if rot:
         r = (dice or Dice()).roll("3d6")
         sick_events += drain_max_hp(state, r.total, "The mummy's rot", "until the curse is lifted and you rest")
+    elif dry_slime(state):  # (an aboleth's curse: the rest does nothing for your HP out of water)
+        sick_events.append(info("[#f7768e]The aboleth's curse: you regain no HP from the rest, out of water.[/]",
+                                "Long rest: no HP back (an aboleth's curse, out of water)"))
     else:
         ch.hp = ch.hp_max
     ch.temp_hp = 0

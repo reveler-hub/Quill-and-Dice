@@ -44,7 +44,8 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "fire aura", "damage transfer", "split", "aura of authority",
                                             "acid body", "loathsome limbs",
                                             "barbed hide", "aversion to fire", "lightning absorption",
-                                            "invisibility", "evasion", "multiple heads", "acid absorption"}, key
+                                            "invisibility", "evasion", "multiple heads", "acid absorption",
+                                            "mucus cloud"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -2879,3 +2880,106 @@ def test_a_glabrezus_power_word_stun_is_once_a_day_and_not_on_a_tough_hero():
     assert "Power Word Stun" not in texts(combat.monster_turn(s, Dice(Scripted([1, 1])), m))
     s, m, text = _caster("glabrezu", [1, 1], rng="close")
     assert "Power Word Stun" not in text and not m.used
+
+
+def test_a_young_red_dragon_breathes_fire_then_rends_three_times():
+    s, m, text = _caster("young red dragon", [6] * 16 + [1])
+    assert "Fire Breath" in text and s.character.hp == 300 - 96
+    s, m, text = _caster("young red dragon", [1] + [15, 3, 3, 3] * 3, rng="close")
+    m.specials[0]["ready"] = False
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [15, 3, 3, 3] * 3)), m))
+    assert text.count("Rend") == 3
+
+
+def test_a_young_gold_dragons_weakening_breath_takes_a_d6_off_your_damage():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "young gold dragon", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.specials[0]["ready"] = False
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1] + [15, 3, 3] * 2)), m))
+    assert "Weakening Breath" in text and text.count("Rend") == 2 and s.character.hp == 300 - 24
+    assert "weakened" in s.character.conditions and s.character.condition_timers["weakened"]["weak"] == "1d6"
+    assert combat._hurt(s, "1d8+3") == "1d8+3-1d6"
+    assert "Weakening Breath" not in texts(combat.monster_turn(s, Dice(Scripted([1] + [15, 3, 3] * 3)), m))
+
+
+def test_a_stone_golem_casts_slow_on_you_then_force_bolts_from_afar():
+    s, d = game(20, 1)
+    ac = s.character.ac
+    combat.start_combat(s, d, [{"kind": "stone golem", "range": "far"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    text = texts(combat.monster_turn(s, Dice(Scripted([1] + [15, 3, 3, 3, 3] * 2)), m))
+    assert "casts Slow" in text and text.count("Force Bolt") == 2 and s.character.hp == 300 - 24
+    ch = s.character
+    assert "sluggish" in ch.conditions and ch.ac == ac - 2 and combat.hero_speed(ch) == ch.speed // 2
+    timer = ch.condition_timers["sluggish"]
+    assert timer.get("concentration") and timer.get("save") == "WIS" and m.concentrating == "Slow"
+    ev, _ = actions.saving_throw(s, Dice(Scripted([10])), "DEX", 10)
+    assert "Slow" in texts(ev)
+    _hero_turn(s)
+    assert s.encounter.reaction_used
+    actions.spend(s, "attack")
+    assert s.encounter.attacks_left == 0
+
+
+def test_an_aboleth_grabs_dominates_then_feeds_on_your_memories():
+    s, m, text = _caster("aboleth", [15, 3, 3, 15, 3, 3, 1], rng="close")
+    ch = s.character
+    assert text.count("Tentacle") == 2 and ch.hp == 300 - 22 and ch.grappled_by
+    assert "Dominate Mind" in text and "charmed" in ch.conditions and "Consume Memories" not in text
+    # (each hit lets a charmed hero save again: these fail)
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 3, 3, 1, 15, 3, 3, 1, 3, 3, 3, 1, 1])), m))
+    assert "uses Dominate Mind" not in text and "Consume Memories" in text and ch.hp == 300 - 22 - 22 - 9
+    assert "charmed" in ch.conditions
+    m.hp = 100
+    text = texts(combat._legendary_action(s, Dice(Scripted([3, 3, 3, 20, 1, 5])), m))
+    assert "Psychic Drain" in text and m.hp == 105 and ch.hp == 300 - 53 - 4
+    combat.damage_monster(s, Dice(Scripted([])), m, {"force": 999})
+    assert "charmed" not in ch.conditions
+
+
+def test_an_aboleth_lashes_as_a_legendary_action_at_someone_free():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "aboleth", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    text = texts(combat._legendary_action(s, Dice(Scripted([15, 3, 3])), m))
+    assert "Lash" in text and "Psychic Drain" not in text and s.character.grappled_by
+
+
+def test_an_aboleths_mucus_curses_you_underwater_so_you_cant_heal_on_land():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "aboleth", "range": "close"}])
+    m = enemy(s)
+    s.encounter.underwater = True
+    text = texts(combat._tick(m, s, Dice(Scripted([1]))))
+    ch = s.character
+    assert "mucus clouds the water" in text and "slimy" in ch.conditions and combat.hero_breathes_water(ch)
+    ch.hp = 10
+    actions.heal_player(s, 5)
+    assert ch.hp == 15
+    s.encounter.underwater = False
+    assert "curse" in texts(actions.heal_player(s, 5)) and ch.hp == 15
+
+
+def test_a_guardian_naga_flame_strikes_spits_venom_and_heals_itself_when_hurt():
+    s, m, text = _caster("guardian naga", [6] * 12 + [1], rng="close")
+    assert "Flame Strike" in text and "fire" in text and "radiant" in text and s.character.hp == 300 - 72
+    text = texts(combat.monster_turn(s, Dice(Scripted([3] * 7 + [1] + [15, 15, 3, 3, 3, 3, 3, 3])), m))
+    assert "Poisonous Spittle" in text and text.count("Bite") == 1 and "blinded" in s.character.conditions
+    assert s.character.hp == 300 - 72 - 21 - 22
+    m.hp = 60
+    text = texts(combat.monster_turn(s, Dice(Scripted([4] * 12)), m))
+    assert "Cure Wounds" in text and m.hp == 112 and "Bite" not in text
+
+
+def test_a_deva_heals_itself_with_divine_aid_and_strikes_with_radiance():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "deva", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.hp = 100
+    text = texts(combat.monster_turn(s, Dice(Scripted([4, 4] + [15, 3, 3, 3, 3, 3] * 2)), m))
+    assert "Divine Aid" in text and m.hp == 113 and text.count("Holy Mace") == 2 and s.character.hp == 300 - 38

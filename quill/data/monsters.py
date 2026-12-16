@@ -261,6 +261,19 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      it holds) or its Power Word Stun. Left to the GM: a clay golem's Berserk, a cloud giant's Fog Cloud and other
      spells, a glabrezu's Confusion, Darkness, Dispel Magic and Fly, a treant's Animate Trees and Siege Monster,
      a blue dragon's burrowing.
+     CR 10: the "mucus cloud" trait (an aboleth underwater: at the end of its turn a CON save against "mucus_dc",
+     or the hero beside it is cursed, slimy: they breathe water and can't regain HP out of it); "until_dies" on a
+     special (its Dominate Mind: charmed until it dies), "adv": 0 on a "hurt_save" (no Advantage on that save);
+     "or_charmed" with "needs_grappled" (its Consume Memories: on one it holds or has charmed); a legendary action
+     with "special" and "heal" (its Psychic Drain: that special, then HP back); "heal" on an "instead" special (a
+     guardian naga's Cure Wounds: its action, on itself once Bloodied); "extra" on an area spell (its Flame
+     Strike: fire and radiant); condition "sluggish" (a stone golem's Slow: speed halved, −2 AC and DEX saves, an
+     action or a bonus action, one attack, no reactions); "weak" on a Weakening Breath (the die it takes off: a
+     young gold dragon's 1d6). Left to the GM: an aboleth's Eldritch Restoration, Probing Telepathy, what a
+     Dominated hero is made to do and the slimy curse's acid out of water; a deva's Shapechange, Commune, Raise
+     Dead, Lesser Restoration and Remove Curse (its Divine Aid here is Cure Wounds); a guardian naga's other
+     spells and Celestial Restoration; Slow's spell failure; a stone golem's Immutable Form; a red dragon's
+     climbing; a gold dragon's swimming.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2306,6 +2319,72 @@ MONSTERS: dict[str, dict] = {
                      {"name": "Paralyzing Breath", "replaces": 1, "save": "CON", "dc": 17, "area": "30-foot cone",
                       "condition": "incapacitated", "rounds": 1,
                       "worse": {"condition": "paralyzed", "rounds": 10, "repeat": True}}],
+    },
+    "aboleth": {
+        "name": "Aboleth", "size": "large", "type": "aberration", "ac": 17, "hp": 150, "cr": "10", "speed": 10,
+        "swim": 40, "multiattack": 2, "abilities": _ab(21, 9, 15, 18, 15, 18),
+        "saves": {"DEX": 3, "CON": 6, "INT": 8, "WIS": 6}, "traits": ["mucus cloud"], "mucus_dc": 14,
+        "attacks": [_atk("Tentacle", 9, "2d6+5", "bludgeoning", reach=15,
+                         on_hit={"grapple": 14, "max_size": "large"})],
+        "specials": [{"name": "Dominate Mind", "also": True, "either": True, "uses": 2, "save": "WIS", "dc": 16,
+                      "reach": 30, "condition": "charmed", "until_dies": True, "sees": True,
+                      "hurt_save": {"save": "WIS", "dc": 16, "adv": 0}},
+                     {"name": "Consume Memories", "also": True, "either": True, "save": "INT", "dc": 16, "reach": 30,
+                      "damage": "3d6", "type": "psychic", "half_on_save": True, "needs_grappled": True,
+                      "or_charmed": True}],
+        "legendary": {"uses": 3, "actions": [{"name": "Psychic Drain", "special": "Consume Memories", "heal": "1d10"},
+                                             {"name": "Lash", "attack": "Tentacle"}]},
+        "legendary_resistance": 3,
+    },
+    "deva": {
+        "name": "Deva", "type": "celestial", "ac": 17, "hp": 229, "cr": "10", "fly": 90, "hover": True,
+        "multiattack": 2, "abilities": _ab(18, 18, 18, 17, 20, 20), "saves": {"WIS": 9, "CHA": 9},
+        "resist": ["radiant"], "condition_immune": ["charmed", "exhaustion", "frightened"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Holy Mace", 8, "1d6+4", "bludgeoning", extra=[("4d8", "radiant")])],
+        "specials": [{"name": "Divine Aid", "bonus": True, "spell": True, "uses": 2, "heal": "2d8+5"}],
+    },
+    "guardian naga": {
+        "name": "Guardian Naga", "size": "large", "type": "celestial", "ac": 18, "hp": 136, "cr": "10", "speed": 40,
+        "swim": 40, "multiattack": 2, "abilities": _ab(19, 18, 16, 16, 19, 18),
+        "saves": {"DEX": 8, "CON": 7, "INT": 7, "WIS": 8, "CHA": 8}, "immune": ["poison"],
+        "condition_immune": ["charmed", "paralyzed", "poisoned", "restrained"],
+        "attacks": [_atk("Bite", 8, "2d12+4", "piercing", reach=10, extra=[("4d10", "poison")])],
+        "specials": [{"name": "Poisonous Spittle", "replaces": 1, "save": "CON", "dc": 16, "reach": 60,
+                      "damage": "7d8", "type": "poison", "half_on_save": True, "condition": "blinded",
+                      "its_turn": True, "sees": True},
+                     {"name": "Cure Wounds", "instead": True, "spell": True, "uses": 1, "heal": "12d8+4"},
+                     {"name": "Flame Strike", "instead": True, "spell": True, "uses": 1, "save": "DEX", "dc": 16,
+                      "reach": 60, "area": "10-foot-radius cylinder", "damage": "6d6", "type": "fire",
+                      "extra": [("6d6", "radiant")], "half": True}],
+    },
+    "stone golem": {
+        "name": "Stone Golem", "size": "large", "type": "construct", "ac": 18, "hp": 220, "cr": "10",
+        "multiattack": 2, "abilities": _ab(22, 9, 20, 3, 11, 1), "immune": ["poison", "psychic"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Slam", 10, "2d8+6", "bludgeoning", extra=[("2d8", "force")]),
+                    _atk("Force Bolt", 9, "4d10", "force", True)],
+        "specials": [{"name": "Slow", "bonus": True, "recharge": 5, "spell": True, "save": "WIS", "dc": 17,
+                      "reach": 120, "condition": "sluggish", "repeat": True, "rounds": 10, "concentration": True}],
+    },
+    "young gold dragon": {
+        "name": "Young Gold Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 178, "cr": "10", "speed": 40,
+        "swim": 40, "fly": 80, "multiattack": 3, "abilities": _ab(23, 14, 21, 16, 13, 20),
+        "saves": {"DEX": 6, "WIS": 5}, "immune": ["fire"],
+        "attacks": [_atk("Rend", 10, "2d10+6", "slashing", reach=10)],
+        "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 17, "area": "30-foot cone",
+                      "damage": "10d10", "type": "fire", "half": True},
+                     {"name": "Weakening Breath", "replaces": 1, "save": "STR", "dc": 17, "area": "30-foot cone",
+                      "condition": "weakened", "repeat": True, "rounds": 10, "weak": "1d6"}],
+    },
+    "young red dragon": {
+        "name": "Young Red Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 178, "cr": "10", "speed": 40,
+        "fly": 80, "multiattack": 3, "abilities": _ab(23, 10, 21, 14, 11, 19), "saves": {"DEX": 4, "WIS": 4},
+        "immune": ["fire"],
+        "attacks": [_atk("Rend", 10, "2d6+6", "slashing", reach=10, extra=[("1d6", "fire")])],
+        "specials": [{"name": "Fire Breath", "recharge": 5, "save": "DEX", "dc": 17, "area": "30-foot cone",
+                      "damage": "16d6", "type": "fire", "half": True}],
     },
 }
 

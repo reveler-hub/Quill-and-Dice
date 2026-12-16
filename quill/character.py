@@ -151,9 +151,10 @@ class Character:
 
     @property
     def ac(self) -> int:
+        slow = 2 if "sluggish" in self.conditions else 0  # (a Slow spell: −2 AC)
         if self.form_data:  # Wild Shape: the beast's AC (spells like Shield of Faith still help)
             return self.form_data["ac"] + (2 if "shield of faith" in self.effects else 0) + (
-                5 if "shield spell" in self.effects else 0)
+                5 if "shield spell" in self.effects else 0) - slow
         dex = self.mod("DEX")
         worn = E.armor(self.armor) if self.armor else None
         if worn:
@@ -176,7 +177,7 @@ class Character:
             ac += 2 + self.shield_bonus
         if "shield of faith" in self.effects:
             ac += 2
-        return ac
+        return ac - slow
 
     @property
     def armor_training(self) -> list[str]:

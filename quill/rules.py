@@ -249,14 +249,22 @@ CONDITIONS: dict[str, dict] = {
     "slowed": {"one_action": True,
                "desc": "You can't take reactions, your speed is halved, and on your turn you can take an action or "
                        "a bonus action, not both. (A copper dragon's Slowing Breath.)"},
+    "sluggish": {"one_action": True,
+                 "desc": "Under a Slow spell: your speed is halved, −2 to your AC and DEX saves, no reactions, an "
+                         "action or a bonus action on your turn (not both), and only one attack when you take the "
+                         "Attack action. A save at the end of each of your turns ends it. (A stone golem's Slow.)"},
+    "slimy": {"desc": "Cursed by an aboleth's mucus: your skin is slimy, you can breathe water as well as air, and "
+                      "you can't regain HP unless you're underwater. Out of water, you take 1d12 acid every 10 "
+                      "minutes unless you wet your skin (the GM keeps track). Remove Curse ends it."},
     "stunned": {"no_actions": True, "attacked": 1, "fail_str_dex": True,
                 "desc": "You can't act. You fail STR and DEX saves, and attacks against you have advantage."},
     "unconscious": {"no_actions": True, "attacked": 1, "fail_str_dex": True, "crit_near": True, "speed0": True,
                     "desc": "You're knocked out: incapacitated and prone. You fail STR and DEX saves, attacks against "
                             "you have advantage, and hits from within 5 feet are critical hits."},
     "weakened": {"str_test": -1,
-                 "desc": "Disadvantage on Strength checks, Strength saves and Strength attacks, and 1d4 comes off "
-                         "your damage rolls. (A gold dragon's Weakening Breath.)"},
+                 "desc": "Disadvantage on Strength checks, Strength saves and Strength attacks, and a die comes off "
+                         "your damage rolls (1d4 from a wyrmling, more from an older dragon). (A gold dragon's "
+                         "Weakening Breath.)"},
 }
 
 

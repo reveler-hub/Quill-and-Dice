@@ -3,6 +3,20 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 16th December 2026
+- ✅ More monsters, CR 10: all 6 (281 in all): an aboleth, a deva, a guardian naga, a stone golem, and young gold
+  and red dragons.
+  - An aboleth grabs you with its tentacles, tries to take over your mind (charmed until it dies, a save each
+    time you're hurt), and feeds on the memories of whoever it holds or controls, even between turns
+    (legendary actions). Underwater its slime curses you: you can breathe water, but you can't heal out of it.
+  - A deva strikes with a mace of holy light and heals itself when hurt.
+  - A guardian naga calls down a Flame Strike (fire and holy light), spits blinding venom, and heals itself once
+    when badly hurt.
+  - A stone golem casts Slow on you: half speed, −2 to AC and Dexterity saves, one attack, and an action or a
+    bonus action, not both. It fires bolts of force from afar.
+  - A young gold dragon's Weakening Breath takes 1d6 off your damage; a young red dragon breathes fire.
+  - Live: DeepSeek V4 Flash's stone golem cast Slow on Wren (level 13 for the test) and its naga called down a
+    Flame Strike; an aboleth grabbed Wren, tried to dominate them (an elf's Advantage held it off) and fed on
+    their memories with a legendary action.
 - ✅ More monsters, CR 9: all 8 (275 in all): a bone devil, a clay golem, a cloud giant, a fire giant, a glabrezu,
   a treant, and young blue and silver dragons.
   - A bone devil's sting poisons you so you can't heal until its next turn.

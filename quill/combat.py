@@ -880,11 +880,13 @@ def _reaches(state: GameState, m: Combatant, sp: dict, near: bool) -> bool:
     """The move can be used on the hero now: in range, the right size, holding them if it has to be."""
     ch = state.character
     limit = sp.get("max_size")
-    if sp.get("invisible"):  # (on itself)
+    if sp.get("invisible") or sp.get("heal"):  # (on itself)
         return True
     return ((near or (sp.get("reach") or _area_feet(sp)) >= FAR_GAP)
             and not (limit and SIZES.index(ch.size) > SIZES.index(limit))
-            and (not sp.get("needs_grappled") or _holding(state, m)))
+            and (not sp.get("needs_grappled") or _holding(state, m)
+                 or (sp.get("or_charmed") and condition_source(ch, "charmed") == m.id)))  # (an aboleth's Consume
+    # Memories: on one it holds or has charmed)
 
 
 def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = False) -> dict | None:
@@ -915,6 +917,10 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue  # (an at-will Magic Missile is for when you're out of its claws' reach)
         if sp.get("invisible"):  # (a sprite: invisible again after each attack)
             if "invisible" not in m.conditions:
+                return sp
+            continue
+        if sp.get("heal"):  # (a guardian naga's Cure Wounds: its action, once it's Bloodied)
+            if m.bloodied and m.hp < m.hp_max:
                 return sp
             continue
         if sp.get("push") and not sp.get("damage"):  # (a shove; an air elemental's Whirlwind hurts as well)
@@ -1090,7 +1096,7 @@ def hero_swims(ch) -> bool:
             or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
 
 
-SLOWING = ("slowed", "chilled")  # (conditions that cut the hero's speed)
+SLOWING = ("slowed", "sluggish", "chilled")  # (conditions that cut the hero's speed)
 
 
 def hero_slowed(ch) -> str:
@@ -1102,13 +1108,13 @@ def hero_slowed(ch) -> str:
 
 
 def hero_speed(ch) -> int:
-    """The hero's speed this turn, after slowed (halved) and chilled (10 feet less)."""
-    speed = ch.speed // 2 if "slowed" in ch.conditions else ch.speed
+    """The hero's speed this turn, after slowed or a Slow spell (halved) and chilled (10 feet less)."""
+    speed = ch.speed // 2 if "slowed" in ch.conditions or "sluggish" in ch.conditions else ch.speed
     return max(0, speed - (10 if "chilled" in ch.conditions else 0))
 
 
 def hero_breathes_water(ch) -> bool:
-    return ch.concentration == "alter self"
+    return ch.concentration == "alter self" or "slimy" in ch.conditions  # (an aboleth's curse: gills of slime)
 
 
 def _water_drag(enc: Encounter | None, swims: bool, ranged: bool, dtype: str) -> int:
@@ -1425,6 +1431,9 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
     if shields and hurt:
         return _shimmer(state, dice, m, shields[0], hurt[0])
     for la in m.legendary:
+        sp = next((s for s in m.specials if s["name"] == la.get("special")), None)
+        if sp and ch.hp > 0 and not ch.death.dead and _reaches(state, m, sp, m.range == "close"):
+            return _drain_action(state, dice, m, la, sp)  # (an aboleth's Psychic Drain)
         atk = next((a for a in m.attacks if a["name"] == la.get("attack")), None)
         if not atk or ch.hp <= 0 or enc.swallowed_by:
             continue
@@ -1438,6 +1447,20 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
     if shields and "ac_bonus" not in m.flags and "swarm" not in m.traits:
         return _shimmer(state, dice, m, shields[0], m)
     return []
+
+
+def _drain_action(state: GameState, dice: Dice, m: Combatant, la: dict, sp: dict) -> list[Event]:
+    """A legendary action that uses one of its specials, then heals it (an aboleth's Psychic Drain: Consume
+    Memories on one it holds or has charmed, and 1d10 HP back)."""
+    events = [Event("combat", f"[#f7768e]{m.name} uses {la['name']}[/] [dim](a legendary action)[/dim]",
+                    f"{m.name} uses {la['name']} (a legendary action)")] + _use_swap(state, dice, m, sp)
+    if la.get("heal") and m.active:
+        r = dice.roll(la["heal"])
+        back = min(r.total, m.hp_max - m.hp)
+        m.hp += back
+        events.append(Event("combat", f"   {m.name} feeds on your mind: {r.detail()}, {back} HP back.",
+                            f"{m.name} regains {back} HP ({m.hp}/{m.hp_max})"))
+    return events
 
 
 def _shimmer(state: GameState, dice: Dice, m: Combatant, la: dict, who: Combatant) -> list[Event]:
@@ -1719,6 +1742,10 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     ch = state.character
     if sp.get("swallow"):
         return _swallow(state, dice, m, sp)
+    if sp.get("heal"):  # (a guardian naga's Cure Wounds, on itself)
+        if sp.get("spell"):
+            _seen(m)
+        return _monster_heal(state, dice, m, sp, m)
     if _limited(sp):
         m.used.append(sp["name"])
     if sp.get("recharge"):
@@ -1864,13 +1891,13 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if sp.get("vines") and cond in ch.conditions and not ch.grappled_by:  # (Entangle: /escape the plants)
             ch.grappled_by = {"id": None, "dc": sp["dc"], "name": "the vines", "cond": cond, "athletics": True}
             events[-1].text += f" [dim](Break free with an action: /escape, DC {sp['dc']}.)[/dim]"
-        lasting = sp.get("concentration") or sp.get("wakes") or sp.get("its_turn")
+        lasting = sp.get("concentration") or sp.get("wakes") or sp.get("its_turn") or sp.get("until_dies")
         if cond in ch.conditions and lasting and timer is None:
             timer = ch.condition_timers[cond] = {}  # (no clock: it lasts as long as the caster keeps it going)
         if timer is not None:
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
             timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn",
-                                             "hurt_save", "festers")
+                                             "hurt_save", "festers", "weak", "until_dies")
                           if sp.get(k)})  # (its_turn: until the start of its next turn)
             if sp.get("its_turn") == "end":  # (until the END of its next turn)
                 del timer["its_turn"]
@@ -3222,30 +3249,33 @@ def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
     """A breath weapon (or any area blast): the hero saves for half damage. Evasion (a level 7+ rogue or monk, on
     a DEX save): none on a success, half on a failure."""
     ch = state.character
-    rolled = dice.roll(sp["damage"])
-    kind = sp["type"]
+    parts = [(dice.roll(sp["damage"]), sp["type"])] + [(dice.roll(d), t) for d, t in sp.get("extra", [])]
+    kind = " and ".join(t for _, t in parts)  # (a Flame Strike: fire and radiant)
+    total = sum(r.total for r, _ in parts)
     area = f" ({sp['area']})" if sp.get("area") else ""
-    events = [Event("roll", f"   💥 {sp['name']}{area}: {rolled.detail()} {kind}",
-                    f"{sp['name']}: {rolled.total} {kind}")]
+    events = [Event("roll", f"   💥 {sp['name']}{area}: " + " + ".join(f"{r.detail()} {t}" for r, t in parts),
+                    f"{sp['name']}: " + " + ".join(f"{r.total} {t}" for r, t in parts))]
     save_events, ok = actions.saving_throw(
         state, dice, sp["save"], sp["dc"], why=f"against {m.name}'s {sp['name']}",
-        stakes=f"{rolled.total} {kind} damage, half if you succeed.",
+        stakes=f"{total} {kind} damage, half if you succeed.",
         cover=player_cover(state, m) if sp["save"] == "DEX" else "")
     events += save_events
     evasion = (sp["save"] == "DEX" and ch.cls in ("rogue", "monk") and ch.level >= 7
                and not rules.cannot_act(ch.conditions))
-    amount = rolled.total
-    if ok:
-        amount = 0 if evasion else (amount // 2 if sp.get("half") else 0)
-    elif evasion:
-        amount //= 2
+
+    def cut(n: int) -> int:
+        if ok:
+            return 0 if evasion else (n // 2 if sp.get("half") else 0)
+        return n // 2 if evasion else n
+    taken = [(cut(r.total), t) for r, t in parts]
+    amount = sum(n for n, _ in taken)
     if evasion:
         events.append(info("   🌀 Evasion: you twist out of the worst of it.", "PC used Evasion"))
-    why = " (half, for the save)" if amount and amount < rolled.total else ""
+    why = " (half, for the save)" if amount and amount < total else ""
     events.append(Event("combat", f"   You take {amount} {kind} damage{why}." if amount else "   You take no damage.",
                         f"PC takes {amount} {kind} damage from {sp['name']}"))
     if amount:
-        events += actions.damage_player(state, dice, [(amount, "steam" if sp.get("steam") else kind)])
+        events += actions.damage_player(state, dice, [(n, "steam" if sp.get("steam") else t) for n, t in taken if n])
     if not ok and sp.get("push") and m.range == "close" and not ch.grappled_by and ch.hp > 0:
         m.range = "far"
         events.append(Event("combat", f"   The blast hurls you back, out of {m.name}'s reach.",
@@ -3288,6 +3318,8 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
             state, dice, r.total, "fire")
         if stats.get("aura_burns"):  # (a fire elemental sets you alight)
             events += _ignite(state)
+    if state and dice and m.active and "mucus cloud" in m.traits:
+        events += _mucus_cloud(state, dice, m)
     if state and dice and m.active:
         events += _spirit_guardians(state, dice, m)
         for cond, (ab, dc, spell) in list(m.save_ends.items()):
@@ -3307,6 +3339,25 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
         if m.timers[cond] <= 0:
             _clear_condition(m, cond)
             events.append(Event("combat", f"[dim]{m.name} is no longer {cond}.[/dim]", f"{m.name} no longer {cond}"))
+    return events
+
+
+def _mucus_cloud(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """The end of an aboleth's turn underwater: a CON save, or the hero beside it is cursed (slimy: they breathe
+    water, and can't regain HP out of it)."""
+    ch = state.character
+    if (not state.encounter.underwater or m.range != "close" or m.ally or "slimy" in ch.conditions
+            or ch.hp <= 0 or ch.death.dead):
+        return []
+    dc = M.MONSTERS.get(m.kind, {}).get("mucus_dc", 14)
+    events = [Event("combat", f"[#f7768e]{m.name}'s mucus clouds the water around you.[/]",
+                    f"{m.name}'s Mucus Cloud (a CON save)")]
+    ev, ok = actions.saving_throw(state, dice, "CON", dc, why=f"against {m.name}'s Mucus Cloud",
+                                  stakes="If it fails, you're cursed: your skin turns slimy, and you can't regain "
+                                         "HP out of water.")
+    events += ev
+    if not ok:
+        events += actions.set_condition(state, "slimy", True, hold=False)
     return events
 
 
@@ -3518,29 +3569,38 @@ def _str_test(ch, ab: str) -> int:
     return rules.condition_effect(ch.conditions, "str_test") if ab == "STR" else 0
 
 
+def _weak_die(ch) -> str:
+    """The die a gold dragon's Weakening Breath takes off the hero's damage: 1d4 from a wyrmling, 1d6 from a young
+    one."""
+    return (ch.condition_timers.get("weakened") or {}).get("weak", "1d4")
+
+
 def _hurt(state: GameState, expr: str) -> str:
-    """The hero's damage dice, 1d4 less while weakened (shown in the roll: '3d6 [..] - 1d4 [..]')."""
-    return f"{expr}-1d4" if "weakened" in state.character.conditions else expr
+    """The hero's damage dice, a die less while weakened (shown in the roll: '3d6 [..] - 1d4 [..]')."""
+    ch = state.character
+    return f"{expr}-{_weak_die(ch)}" if "weakened" in ch.conditions else expr
 
 
 def _weaken(state: GameState, dice: Dice, totals: dict[str, int]) -> str:
-    """Weakened (a gold dragon's breath): 1d4 off the hero's damage roll, taken from its biggest part."""
+    """Weakened (a gold dragon's breath): a die off the hero's damage roll, taken from its biggest part."""
     if "weakened" not in state.character.conditions or not totals:
         return ""
-    r = dice.roll("1d4")
+    die = _weak_die(state.character)
+    r = dice.roll(die)
     kind = max(totals, key=lambda k: totals[k])
     totals[kind] = max(0, totals[kind] - r.total)
-    return f" − {r.total} [dim](weakened: 1d4 off)[/dim]"
+    return f" − {r.total} [dim](weakened: {die} off)[/dim]"
 
 
 def _weaken_roll(state: GameState, dice: Dice, roll) -> str:
     """The same, for a damage roll of a single type."""
     if "weakened" not in state.character.conditions:
         return ""
-    r = dice.roll("1d4")
+    die = _weak_die(state.character)
+    r = dice.roll(die)
     cut = min(r.total, max(0, roll.total))
     roll.modifier -= cut
-    return f" − {r.total} [dim](weakened: 1d4 off)[/dim]"
+    return f" − {r.total} [dim](weakened: {die} off)[/dim]"
 
 
 def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, int], str]:
