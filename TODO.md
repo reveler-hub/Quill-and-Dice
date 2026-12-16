@@ -21,12 +21,12 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **Every monster in the SRD, out together in one big release.** The game has 267 of the 330 stat blocks in the
+- **Every monster in the SRD, out together in one big release.** The game has 275 of the 330 stat blocks in the
   official SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
-  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one up to CR 8 that fights (see
-  Completed.md). The other 63 come next, and then all of them go out in one release. Copy the stats from the
+  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one up to CR 9 that fights (see
+  Completed.md). The other 55 come next, and then all of them go out in one release. Copy the stats from the
   official PDF, never a fan copy.
-  - **CR 9 to 30: 61 monsters,** a group at a time by Challenge Rating, as before: young, adult and ancient
+  - **CR 10 to 30: 53 monsters,** a group at a time by Challenge Rating, as before: young, adult and ancient
     dragons, giants, golems, demons and devils, and bosses like the lich, the vampire, the kraken and the
     tarrasque. Most of what they need is built already (breath weapons, legendary actions and resistances,
     spellcasting, swallowing, auras); each group adds the new abilities it needs.

@@ -252,6 +252,15 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      another opportunity attack). Left to the GM: an assassin hiding, the devils' and the hezrou's Restoration, a
      hezrou's Leap, a cloaker's Light Sensitivity and its images ending in bright light, a hydra holding its
      breath, a chain devil's second chain on someone else.
+     CR 9: the "acid absorption" trait (a clay golem: acid heals it, as lightning does a flesh golem); on_hit
+     "drain" naming a damage type (its Slam: only the acid lowers max HP); "hasten" on a bonus action (its Hasten,
+     Recharge 5–6: a Dash and a Disengage, and one more Slam this turn); "bloodied" on a Misty Step (a cloud giant
+     steps out of reach only once it's hurt); "instead" on a ranged attack (a treant's Hail of Bark: its whole
+     action, only when it can't get to the hero); "no_save" (Power Word Stun: no save to resist, a save at the
+     end of each turn to shake it off, "hp_limit" 150); "either" also-specials as a glabrezu's Pummel (on the one
+     it holds) or its Power Word Stun. Left to the GM: a clay golem's Berserk, a cloud giant's Fog Cloud and other
+     spells, a glabrezu's Confusion, Darkness, Dispel Magic and Fly, a treant's Animate Trees and Siege Monster,
+     a blue dragon's burrowing.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -2225,6 +2234,78 @@ MONSTERS: dict[str, dict] = {
         "swim": 40, "multiattack": 5, "abilities": _ab(20, 12, 20, 2, 10, 7), "traits": ["multiple heads"],
         "condition_immune": ["blinded", "charmed", "deafened", "frightened", "stunned", "unconscious"],
         "attacks": [_atk("Bite", 8, "1d10+5", "piercing", reach=10)],
+    },
+    "bone devil": {
+        "name": "Bone Devil", "size": "large", "type": "fiend", "ac": 16, "hp": 161, "cr": "9", "speed": 40,
+        "fly": 40, "multiattack": 3, "sequence": ["Claw", "Claw", "Infernal Sting"],
+        "abilities": _ab(18, 16, 18, 13, 14, 16), "saves": {"STR": 8, "INT": 5, "WIS": 6, "CHA": 7},
+        "resist": ["cold"], "immune": ["fire", "poison"], "condition_immune": ["poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Claw", 8, "2d8+4", "slashing", reach=10),
+                    _atk("Infernal Sting", 8, "2d10+4", "piercing", reach=10, extra=[("4d8", "poison")],
+                         on_hit={"condition": "poisoned", "its_turn": True, "no_heal": True})],
+    },
+    "clay golem": {
+        "name": "Clay Golem", "size": "large", "type": "construct", "ac": 14, "hp": 123, "cr": "9", "multiattack": 2,
+        "abilities": _ab(20, 9, 18, 3, 8, 1), "resist": ["bludgeoning", "piercing", "slashing"],
+        "immune": ["acid", "poison", "psychic"],
+        "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"],
+        "traits": ["acid absorption", "magic resistance"],
+        "attacks": [_atk("Slam", 9, "1d10+5", "bludgeoning", extra=[("1d12", "acid")], on_hit={"drain": "acid"})],
+        "specials": [{"name": "Hasten", "bonus": True, "recharge": 5, "hasten": True}],
+    },
+    "cloud giant": {
+        "name": "Cloud Giant", "size": "huge", "type": "giant", "ac": 14, "hp": 200, "cr": "9", "speed": 40,
+        "fly": 20, "hover": True, "multiattack": 2, "abilities": _ab(27, 10, 22, 12, 16, 16),
+        "saves": {"CON": 10, "WIS": 7},
+        "attacks": [_atk("Thunderous Mace", 12, "3d8+8", "bludgeoning", reach=10, extra=[("2d6", "thunder")]),
+                    _atk("Thundercloud", 12, "3d6+8", "thunder", True,
+                         on_hit={"condition": "incapacitated", "rounds": 1})],
+        "specials": [{"name": "Misty Step", "bonus": True, "spell": True, "teleport": True, "bloodied": True}],
+    },
+    "fire giant": {
+        "name": "Fire Giant", "size": "huge", "type": "giant", "ac": 18, "hp": 162, "cr": "9", "multiattack": 2,
+        "abilities": _ab(25, 9, 23, 10, 14, 13), "saves": {"DEX": 3, "CON": 10, "CHA": 5}, "immune": ["fire"],
+        "attacks": [_atk("Flame Sword", 11, "4d6+7", "slashing", reach=10, extra=[("3d6", "fire")]),
+                    _atk("Hammer Throw", 11, "3d10+7", "bludgeoning", True, extra=[("1d8", "fire")],
+                         on_hit={"push": True, "off_balance": True})],
+    },
+    "glabrezu": {
+        "name": "Glabrezu", "size": "large", "type": "fiend", "ac": 17, "hp": 189, "cr": "9", "speed": 40,
+        "multiattack": 2, "abilities": _ab(20, 15, 21, 19, 17, 16), "saves": {"STR": 9, "CON": 9, "WIS": 7, "CHA": 7},
+        "resist": ["cold", "fire", "lightning"], "immune": ["poison"], "condition_immune": ["poisoned"],
+        "traits": ["magic resistance"],
+        "attacks": [_atk("Pincer", 9, "2d10+5", "slashing", reach=10, on_hit={"grapple": 15, "max_size": "medium"})],
+        "specials": [{"name": "Pummel", "also": True, "either": True, "needs_grappled": True, "save": "DEX", "dc": 17,
+                      "damage": "3d6+5", "type": "bludgeoning", "half_on_save": True, "reach": 10},
+                     {"name": "Power Word Stun", "also": True, "either": True, "spell": True, "uses": 1,
+                      "no_save": True, "save": "CON", "dc": 16, "reach": 60, "condition": "stunned", "repeat": True,
+                      "hp_limit": 150}],
+    },
+    "treant": {
+        "name": "Treant", "size": "huge", "type": "plant", "ac": 16, "hp": 138, "cr": "9", "multiattack": 2,
+        "abilities": _ab(23, 8, 21, 12, 16, 12), "resist": ["bludgeoning", "piercing"], "vulnerable": ["fire"],
+        "attacks": [_atk("Slam", 10, "3d6+6", "bludgeoning"),
+                    {**_atk("Hail of Bark", 10, "4d10+6", "piercing", True), "instead": True}],
+    },
+    "young blue dragon": {
+        "name": "Young Blue Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 152, "cr": "9", "speed": 40,
+        "fly": 80, "multiattack": 3, "abilities": _ab(21, 10, 19, 14, 13, 17), "saves": {"DEX": 4, "WIS": 5},
+        "immune": ["lightning"],
+        "attacks": [_atk("Rend", 9, "2d6+5", "slashing", reach=10, extra=[("1d10", "lightning")])],
+        "specials": [{"name": "Lightning Breath", "recharge": 5, "save": "DEX", "dc": 16, "area": "60-foot line",
+                      "damage": "10d10", "type": "lightning", "half": True}],
+    },
+    "young silver dragon": {
+        "name": "Young Silver Dragon", "size": "large", "type": "dragon", "ac": 18, "hp": 168, "cr": "9",
+        "speed": 40, "fly": 80, "multiattack": 3, "abilities": _ab(23, 10, 21, 14, 11, 19),
+        "saves": {"DEX": 4, "WIS": 4}, "immune": ["cold"],
+        "attacks": [_atk("Rend", 10, "2d8+6", "slashing", reach=10)],
+        "specials": [{"name": "Cold Breath", "recharge": 5, "save": "CON", "dc": 17, "area": "30-foot cone",
+                      "damage": "11d8", "type": "cold", "half": True},
+                     {"name": "Paralyzing Breath", "replaces": 1, "save": "CON", "dc": 17, "area": "30-foot cone",
+                      "condition": "incapacitated", "rounds": 1,
+                      "worse": {"condition": "paralyzed", "rounds": 10, "repeat": True}}],
     },
 }
 

@@ -44,7 +44,9 @@ def _cr_value(cr: str) -> float:
 
 # The least damage a round a monster of each CR deals (the classic monster-building table).
 CR_DAMAGE = {"0": 0, "1/8": 2, "1/4": 4, "1/2": 6, "1": 9, "2": 15, "3": 21, "4": 27, "5": 33, "6": 39, "7": 45,
-             "8": 51}
+             "8": 51, "9": 57, "10": 63, "11": 69, "12": 75, "13": 81, "14": 87, "15": 93, "16": 99, "17": 105,
+             "18": 111, "19": 117, "20": 123, "21": 141, "22": 159, "23": 177, "24": 195, "25": 213, "26": 231,
+             "27": 249, "28": 267, "29": 285, "30": 303}
 
 
 def _custom_cr(cr: str, hp: int, attack_bonus: int = 3, damage: str = "1d6+1", attacks: int = 1,
@@ -581,6 +583,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     m.legendary_left = m.legendary_uses  # (its legendary actions come back)
     m.flags.pop("poised", None)  # (a pirate's Riposte hit set up nothing for its own turn)
     m.flags.pop("snaps", None)  # (a hydra's Reactive Heads are back)
+    m.flags.pop("hasted", None)  # (a clay golem's Hasten is for one turn)
     for e in state.encounter.combatants:  # (its War Cry's Advantage lasts until the start of its next turn)
         if e.flags.get("roused", [""])[0] == m.id:
             del e.flags["roused"]
@@ -709,6 +712,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return events + _use_swap(state, dice, m, move) + _tick(m, state, dice)
     if not near and m.melee_attack and (m.prefers == "melee" or not _choose_attack(state, m, False)[0]):
         how = _closing(m, stood, state.encounter.underwater)
+        if how == "dash" and "hasted" in m.flags:  # (Hasten already gave it a Dash)
+            how = "walk"
         if how == "walk":  # it moves up and still attacks
             events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
             near = charged = True
@@ -734,6 +739,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             victim = others[dice.roll(f"1d{len(others)}").total - 1] if len(others) > 1 else others[0]
             events.append(Event("combat", f"   It turns on {victim.name} instead.", f"{m.name} attacks {victim.name}"))
     count, plan, swap = max(1, m.multiattack), list(m.sequence), None
+    if m.flags.pop("hasted", None):  # (a clay golem's Hasten: one more Slam)
+        count += 1
     if not near and M.MONSTERS.get(m.kind, {}).get("or_ranged"):  # (a medusa out of reach: three Poison Rays)
         plan = []
     if victim is None:
@@ -859,7 +866,8 @@ def _instead_attack(state: GameState, m: Combatant, near: bool) -> dict | None:
     for a in m.ready_attacks:
         on = a.get("on_hit", {})
         cond = on.get("condition")
-        if (not a.get("instead") or (not near and not a.get("ranged")) or (cond and cond in ch.conditions)
+        if (not a.get("instead") or (not near and not a.get("ranged")) or (near and a.get("ranged"))
+                or (cond and cond in ch.conditions)
                 or (on.get("unless") and on["unless"] in ch.species.lower())):
             continue
         return a
@@ -952,6 +960,14 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
                                         "which vanishes. It can't fool you while you can't see.)[/dim]",
                               f"{m.name} uses {sp['name']} (bonus action): Mirror Image, {sp['images']} duplicates")]
             continue
+        if sp.get("hasten"):  # (a clay golem's Hasten: a Dash and a Disengage, and a third Slam)
+            if ch.hp > 0 and m.melee_attack:
+                sp["ready"] = False
+                m.flags["hasted"] = ["hasted", 0]
+                return [Event("combat", f"[#f7768e]{m.name} speeds up (Hasten)![/] [dim](its bonus action: it can "
+                                        "Dash and Disengage, and it slams three times this turn)[/dim]",
+                              f"{m.name} uses {sp['name']} (bonus action): Dash and Disengage, three Slams")]
+            continue
         if sp.get("war_cry"):  # (a frost giant's War Cry: temporary HP and Advantage, for it or a friend)
             who = next((e for e in [m] + state.encounter.active_enemies() if not e.temp_hp and e.attacks
                         and not rules.cannot_act(e.conditions)), None)
@@ -976,7 +992,7 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
                 return _consume_life(state, dice, m, sp)
             continue
         if sp.get("teleport"):
-            if m.range == "close" and not _holding(state, m):
+            if m.range == "close" and not _holding(state, m) and (m.bloodied or not sp.get("bloodied")):
                 return _misty_step(state, m, sp)
         elif sp.get("invisible"):
             if "invisible" not in m.conditions and not m.concentrating and not _focus_spell_first(state, m):
@@ -1753,8 +1769,12 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
         if cond and cond not in ch.conditions else []
     if sp.get("drops") and ch.hp <= sp["drops"]:
         bad = ["you drop to 0 HP"]
-    ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond, adv=sp.get("save_adv", 0),
-                                  why=f"against {m.name}'s {sp['name']}", stakes=f"If it fails, {' and '.join(bad)}.")
+    if sp.get("no_save"):  # (Power Word Stun: no save to resist it, only to shake it off later)
+        ev, ok = [], False
+    else:
+        ev, ok = actions.saving_throw(state, dice, sp["save"], sp["dc"], vs_condition=cond,
+                                      adv=sp.get("save_adv", 0), why=f"against {m.name}'s {sp['name']}",
+                                      stakes=f"If it fails, {' and '.join(bad)}.")
     events += ev
     total = actions.LAST_SAVE.get("total")
     if not ok and sp.get("by5") and cond:  # (a pseudodragon's Sting: badly failed, you pass out)
@@ -2632,7 +2652,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         events.append(Event("combat", f"[b #f7768e]💀 {how}[/]",
                             f"PC died: {m.name}'s {atk['name']} dropped them to 0 HP ({how})"))
     if atk.get("on_hit", {}).get("drain"):  # (a specter's Life Drain: max HP down by all the damage taken,
-        taken = sum(a // 2 if kind in ch.resist else a for a, kind in dealt)  # even past 0 HP)
+        only = atk["on_hit"]["drain"]  # even past 0 HP; a clay golem's Slam: only the acid)
+        taken = sum(a // 2 if kind in ch.resist else a for a, kind in dealt if only is True or kind == only)
         events += actions.drain_max_hp(state, taken, f"{m.name}'s {atk['name']}")
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
@@ -3354,9 +3375,10 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
     if parts.get("fire") and "aversion to fire" in m.traits and "fire" not in m.immune:
         m.flags["averse"] = ["averse", 0]  # (Disadvantage on its attacks until the end of its next turn)
         notes.append("it shrinks from the fire: Disadvantage on its attacks")
-    soaked = parts.get("lightning", 0) if "lightning absorption" in m.traits else 0
+    drinks = next((k for k in ("lightning", "acid") if f"{k} absorption" in m.traits), "")
+    soaked = parts.get(drinks, 0) if drinks else 0  # (a flesh golem's lightning, a clay golem's acid)
     if soaked:
-        notes.append(f"it drinks in the lightning: +{soaked} HP")
+        notes.append(f"it drinks in the {drinks}: +{soaked} HP")
     if "fire" in parts and "oiled" in m.flags:
         del m.flags["oiled"]
         total += 5

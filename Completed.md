@@ -3,6 +3,19 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 16th December 2026
+- ✅ More monsters, CR 9: all 8 (275 in all): a bone devil, a clay golem, a cloud giant, a fire giant, a glabrezu,
+  a treant, and young blue and silver dragons.
+  - A bone devil's sting poisons you so you can't heal until its next turn.
+  - A clay golem's slams eat away your max HP, acid heals it, and when it hastens it slams three times.
+  - A cloud giant's thunderclouds stun you from afar (incapacitated), and once hurt it steps out of reach.
+  - A fire giant's thrown hammer knocks you back and off balance.
+  - A glabrezu grabs you in its pincers and pummels you, or stuns you with a word of power.
+  - A treant hurls bark only when it can't get to you.
+  - A young blue dragon breathes a long line of lightning; a young silver dragon's breath freezes you, then
+    paralyses you.
+  - The game knows the XP for every CR up to 30.
+  - Live: DeepSeek V4 Flash's cloud giant incapacitated Wren (made level 13 for the test) with a thundercloud
+    from afar, and the glabrezu grabbed and pummelled them. At level 5 the GM rightly refused the fight.
 - ✅ More monsters, stage 13, part 14: all 6 at CR 8 (267 in all): an assassin, a chain devil, a cloaker, a frost
   giant, a hezrou and a hydra.
   - An assassin stabs three times with poison (or shoots from afar), dodges blasts with Evasion, and slips away

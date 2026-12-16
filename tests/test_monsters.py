@@ -44,7 +44,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "fire aura", "damage transfer", "split", "aura of authority",
                                             "acid body", "loathsome limbs",
                                             "barbed hide", "aversion to fire", "lightning absorption",
-                                            "invisibility", "evasion", "multiple heads"}, key
+                                            "invisibility", "evasion", "multiple heads", "acid absorption"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -53,7 +53,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
         for sp in m.get("specials", []):
             assert (any(sp.get(k) for k in ("swallow", "invisible", "auto", "teleport", "reaction", "heal", "weapon",
                                                 "swim_charge", "parry", "antennae", "ingenuity", "images",
-                                                "war_cry"))
+                                                "war_cry", "hasten"))
                     or (sp["save"] in rules.ABILITIES and sp["dc"] >= 8)), key
             whole = sp.get("bonus") or sp.get("instead") or sp.get("replaces") or sp.get("reaction")
             kinds = [2 <= sp.get("recharge", 0) <= 6 and not whole and not sp.get("also"),
@@ -2794,3 +2794,77 @@ def test_slowed_and_chilled_is_too_slow_to_reach_even_with_a_dash():
     s.character.conditions += ["slowed", "chilled"]
     combat.take_action(s, d, "dash")
     assert "can't get there this turn" in texts(combat.move_player(s, d, "close", m.name)) and m.range == "far"
+
+
+def test_a_young_blue_dragon_breathes_a_long_line_of_lightning():
+    s, _, text = _caster("young blue dragon", [5] * 10 + [1])
+    assert "Lightning Breath" in text and s.character.hp == 250
+
+
+def test_a_bone_devils_sting_poisons_so_you_cant_heal():
+    s, _, text = _caster("bone devil", [15, 3, 3, 15, 3, 3, 15, 3, 3, 3, 3, 3, 3], rng="close")
+    assert text.index("Claw") < text.index("Infernal Sting") and s.character.hp == 300 - 42
+    timer = s.character.condition_timers["poisoned"]
+    assert timer.get("no_heal") and timer.get("its_turn")
+
+
+def test_a_clay_golem_drinks_acid_hastens_and_its_slams_take_max_hp():
+    s, m, text = _caster("clay golem", [15, 5, 6] * 3, rng="close")
+    assert "Hasten" in text and text.count("Slam ·") == 3
+    assert s.character.hp == 300 - 48 and s.character.hp_max == 300 - 18
+    m.hp = 100
+    combat.damage_monster(s, Dice(Scripted([])), m, {"acid": 10})
+    assert m.hp == 110
+
+
+def test_a_cloud_giant_incapacitates_from_afar_and_steps_away_when_hurt():
+    s, _, text = _caster("cloud giant", [15, 3, 3, 3] * 2)
+    assert text.count("Thundercloud") == 2 and s.character.hp == 300 - 34
+    assert "incapacitated" in s.character.conditions
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "cloud giant", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    assert "Misty Step" not in texts(combat.monster_turn(s, Dice(Scripted([1, 1])), m))
+    m.hp = 90
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1])), m))
+    assert "Misty Step" in text and m.range == "far" and "Thundercloud" in text
+
+
+def test_a_fire_giants_hammer_knocks_you_back_and_off_balance():
+    s, _, text = _caster("fire giant", [15, 3, 3, 3, 3] * 2)
+    assert text.count("Hammer Throw") == 2 and s.character.hp == 300 - 38 and s.encounter.off_balance
+
+
+def test_a_glabrezu_pummels_the_one_it_holds_or_stuns_with_a_word():
+    s, m, text = _caster("glabrezu", [15, 3, 3, 15, 3, 3, 3, 3, 3, 1], rng="close")
+    assert s.character.grappled_by and "Pummel" in text and "Power Word" not in text
+    assert s.character.hp == 300 - 36
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "glabrezu", "range": "close"}])
+    m = enemy(s)
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1])), m))
+    assert "Power Word Stun" in text and "stunned" in s.character.conditions and "Power Word Stun" in m.used
+    assert s.character.condition_timers["stunned"].get("save") == "CON"
+
+
+def test_a_young_silver_dragons_paralyzing_breath_takes_one_attack():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "young silver dragon", "range": "close"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.specials[0]["ready"] = False
+    text = texts(combat.monster_turn(s, Dice(Scripted([1, 1] + [15, 3, 3] * 2)), m))
+    assert "Paralyzing Breath" in text and text.count("Rend") == 2 and "incapacitated" in s.character.conditions
+
+
+def test_a_treant_slams_up_close_and_hurls_bark_only_when_it_cant_get_there():
+    s, _, text = _caster("treant", [15, 3, 3, 3] * 2, rng="close")
+    assert text.count("Slam") == 2 and "Hail of Bark" not in text
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "treant", "range": "far"}])
+    m = enemy(s)
+    s.character.hp = s.character.hp_max = 300
+    m.conditions.append("restrained")
+    text = texts(combat.monster_turn(s, Dice(Scripted([15, 15, 3, 3, 3, 3])), m))
+    assert text.count("Hail of Bark") == 1 and "Slam" not in text and s.character.hp == 282
