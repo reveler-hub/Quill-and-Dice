@@ -184,19 +184,6 @@ def price_guess(info: dict) -> str:
     return f"about {turn * 100:.1f}¢ a turn" if turn < 0.1 else f"about ${turn:.2f} a turn"
 
 
-def check_openrouter(name: str, get: Callable[..., dict] | None = None) -> tuple[str, str]:
-    """Whether OpenRouter has the model and it can use the game's actions: ("ok", its price), ("no-model", ""),
-    ("no-tools", "") or ("unreachable", why)."""
-    try:
-        models = models_list(get)
-    except (LocalError, ConnectionError) as e:
-        return "unreachable", str(e)
-    info = models.get(name)
-    if info is None:
-        return "no-model", ""
-    return ("ok", price_guess(info)) if info["tools"] else ("no-tools", "")
-
-
 def check_openrouter_key(key: str, get: Callable[..., dict] | None = None) -> str:
     """Whether OpenRouter accepts a key: "ok", "bad", or "unknown" (it couldn't be asked just now)."""
     try:

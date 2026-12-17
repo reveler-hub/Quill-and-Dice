@@ -115,12 +115,6 @@ def test_the_model_list_knows_tools_and_prices():
     assert gm_local.price_guess(models["deepseek/deepseek-v4-flash"]) == "about 0.3¢ a turn"
     assert gm_local.price_guess(models["anthropic/claude-sonnet-5.5"]) == "about 6.8¢ a turn"
 
-    def get(*a, **k):
-        return MODELS
-    assert gm_local.check_openrouter("deepseek/deepseek-v4-flash", get)[0] == "ok"
-    assert gm_local.check_openrouter("some/story-model", get) == ("no-tools", "")
-    assert gm_local.check_openrouter("no/such", get) == ("no-model", "")
-
     def fail(*a, **k):
         raise LocalError(401, "bad")
     assert gm_local.check_openrouter_key(KEY, fail) == "bad"
