@@ -102,7 +102,8 @@ def test_a_multiattack_that_names_its_attacks_uses_them_in_order():
 def test_the_gm_gets_every_monster_once_grouped_by_challenge_rating():
     listed = gm_tools.MONSTER_LIST
     assert listed.startswith("CR 0 (10 XP each): ") and "; CR 1 (200 XP each): " in listed
-    assert all(listed.count(f" {k},") + listed.count(f" {k};") + listed.endswith(f" {k}") >= 1 for k in M.MONSTERS)
+    assert all(listed.count(f" {k},") + listed.count(f" {k};") + listed.count(f" {k} (") + listed.endswith(f" {k}")
+               >= 1 for k in M.MONSTERS)
     one = listed.split("; CR 1 (200 XP each): ")[1].split(";")[0]
     assert "brown bear" in one and "owlbear" not in one  # (an owlbear is CR 3)
     companion = next(t for t in gm_tools.TOOLS if t["name"] == "companion")
@@ -3924,3 +3925,10 @@ def test_a_seahorse_darts_out_of_reach_underwater():
     assert "does nothing" in texts(combat.monster_turn(s, d, m))
     s2, d2 = game(20, 1)
     assert "only live underwater" in texts(combat.start_combat(s2, d2, [{"kind": "seahorse"}]))
+
+
+def test_the_gm_is_told_the_harmless_two_give_no_xp_and_cant_make_them_companions():
+    assert "seahorse (0 XP)" in gm_tools.MONSTER_LIST and "shrieker fungus (0 XP)" in gm_tools.MONSTER_LIST
+    s, d = game(20, 1)
+    assert "no attack" in texts(combat.companion_join(s, d, "Spore", "shrieker fungus")) and not s.companions
+    assert M.find("Seahorse (0 XP)") == "seahorse"  # (copied from the list as written)

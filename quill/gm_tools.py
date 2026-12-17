@@ -37,7 +37,7 @@ def _monster_list() -> str:
     """The known monsters grouped by Challenge Rating, each CR's XP said once (it's in every request: short)."""
     by_cr: dict[str, list[str]] = {}
     for k, m in M.MONSTERS.items():
-        by_cr.setdefault(m["cr"], []).append(k)
+        by_cr.setdefault(m["cr"], []).append(k if "xp" not in m else f"{k} ({m['xp']} XP)")  # (a shrieker: none)
     order = sorted(by_cr, key=lambda c: rules.CR_XP[c])
     return "; ".join(f"CR {c} ({rules.CR_XP[c]} XP each): {', '.join(sorted(by_cr[c]))}" for c in order)
 

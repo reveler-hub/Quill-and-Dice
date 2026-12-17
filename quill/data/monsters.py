@@ -404,6 +404,7 @@ its attacks it flies back out of reach without an opportunity attack).
 
 Speed is 30 feet unless a block says otherwise.
 """
+import re
 
 
 def _atk(name, bonus, damage, dtype, ranged=False, **extra):
@@ -3274,7 +3275,7 @@ ALIASES = {"goblin": "goblin warrior", "kobold": "kobold warrior", "bugbear": "b
 
 
 def find(kind: str) -> str | None:
-    q = kind.lower().strip()
+    q = re.sub(r"\s*\(\d+ xp\)$", "", kind.lower().strip())  # (copied from the GM's list: "seahorse (0 XP)")
     for cand in (q, q[:-1] if q.endswith("s") else None):
         if not cand:
             continue

@@ -2614,6 +2614,9 @@ def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: d
     key = re.sub(r"\W+", "-", kind.lower()) if custom else M.find(kind)
     if not key:
         return [error(f"Unknown stat block '{kind}'. Known: {', '.join(sorted(M.MONSTERS))}. Or pass custom stats.")]
+    if not custom and not M.MONSTERS[key]["attacks"]:  # (a shrieker fungus, a seahorse: they can't fight)
+        return [error(f"A {M.MONSTERS[key]['name'].lower()} has no attack, so it can't fight as a companion. Use "
+                      "another stat block, or keep it in the story.")]
     lowered: list[str] = []
     if custom:
         custom, lowered = _companion_limits(state, custom)
