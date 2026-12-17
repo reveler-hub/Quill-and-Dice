@@ -319,10 +319,6 @@ class Character:
         return math.ceil(self.level / 2) if self.cls == "rogue" else 0
 
     @property
-    def is_down(self) -> bool:
-        return self.hp <= 0
-
-    @property
     def bloodied(self) -> bool:
         return self.hp <= self.hp_max // 2
 
