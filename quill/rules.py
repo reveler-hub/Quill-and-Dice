@@ -177,7 +177,6 @@ def combine(*sources: int) -> int:
 # effects from out of reach (someone who comes within reach has got round it). Total cover is the GM's: no line
 # of sight, no attack.
 COVER = {"half": 2, "three-quarters": 5}
-COVER_LEVELS = ["none", "half", "three-quarters"]
 
 
 def cover_label(level: str) -> str:
