@@ -391,8 +391,8 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      level 4), a 3d6 Ice Knife burst (level 2), a 6d4 and 4d4 Acid Arrow (level 4), a 4d8 Shatter (level 3) and a
      6d8 Mind Spike (level 5); "die" on Giggling Magic (an ancient copper dragon's: a d8 off attack rolls and
      ability checks). Left to the GM, as well as the adults' list: Create Undead, Project Image, Modify Memory, Word
-     of Recall, Control Water and Teleport. An ancient brass dragon's spell attack bonus isn't printed: +12, from
-     its DC 20.
+     of Recall, Control Water and Teleport, and a red dragon's level 2 Command reaching a second creature (here it
+     commands only the hero). An ancient brass dragon's spell attack bonus isn't printed: +12, from its DC 20.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
