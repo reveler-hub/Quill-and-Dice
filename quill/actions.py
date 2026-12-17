@@ -14,8 +14,6 @@ from .rules import titled
 from .events import Event, error, info
 from .state import GameState
 
-ADV_WORD = {1: " with advantage", -1: " with disadvantage", 0: ""}
-
 # Asks the player whether to spend Heroic Inspiration on a failed roll. It's called with three lines:
 # which roll this is, what was rolled, and what happens if the roll stands. Returns True to reroll.
 # The TUI sets this; without it, only an armed /inspiration rerolls.
