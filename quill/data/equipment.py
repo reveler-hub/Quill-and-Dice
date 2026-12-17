@@ -152,11 +152,6 @@ def is_light(name: str) -> bool:
     return bool(w and "light" in w["props"])
 
 
-def is_light_melee(name: str) -> bool:
-    w = weapon(name)
-    return bool(w and "light" in w["props"] and "ranged" not in w["props"])
-
-
 def potion(name: str) -> dict | None:
     n = name.lower().strip()
     return CONSUMABLES.get(POTION_ALIASES.get(n, n))
