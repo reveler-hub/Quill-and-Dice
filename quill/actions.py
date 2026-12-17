@@ -72,8 +72,9 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
         expr += f"+{bonus_die[0]}"
         notes.append(f"{bonus_die[1]} +{bonus_die[0]}")
     if "giggling" in ch.conditions and not save:  # (a copper dragon's Giggling Magic: attacks and checks)
-        expr += "-1d6"
-        notes.append("giggling −1d6")
+        die = (ch.condition_timers.get("giggling") or {}).get("die", "1d6")  # (an ancient one's: 1d8)
+        expr += f"-{die}"
+        notes.append(f"giggling −{die}")
     r = dice.roll(expr, adv)
     if r.natural == 1 and ch.species_data.get("luck"):
         r = dice.roll(expr, adv)

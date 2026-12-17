@@ -3,6 +3,13 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 17th December 2026
+- ✅ More monsters, the ancient dragons, CR 20 to 24: all 10 (328 in all): black, blue, brass, bronze, copper,
+  gold, green, red, silver and white.
+  - Each does what the adult of its colour does, only bigger and stronger: a longer reach, bigger breaths, four
+    Legendary Resistances, and stronger spells (four Scorching Rays, a bigger Guiding Bolt, Ice Knife, Acid Arrow,
+    Shatter and Mind Spike). An ancient copper dragon's giggles take a d8 off your attacks and checks.
+  - Live: DeepSeek V4 Flash ran all ten against Wren (level 20); each knocked them out within a round or two, as
+    a CR 20 to 24 dragon should a lone hero.
 - ✅ More monsters, the adult dragons, CR 13 to 17: all 10 (318 in all): black, blue, brass, bronze, copper, gold,
   green, red, silver and white.
   - Each one claws three times and breathes, and between your turns it uses legendary actions (most can pounce:

@@ -3878,3 +3878,28 @@ def test_a_silver_dragon_cant_hold_an_invisible_hero_it_cant_see():
     s.character.conditions.append("invisible")
     text = texts(combat._legendary_action(s, Dice(Scripted([1] * 10)), m))
     assert "Hold Monster" not in text
+
+
+# ── The ancient dragons ─────────────────────────────────────────────────────
+
+def test_an_ancient_copper_dragons_giggles_take_a_d8_off():
+    s, m = _dragon("ancient copper dragon")
+    combat._use_swap(s, Dice(Scripted([1] * 11)), m, _sp(m, "Giggling Magic"))
+    assert s.character.condition_timers["giggling"]["die"] == "1d8"
+    r, notes = actions.d20_test(s, Dice(Scripted([10, 8])), 0, attack=True)
+    assert r.total == 2 and "giggling −1d8" in notes
+
+
+def test_an_ancient_red_dragons_scorching_ray_has_four_rays():
+    s, m = _dragon("ancient red dragon")
+    text = texts(combat._use_swap(s, Dice(Scripted([15, 1, 1] * 4)), m, _sp(m, "Scorching Ray")))
+    assert text.count("Scorching Ray ·") == 4 and s.character.hp == 292
+
+
+def test_the_ancient_dragons_match_the_srd():
+    gold, white = M.MONSTERS["ancient gold dragon"], M.MONSTERS["ancient white dragon"]
+    assert (gold["ac"], gold["hp"], gold["cr"], gold["size"], gold["legendary_resistance"]) == (22, 546, "24",
+                                                                                               "gargantuan", 4)
+    sp = {s["name"]: s for s in gold["specials"] + white["specials"]}
+    assert gold["attacks"][0]["reach"] == 15 and sp["Weakening Breath"]["weak"] == "1d10"
+    assert (white["hp"], sp["Fear"]["dc"], sp["Freezing Burst"]["damage"]) == (333, 18, "4d6")

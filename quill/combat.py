@@ -2169,7 +2169,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             timer["by"] = m.id  # (charmed: you can't attack it; frightened: can't come closer)
             timer.update({k: sp[k] for k in ("worse", "lure", "wakes", "concentration", "sting", "its_turn",
                                              "hurt_save", "festers", "fester_type", "weak", "until_dies",
-                                             "hurt_ends")
+                                             "hurt_ends", "die")
                           if sp.get(k)})  # (its_turn: until the start of its next turn)
             if sp.get("its_turn") == "end":  # (until the END of its next turn)
                 del timer["its_turn"]

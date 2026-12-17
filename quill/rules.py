@@ -278,8 +278,9 @@ CONDITIONS: dict[str, dict] = {
                         "or out of reach: Dash first. Until the end of your next turn."},
     "pestered": {"desc": "Biting insects swarm you (a black dragon's Cloud of Insects): Disadvantage on saves to "
                          "keep your Concentration, until the end of your next turn."},
-    "giggling": {"desc": "Fits of magical giggles (a copper dragon's Giggling Magic): a d6 comes off each of your "
-                         "attack rolls and ability checks, until the end of your next turn."},
+    "giggling": {"desc": "Fits of magical giggles (a copper dragon's Giggling Magic): a d6 (a d8 from an ancient "
+                         "one) comes off each of your attack rolls and ability checks, until the end of your next "
+                         "turn."},
     "banished": {"no_actions": True,
                  "desc": "Banished to a harmless demiplane by a gold dragon: you can't act, and nothing in the fight "
                          "can reach you, until the start of its next turn, when you reappear."},

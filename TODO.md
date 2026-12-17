@@ -21,13 +21,11 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **Every monster in the SRD, out together in one big release.** The game has 318 of the 330 stat blocks in the
+- **Every monster in the SRD, out together in one big release.** The game has 328 of the 330 stat blocks in the
   official SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
-  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one that fights, apart from
-  the ancient dragons (see Completed.md). The other 12 come next, and then all of them go out in one
-  release. Copy the stats from the official PDF, never a fan copy.
-  - **The last 10: the ancient dragons.** Each shares its abilities with the adult dragon of its colour, so most
-    of what they need is built already; the batch adds any new abilities they need.
+  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one that fights (see
+  Completed.md). The last 2 come next, and then all of them go out in one release. Copy the stats from the
+  official PDF, never a fan copy.
   - **The two that never attack:** a shrieker fungus (it shrieks when someone comes near) and a seahorse (it
     darts away underwater). The game first has to allow a monster with no attack.
   - Each group gets its tests, a real playtest fight and a check against the PDF before the next.
