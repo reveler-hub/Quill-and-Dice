@@ -3,6 +3,11 @@
 Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 17th December 2026
+- ✅ More monsters, the last two: a shrieker fungus and a seahorse (330 in all: every monster in the SRD).
+  - Neither attacks. A shrieker fungus shrieks when the fight starts (anything within 300 feet can hear it), and
+    a seahorse underwater darts out of reach without an opportunity attack. Both give no XP, as the SRD says.
+  - Live: DeepSeek V4 Flash ran both against Wren: the shrieker shrieked and kept shrieking, and the seahorse
+    darted away out of reach.
 - ✅ More monsters, the ancient dragons, CR 20 to 24: all 10 (328 in all): black, blue, brass, bronze, copper,
   gold, green, red, silver and white.
   - Each does what the adult of its colour does, only bigger and stronger: a longer reach, bigger breaths, four

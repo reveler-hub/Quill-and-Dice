@@ -100,7 +100,7 @@ def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> 
     return Combatant(
         id=cid, name=name, kind=kind, hp=base["hp"], hp_max=base["hp"], ac=base["ac"],
         dex_mod=mods["DEX"], mods=mods, attacks=[dict(a) for a in base["attacks"]],
-        multiattack=base.get("multiattack", 1), xp=rules.CR_XP.get(base["cr"], 0),
+        multiattack=base.get("multiattack", 1), xp=base.get("xp", rules.CR_XP.get(base["cr"], 0)),
         resist=list(base.get("resist", [])), immune=list(base.get("immune", [])),
         vulnerable=list(base.get("vulnerable", [])), prefers=base.get("prefers", ""),
         ctype=base.get("type", ""), size=base.get("size", "medium"), speed=base.get("speed", 30),
@@ -230,6 +230,13 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
     if far:
         events.append(Event("combat", f"[dim]At range: {', '.join(far)}. Everyone else is within reach.[/dim]",
                             f"At range: {', '.join(far)}"))
+    for m in new:  # (a shrieker fungus: someone came within 30 feet of it)
+        if "shriek" in m.traits and "shrieked" not in m.used and not rules.cannot_act(m.conditions):
+            m.used.append("shrieked")
+            events.append(Event("combat", f"[#e0af68]🔊 {m.name} shrieks![/] [dim](Its reaction: anything within 300 "
+                                          "feet can hear it, for a minute or until it dies.)[/dim]",
+                                f"{m.name} shrieks (its reaction, as someone came within 30 ft): audible within 300 "
+                                "ft for 1 minute or until it dies. Whether anything nearby comes is the GM's call"))
     events = real_stats + events
     if not joining:
         events += _run_until_player(state, dice)
@@ -692,7 +699,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             events.append(Event("combat", f"[dim]{m.name} can't act.[/dim]", f"{m.name} can't act"))
         return events + _tick(m, state, dice)
     player_down = ch.hp <= 0 or ch.death.dead
-    if not m.attacks or (player_down and not state.encounter.active_allies()):
+    if not m.attacks:  # (a shrieker fungus, a seahorse: no attack at all)
+        return events + _harmless(state, m) + _tick(m, state, dice)
+    if player_down and not state.encounter.active_allies():
         return events + _feeds(state, dice, m) + _tick(m, state, dice)  # (a will-o'-wisp feeds on the fallen)
     if "burning" in m.flags:  # it spends its action rolling on the ground to put the fire out
         del m.flags["burning"]
@@ -2691,6 +2700,20 @@ def _out_of_reach(state: GameState) -> bool:
     """Nothing in the fight can get at the hero: they're inside a monster, or banished to a gold dragon's
     demiplane."""
     return bool(state.encounter.swallowed_by) or "banished" in state.character.conditions
+
+
+def _harmless(state: GameState, m: Combatant) -> list[Event]:
+    """The turn of a monster with no attack: a seahorse underwater darts out of reach (Bubble Dash, no opportunity
+    attack); a shrieker fungus just shrieks on."""
+    if ("bubble dash" in m.traits and state.encounter.underwater and m.range == "close"
+            and not rules.cannot_move(m.conditions)):
+        m.range = "far"
+        return [Event("combat", f"{m.name} darts away in a stream of bubbles, out of reach. [dim](Bubble Dash: no "
+                                "opportunity attack.)[/dim]", f"{m.name} moves out of reach (Bubble Dash, no "
+                                                              "opportunity attack)")]
+    if "shrieked" in m.used:
+        return [Event("combat", f"[dim]{m.name} keeps shrieking.[/dim]", f"{m.name} keeps shrieking")]
+    return [Event("combat", f"[dim]{m.name} does nothing.[/dim]", f"{m.name} has no attack: it does nothing")]
 
 
 def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None:

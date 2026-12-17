@@ -104,7 +104,7 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      on a grab (a water elemental's Whelm): the hero can't breathe while held and takes that damage at the start
      of each of its turns. "freeze"
      trait: cold damage takes 20 feet off its speed until the end of its next turn. An "instead" special can have
-     a "recharge". Left to the GM: a seahorse (it has no attack), Bubble Dash, the merfolk spear's slowing, a
+     a "recharge". Left to the GM: the merfolk spear's slowing, a
      sahuagin's Shark Telepathy, a sea hag's Coven Magic and Illusory Appearance, pulling someone out of Whelm.
      Swarms (stage 12): the "swarm" trait (it can't regain HP or gain temporary HP: no Healing Word or
      Shimmering Shield for it), and "weak_damage" on an attack (its damage once the swarm itself is Bloodied:
@@ -117,10 +117,9 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      attacking, until the hero pulls it off with an action, /escape); "by5" on a save (failed by 5 or more:
      {"rounds": it lasts longer, "with": a condition that comes with it, unconscious, ended by damage}); a
      "reeking" hero (a dretch's Fetid Cloud) has an action or a bonus action, not both, and no reactions. Left
-     to the GM: a blink dog's Teleport, a commoner's Training, a cat's or rat's climbing, a shrieker fungus and a
-     seahorse (no attack), a lemure's return in the Nine Hells. A stirge latches on to the hero only (on a
-     companion it just bites), and /escape breaks a grapple before it pulls off a stirge. A charge can have
-     "max_size" (a boar's: only a Medium or smaller target).
+     to the GM: a blink dog's Teleport, a commoner's Training, a cat's or rat's climbing, a lemure's return in the
+     Nine Hells. A stirge latches on to the hero only (on a companion it just bites), and /escape breaks a grapple
+     before it pulls off a stirge. A charge can have "max_size" (a boar's: only a Medium or smaller target).
      "death_burst" (a mephit, a magmin: it explodes when it dies, a save for half if the hero is beside it);
      "blurred form" trait (attacks on it have Disadvantage unless it's Incapacitated); "steam" on a breath (water
      doesn't dampen it); "its_turn": "end" on a special (until the end of its next turn); "afar" (used only when
@@ -393,6 +392,10 @@ Spellcasters (stage 9): a spell is a special with "spell": True ("casts"), "uses
      ability checks). Left to the GM, as well as the adults' list: Create Undead, Project Image, Modify Memory, Word
      of Recall, Control Water and Teleport, and a red dragon's level 2 Command reaching a second creature (here it
      commands only the hero). An ancient brass dragon's spell attack bonus isn't printed: +12, from its DC 20.
+     The two that never attack, CR 0: "attacks": [] (on its turn it does nothing), "xp" (the XP it gives, here 0,
+     when it isn't its CR's usual), the "shriek" trait (a shrieker fungus shrieks as the fight starts: someone came
+     within 30 feet; who hears it within 300 feet is the GM's call) and "bubble dash" (a seahorse underwater darts
+     out of reach with no opportunity attack). A shrieker's Bright Light trigger is the GM's.
      Charm Person and Charm Monster (an oni's, a dryad's) are the GM's: any harm ends them, so they're for
      talking, not fighting. Darkness, Gaseous Form, Shapechange, Divine Aid and Tree Stride are the GM's too.
      Trait "magic resistance": Advantage on saves against the hero's spells and magic.
@@ -3243,6 +3246,18 @@ MONSTERS: dict[str, dict] = {
                                              {"name": "Frightful Presence", "special": "Fear", "once": True},
                                              {"name": "Pounce", "attack": "Rend", "move": 40}]},
         "legendary_resistance": 4,
+    },
+    # ── The two that never attack (CR 0, no XP): a shrieker fungus shrieks when someone comes near; a seahorse
+    # darts away underwater.
+    "shrieker fungus": {
+        "name": "Shrieker Fungus", "type": "plant", "ac": 5, "hp": 13, "cr": "0", "xp": 0, "speed": 5,
+        "abilities": _ab(1, 1, 10, 1, 3, 1), "attacks": [], "traits": ["shriek"],
+        "condition_immune": ["blinded", "charmed", "deafened", "frightened"],
+    },
+    "seahorse": {
+        "name": "Seahorse", "size": "tiny", "type": "beast", "ac": 12, "hp": 1, "cr": "0", "xp": 0, "speed": 5,
+        "swim": 20, "water_only": True, "abilities": _ab(1, 12, 8, 1, 10, 2), "attacks": [],
+        "traits": ["bubble dash"],
     },
 }
 

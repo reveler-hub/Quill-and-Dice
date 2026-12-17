@@ -12,7 +12,8 @@ DAMAGE_TYPES = {"acid", "bludgeoning", "cold", "fire", "force", "lightning", "ne
 def test_every_monster_is_complete_and_its_numbers_work():
     assert len(M.MONSTERS) >= 65
     for key, m in M.MONSTERS.items():
-        assert key == m["name"].lower() and m["cr"] in rules.CR_XP and m["attacks"], key
+        assert key == m["name"].lower() and m["cr"] in rules.CR_XP, key
+        assert m["attacks"] or {"shriek", "bubble dash"} & set(m.get("traits", [])), key  # (the two that never attack)
         assert set(m["abilities"]) == set(rules.ABILITIES), key
         for a in m["attacks"]:
             parse(a["damage"])
@@ -48,7 +49,7 @@ def test_every_monster_is_complete_and_its_numbers_work():
                                             "invisibility", "evasion", "multiple heads", "acid absorption",
                                             "mucus cloud", "greater magic resistance", "blessed bane",
                                             "misty escape", "fire absorption", "reactive",
-                                            "reflective carapace"}, key
+                                            "reflective carapace", "shriek", "bubble dash"}, key
         assert "regrows" not in m.get("traits", []) or m.get("regenerates"), key
         burst = m.get("death_burst")
         assert not burst or (burst["save"] in rules.ABILITIES and burst["type"] in DAMAGE_TYPES
@@ -3903,3 +3904,23 @@ def test_the_ancient_dragons_match_the_srd():
     sp = {s["name"]: s for s in gold["specials"] + white["specials"]}
     assert gold["attacks"][0]["reach"] == 15 and sp["Weakening Breath"]["weak"] == "1d10"
     assert (white["hp"], sp["Fear"]["dc"], sp["Freezing Burst"]["damage"]) == (333, 18, "4d6")
+
+
+# ── The two that never attack ───────────────────────────────────────────────
+
+def test_a_shrieker_fungus_shrieks_when_the_fight_starts_and_never_attacks():
+    s, d = game(20, 1)
+    text = texts(combat.start_combat(s, d, [{"kind": "shrieker fungus", "range": "close"}]))
+    m = enemy(s)
+    assert "shrieks" in text and m.xp == 0
+    assert "keeps shrieking" in texts(combat.monster_turn(s, d, m)) and s.character.hp == s.character.hp_max
+
+
+def test_a_seahorse_darts_out_of_reach_underwater():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "seahorse", "range": "close"}], underwater=True)
+    m = enemy(s)
+    assert "Bubble Dash" in texts(combat.monster_turn(s, d, m)) and m.range == "far"
+    assert "does nothing" in texts(combat.monster_turn(s, d, m))
+    s2, d2 = game(20, 1)
+    assert "only live underwater" in texts(combat.start_combat(s2, d2, [{"kind": "seahorse"}]))

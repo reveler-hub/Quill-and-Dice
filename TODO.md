@@ -21,16 +21,12 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **Every monster in the SRD, out together in one big release.** The game has 328 of the 330 stat blocks in the
+- **Every monster in the SRD, out together in one big release.** The game has all 330 stat blocks in the
   official SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
-  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf): every one that fights (see
-  Completed.md). The last 2 come next, and then all of them go out in one release. Copy the stats from the
-  official PDF, never a fan copy.
-  - **The two that never attack:** a shrieker fungus (it shrieks when someone comes near) and a seahorse (it
-    darts away underwater). The game first has to allow a monster with no attack.
-  - Each group gets its tests, a real playtest fight and a check against the PDF before the next.
-  - The GM's monster list is grouped by Challenge Rating (each CR's XP said once); all 330 would be about 1,100
-    tokens. Only if it grows past that, a look-up action instead.
+  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf; see Completed.md). They go out
+  together in one release.
+  - The GM's monster list is grouped by Challenge Rating (each CR's XP said once); with all 330 it is about
+    1,200 tokens. Only if it grows much past that, a look-up action instead.
 
 - **New settings and stories (someday).** Adventures with a shape, and later whole new worlds.
   - **Stage 1: story files in the fantasy world.** A small file, not code: a setting, an opening scene, the
