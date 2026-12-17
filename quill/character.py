@@ -195,15 +195,6 @@ class Character:
         worn = E.armor(item)
         return not worn or worn[1] in self.armor_training
 
-    @property
-    def untrained_armor(self) -> str | None:
-        """What you're wearing without training (armor first, then a shield), or None."""
-        if self.armor and not self.trained_for(self.armor):
-            return self.armor
-        if self.shield and not self.trained_for("shield"):
-            return "shield"
-        return None
-
     def armor_penalty(self, ability: str) -> int:
         """-1 (disadvantage) on STR and DEX d20 tests while wearing armor you aren't trained with."""
         return -1 if ability in ("STR", "DEX") and self.armor and not self.trained_for(self.armor) else 0
