@@ -141,7 +141,6 @@ class Encounter:
     player_turns: int = 0  # counts the player's turns, for "until your next turn" effects
     turns_begun: int = 0  # every turn started this fight (anyone's): joining mid-turn doesn't change it
     once: dict[str, int] = field(default_factory=dict)  # once-per-turn features -> turns_begun when used
-    spells_cast: list[str] = field(default_factory=list)
     thrown: list[str] = field(default_factory=list)  # thrown weapons to pick up after the fight
     ammo_used: dict[str, int] = field(default_factory=dict)  # arrows, bolts... shot this fight
     quest: str = ""  # the quest this fight is part of (the GM's call): its diary gets how the fight ended

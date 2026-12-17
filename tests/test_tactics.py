@@ -328,7 +328,7 @@ def test_old_saves_without_range_fields_still_load():
     s, d = game(20, 1)
     combat.start_combat(s, d, [{"kind": "goblin"}])
     data = s.encounter.to_dict()
-    for key in ("moves_left", "disengaged", "reaction_used", "attack_action", "main_weapon", "spells_cast", "thrown"):
+    for key in ("moves_left", "disengaged", "reaction_used", "attack_action", "main_weapon", "thrown"):
         data.pop(key)
     for c in data["combatants"]:
         for key in ("range", "reaction_used", "timers", "prefers"):
@@ -496,3 +496,10 @@ def test_sand_in_the_eyes_needs_a_failed_save_and_wears_off():
                                                           "condition": "prone", "rounds": 50, "cost": "bonus"})
     if "prone" in enemy(s).conditions:
         assert enemy(s).timers["prone"] <= 10
+
+
+def test_an_old_save_with_the_removed_spells_cast_list_still_loads():
+    s, d = game(20, 1)
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    data = s.encounter.to_dict() | {"spells_cast": ["fire bolt"]}
+    assert Encounter.from_dict(data).combatants and not hasattr(Encounter.from_dict(data), "spells_cast")

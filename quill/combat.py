@@ -540,7 +540,6 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.reckless = enc.exposed = enc.rage_fed = False
     enc.reaction_used = rules.no_reactions(state.character.conditions)  # (a copper dragon's breath: no reactions)
     enc.smite = 0
-    enc.spells_cast = []
     enc.player_turns += 1
     ch = state.character
     if "shield spell" in ch.effects:  # Shield lasts until the start of your next turn
