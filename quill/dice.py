@@ -95,14 +95,6 @@ class Roll:
             return d20s[0].kept[0]
         return None
 
-    @property
-    def is_crit(self) -> bool:
-        return self.natural == 20
-
-    @property
-    def is_fumble(self) -> bool:
-        return self.natural == 1
-
     def detail(self) -> str:
         """Plain-text breakdown, e.g. '1d20 [14] (dropped 8) +5 = 19'."""
         parts = []
