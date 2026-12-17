@@ -21,12 +21,9 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
 
 ## Low
 
-- **Every monster in the SRD, out together in one big release.** The game has all 330 stat blocks in the
-  official SRD 5.2.1 (235 in Monsters A–Z, 95 in Animals:
-  https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf; see Completed.md). They go out
-  together in one release.
-  - The GM's monster list is grouped by Challenge Rating (each CR's XP said once); with all 330 it is about
-    1,200 tokens. Only if it grows much past that, a look-up action instead.
+- **A monster look-up for the GM, only if the list grows (someday).** The GM's list of all 330 SRD monsters is
+  grouped by Challenge Rating (each CR's XP said once) and is about 1,200 tokens in every request. Only if it
+  grows much past that, a look-up action instead.
 
 - **New settings and stories (someday).** Adventures with a shape, and later whole new worlds.
   - **Stage 1: story files in the fantasy world.** A small file, not code: a setting, an opening scene, the
@@ -46,7 +43,6 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
       else's game.
     - Either way, new kinds of things (guns with ammo and reloading, hacking) still need the game to learn
       them, a stage each, like the monster abilities.
-  - Needs the first monster stages first, so stories and settings have enough to fight.
 
 - **Play on the itch.io page (someday).** itch.io can run a game in the page ("Run game"), with nothing to
   download or approve, which the EH dev thinks would reach more new players. A big job: Python and the game's
