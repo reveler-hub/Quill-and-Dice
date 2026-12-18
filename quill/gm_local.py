@@ -369,7 +369,10 @@ class LocalGameMaster:
         recap = recap_block(self.state)
         if recap and history:
             history = [{**history[0], "content": recap["text"] + "\n\n" + history[0]["content"]}] + history[1:]
-        system: str | list = NOTES_PROMPT + system_prompt()
+        # (Claude refuses any turn whose instructions ask it to think in a <notes> block first, so it doesn't get
+        # them: it keeps its planning out of the story anyway, and every action has a private_note)
+        notes = "" if self.model.startswith("anthropic/") else NOTES_PROMPT
+        system: str | list = notes + system_prompt()
         if self.backend == "openrouter" and self.model.startswith(("anthropic/", "google/gemini")):
             # (these models only cache what's marked: the instructions are the same every turn)
             system = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]

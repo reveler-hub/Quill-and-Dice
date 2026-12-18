@@ -300,3 +300,11 @@ def test_notes_that_are_never_closed_hide_only_their_own_paragraph():
     assert split_notes("<notes>Goblins act next.\n\nThe arrows fly.") == ("<notes>Goblins act next.</notes>",
                                                                          "The arrows fly.")
     assert split_notes("No notes here.") == ("", "No notes here.")
+
+
+def test_claude_isnt_asked_for_a_notes_block_which_it_refuses():
+    def system_text(gm):
+        content = gm._messages()[0]["content"]
+        return content if isinstance(content, str) else content[0]["text"]
+    assert "<notes>" in system_text(gm_with()[0])
+    assert "<notes>" not in system_text(gm_with(name="anthropic/claude-sonnet-5.5")[0])
