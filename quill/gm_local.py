@@ -60,6 +60,7 @@ OPENROUTER_MODEL = "deepseek/deepseek-v4-flash"  # the default: cheap, and good 
 RECOMMENDED = (("nvidia/nemotron-3.5-super-vl:free", "free, slower, with a daily limit"),
                ("deepseek/deepseek-v4-flash", "cheap, and good"),
                ("deepseek/deepseek-v4-pro", "a better storyteller, still cheap"),
+               ("anthropic/claude-haiku-5.5", "cheap and quick, OK at storytelling"),
                ("anthropic/claude-sonnet-5.5", "the strongest here, and dearer"))
 TURN_TOKENS = (30_000, 800)  # a rough GM turn (read, written), for the price guess: caching often makes it less
 MAX_TOKENS = 2048
