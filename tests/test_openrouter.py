@@ -308,3 +308,11 @@ def test_claude_isnt_asked_for_a_notes_block_which_it_refuses():
         return content if isinstance(content, str) else content[0]["text"]
     assert "<notes>" in system_text(gm_with()[0])
     assert "<notes>" not in system_text(gm_with(name="anthropic/claude-sonnet-5.5")[0])
+
+
+def test_a_refused_turn_says_so_and_isnt_asked_again():
+    refused = costing("", 0.01)
+    refused["choices"][0]["finish_reason"] = "content_filter"
+    gm, fake = gm_with(refused, name="some/model")
+    r = gm.turn("I look around.")
+    assert r.error_title == "The GM refused this turn" and "safety filter" in r.error and len(fake.sent) == 1

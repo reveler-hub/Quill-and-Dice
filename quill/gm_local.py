@@ -75,6 +75,10 @@ class EmptyReply(Exception):
     """The model answered with nothing at all, twice: no story and no actions."""
 
 
+class Refused(Exception):
+    """The model's safety filter turned the turn down (finish_reason content_filter): asking again won't help."""
+
+
 class LocalError(Exception):
     """The local model's server answered with an error: its HTTP status and its own words."""
 
@@ -385,6 +389,9 @@ class LocalGameMaster:
         if self.backend == "local":
             self._check_context(out.get("usage"), body, result)
         choices = out.get("choices")
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict) \
+                and choices[0].get("finish_reason") == "content_filter":
+            raise Refused
         message = choices[0].get("message") if isinstance(choices, list) and choices else None
         return message if isinstance(message, dict) else {}
 
@@ -437,6 +444,9 @@ def _transcript(messages: list[dict]) -> str:
 
 def local_problem(e: Exception, base: str, name: str | None, provider: str = "local") -> tuple[str, str]:
     """A failed request to the local model, as (a title, plain words for the player: what happened and what to do)."""
+    if isinstance(e, Refused):
+        return "The GM refused this turn", (f"{name}'s safety filter turned the turn down, so nothing happened. Try "
+                                            "saying it another way, or pick another model with /switchgm.")
     if isinstance(e, EmptyReply):
         return "The GM gave an empty answer", (f"{name} sent back nothing this turn, twice. Models sometimes do "
                                                "this when they're busy (free ones most). Choose Retry, or pick "
