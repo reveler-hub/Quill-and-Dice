@@ -53,6 +53,7 @@ from ..data import spells as S
 from ..dice import Dice
 from ..events import Event, error
 from ..gm import (
+    MODEL_NAMES,
     GameMaster,
     TurnResult,
     api_key_available,
@@ -586,6 +587,13 @@ GM_QUESTION = ("The GM is the AI that tells the story, plays everyone you meet a
                "You can change this later with /switchgm.")
 
 GM_OPTIONS = ["Claude", "Gemini", "ChatGPT", "OpenRouter (API key)", "A local model (experimental)"]
+CLAUDE_MODEL_QUESTION = ("Which Claude tells the story? With a Claude API key each turn costs money; with the Claude "
+                         "CLI login it uses some of your plan's limit. A bigger model tells a better story, but costs "
+                         "more (or uses your limit faster). You can change it any time with /switchgm.")
+# (each option, and the model it sets)
+CLAUDE_MODELS = [("Sonnet: better storyteller, a bit more expensive (recommended)", "claude-sonnet-5-5"),
+                 ("Haiku: OK at storytelling, cheaper", "claude-haiku-5-5"),
+                 ("Opus: the best storyteller, twice Sonnet's price", "claude-opus-5-5")]
 
 CHATGPT_SIGN_IN = ("The game opens ChatGPT in your browser. Sign in there, and allow Quill & Dice to use your "
                    "ChatGPT plan. The GM's turns then count toward your plan's usage limits, like using ChatGPT "
@@ -1284,7 +1292,7 @@ class DungeonApp(App):
                 self.settings_made = False
                 self.ask_local(then)
             else:
-                then()
+                self.ask_claude_model(then)
 
         self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION, GM_OPTIONS, escape=False),
                          picked)
@@ -1293,7 +1301,7 @@ class DungeonApp(App):
         """/switchgm: the first start's question, any time. The story moves to the GM picked, with a recap."""
         def picked(i: int | None) -> None:
             if i == 0:
-                self.use_claude()
+                self.ask_claude_model(self.use_claude, cancel=True)
             elif i == 1:
                 self.use_gemini()
             elif i == 2:
@@ -1306,6 +1314,23 @@ class DungeonApp(App):
         self.push_screen(ChoicePrompt("🐉 Which GM do you want to use?", GM_QUESTION, [*GM_OPTIONS, "Cancel"]),
                          picked)
 
+    def ask_claude_model(self, then: Callable[[], None], cancel: bool = False) -> None:
+        """Which Claude model tells the story (saved as the model setting), then then(). Cancel: nothing changes."""
+        def picked(i: int | None) -> None:
+            if i is None or i >= len(CLAUDE_MODELS):
+                if not cancel:
+                    then()
+                return
+            try:
+                settings.set_value("model", CLAUDE_MODELS[i][1])
+            except OSError as e:
+                self.notify(escape(f"Couldn't write the settings file ({e})."), severity="error", timeout=15)
+                return
+            then()
+
+        options = [label for label, _ in CLAUDE_MODELS] + (["Cancel"] if cancel else [])
+        self.push_screen(ChoicePrompt("🐉 Which Claude?", CLAUDE_MODEL_QUESTION, options, escape=cancel), picked)
+
     def use_claude(self) -> None:
         """Claude: through the API key if there is one, as a new story would, otherwise the Claude CLI login."""
         backend = "api" if api_key_available() else "cli"
@@ -1317,7 +1342,8 @@ class DungeonApp(App):
         self._reconnect_gm()
         if self.gm.online:
             how = "your Claude API key" if backend == "api" else "your Claude CLI login"
-            self.notify(f"The GM is Claude now, through {how}.", timeout=10)
+            model = MODEL_NAMES.get(settings.get("model") or "", "")
+            self.notify(f"The GM is Claude{f' ({model})' if model else ''} now, through {how}.", timeout=10)
 
     # ── ChatGPT: the player's plan, after signing in through their browser ──
     # The login is never shown, logged in the story, saved in the game or sent to the GM (chatgpt_login).

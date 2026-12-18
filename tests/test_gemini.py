@@ -313,9 +313,13 @@ def test_the_first_start_asks_which_gm_and_claude_goes_on_as_before(first_time):
     seen = []
     run(app, [check(lambda a: seen.append(_screen(a))), lambda a, p: p.press("escape"),
               check(lambda a: seen.append(_screen(a))), lambda a, p: p.press("1"),
+              check(lambda a: seen.append(_screen(a))), lambda a, p: p.press("escape"),
+              check(lambda a: seen.append(_screen(a))), lambda a, p: p.press("2"),
               check(lambda a: seen.append(_screen(a)))])
     assert seen[0] == seen[1] == "🐉 Which GM do you want to use?"  # (Esc doesn't pick for you)
-    assert "Choose your hero" in seen[2] and settings.get("backend") is None
+    assert seen[2] == seen[3] == "🐉 Which Claude?"  # (nor here: a model has to be picked)
+    assert "Choose your hero" in seen[4] and settings.get("backend") is None
+    assert settings.get("model") == "claude-haiku-5-5"
 
 
 def test_choosing_gemini_asks_for_the_key_and_warns_about_a_free_one(first_time, monkeypatch):
@@ -362,3 +366,13 @@ def test_the_gm_question_is_only_for_the_first_time(first_time):
     seen = []
     run(app, [check(lambda a: seen.append(isinstance(a.screen, ChoicePrompt)))])
     assert seen == [False]
+
+
+def test_switching_to_claude_asks_which_model_and_cancel_changes_nothing(first_time):
+    used = []
+    app = DungeonApp(settings_made=True)
+    app.use_claude = lambda: used.append(settings.get("model"))
+    run(app, [lambda a, p: p.press("1"), lambda a, p: p.press("1"),  # (the first start: Claude, Sonnet)
+              check(lambda a: a.switch_gm()), lambda a, p: p.press("1"), lambda a, p: p.press("3"),
+              check(lambda a: a.switch_gm()), lambda a, p: p.press("1"), lambda a, p: p.press("escape")])
+    assert used == ["claude-opus-5-5"] and settings.get("model") == "claude-opus-5-5"

@@ -210,12 +210,13 @@ def test_switchgm_goes_back_to_claude_through_claude_code_or_the_key(playing_loc
     app = DungeonApp()
     seen = []
     run(app, [type_command("/switchgm"), check(lambda a: seen.append((_screen(a), a.screen.options))),
-              lambda a, p: p.press("1"), lambda a, p: p.pause(0.3)])
+              lambda a, p: p.press("1"), lambda a, p: p.press("1"), lambda a, p: p.pause(0.3)])
     assert seen[0] == ("🐉 Which GM do you want to use?", ["Claude", "Gemini", "ChatGPT", "OpenRouter (API key)", "A local model (experimental)", "Cancel"])
     assert settings.get("backend") == "cli"  # (no API key: the Claude CLI login)
     monkeypatch.setattr(app_mod, "api_key_available", lambda: True)
     settings.set_value("backend", "local")
-    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("1"), lambda a, p: p.pause(0.3)])
+    run(DungeonApp(), [type_command("/switchgm"), lambda a, p: p.press("1"), lambda a, p: p.press("1"),
+                       lambda a, p: p.pause(0.3)])
     assert settings.get("backend") == "api"  # (with a key, as a new story would)
 
 
