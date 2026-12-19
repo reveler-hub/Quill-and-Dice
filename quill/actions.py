@@ -375,6 +375,10 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                 events += _cursed_falls(state)
             if ch.hp <= 0 and ch.concentration:
                 events += drop_concentration(state)
+            if ch.hp <= 0 and "warding bond" in ch.effects:  # (it ends if you drop to 0 HP)
+                ch.effects.remove("warding bond")
+                ch.effect_until.pop("warding bond", None)
+                events.append(info("[dim]Your Warding Bond breaks.[/dim]", "PC's Warding Bond ends (PC at 0 HP)"))
         if ch.hp > 0 and ch.concentration:
             events += _concentration_check(state, dice, total)
         for c, t in list(ch.condition_timers.items()):  # (Dominate Person: each hurt, another save)
@@ -586,6 +590,9 @@ def drain_max_hp(state: GameState, amount: int, source: str, lasts: str = "until
     ch = state.character
     if amount <= 0 or ch.death.dead:
         return []
+    if ch.concentration == "aura of life":
+        return [info("   [dim]Your Aura of Life keeps your max HP from dropping.[/dim]",
+                     f"PC's max HP isn't lowered (Aura of Life; {source})")]
     ch.hp_max -= amount
     ch.drained += amount
     ch.hp = min(ch.hp, max(0, ch.hp_max))

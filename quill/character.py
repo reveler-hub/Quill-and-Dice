@@ -439,6 +439,8 @@ class Character:
             out += self.form_data.get("resist", [])
         if self.concentration == "stoneskin":
             out += ["bludgeoning", "piercing", "slashing"]
+        if self.concentration == "aura of life":
+            out.append("necrotic")
         if self.concentration == "protection from energy" and self.guidance:
             out.append(self.guidance)
         if "protection from poison" in self.effects:

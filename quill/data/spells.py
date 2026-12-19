@@ -53,6 +53,9 @@ with it: Bestow Curse, Contagion), "curse:dread"/"curse:dodge"/"curse:wither", "
 `compelled`: it walks away on its turns (Compulsion); `control` "contagion": three saves decide it; `fail_damage`
 can be its own dice (Weird); `divine` (Divine Word) and `prismatic` (Prismatic Spray): combat._divine_word,
 combat._prismatic_spray.
+`upcast_minutes`: it lasts this much longer for each slot level up (Magic Circle). Wards: combat._spell_warded
+(Antimagic Field, Globe of Invulnerability), combat._warded_kind (Magic Circle, Dispel Evil and Good: its two
+early endings are combat._dispel_evil), combat._shell_out (Antilife Shell), combat._hero_counterspell.
 """
 
 # Bestow Curse, Contagion: the ability a creature has Disadvantage on saves (and checks) with
@@ -1532,6 +1535,52 @@ SPELLS: dict[str, dict] = {
                                 "Restrained, then CON saves at the end of its turns, three failures and it's turned "
                                 "to stone. Violet, on a failure: Blinded, and a WIS save at the start of your next "
                                 "turn, or it's sent to another plane. An 8: two rays."},
+    # Protective magic and wards (batch 18)
+    "antimagic field": {"level": 8, "kind": "buff", "time": "action", "concentration": True, "minutes": 60,
+                        "school": "abjuration",
+                        "desc": "A 10-foot aura of antimagic around you: no spell or magic works inside it. Enemies "
+                                "can't cast spells at you, and those beside you can't cast at all, but you can't "
+                                "cast spells either while it lasts (/cast end drops it). Concentration, up to an "
+                                "hour."},
+    "globe of invulnerability": {"level": 6, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                                 "school": "abjuration",
+                                 "desc": "A shimmering barrier 10 feet around you: spells of level 5 or lower cast "
+                                         "from outside can't touch you. One more level for each slot level above 6. "
+                                         "Concentration, up to a minute."},
+    "magic circle": {"level": 3, "kind": "utility", "time": "long", "cast_minutes": 1, "minutes": 60,
+                     "school": "abjuration", "upcast_minutes": 60,
+                     "desc": "A 10-foot circle of glowing runes for an hour (an hour more for each slot level above "
+                             "3). Celestials, elementals, fey, fiends and undead have Disadvantage on attacks "
+                             "against you while you stand in it, and can't charm or frighten you; they can't walk "
+                             "into it either (the GM tells that part). It takes a minute to cast, so cast it before "
+                             "the fight."},
+    "aura of life": {"level": 4, "kind": "buff", "time": "action", "concentration": True, "minutes": 10,
+                     "school": "abjuration",
+                     "desc": "A 30-foot aura of life around you: you and your companions resist necrotic damage and "
+                             "your max HP can't be lowered, and a companion at 0 HP gets 1 HP back at the start of "
+                             "their turn. Concentration, up to 10 minutes."},
+    "antilife shell": {"level": 5, "kind": "buff", "time": "action", "concentration": True, "minutes": 60,
+                       "school": "abjuration",
+                       "desc": "A 10-foot barrier around you that living creatures can't pass: enemies beside you "
+                               "are held back at its edge, and none but constructs and undead can come up to you. "
+                               "They can still shoot and cast spells through it. If you walk up to one of them, the "
+                               "spell ends. Concentration, up to an hour."},
+    "warding bond": {"level": 2, "kind": "buff", "time": "action", "minutes": 60, "school": "abjuration",
+                     "desc": "Touch a willing companion: for an hour they have +1 AC and resist all damage, and "
+                             "whenever they take damage you take the same. It ends if you drop to 0 HP. /cast "
+                             "warding bond on <companion>."},
+    "counterspell": {"level": 3, "kind": "reaction", "time": "reaction", "school": "abjuration",
+                     "desc": "A reaction when you see a creature within 60 feet cast a spell: it makes a CON save, "
+                             "and on a failure the spell fizzles and its action is wasted. The app offers it when "
+                             "an enemy casts a spell as its action."},
+    "dispel evil and good": {"level": 5, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                             "school": "abjuration", "default_mode": "ward",
+                             "modes": {"ward": {}, "dismiss": {}, "break": {}},
+                             "desc": "Celestials, elementals, fey, fiends and undead have Disadvantage on attacks "
+                                     "against you while you concentrate. End it early with an action: /cast dispel "
+                                     "evil and good dismiss at <one beside you> (a CHA save, or it's sent back to "
+                                     "its own plane), or /cast dispel evil and good break (ends charm and fear such "
+                                     "creatures put on you). Concentration, up to a minute."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1575,7 +1624,8 @@ CLASS_SPELLS = {
                "wall of force", "wall of stone", "wall of ice", "prismatic wall", "forcecage", "resilient sphere",
                "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "control water",
                "enlarge/reduce",
-               "bestow curse", "befuddlement", "mass suggestion", "weird", "phantasmal force", "prismatic spray"],
+               "bestow curse", "befuddlement", "mass suggestion", "weird", "phantasmal force", "prismatic spray",
+               "antimagic field", "globe of invulnerability", "magic circle", "counterspell"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1601,7 +1651,8 @@ CLASS_SPELLS = {
                "conjure celestial", "guardian of faith",
                "animate dead", "create undead",
                "earthquake", "control water",
-               "bestow curse", "contagion", "calm emotions", "divine word"],
+               "bestow curse", "contagion", "calm emotions", "divine word",
+               "antimagic field", "magic circle", "aura of life", "warding bond", "dispel evil and good"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1634,7 +1685,8 @@ CLASS_SPELLS = {
                  "wall of stone",
                  "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "earthquake",
                  "enlarge/reduce",
-                 "mass suggestion", "phantasmal force", "prismatic spray"],
+                 "mass suggestion", "phantasmal force", "prismatic spray",
+                 "globe of invulnerability", "counterspell"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1655,7 +1707,8 @@ CLASS_SPELLS = {
                 "create undead",
                 "true polymorph",
                 "forcecage",
-                "befuddlement", "weird"],
+                "befuddlement", "weird",
+                "magic circle", "counterspell"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1719,7 +1772,8 @@ CLASS_SPELLS = {
               "wall of stone", "wind wall",
               "reverse gravity", "gust of wind", "earthquake", "tsunami", "storm of vengeance", "control water",
               "enlarge/reduce",
-              "contagion", "befuddlement"],
+              "contagion", "befuddlement",
+              "antilife shell"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1733,7 +1787,8 @@ CLASS_SPELLS = {
                 "magic weapon",
                 "banishment",
                 "greater restoration",
-                "find steed"],
+                "find steed",
+                "magic circle", "aura of life", "warding bond", "dispel evil and good"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",

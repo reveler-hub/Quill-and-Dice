@@ -478,6 +478,8 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             return events
         _authority(enc)
         c = enc.current()
+        if c.ally and c.status == "down":
+            events += _aura_of_life(state, c)
         if c.is_player:
             if ch.death.dead:
                 return events + end_combat(state, "player_down", award_xp=False)
@@ -1089,6 +1091,11 @@ def _choose_swap(state: GameState, m: Combatant, near: bool, instead: bool = Fal
             continue  # fight; a mage's Fireball: twice; a water elemental's Whelm: when it recharges)
         if sp.get("needs_condition") and sp["needs_condition"] not in ch.conditions:
             continue  # (a sea hag's Death Glare: only on someone frightened)
+        if _spell_warded(state, m, sp):  # (an Antimagic Field, a Globe of Invulnerability)
+            continue
+        if ("magic circle" in ch.effects and m.ctype in WARDED_TYPES
+                and sp.get("condition") in ("charmed", "frightened")):
+            continue
         if sp.get("shrug") and (f"{sp['name']} shrugged" in m.used or "invisible" in ch.conditions):
             continue  # (a ghost's Horrific Visage: once shrugged off, never again)
         if (sp.get("lure") or sp.get("humanoid")) and ch.form:  # (people only: not a druid in a beast's shape)
@@ -1138,6 +1145,8 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
             return _spirit_blade(state, dice, m, sp)
         if not sp.get("bonus") or _spent(m, sp) or (sp.get("recharge") and not sp["ready"]):
             continue
+        if sp.get("spell") and ch.concentration == "antimagic field" and m.range == "close":
+            continue
         if bool(sp.get("late")) != late:
             continue
         if sp.get("needs_condition") and sp["needs_condition"] not in ch.conditions:
@@ -1176,7 +1185,8 @@ def _bonus_action(state: GameState, dice: Dice, m: Combatant, late: bool = False
                 return _war_cry(state, dice, m, sp, who)
             continue
         if sp.get("swim_charge"):  # (a sahuagin's Aquatic Charge: it swims straight at you)
-            if state.encounter.underwater and m.range == "far" and not rules.cannot_move(m.conditions):
+            if (state.encounter.underwater and m.range == "far" and not rules.cannot_move(m.conditions)
+                    and "shut_out" not in m.flags):
                 _charge(m)
                 return [Event("combat", f"[#f7768e]{m.name} swims straight at you![/] [dim](its bonus action)[/dim]",
                               f"{m.name} swims to close range (Aquatic Charge)")]
@@ -1708,7 +1718,7 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
         atk = next((a for a in m.attacks if a["name"] == (la["ranged"] if shoots else la.get("attack"))), None)
         if not atk or ch.hp <= 0 or enc.swallowed_by or _lulled(state, m):  # (a vampire won't break its charm)
             continue
-        if m.range == "far" and la.get("move", 0) < FAR_GAP and not shoots:
+        if m.range == "far" and (la.get("move", 0) < FAR_GAP or "shut_out" in m.flags) and not shoots:
             continue
         head = [Event("combat", f"[#f7768e]{m.name} uses {la['name']}[/] [dim](a legendary action)[/dim]",
                       f"{m.name} uses {la['name']} (a legendary action)")]
@@ -1746,7 +1756,8 @@ def _drain_action(state: GameState, dice: Dice, m: Combatant, la: dict, sp: dict
     (a sphinx of lore's Weight of Years)."""
     if la.get("once"):
         la["spent"] = True
-    moved = _charge(m) if la.get("move") and m.range == "far" and not rules.cannot_move(m.conditions) else []
+    moved = _charge(m) if (la.get("move") and m.range == "far" and not rules.cannot_move(m.conditions)
+                           and "shut_out" not in m.flags) else []
     swap = moved + _use_swap(state, dice, m, sp)  # (a tarrasque strides up to you, and the ground shakes)
     said = next((e for e in swap if e.text.endswith((f"uses {sp['name']}![/]", f"casts {sp['name']}![/]"))), None)
     if said and la["name"] == sp["name"]:  # (one line, not two: "uses Weight of Years")
@@ -2092,17 +2103,20 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     ch = state.character
     if sp.get("swallow"):
         return _swallow(state, dice, m, sp)
+    countered, stopped = _hero_counterspell(state, dice, m, sp)
+    if stopped:
+        return countered
     if sp.get("heal"):  # (a guardian naga's Cure Wounds, on itself)
         if sp.get("spell"):
             _seen(m)
-        return _monster_heal(state, dice, m, sp, m)
+        return countered + _monster_heal(state, dice, m, sp, m)
     if _limited(sp):
         m.used.append(sp["name"])
     if sp.get("recharge"):
         sp["ready"] = False
     if sp.get("spell") and not sp.get("invisible"):
         _seen(m)  # (casting a spell ends Invisibility)
-    events = []
+    events = countered
     if sp.get("concentration"):
         events += end_monster_concentration(state, m)
         m.concentrating = sp["name"]
@@ -3122,11 +3136,16 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}" + ("-1d4" if "baned" in m.flags else ""),
                   rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
-    hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
+    ch = state.character
+    bonded = ("warding bond" in ch.effects and ch.choices.get("warding bond") == a.name
+              and "summoned" not in a.flags and "dominated" not in a.flags)
+    ac = a.ac + (1 if bonded else 0)  # (Warding Bond: +1 AC)
+    hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
     if hit and atk.get("then_adv"):
         m.flags["poised"] = ["poised", 0]
     crit = hit and r.natural == 20
-    events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] → [#9ece6a]{a.name}[/] · {atk['name']} · {r.detail()} vs AC {a.ac} · "
+    events = [Event("roll", f"🗡 [#f7768e]{m.name}[/] → [#9ece6a]{a.name}[/] · {atk['name']} · {r.detail()} "
+                            f"vs AC {ac} · "
                             f"{CRIT if crit else HIT if hit else MISS}",
                     f"{m.name} attacks {a.name}: {'crit' if crit else 'hit' if hit else 'miss'}")]
     if not hit:
@@ -3135,10 +3154,17 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     parts = [(base, atk["type"])] + [tuple(x) for x in atk.get("extra", [])]
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
     wet = state.encounter.underwater  # (fire is halved underwater)
-    total = sum(max(0, rr.total) // (2 if wet and kind == "fire" else 1) for rr, kind in rolled)
+    life = ch.concentration == "aura of life" and "summoned" not in a.flags and "dominated" not in a.flags
+    total = sum(max(0, rr.total) // (2 if wet and kind == "fire" else 1)
+                // (2 if bonded or (life and kind == "necrotic") else 1) for rr, kind in rolled)
     a.hp = max(0, a.hp - total)
-    events.append(Event("roll", "   💥 " + " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled),
+    events.append(Event("roll", "   💥 " + " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
+                        + (" [dim](resisted: Warding Bond)[/dim]" if bonded else ""),
                         f"{a.name} takes {total} damage ({a.hp}/{a.hp_max} left)"))
+    if bonded and total and ch.hp > 0:  # (you take the same)
+        events.append(Event("combat", f"   🔗 The bond carries the blow to you too: {total} damage.",
+                            f"Warding Bond: the PC takes {total} damage too"))
+        events += actions.damage_player(state, dice, total, "")
     if a.hp == 0 and "dominated" in a.flags:  # (a dominated enemy isn't a companion: it dies)
         a.status = "dead"
         events.append(Event("combat", f"[b #f7768e]{a.name} falls![/]", f"{a.name} dies"))
@@ -3261,7 +3287,7 @@ def _closing(m: Combatant, stood: bool, water: bool = False) -> str | None:
     turn), or None (it can't). Slow takes 10 feet off its speed; standing up from prone costs half of it.
     water: underwater, it swims (at half its speed if it has no swimming speed). Frozen (a water elemental hit
     by cold) takes 20 feet off."""
-    if rules.cannot_move(m.conditions) or "rooted" in m.flags or "dancing" in m.flags:
+    if rules.cannot_move(m.conditions) or "rooted" in m.flags or "dancing" in m.flags or "shut_out" in m.flags:
         return None
     base = (m.swim or m.speed // 2) if water else max(m.speed, m.fly)  # (a flyer swoops in)
     speed = max(0, base - (10 if "slowed" in m.flags else 0) - (20 if "frozen" in m.flags else 0))
@@ -3587,6 +3613,10 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "curse:dread" in m.flags:
         sources.append(-1)
         why.append("your curse")
+    ward = _warded_kind(state, m)
+    if ward:
+        sources.append(-1)
+        why.append(ward)
     if "enfeebled" in m.flags and not atk.get("ranged"):
         sources.append(-1)
         why.append("enfeebled")
@@ -6442,6 +6472,8 @@ def move_player(state: GameState, dice: Dice, to: str, target: str | None = None
         if condition_source(ch, "frightened") == t.id:
             return [error(f"You're too frightened of {t.name} to move any closer to it.")]
         events = _leave_reach(state, dice)
+        if "shut_out" in t.flags and ch.concentration == "antilife shell":  # (you push the barrier onto it)
+            events += actions.drop_concentration(state)
         if ch.hp > 0 and not rules.cannot_move(ch.conditions):  # (not if a parting blow grabbed them)
             t.range, t.cover = "close", ""  # (round any cover)
             enc.last_target = t.id
@@ -7228,6 +7260,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"Your {ch.weapon} is already magic: Magic Weapon only works on an ordinary one.")]
         if key == "shillelagh" and held["base"] not in ("club", "quarterstaff"):
             return [error(f"Shillelagh needs a club or a quarterstaff in your hand, not a {ch.weapon}.")]
+    if ch.concentration == "antimagic field" and key != "antimagic field":
+        return [error("No spell works inside your Antimagic Field. /cast end drops it, if you need your magic.")]
+    if key == "warding bond":  # (a willing companion, not yourself)
+        q = " ".join(targets or []).strip()
+        if not (q and state.companion(q)):
+            names = ", ".join(c.name for c in state.companions)
+            return [error("Warding Bond links you to a willing companion: /cast warding bond on <companion>. "
+                          + (f"Your companions: {names}." if names else "You have no companions with you."))]
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
     if sp.get("modes"):  # (Eyebite: one of its effects)
@@ -7236,6 +7276,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"Pick an effect for {titled(key)}: {', '.join(sp['modes'])}. For example: /cast {key} "
                           f"{next(iter(sp['modes']))} at the ogre.")]
         sp.update(sp["modes"][mode])
+    if key == "dispel evil and good" and mode in ("dismiss", "break"):
+        return _dispel_evil(state, dice, mode, targets)
     choice = None  # Protection from Energy's damage type, Enhance Ability's ability
     if sp.get("choose"):
         pick = " ".join(targets or []).lower().strip()
@@ -7814,11 +7856,22 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 ch.choices[key] = choice.lower()
             if key == "mirror image":
                 ch.images = 3
+            if key == "warding bond":
+                ch.choices[key] = state.companion(" ".join(targets or [])).name
+            if key == "antilife shell" and enc:
+                events += _shell_out(state)
             if key == "expeditious retreat" and enc:  # (you Dash as you cast it)
                 enc.moves_left += 1
             note = f" AC is now {ch.ac}." if key in ("mage armor", "barkskin") else ""
-            events.append(info(f"   {sp['desc']}{note}", f"PC is under {titled(key)}"
-                               + (f" ({choice})" if choice else "")))
+            if key == "warding bond":
+                bond = state.companion(" ".join(targets or [])).name
+                events.append(info(f"   🔗 A bond links you and {bond} for an hour: +1 AC, and they resist all "
+                                   "damage, but you take the same damage they do.",
+                                   f"Warding Bond: {bond} has +1 AC and resists all damage; the PC takes the same "
+                                   "damage they do (1 hour, ends if the PC drops to 0 HP)"))
+            else:
+                events.append(info(f"   {sp['desc']}{note}", f"PC is under {titled(key)}"
+                                   + (f" ({choice})" if choice else "")))
             if key == "protection from poison" and "poisoned" in ch.conditions:
                 events += actions.cure_poison(state)
             for cond in {"freedom of movement": ("paralyzed", "restrained"),
@@ -7906,7 +7959,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if not sp.get("concentration") and sp.get("minutes"):
             if key not in ch.effects:
                 ch.effects.append(key)
-            ch.effect_until[key] = state.clock + sp["minutes"]
+            ch.effect_until[key] = state.clock + sp["minutes"] + sp.get("upcast_minutes", 0) * extra_levels
         if key == "invisibility":  # on yourself: the app runs it (attacks on you have disadvantage, yours advantage)
             ch.effects.append(key)
             if "invisible" not in ch.conditions:
@@ -8512,6 +8565,142 @@ def _violet(state: GameState, dice: Dice) -> list[Event]:
             events.append(Event("combat", f"[b #9ece6a]{m.name} vanishes, swept off to another plane![/]",
                                 f"{m.name} teleported to another plane (Prismatic Spray, violet): gone"))
     return events + (_check_end(state) if events else [])
+
+
+WARDED_TYPES = ("celestial", "elemental", "fey", "fiend", "undead")  # (Magic Circle, Dispel Evil and Good)
+
+
+def _warded_kind(state: GameState, m: Combatant) -> str:
+    """Why its attacks on the hero have Disadvantage: a Magic Circle or Dispel Evil and Good against its kind."""
+    ch = state.character
+    if m.ctype not in WARDED_TYPES:
+        return ""
+    if "magic circle" in ch.effects:
+        return "your magic circle"
+    return "Dispel Evil and Good" if ch.concentration == "dispel evil and good" else ""
+
+
+def _spell_warded(state: GameState, m: Combatant, sp: dict) -> bool:
+    """A spell of its that can't touch the hero: an Antimagic Field stops every spell at them (and any spell at all
+    beside them), a Globe of Invulnerability those of level 5 or lower (one more per slot level above 6)."""
+    ch = state.character
+    if not sp.get("spell"):
+        return False
+    if ch.concentration == "antimagic field":
+        return m.range == "close" or not sp.get("heal")
+    if ch.concentration == "globe of invulnerability" and not sp.get("heal"):
+        level = S.SPELLS.get(sp["name"].lower(), {}).get("level")
+        return level is not None and level <= 5 + max(0, ch.concentration_slot - 6)
+    return False
+
+
+def _hero_counterspell(state: GameState, dice: Dice, m: Combatant, sp: dict) -> tuple[list[Event], bool]:
+    """Counterspell, the hero's reaction when an enemy casts a spell: it makes a CON save, and on a failure the
+    spell fizzles (its action is wasted, its use isn't). Returns the events and whether it was stopped."""
+    ch, enc = state.character, state.encounter
+    if (not sp.get("spell") or "counterspell" not in ch.spells or enc.reaction_used or ch.hp <= 0
+            or rules.cannot_act(ch.conditions) or _voiceless(ch) or ch.concentration == "antimagic field"
+            or (ch.armor and not ch.trained_for(ch.armor))):
+        return [], False
+    slot = next((lvl for lvl in range(3, 10) if ch.slots_left(lvl) > 0), None)
+    if not slot:
+        return [], False
+    if actions.choose("✋ Counterspell", f"{m.name} is casting {sp['name']}.\nCast Counterspell with your reaction? "
+                      f"It makes a CON save (DC {ch.spell_dc}), and on a failure the spell fizzles. It uses a level "
+                      f"{slot} slot ({ch.slots_left(slot)} left).", ["Counterspell", "Let it be"], default=1) != 0:
+        return [], False
+    enc.reaction_used = True
+    ch.slots_used[slot - 1] += 1
+    events = [Event("info", f"✋ [#bb9af7]Counterspell![/] You cut across {m.name}'s {sp['name']} [dim](level {slot} "
+                            "slot)[/dim].", f"PC casts Counterspell (reaction, level {slot} slot) at {m.name}'s "
+                                            f"{sp['name']}")]
+    ev, ok = _monster_save(dice, m, "CON", ch.spell_dc, magic=True)
+    events.append(ev)
+    if ok:
+        events.append(Event("combat", f"   {m.name} pushes the spell through.", f"{m.name} resists the Counterspell"))
+        return events, False
+    _seen(m)
+    events.append(Event("combat", f"   [#9ece6a]{m.name}'s {sp['name']} fizzles to nothing: its action is wasted.[/]",
+                        f"{m.name}'s {sp['name']} is countered (action wasted)"))
+    return events, True
+
+
+def _shell_out(state: GameState) -> list[Event]:
+    """Antilife Shell: every enemy but constructs and undead is held outside it, out of reach."""
+    enc = state.encounter
+    pushed, events = [], []
+    for e in enc.active_enemies():
+        if e.ctype in ("construct", "undead"):
+            continue
+        e.flags["shut_out"] = ["spell", "antilife shell"]
+        if e.range == "close":
+            e.range = "far"
+            pushed.append(e.name)
+            if _holding(state, e):
+                events += actions.release_grapple(state)
+    if pushed:
+        events.insert(0, Event("combat", f"   [#e0af68]The barrier holds {', '.join(pushed)} back, out of your "
+                                         "reach.[/]", f"{', '.join(pushed)} pushed out of reach (Antilife Shell)"))
+    return events
+
+
+def _dispel_evil(state: GameState, dice: Dice, mode: str, targets: list[str] | None) -> list[Event]:
+    """Dispel Evil and Good's two ways to end it early, each an action: break (charm or fear from a celestial,
+    elemental, fey, fiend or undead ends on you) or dismiss (one of them beside you saves or is sent home)."""
+    ch, enc = state.character, state.encounter
+    key = "dispel evil and good"
+    if ch.concentration != key:
+        return [error(f"Cast Dispel Evil and Good first (/cast {key}); then {mode} ends it early.")]
+    if mode == "break":
+        def from_them(c: str) -> bool:
+            src = condition_source(ch, c)
+            who = enc.get(src) if enc and src else None
+            return who is None or who.ctype in WARDED_TYPES
+        conds = [c for c in ("charmed", "frightened") if c in ch.conditions and from_them(c)]
+        if not conds:
+            return [error("No charm or fear from a celestial, elemental, fey, fiend or undead is on you to break.")]
+        err = _spend(state, "action") if enc else None
+        if err:
+            return [error(err)]
+        events = [info("✨ You touch the light of your spell to your brow: the enchantment breaks.",
+                       "PC uses Dispel Evil and Good's Break Enchantment")]
+        for c in conds:
+            events += actions.set_condition(state, c, False)
+        return events + actions.drop_concentration(state)
+    if not enc:
+        return [error("There's no one to dismiss here.")]
+    t = _target(state, " ".join(targets or []) or None)
+    if isinstance(t, Event):
+        return [t]
+    if t.range != "close":
+        return [error(f"{t.name} is out of reach: Dismissal needs it within 5 feet. Move in first "
+                      f"(/move {t.name.lower()}).")]
+    if t.ctype not in WARDED_TYPES:
+        return [error(f"Dismissal only sends away celestials, elementals, fey, fiends and undead, and {t.name} is "
+                      f"{'an' if t.ctype[:1] in 'aeiou' else 'a'} {t.ctype or 'creature'}.")]
+    err = _spend(state, "action")
+    if err:
+        return [error(err)]
+    events = [info(f"✨ You thrust your spell's light at {t.name}: Dismissal!", f"PC uses Dismissal on {t.name}")]
+    ev, ok = _monster_save(dice, t, "CHA", ch.spell_dc, magic=True)
+    events.append(ev)
+    if not ok:
+        held = _holding(state, t)
+        _sent_away(t)
+        events.append(Event("combat", f"[b #9ece6a]{t.name} is hurled back to its own plane![/]",
+                            f"{t.name} sent back to its home plane (Dispel Evil and Good)"))
+        events += actions.release_grapple(state) if held else []
+    return events + actions.drop_concentration(state) + _check_end(state)
+
+
+def _aura_of_life(state: GameState, a: Combatant) -> list[Event]:
+    """Aura of Life: a companion at 0 HP starting their turn in it gets 1 HP back."""
+    if (state.character.concentration != "aura of life" or a.hp > 0 or a.status != "down"
+            or "summoned" in a.flags or "dominated" in a.flags):
+        return []
+    a.hp, a.status = 1, "active"
+    return [Event("combat", f"[#9ece6a]Your Aura of Life stirs {a.name}: back up with 1 HP.[/]",
+                  f"{a.name} regains 1 HP (Aura of Life)")]
 
 
 def _hound(state: GameState, dice: Dice) -> list[Event]:

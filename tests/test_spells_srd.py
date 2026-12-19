@@ -1399,3 +1399,113 @@ def test_prismatic_spray_rays():
     d.rng.faces[:] = [1]
     combat._violet(s, d)
     assert o2.status == "banished"
+
+
+def test_antimagic_field_stops_spells_both_ways():
+    from quill import combat
+    s, d = caster("wizard", 15, 20, 1)
+    mage, = fight(s, d, {"kind": "mage", "range": "far"})
+    mage.used += ["Protective Magic"] * 3  # (no Counterspell of its own left)
+    commands.handle(s, d, "/cast antimagic field")
+    s.encounter.action_used = False
+    assert "Antimagic Field" in texts(commands.handle(s, d, "/cast fire bolt at mage").events)
+    assert combat._choose_swap(s, mage, False, instead=True) is None
+
+
+def test_globe_of_invulnerability_blocks_spells_up_to_level_5():
+    from quill import combat
+    s, d = caster("wizard", 11, 20, 1)
+    mage, = fight(s, d, {"kind": "mage", "range": "far"})
+    mage.used += ["Protective Magic"] * 3  # (no Counterspell of its own left)
+    commands.handle(s, d, "/cast globe of invulnerability")
+    assert combat._spell_warded(s, mage, mage.specials[0])  # Fireball, level 3
+    assert not combat._spell_warded(s, mage, {"name": "Meteor Swarm", "spell": True})
+
+
+def test_magic_circle_lasts_and_hinders_fiends():
+    from quill import combat
+    s, d = caster("cleric", 7)
+    clock = s.clock
+    commands.handle(s, d, "/cast magic circle level 4")
+    ch = s.character
+    assert "magic circle" in ch.effects and ch.effect_until["magic circle"] == clock + 1 + 120
+    d.rng.faces[:] = [20, 1]
+    imp, = fight(s, d, {"kind": "imp"})
+    assert combat._warded_kind(s, imp) == "your magic circle"
+
+
+def test_aura_of_life_resists_necrotic_guards_max_hp_and_raises_the_fallen():
+    from quill import actions, combat
+    s, d = caster("cleric", 7)
+    combat.companion_join(s, d, "Mara", "tough")
+    d.rng.faces[:] = [20, 1, 1]
+    fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast aura of life")
+    ch = s.character
+    hp_max = ch.hp_max
+    actions.drain_max_hp(s, 5, "a wight")
+    assert "necrotic" in ch.resist and ch.hp_max == hp_max
+    mara = s.encounter.allies()[0]
+    mara.hp, mara.status = 0, "down"
+    combat._aura_of_life(s, mara)
+    assert mara.hp == 1 and mara.status == "active"
+
+
+def test_antilife_shell_holds_them_back_until_you_walk_up():
+    from quill import combat
+    s, d = caster("druid", 9, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast antilife shell")
+    assert ogre.range == "far" and combat._closing(ogre, False) is None
+    commands.handle(s, d, "/move ogre")
+    assert s.character.concentration is None and ogre.range == "close"
+
+
+def test_warding_bond_shares_the_blows():
+    from quill import combat
+    s, d = caster("cleric", 3)
+    assert "companion" in texts(commands.handle(s, d, "/cast warding bond on nobody").events)
+    combat.companion_join(s, d, "Mara", "tough")
+    commands.handle(s, d, "/cast warding bond on mara")
+    assert s.character.choices["warding bond"] == "Mara"
+    d.rng.faces[:] = [20, 1, 1]
+    ogre, = fight(s, d, {"kind": "ogre"})
+    mara = s.encounter.allies()[0]
+    hp, mhp = s.character.hp, mara.hp
+    d.rng.faces[:] = [19, 6, 6]
+    events = combat._monster_attack_ally(s, d, ogre, ogre.attacks[0], 0, mara)
+    lost = mhp - mara.hp
+    assert lost and "Warding Bond" in texts(events) and hp - s.character.hp == lost
+
+
+def test_counterspell_stops_an_enemy_spell(monkeypatch):
+    from quill import actions, combat
+    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: 0)
+    s, d = caster("wizard", 5, 20, 1)
+    mage, = fight(s, d, {"kind": "mage", "range": "far"})
+    hp = s.character.hp
+    d.rng.faces[:] = [1]
+    events = combat._use_swap(s, d, mage, mage.specials[0])
+    assert "fizzles" in texts(events) and s.character.hp == hp and "Fireball" not in mage.used
+    assert s.character.slots_left(3) == s.character.slots_max[2] - 1 and s.encounter.reaction_used
+
+
+def test_dispel_evil_and_good_hinders_and_dismisses():
+    from quill import combat
+    s, d = caster("cleric", 9, 20, 1)
+    imp, = fight(s, d, {"kind": "imp"})
+    commands.handle(s, d, "/cast dispel evil and good")
+    assert combat._warded_kind(s, imp) == "Dispel Evil and Good"
+    s.encounter.action_used = False
+    d.rng.faces[:] = [1, 1]
+    commands.handle(s, d, "/cast dispel evil and good dismiss at imp")
+    assert imp.status == "banished" and s.character.concentration is None
+
+
+def test_dispel_evil_and_good_breaks_a_charm():
+    from quill import actions
+    s, d = caster("cleric", 9)
+    commands.handle(s, d, "/cast dispel evil and good")
+    actions.set_condition(s, "charmed", True)
+    commands.handle(s, d, "/cast dispel evil and good break")
+    assert "charmed" not in s.character.conditions and s.character.concentration is None
