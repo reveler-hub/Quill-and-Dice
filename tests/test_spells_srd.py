@@ -8,7 +8,7 @@ from tests.test_tactics import texts
 
 def test_every_spell_has_a_known_kind_time_and_school_and_is_on_a_class_list():
     kinds = {"attack", "save", "auto", "heal", "buff", "reaction", "utility", "teleport", "aid", "cure",
-             "goodberry", "temphp", "smite", "strike", "word"}
+             "goodberry", "temphp", "smite", "strike", "word", "summon"}
     listed = {s for spells in S.CLASS_SPELLS.values() for s in spells}
     for key, sp in S.SPELLS.items():
         assert sp["kind"] in kinds and sp["time"] in ("action", "bonus", "reaction", "long") and sp["school"], key
@@ -897,3 +897,90 @@ def test_arcane_hand_strikes_again_as_a_bonus_action():
     d.rng.faces[:] = [19] + [1] * 5
     events = commands.handle(s, d, "/cast arcane hand at ogre").events
     assert "hand strikes again" in texts(events) and s.encounter.bonus_used and ogre.hp == ogre.hp_max - 10
+
+
+def test_giant_insect_fights_right_after_you_and_vanishes_with_the_spell():
+    from quill import actions, combat
+    s, d = caster("druid", 7, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    events = commands.handle(s, d, "/cast giant insect spider").events
+    spider = next(a for a in s.encounter.allies() if a.name == "Giant Spider")
+    order = [c.id for c in s.encounter.combatants]
+    assert order.index(spider.id) == order.index("player") + 1 and "at your command" in texts(events)
+    assert spider.ac == 15 and spider.hp == 30 and spider.multiattack == 2
+    d.rng.faces[:] = [19, 1, 1, 19, 1, 1]  # two Poison Jabs that hit
+    combat.ally_turn(s, d, spider)
+    assert ogre.hp == ogre.hp_max - 2 * (1 + 3 + 4 + 1)
+    actions.drop_concentration(s)
+    assert spider.status == "gone" and not s.character.summons
+
+
+def test_summon_dragon_breathes_and_shares_its_resistance():
+    from quill import combat
+    s, d = caster("wizard", 9, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast summon dragon cold")
+    assert "cold" in s.character.resist
+    spirit = next(a for a in s.encounter.allies() if a.name == "Draconic Spirit")
+    d.rng.faces[:] = [1, 1, 3, 3, 1]  # two Rends miss, a 2d6 breath, and the ogre fails its save
+    events = combat.ally_turn(s, d, spirit)
+    assert "breathes cold" in texts(events) and ogre.hp == ogre.hp_max - 6
+
+
+def test_a_summoned_creature_joins_the_next_fight_and_keeps_its_wounds():
+    s, d = caster("druid", 7)
+    commands.handle(s, d, "/cast giant insect wasp")
+    s.character.summons[0]["hp"] = 12
+    d.rng.faces[:] = [20, 1]
+    fight(s, d, {"kind": "ogre"})
+    wasp = next(a for a in s.encounter.allies() if a.name == "Giant Wasp")
+    assert wasp.hp == 12 and wasp.fly == 40
+
+
+def test_a_summoned_creature_at_0_hp_is_destroyed_not_down():
+    from quill import combat
+    s, d = caster("druid", 7, 20, 1)
+    ogre, gob = fight(s, d, {"kind": "ogre"}, {"kind": "goblin warrior"})
+    commands.handle(s, d, "/cast giant insect spider")
+    spider = next(a for a in s.encounter.allies() if a.name == "Giant Spider")
+    spider.hp = 1
+    d.rng.faces[:] = [19, 6, 6]
+    combat._monster_attack_ally(s, d, ogre if ogre.kind == "ogre" else gob, (ogre if ogre.kind == "ogre" else
+                                                                             gob).attacks[0], 0, spider)
+    assert spider.status == "dead" and not s.character.summons
+
+
+def test_animate_objects_makes_one_per_point_of_your_modifier():
+    s, d = caster("wizard", 9, 20, 1)
+    fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast animate objects")
+    objects = [a for a in s.encounter.allies() if a.name.startswith("Animated Object")]
+    assert len(objects) == s.character.mod("INT") and all(o.hp == 10 and o.ac == 15 for o in objects)
+
+
+def test_animate_dead_serves_for_24_hours():
+    from quill import actions
+    s, d = caster("wizard", 5)
+    commands.handle(s, d, "/cast animate dead zombie")
+    assert [e["name"] for e in s.character.summons] == ["Zombie"]
+    s.advance(24 * 60)
+    events = actions.expire_spells(s)
+    assert not s.character.summons and "stop" in texts(events)
+
+
+def test_animate_dead_with_a_higher_slot_makes_more():
+    s, d = caster("wizard", 9)
+    commands.handle(s, d, "/cast animate dead skeleton level 5")
+    assert len(s.character.summons) == 5
+
+
+def test_create_undead_raises_three_ghouls():
+    s, d = caster("cleric", 11)
+    commands.handle(s, d, "/cast create undead")
+    assert [e["kind"] for e in s.character.summons] == ["ghoul"] * 3
+
+
+def test_the_gm_is_told_about_summoned_creatures():
+    s, d = caster("wizard", 5)
+    commands.handle(s, d, "/cast animate dead skeleton")
+    assert "Summoned, obeying the PC: Skeleton (animate dead" in s.summary_for_gm()

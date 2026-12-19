@@ -322,6 +322,10 @@ class GameState:
                 hp, mx = (a.hp, a.hp_max) if a else (c.hp, c.hp_max)
                 return f"{c.name} ({c.kind}, {hp}/{mx} HP" + (", down" if hp <= 0 else "") + ")"
             lines.append("Companions: " + "; ".join(mate(c) for c in self.companions))
+        if self.character.summons:  # (Giant Insect, Animate Dead...: they obey the hero)
+            lines.append("Summoned, obeying the PC: " + "; ".join(
+                f"{e['name']} ({e['spell']}, {e['hp']} HP" + (", while the PC concentrates" if e["until"] is None
+                                                             else "") + ")" for e in self.character.summons))
         active = [q.title for q in self.quests if q.status == "active"]
         if active:
             lines.append("Quests: " + "; ".join(active))

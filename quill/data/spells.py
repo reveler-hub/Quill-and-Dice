@@ -7,7 +7,8 @@ is licensed under the Creative Commons Attribution 4.0 International License.
 kind: attack (spell attack roll), save (targets save), auto (always hits),
       heal, buff, reaction (offered by the app at the right moment), utility (the GM narrates it),
       teleport, aid, cure, goodberry, temphp, strike (True Strike: an attack with your weapon), word (a Power
-      Word: no save, works if it has `max_hp` or fewer; `kills`, or the `condition`). `flag` marks a
+      Word: no save, works if it has `max_hp` or fewer; `kills`, or the `condition`), summon (creatures that
+      fight on your side: combat.summon_stats). `flag` marks a
       creature that fails the save ("outlined" by
       Faerie Fire, "enfeebled" by Ray of Enfeeblement) while you concentrate. `upcast` is extra dice per slot level
       above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
@@ -1278,6 +1279,44 @@ SPELLS: dict[str, dict] = {
                     "desc": "A Large hand of force within 120 feet strikes as a clenched fist: a melee spell "
                             "attack, 5d8 force. Cast it again to strike again (a bonus action, no slot). +2d8 for "
                             "each slot level above 5. Concentration, up to a minute."},
+    # Creatures you summon to fight for you (batch 13)
+    "giant insect": {"level": 4, "kind": "summon", "time": "action", "concentration": True, "minutes": 10,
+                     "school": "conjuration", "choose": ["Centipede", "Spider", "Wasp"],
+                     "desc": "A giant centipede, spider or wasp fights for you while you concentrate, acting right "
+                             "after you: AC 11 + the slot level, 30 HP (+10 a level above 4), and attacks equal to "
+                             "half the slot level, each a Poison Jab (your spell attack bonus, 1d6 + 3 + the slot "
+                             "level piercing and 1d4 poison). A spider can also shoot Web Bolts. /cast giant insect "
+                             "spider. Concentration, up to 10 minutes."},
+    "summon dragon": {"level": 5, "kind": "summon", "time": "action", "concentration": True, "minutes": 60,
+                      "school": "conjuration", "choose": ["Acid", "Cold", "Fire", "Lightning", "Poison"],
+                      "desc": "A draconic spirit fights for you while you concentrate, acting right after you: AC "
+                              "14 + the slot level, 50 HP (+10 a level above 5), Rends equal to half the slot level "
+                              "(your spell attack bonus, 1d6 + 4 + the slot level piercing), then a 2d6 breath of "
+                              "the type you pick (DEX save for half). You resist that type too. /cast summon dragon "
+                              "fire. Concentration, up to an hour."},
+    "animate objects": {"level": 5, "kind": "summon", "time": "action", "concentration": True, "minutes": 1,
+                        "school": "transmutation",
+                        "desc": "Objects nearby spring to life, as many as your spellcasting modifier, and fight "
+                                "for you while you concentrate, acting right after you: AC 15, 10 HP, a Slam with "
+                                "your spell attack bonus for 1d4 + 3 force (+1d4 for each slot level above 5). "
+                                "Concentration, up to a minute."},
+    "animate dead": {"level": 3, "kind": "summon", "time": "long", "cast_minutes": 1, "school": "necromancy",
+                     "choose": ["Skeleton", "Zombie"],
+                     "desc": "A skeleton (from bones) or zombie (from a corpse) rises to serve you for 24 hours, "
+                             "fighting at your side; two more for each slot level above 3. Casting it again on them "
+                             "keeps them yours another day. /cast animate dead skeleton, or zombie."},
+    "create undead": {"level": 6, "kind": "summon", "time": "long", "cast_minutes": 1, "school": "necromancy",
+                      "desc": "Only at night: three corpses rise as ghouls to serve you for 24 hours, fighting at "
+                              "your side; one more for each slot level above 6."},
+    "find familiar": {"level": 1, "kind": "utility", "time": "long", "cast_minutes": 60, "ritual": True,
+                      "school": "conjuration",
+                      "desc": "A spirit takes the form of a small animal (a cat, owl, raven, bat...) and serves you "
+                              "as a familiar. It can't attack, but you can talk to it in your mind within 100 feet "
+                              "and see through its eyes. The GM plays it."},
+    "find steed": {"level": 2, "kind": "utility", "time": "action", "school": "conjuration",
+                   "desc": "An otherworldly steed (a horse, elk, dire wolf...) appears to serve you, loyal and "
+                           "clever. The GM plays it; mounted combat isn't modelled, so in a fight it keeps you "
+                           "company."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1315,7 +1354,8 @@ CLASS_SPELLS = {
                "dominate person", "dominate monster", "charm monster", "irresistible dance",
                "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
                "ice knife",
-               "conjure minor elementals", "conjure elemental", "faithful hound", "arcane hand"],
+               "conjure minor elementals", "conjure elemental", "faithful hound", "arcane hand",
+               "summon dragon", "animate objects", "animate dead", "create undead", "find familiar"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1338,7 +1378,8 @@ CLASS_SPELLS = {
                "blade barrier", "sunbeam",
                "bane", "banishment",
                "holy aura", "resistance", "beacon of hope", "greater restoration", "harm",
-               "conjure celestial", "guardian of faith"],
+               "conjure celestial", "guardian of faith",
+               "animate dead", "create undead"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1365,7 +1406,8 @@ CLASS_SPELLS = {
                  "dominate beast", "dominate monster", "charm monster",
                  "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
                  "ice knife", "sorcerous burst",
-                 "arcane hand"],
+                 "arcane hand",
+                 "animate objects"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1382,7 +1424,8 @@ CLASS_SPELLS = {
                 "vampiric touch",
                 "hypnotic pattern", "fear", "bane", "banishment",
                 "power word stun", "power word kill", "eyebite", "dominate monster", "charm monster",
-                "mirror image", "expeditious retreat", "finger of death"],
+                "mirror image", "expeditious retreat", "finger of death",
+                "create undead"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1408,7 +1451,8 @@ CLASS_SPELLS = {
              "sleep", "color spray", "hypnotic pattern", "fear", "slow", "bane", "confusion",
              "power word stun", "power word kill", "eyebite", "phantasmal killer", "dominate person",
              "dominate monster", "charm monster", "irresistible dance",
-             "mirror image", "greater restoration"],
+             "mirror image", "greater restoration",
+             "animate objects"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1434,7 +1478,8 @@ CLASS_SPELLS = {
               "flesh to stone", "dominate beast", "charm monster",
               "fire shield", "resistance", "greater restoration", "ice knife",
               "conjure animals", "conjure woodland beings", "conjure minor elementals", "conjure elemental",
-              "conjure fey"],
+              "conjure fey",
+              "giant insect"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1447,7 +1492,8 @@ CLASS_SPELLS = {
                 "protection from poison", "death ward",
                 "magic weapon",
                 "banishment",
-                "greater restoration"],
+                "greater restoration",
+                "find steed"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",

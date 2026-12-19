@@ -512,6 +512,8 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     freed += [info(f"[#9ece6a]{n} stays stone for good: only Greater Restoration or the like could undo it.[/]",
                    f"{n} is permanently petrified") for n in gone_stone] + back_events
     freed += lethargy
+    from .combat import dismiss_summons
+    freed += dismiss_summons(state, spell, why=" as the spell ends")
     if expired:
         return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]",
                       f"PC's {spell} has expired")] + freed
@@ -595,6 +597,13 @@ def expire_spells(state: GameState) -> list[Event]:
                 ch.effects.remove(name)
                 events.append(Event("info", f"[#bb9af7]{titled(name)} ends: its duration is up.[/]",
                                     f"PC's {name} has expired"))
+    lapsed = [e for e in ch.summons if e.get("until") is not None and state.clock >= e["until"]]
+    if lapsed:  # (Animate Dead, Create Undead: 24 hours, then they stop obeying)
+        ch.summons = [e for e in ch.summons if e not in lapsed]
+        names = ", ".join(e["name"] for e in lapsed)
+        events.append(info(f"[#e0af68]{names} stop{'s' if len(lapsed) == 1 else ''} obeying you: the 24 hours "
+                           "are up.[/]", f"{names} no longer under the PC's control (24 hours passed): they're free "
+                                         "undead now, the GM's to play"))
     if not ch.concentration:
         return events
     if enc and ch.concentration_turn is not None:

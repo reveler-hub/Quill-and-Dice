@@ -10,6 +10,7 @@ from . import rules
 from .data import classes as C
 from .data import equipment as E
 from .data import origins as O
+from .data import spells as S
 from .dice import signed
 
 
@@ -85,6 +86,9 @@ class Character:
     enchanted: dict = field(default_factory=dict)  # Magic Weapon: {"weapon": name, "bonus": 1-3} while it lasts
     choices: dict = field(default_factory=dict)  # a lasting spell's option: {"fire shield": "warm"}
     images: int = 0  # Mirror Image: duplicates left
+    # Creatures a spell made, fighting on the hero's side: [{"spell", "name", "kind", "slot", "choice", "hp",
+    # "until" (game minutes; None while the spell is concentrated on)}]. Their stats come from the spell.
+    summons: list = field(default_factory=list)
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options
     lineage: str | None = None  # elven lineage, dragon ancestry, fiendish legacy, giant ancestry...
@@ -364,6 +368,8 @@ class Character:
             out.append(self.guidance)
         if "protection from poison" in self.effects:
             out.append("poison")
+        if self.concentration == "summon dragon" and self.choices.get("summon dragon"):  # (Shared Resistances)
+            out.append(self.choices["summon dragon"])
         if "fire shield" in self.effects:  # (a warm shield resists cold, a chill one fire)
             out.append("cold" if self.choices.get("fire shield") == "warm" else "fire")
         return list(dict.fromkeys(r for r in out if r))
@@ -677,6 +683,18 @@ class Character:
         self.backstory = clean_backstory(self.backstory)
         self.remember_backstory_names()
         self.level = clamp(self.level, 1, 20)
+        self.images = clamp(self.images, 0, 3) if isinstance(self.images, int) else 0
+        self.choices = {str(k): v for k, v in self.choices.items() if isinstance(v, (str, int))
+                        and not isinstance(v, bool)} if isinstance(self.choices, dict) else {}
+        self.summons = [
+            {"spell": e["spell"], "name": str(e["name"])[:40], "kind": str(e.get("kind", "")),
+             "slot": clamp(e["slot"], S.SPELLS[e["spell"]]["level"], 9),
+             "choice": e.get("choice") if isinstance(e.get("choice"), str) else None, "hp": max(0, e["hp"]),
+             "until": e.get("until") if isinstance(e.get("until"), (int, float)) else None}
+            for e in (self.summons if isinstance(self.summons, list) else [])
+            if isinstance(e, dict) and S.SPELLS.get(str(e.get("spell")), {}).get("kind") == "summon"
+            and isinstance(e.get("name"), str) and isinstance(e.get("slot"), int) and isinstance(e.get("hp"), int)
+            and not isinstance(e.get("hp"), bool)][:12]
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
         self.xp = max(0, int(self.xp)) if self.level >= 19 else clamp(self.xp, 0, rules.XP_THRESHOLDS[self.level + 1] - 1)
         self.level = min(self.level, rules.level_for_xp(self.xp))  # levels only come from XP

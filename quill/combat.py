@@ -76,8 +76,10 @@ def _dice_or(expr, default: str) -> str:
         return default
 
 
-def make_monster(kind: str, name: str, cid: str, custom: dict | None = None) -> Combatant:
-    if custom:
+def make_monster(kind: str, name: str, cid: str, custom: dict | None = None, base: dict | None = None) -> Combatant:
+    if base:  # (a summoned creature's stat block, made for this casting)
+        pass
+    elif custom:
         custom = {**custom, "damage": _dice_or(custom.get("damage", "1d6+1"), "1d6+1")}  # (an old save's bad dice)
         hp = max(1, int(custom.get("hp", 10)))
         reaches = bool(custom.get("ranged")) or int(custom.get("speed", 30)) > 0
@@ -200,6 +202,14 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
         if enc.underwater:
             events += _dive(state, enc)
     if not joining:
+        new_allies = summoned_allies(state)
+        for ally in new_allies:
+            ally.initiative = r.total  # (they act right after the hero)
+            enc.combatants.append(ally)
+        if new_allies:
+            names = ", ".join(a.name for a in new_allies)
+            events.append(Event("combat", f"[#9ece6a]🛡 {names} fight{'s' if len(new_allies) == 1 else ''} at your "
+                                          "side.[/]", f"{names} (summoned) fight with the PC"))
         for i, comp in enumerate(c for c in state.companions if not c.down):
             ally = _ally_combatant(comp, i + 1)
             ally.initiative = dice.roll(f"1d20{signed(ally.dex_mod)}").total
@@ -215,6 +225,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
 
     current_id = enc.current().id if joining else None
     enc.combatants.sort(key=lambda c: (-c.initiative, -c.dex_mod, not c.is_player))
+    _after_player(enc)
     if current_id:
         enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current_id)
     else:
@@ -300,6 +311,9 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     actions.release_grapple(state)
     downed = []
     for a in enc.allies():
+        entry = next((e for e in ch.summons if e["name"] == a.name), None) if "summoned" in a.flags else None
+        if entry:  # (a summoned creature keeps its wounds until its spell ends)
+            entry["hp"] = a.hp
         comp = state.companion(a.name)
         if comp:
             comp.hp = max(0, min(a.hp, comp.hp_max))
@@ -2619,6 +2633,132 @@ def hero_flies(ch) -> bool:
 
 # ── Companions ──────────────────────────────────────────────────────────────
 
+SUMMON_COUNT_NAMES = ("", "", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9")
+
+
+def summon_stats(state: GameState, key: str, slot: int, choice: str | None) -> list[tuple[str, str, dict | None]]:
+    """The creatures a summoning spell makes, as (name, kind, stat block or None for the monster's own)."""
+    ch = state.character
+    atk = sum(v for _, v in ch.spell_attack_parts())
+    mod = ch.mod(ch.spell_ability) if ch.spell_ability else 0
+    abilities = {"STR": 16, "DEX": 10, "CON": 10, "INT": 3, "WIS": 3, "CHA": 1}
+    if key == "giant insect":
+        form = choice or "spider"
+        base = {"name": f"Giant {form.title()}", "ac": 11 + slot, "hp": 30 + 10 * (slot - 4), "cr": "0", "xp": 0,
+                "type": "beast", "size": "large", "speed": 40, "fly": 40 if form == "wasp" else 0,
+                "abilities": {"STR": 17, "DEX": 13, "CON": 15, "INT": 4, "WIS": 14, "CHA": 3},
+                "attacks": [{"name": "Poison Jab", "bonus": atk, "damage": f"1d6+{3 + slot}", "type": "piercing",
+                             "extra": [("1d4", "poison")]}]
+                + ([{"name": "Web Bolt", "bonus": atk, "damage": f"1d10+{3 + slot}", "type": "bludgeoning",
+                     "ranged": True}] if form == "spider" else []),
+                "multiattack": max(1, slot // 2)}
+        return [(base["name"], "giant insect", base)]
+    if key == "summon dragon":
+        kind = choice or "fire"
+        base = {"name": "Draconic Spirit", "ac": 14 + slot, "hp": 50 + 10 * (slot - 5), "cr": "0", "xp": 0,
+                "type": "dragon", "size": "large", "speed": 30, "fly": 60, "swim": 30,
+                "abilities": {"STR": 19, "DEX": 14, "CON": 17, "INT": 10, "WIS": 14, "CHA": 14},
+                "resist": ["acid", "cold", "fire", "lightning", "poison"],
+                "condition_immune": ["charmed", "frightened", "poisoned"],
+                "attacks": [{"name": "Rend", "bonus": atk, "damage": f"1d6+{4 + slot}", "type": "piercing"}],
+                "multiattack": max(1, slot // 2),
+                "specials": [{"name": "Breath Weapon", "ally_breath": True, "damage": "2d6", "type": kind,
+                              "dc": ch.spell_dc}]}
+        return [(base["name"], "draconic spirit", base)]
+    if key == "animate objects":
+        n = max(1, mod)
+        base = {"name": "Animated Object", "ac": 15, "hp": 10, "cr": "0", "xp": 0, "type": "construct",
+                "size": "medium", "speed": 30, "abilities": abilities, "immune": ["poison", "psychic"],
+                "condition_immune": ["charmed", "exhaustion", "frightened", "paralyzed", "poisoned"],
+                "attacks": [{"name": "Slam", "bonus": atk, "damage": f"{1 + max(0, slot - 5)}d4+3", "type": "force"}]}
+        return [(f"Animated Object{SUMMON_COUNT_NAMES[i + 1] if n > 1 else ''}", "animated object", base)
+                for i in range(n)]
+    if key == "animate dead":
+        kind = choice or "skeleton"
+        n = 1 + 2 * max(0, slot - 3)
+        return [(f"{kind.title()}{SUMMON_COUNT_NAMES[min(9, i + 1)] if n > 1 else ''}", kind, None)
+                for i in range(min(n, 9))]
+    if key == "create undead":
+        n = 3 + max(0, slot - 6)
+        return [(f"Ghoul{SUMMON_COUNT_NAMES[i + 1]}", "ghoul", None) for i in range(n)]
+    return []
+
+
+def summon(state: GameState, key: str, slot: int, choice: str | None) -> list[Event]:
+    """A summoning spell: its creatures join the hero (and the fight, right after them), replacing any this spell
+    made before."""
+    ch, enc = state.character, state.encounter
+    sp = S.SPELLS[key]
+    events = dismiss_summons(state, key, quiet=True)
+    until = None if sp.get("concentration") else state.clock + sp.get("lasts", 24 * 60)
+    made = []
+    for name, kind, base in summon_stats(state, key, slot, choice):
+        hp = base["hp"] if base else M.MONSTERS[kind]["hp"]
+        entry = {"spell": key, "name": name, "kind": kind, "slot": slot, "choice": choice, "hp": hp, "until": until}
+        ch.summons.append(entry)
+        made.append(name)
+    if enc:
+        player = next(c for c in enc.combatants if c.is_player)
+        for ally in summoned_allies(state, key):
+            ally.initiative = player.initiative
+            enc.combatants.append(ally)
+        current = enc.current().id
+        enc.combatants.sort(key=lambda c: (-c.initiative, -c.dex_mod, not c.is_player))
+        _after_player(enc)
+        enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current)
+    who = ", ".join(made)
+    lasts = "while you concentrate" if until is None else "for 24 hours, then it stops obeying you"
+    events.append(info(f"   🛡 {who} {'is' if len(made) == 1 else 'are'} at your command {lasts}: "
+                       f"{'it fights' if len(made) == 1 else 'they fight'} at your side, taking "
+                       f"{'its turn' if len(made) == 1 else 'their turns'} right after yours.",
+                       f"PC summons {who} ({key}): allies that fight for the PC, acting right after them"))
+    return events
+
+
+def summoned_allies(state: GameState, key: str | None = None) -> list[Combatant]:
+    """Fighting selves for the hero's summoned creatures (all of them, or one spell's)."""
+    enc, out = state.encounter, []
+    for entry in state.character.summons:
+        if key and entry["spell"] != key:
+            continue
+        n = len(enc.combatants) + len(out) + 1 if enc else len(out) + 1
+        made = {name: (kind, base) for name, kind, base in summon_stats(state, entry["spell"], entry["slot"],
+                                                                        entry.get("choice"))}
+        if entry["name"] not in made:
+            continue
+        kind, base = made[entry["name"]]  # (made again from the spell: a save holds only its slot and choice)
+        a = make_monster(kind, entry["name"], f"summon-{n}", base=base)
+        a.ally, a.xp, a.range = True, 0, "close"
+        a.hp = max(1, min(a.hp_max, entry["hp"]))
+        a.flags["summoned"] = ["summon", entry["spell"]]
+        out.append(a)
+    return out
+
+
+def dismiss_summons(state: GameState, key: str, quiet: bool = False, why: str = "") -> list[Event]:
+    """A summoning spell ends: its creatures vanish (from the fight too)."""
+    ch, enc = state.character, state.encounter
+    gone = [e["name"] for e in ch.summons if e["spell"] == key]
+    ch.summons = [e for e in ch.summons if e["spell"] != key]
+    for a in enc.allies() if enc else []:
+        if a.flags.get("summoned") == ["summon", key] and a.active:
+            a.status = "gone"
+    if quiet or not gone:
+        return []
+    return [info(f"[dim]{', '.join(gone)} {'is' if len(gone) == 1 else 'are'} gone{why}.[/dim]",
+                 f"{', '.join(gone)} gone ({key} ended)")]
+
+
+def _after_player(enc: Encounter) -> None:
+    """Summoned creatures take their turns right after the hero's."""
+    summoned = [c for c in enc.combatants if "summoned" in c.flags]
+    if not summoned:
+        return
+    rest = [c for c in enc.combatants if "summoned" not in c.flags]
+    at = next(i for i, c in enumerate(rest) if c.is_player) + 1
+    enc.combatants = rest[:at] + summoned + rest[at:]
+
+
 def _ally_combatant(comp: Companion, n: int) -> Combatant:
     a = make_monster(comp.kind, comp.name, f"ally-{n}", comp.custom)
     a.ally, a.xp, a.range = True, 0, "close"
@@ -2694,6 +2834,7 @@ def companion_join(state: GameState, dice: Dice, name: str, kind: str, custom: d
         current = enc.current().id
         enc.combatants.append(ally)
         enc.combatants.sort(key=lambda c: (-c.initiative, -c.dex_mod, not c.is_player))
+        _after_player(enc)
         enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current)
         events.append(Event("combat", f"[#9ece6a]{name} joins the fight![/]", f"{name} joins the fight"))
     return events
@@ -2828,6 +2969,11 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     if a.hp == 0 and "dominated" in a.flags:  # (a dominated enemy isn't a companion: it dies)
         a.status = "dead"
         events.append(Event("combat", f"[b #f7768e]{a.name} falls![/]", f"{a.name} dies"))
+    elif a.hp == 0 and "summoned" in a.flags:  # (a summoned creature vanishes, or falls back to bones or a chair)
+        a.status = "dead"
+        ch = state.character
+        ch.summons = [e for e in ch.summons if e["name"] != a.name]
+        events.append(Event("combat", f"[b #f7768e]{a.name} is destroyed![/]", f"{a.name} (summoned) destroyed"))
     elif a.hp == 0:
         a.status = "down"
         events.append(Event("combat", f"[b #f7768e]{a.name} falls![/] [dim](down, not dead: heal them to get them "
@@ -2882,6 +3028,17 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
         if atk.get("recharge"):
             atk["ready"] = False
         events += _ally_attack(state, dice, a, t, atk, adv)
+    for sp in a.specials:  # (a Draconic Spirit's Breath Weapon, after its Rends: a 30-foot cone)
+        foes = enc.active_enemies()
+        if sp.get("ally_breath") and foes:
+            caught = (sorted(foes, key=lambda e: e.range != "close"))[:3]
+            r = dice.roll(sp["damage"])
+            events.append(Event("roll", f"🐉 {a.name} breathes {sp['type']} · {r.detail()}",
+                                f"{a.name} breathes {sp['type']} on {', '.join(e.name for e in caught)}"))
+            for e in caught:
+                ev, ok = _monster_save(dice, e, "DEX", sp["dc"], magic=True)
+                events.append(ev)
+                events += damage_monster(state, dice, e, {sp["type"]: _saved_damage(e, "DEX", ok, r.total)})
     return events + _tick(a)
 
 
@@ -7179,6 +7336,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                                     f"{t.name} {'flees' if sp.get('flee') else 'pushed'} away"))
         if sp.get("flag") == "banished":  # (the last one there was: the fight waits for it)
             events += _banished_wait(state)
+    elif kind == "summon":  # Giant Insect, Summon Dragon, Animate Objects, Animate Dead, Create Undead
+        if choice:
+            ch.choices[key] = choice.lower()  # (Summon Dragon: you share the resistance)
+        events += summon(state, key, slot or sp["level"], choice.lower() if choice else None)
     elif kind == "word":  # Power Word Stun, Power Word Kill: no save, only a limit on its HP
         for t in chosen:
             events.append(Event("combat", f"   [dim]{t.name} has {t.hp} HP: "
