@@ -44,6 +44,9 @@ ends the spell (Phantasmal Killer).
 `sap_max`: a failed save lowers its max HP by the damage (Harm); `shatter`: hit or miss, a burst of damage the
 target (and one beside it) saves against (Ice Knife); `explode`: each top roll adds a die, up to your spellcasting
 modifier (Sorcerous Burst); `types`: the damage type is whichever of these hurts it most.
+`lift`: a creature that fails is lifted out of reach (Levitate; with the "floating" condition); `fall`: the
+damage when the spell ends and it falls (Reverse Gravity); `breaks_concentration`: a failure ends its
+concentration (Earthquake). Storm of Vengeance's later turns: combat._storm.
 """
 
 SPELLS: dict[str, dict] = {
@@ -1386,6 +1389,64 @@ SPELLS: dict[str, dict] = {
                          "desc": "A shimmering sphere encloses a Large or smaller enemy (a DEX save to avoid it): "
                                  "nothing gets in or out, so it's out of the fight while you concentrate. "
                                  "Concentration, up to a minute."},
+    # Movement and the battlefield (batch 16)
+    "telekinesis": {"level": 5, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                    "school": "transmutation", "save": "STR", "condition": "restrained", "dazzle": True,
+                    "again": True,
+                    "desc": "Your will grips a Huge or smaller creature: it makes a STR save or is Restrained until "
+                            "the end of your next turn, held in the air. Cast it again on later turns (an action, "
+                            "no slot) to keep hold or grip another. Concentration, up to 10 minutes."},
+    "reverse gravity": {"level": 7, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                        "school": "transmutation", "save": "DEX", "condition": "floating", "hold": True, "lift": True,
+                        "burst": 8, "fall": "10d6",
+                        "desc": "Gravity flips in a wide area: each enemy in it (name up to eight, or everyone in "
+                                "reach) makes a DEX save or falls upward and hangs there, out of reach and unable "
+                                "to move, while you concentrate. When the spell ends, it falls back down: 10d6 "
+                                "bludgeoning and Prone. Concentration, up to a minute."},
+    "levitate": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                 "school": "transmutation", "save": "CON", "condition": "floating", "hold": True, "lift": True,
+                 "desc": "A creature rises 20 feet and hangs there while you concentrate (a CON save if it's "
+                         "unwilling): it can't move, and no one on the ground can reach it to strike, nor it them. "
+                         "It floats gently down when the spell ends. Concentration, up to 10 minutes."},
+    "feather fall": {"level": 1, "kind": "utility", "time": "reaction", "minutes": 1, "school": "transmutation",
+                     "desc": "Up to five falling creatures drift down at 60 feet a round and land unharmed. A "
+                             "reaction as they fall: tell the GM."},
+    "gust of wind": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                     "school": "evocation", "save": "STR", "push": True, "burst": 3,
+                     "desc": "A line of strong wind blasts from you: each creature in it (name up to three) makes a "
+                             "STR save or is pushed out of your reach. Concentration, up to a minute."},
+    "earthquake": {"level": 8, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                   "school": "transmutation", "save": "DEX", "condition": "prone", "breaks_concentration": True,
+                   "zone": "end", "burst": 8,
+                   "desc": "The ground heaves under your enemies (name up to eight, or everyone in reach): each "
+                           "makes a DEX save or falls Prone and loses its concentration, now and at the end of each "
+                           "of its turns while you concentrate. Fissures and falling buildings are the GM's to "
+                           "tell. Concentration, up to a minute."},
+    "tsunami": {"level": 8, "kind": "utility", "time": "long", "cast_minutes": 1, "concentration": True,
+                "school": "conjuration",
+                "desc": "A wall of water up to 300 feet high crashes down and rolls away from you (6d10 "
+                        "bludgeoning, a STR save for half, and less each round). It takes a minute to cast, so it's "
+                        "told by the GM."},
+    "storm of vengeance": {"level": 9, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                           "school": "conjuration", "save": "CON", "damage": "2d6", "type": "thunder",
+                           "condition": "deafened", "hold": True, "burst": 20,
+                           "desc": "A storm cloud over your enemies: each makes a CON save or takes 2d6 thunder and "
+                                   "is Deafened. At the start of your next turns: acid rain (4d6 acid), six "
+                                   "lightning bolts (10d6, DEX for half), hail (2d6 bludgeoning), then freezing "
+                                   "rain (1d6 cold) each turn. No weapon shoots through it. Concentration, up to a "
+                                   "minute."},
+    "control water": {"level": 4, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "transmutation",
+                      "desc": "You command the water in a 100-foot cube: flood it, part it, turn its flow, or spin "
+                              "a whirlpool. The GM tells what happens. Concentration, up to 10 minutes."},
+    "enlarge/reduce": {"level": 2, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "transmutation",
+                       "modes": {"enlarge": {"kind": "buff"},
+                                 "reduce": {"kind": "save", "save": "CON", "flag": "reduced"}},
+                       "desc": "/cast enlarge: you grow a size, with Advantage on STR checks and saves and 1d4 more "
+                               "damage with your weapons. /cast reduce at the ogre: on a failed CON save it shrinks "
+                               "a size, with Disadvantage on STR saves and 1d4 less damage from its attacks. "
+                               "Concentration, up to a minute."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1426,7 +1487,9 @@ CLASS_SPELLS = {
                "conjure minor elementals", "conjure elemental", "faithful hound", "arcane hand",
                "summon dragon", "animate objects", "animate dead", "create undead", "find familiar",
                "polymorph", "true polymorph", "shapechange",
-               "wall of force", "wall of stone", "wall of ice", "prismatic wall", "forcecage", "resilient sphere"],
+               "wall of force", "wall of stone", "wall of ice", "prismatic wall", "forcecage", "resilient sphere",
+               "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "control water",
+               "enlarge/reduce"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1450,7 +1513,8 @@ CLASS_SPELLS = {
                "bane", "banishment",
                "holy aura", "resistance", "beacon of hope", "greater restoration", "harm",
                "conjure celestial", "guardian of faith",
-               "animate dead", "create undead"],
+               "animate dead", "create undead",
+               "earthquake", "control water"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1480,7 +1544,9 @@ CLASS_SPELLS = {
                  "arcane hand",
                  "animate objects",
                  "polymorph",
-                 "wall of stone"],
+                 "wall of stone",
+                 "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "earthquake",
+                 "enlarge/reduce"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1529,7 +1595,8 @@ CLASS_SPELLS = {
              "mirror image", "greater restoration",
              "animate objects",
              "polymorph", "true polymorph",
-             "prismatic wall", "forcecage"],
+             "prismatic wall", "forcecage",
+             "feather fall", "enlarge/reduce"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1558,7 +1625,9 @@ CLASS_SPELLS = {
               "conjure fey",
               "giant insect",
               "polymorph", "shapechange", "animal shapes",
-              "wall of stone", "wind wall"],
+              "wall of stone", "wind wall",
+              "reverse gravity", "gust of wind", "earthquake", "tsunami", "storm of vengeance", "control water",
+              "enlarge/reduce"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1589,7 +1658,8 @@ CLASS_SPELLS = {
                "dominate beast",
                "greater restoration",
                "conjure animals", "conjure woodland beings",
-               "wind wall"],
+               "wind wall",
+               "gust of wind"],
 }
 
 

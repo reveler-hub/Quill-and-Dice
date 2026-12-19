@@ -167,6 +167,7 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         sources.append(1)  # (the spell: Advantage on checks with one ability)
     if bonus[0][0] == "STR":
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
+        sources.append(1 if "enlarge/reduce" in ch.effects else 0)  # (Enlarge: Advantage on Strength checks)
     label = rules.stat_label(kind, key)
     guided = kind == "skill" and ch.guidance == key and ch.concentration == "guidance"
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
@@ -227,6 +228,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(1)  # Rage: Advantage on Strength saves
     if ab == "STR":
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
+        sources.append(1 if "enlarge/reduce" in ch.effects else 0)  # (Enlarge: Advantage on Strength saves)
     if ab in sp.get("save_adv", []):
         sources.append(1)  # Gnomish Cunning
     if (ab == "DEX" and ch.concentration == "haste") or (ab == "WIS" and ch.concentration == "beacon of hope"):
@@ -488,8 +490,22 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                     for c in spell_conditions(spell):
                         if c in m.conditions:
                             m.conditions.remove(c)
+                if flag == "reduced":  # (Enlarge/Reduce: back to its size)
+                    from .character import SIZES
+                    if m.size in SIZES[:-1]:
+                        m.size = SIZES[SIZES.index(m.size) + 1]
                 if flag.startswith("cond:"):  # (a condition that lasts while you concentrate)
                     cond = flag[5:]
+                    fall = S.SPELLS.get(spell, {}).get("fall")
+                    if cond == "floating" and fall and m.active and state.encounter:  # (Reverse Gravity: down it
+                        from .combat import damage_monster  # comes)
+                        from .dice import Dice
+                        r = Dice().roll(fall)
+                        back_events.append(info(f"{m.name} falls back to the ground · {r.detail()}",
+                                                f"{m.name} falls ({spell} ended)"))
+                        back_events.extend(damage_monster(state, Dice(), m, {"bludgeoning": r.total}))
+                        if m.active and "prone" not in m.conditions:
+                            m.conditions.append("prone")
                     if cond == "petrified" and expired:  # (Flesh to Stone held the full minute: stone for good)
                         m.flags[flag] = ["for good", spell]
                         gone_stone.append(m.name)

@@ -626,13 +626,17 @@ def c_cast(state, dice, arg):
         return Outcome(combat.end_concentration(state))  # "/cast end", "/cast banishment end"
     if words and words[-1] in ("end", "stop") and S.find(" ".join(words[:-1])) == state.character.shape_spell:
         return Outcome(combat.end_shape_spell(state))  # "/cast animal shapes end": a bonus action
+    first, forced = arg.split(" ", 1), None
+    if first[0].lower() in ("enlarge", "reduce"):  # "/cast enlarge", "/cast reduce at the ogre": Enlarge/Reduce
+        forced, arg = first[0].lower(), "enlarge/reduce" + (f" {first[1]}" if len(first) > 1 else "")
     mode = None  # "/cast eyebite asleep at ogre": the effect, for a spell with several
     for word in sorted({w for sp in S.SPELLS.values() for w in sp.get("modes", {})}):
-        m = re.search(rf"\b{word}\b", arg, re.IGNORECASE)
+        m = re.search(rf"(?<![\w/]){word}(?![\w/])", arg, re.IGNORECASE)  # (not inside "enlarge/reduce")
         rest = " ".join((arg[:m.start()] + arg[m.end():]).split()) if m else ""
         key = S.find(re.split(r"\s+(?:at|on|for)\s+", rest, maxsplit=1)[0]) if m else None
         if key and word in S.SPELLS[key].get("modes", {}):  # ("healing" only for a spell with that mode)
             mode, arg = word, rest
+    mode = mode or forced
     slot = None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", arg)
     if m:

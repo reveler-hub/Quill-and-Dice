@@ -212,7 +212,10 @@ class Character:
         """How big the hero is now: their species' size, or the beast's while in Wild Shape (a brown bear is
         Large, so a wolf can't knock it down)."""
         form = self.form_data
-        return (form or {}).get("size") or O.species(self.species).get("size", "medium")
+        size = (form or {}).get("size") or O.species(self.species).get("size", "medium")
+        if self.concentration == "enlarge/reduce" and "enlarge/reduce" in self.effects and size in SIZES[:-1]:
+            size = SIZES[SIZES.index(size) + 1]  # (Enlarge: one size bigger)
+        return size
 
     @property
     def prof(self) -> int:

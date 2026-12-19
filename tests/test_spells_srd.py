@@ -1141,3 +1141,92 @@ def test_wind_wall_blows_arrows_aside():
     hp = s.character.hp
     events = combat._monster_attack(s, d, archer, bow)
     assert "Wind Wall" in texts(events) and s.character.hp == hp
+
+
+def test_telekinesis_restrains_and_can_grip_again_without_a_slot():
+    s, d = caster("wizard", 9, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast telekinesis at ogre")
+    assert "restrained" in ogre.conditions
+    used = list(s.character.slots_used)
+    s.encounter.action_used = False
+    s.encounter.slot_spell_cast = False
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast telekinesis at ogre")
+    assert s.character.slots_used == used
+
+
+def test_levitate_lifts_an_enemy_out_of_reach_until_the_spell_ends():
+    from quill import actions, rules
+    s, d = caster("wizard", 5, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast levitate at ogre")
+    assert "floating" in ogre.conditions and ogre.range == "far" and rules.cannot_move(ogre.conditions)
+    actions.drop_concentration(s)
+    assert "floating" not in ogre.conditions and ogre.hp == ogre.hp_max
+
+
+def test_reverse_gravity_drops_them_when_it_ends():
+    from quill import actions
+    s, d = caster("wizard", 13, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast reverse gravity at ogre")
+    assert "floating" in ogre.conditions
+    actions.drop_concentration(s)
+    assert ogre.hp < ogre.hp_max and "prone" in ogre.conditions
+
+
+def test_gust_of_wind_pushes_out_of_reach():
+    s, d = caster("wizard", 5, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast gust of wind at ogre")
+    assert ogre.range == "far"
+
+
+def test_earthquake_knocks_prone_and_breaks_concentration():
+    s, d = caster("cleric", 15, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    ogre.concentrating = "something"
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast earthquake at ogre")
+    assert "prone" in ogre.conditions and not ogre.concentrating
+
+
+def test_storm_of_vengeance_rains_acid_on_your_next_turn():
+    from quill import combat
+    s, d = caster("druid", 17, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    ogre.hp = ogre.hp_max = 200
+    d.rng.faces[:] = [1, 1, 1]  # 2 thunder, a failed save
+    commands.handle(s, d, "/cast storm of vengeance at ogre")
+    assert "deafened" in ogre.conditions and ogre.hp == 198
+    d.rng.faces[:] = [2, 2, 2, 2]
+    events = combat._storm(s, d)
+    assert "Acid rain" in texts(events) and ogre.hp == 190
+    assert combat._blown_aside(s, False, "longbow")
+
+
+def test_enlarge_makes_you_bigger_and_stronger():
+    s, d = caster("wizard", 5)
+    commands.handle(s, d, "/cast enlarge")
+    ch = s.character
+    assert ch.concentration == "enlarge/reduce" and ch.size == "medium"  # (a gnome: Small to Medium)
+
+
+def test_reduce_shrinks_an_enemy_and_its_blows():
+    from quill import actions, combat
+    s, d = caster("wizard", 5, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast reduce at ogre")
+    assert ogre.size == "medium" and "reduced" in ogre.flags
+    hp = s.character.hp
+    d.rng.faces[:] = [19, 1, 1, 4]  # a hit for 1 + 1 + 4 = 6, less 4
+    combat._monster_attack(s, d, ogre, ogre.attacks[0])
+    assert hp - s.character.hp == 2
+    actions.drop_concentration(s)
+    assert ogre.size == "large"

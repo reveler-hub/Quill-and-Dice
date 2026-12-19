@@ -283,6 +283,9 @@ CONDITIONS: dict[str, dict] = {
     "banished": {"no_actions": True,
                  "desc": "Banished to a harmless demiplane by a gold dragon: you can't act, and nothing in the fight "
                          "can reach you, until the start of its next turn, when you reappear."},
+    "floating": {"speed0": True,
+                 "desc": "Hanging in the air (Levitate, Reverse Gravity): you can't move except by pulling yourself "
+                         "along something solid, and no one on the ground can reach you to strike, nor you them."},
     "iced": {"speed0": True,
              "desc": "Frozen in place by a white dragon's Freezing Burst: your speed is 0 until the end of your "
                      "next turn."},

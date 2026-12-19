@@ -504,7 +504,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                         "could stabilize_player or heal_player them; the player presses /end to go on")]
             else:
                 events += (_begin_player_turn(state) + _auras(state, dice) + _hound(state, dice)
-                           + _break_walls(state, dice))
+                           + _break_walls(state, dice) + _storm(state, dice))
                 if not state.encounter:  # (the hound finished the last one)
                     return events
                 over = _check_end(state)  # (a banished foe sent home for good)
@@ -3486,9 +3486,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
                     charged: bool = False) -> list[Event]:
     ch, enc = state.character, state.encounter
     near = m.range == "close" or atk.get("beside", False)  # (a Spiritual Weapon strikes from beside you)
-    if _blown_aside(state, m.range == "far" and (atk.get("ranged") or atk.get("thrown")), atk["name"]):
-        return [Event("roll", f"💨 {m.name}'s {atk['name'].lower()} is caught by your Wind Wall and flies up and "
-                              "away: a miss.", f"{m.name}'s {atk['name']} deflected by Wind Wall (miss)")]
+    if _blown_aside(state, m.range == "far", atk["name"],
+                    bool(atk.get("ranged") or (atk.get("thrown") and m.range == "far"))):
+        wind = titled(ch.concentration)
+        return [Event("roll", f"💨 {m.name}'s {atk['name'].lower()} is caught by your {wind} and torn away: a "
+                              "miss.", f"{m.name}'s {atk['name']} deflected by {wind} (miss)")]
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
     why = []
     if m.flags.pop("poised", None):  # (a pirate captain's Rapier hit sets up its next attack)
@@ -3618,6 +3620,10 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     rolled = [(dice.roll(expr, crit=crit), kind) for expr, kind in parts]
     dealt = [(max(0, rr.total), kind) for rr, kind in rolled]
     detail = " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
+    if "reduced" in m.flags and dealt:  # (Reduce: its shrunken weapon does 1d4 less, never under 1)
+        less = dice.roll("1d4")
+        dealt[0] = (max(1, dealt[0][0] - less.total), dealt[0][1])
+        detail += f" − {less.detail()} [dim](reduced)[/dim]"
     if cut_on == "damage":  # Cutting Words off the damage roll
         left, cut_dealt = cut, []
         for amount, kind in dealt:
@@ -5197,8 +5203,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if "magic weapon" in ch.effects and ch.enchanted.get("weapon") == wname:
         w["magic"] = max(w["magic"], ch.enchanted.get("bonus", 1))
     if ranged and _blown_aside(state, not near, wname):
-        return [Event("roll", f"💨 Your {wname} flies into your own Wind Wall and is blown up and away: a miss.",
-                      f"PC's {wname} deflected by their Wind Wall (miss)")]
+        return [Event("roll", f"💨 Your {wname} is caught by your own {titled(ch.concentration)} and torn away: a "
+                              "miss.", f"PC's {wname} deflected by their {ch.concentration} (miss)")]
     bonus = _weapon_parts(ch, wname, w, ab)
     sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t)]
     if ab == "STR":
@@ -6070,6 +6076,8 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
     """Extra damage that rides on a hit: Hunter's Mark, Colossus Slayer, Sneak Attack, Giant Ancestry."""
     ch, enc = state.character, state.encounter
     parts = []
+    if weapon and ch.concentration == "enlarge/reduce" and "enlarge/reduce" in ch.effects:  # (Enlarge: +1d4)
+        parts.append({"expr": "1d4", "type": w.get("type", "bludgeoning"), "label": "enlarged"})
     if ch.marked == t.id and ch.concentration in MARKS:
         die = "1d10" if ch.cls == "ranger" and ch.level >= 20 else "1d6"
         parts.append({"expr": die, "type": MARKS[ch.concentration], "label": ch.concentration})
@@ -6845,7 +6853,8 @@ def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: b
     if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
         return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False
     adv = rules.combine(adv, rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0,
-                        -1 if ab == "DEX" and "dancing" in t.flags else 0)
+                        -1 if ab == "DEX" and "dancing" in t.flags else 0,
+                        -1 if ab == "STR" and "reduced" in t.flags else 0)  # (Reduce)
     shelter = enemy_cover(t) if cover and ab == "DEX" else ""
     slow = 2 if ab == "DEX" and "slow" in t.flags else 0  # (Slow: -2; Bane: -1d4)
     r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0) - slow)}"
@@ -7377,6 +7386,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if sp.get("shatter"):  # (Ice Knife: hit or miss, the shard explodes)
                 events += _shatter(state, dice, t, sp["shatter"], extra_levels, spell_dc)
     elif kind == "save":
+        if key == "storm of vengeance":
+            ch.choices[key] = 1  # (its first turn: the thunder; _storm counts on from here)
         if sp.get("types") and chosen:  # (Conjure Elemental: the element that hurts it most)
             sp["type"] = ch.choices[key] = _best_type(chosen[0], sp["types"], sp["type"])
         if sp.get("zone") and enc:  # a lingering area: whoever it's moved onto or placed on is in it
@@ -7446,13 +7457,16 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                         "baned": "is baned: it takes 1d4 off its attack rolls and saves",
                         "haunted": "is haunted by its worst fears: Disadvantage on its attacks",
                         "confused": "is confused: it can't react, and a d10 each turn decides what it does",
-                        "banished": "vanishes to a harmless demiplane, out of the fight while you concentrate"
+                        "banished": "vanishes to a harmless demiplane, out of the fight while you concentrate",
+                        "reduced": "shrinks a size: Disadvantage on STR saves, and 1d4 less damage from its attacks"
                         }.get(flag, f"is {flag}")
                 if sp.get("save_ends"):
                     what += " (it repeats the save at the end of each of its turns)"
                 events.append(Event("combat", f"   [#e0af68]{t.name} {what}.[/]", f"{t.name} {flag}"))
                 if flag in ("slow", "confused"):
                     t.reaction_used = True
+                if flag == "reduced" and t.size in SIZES[1:]:
+                    t.size = SIZES[SIZES.index(t.size) - 1]
                 if flag == "banished":
                     t.status = "banished"
                     if enc.active_enemies():  # (with none left, _banished_wait says it all)
@@ -7503,6 +7517,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                             t.flags[{"wakes": "entranced", "worse": "drowsy"}.get(mark, mark)] = ["spell", key]
                     if sp.get("dazzle"):  # (until the end of your next turn)
                         _flag(state, t, "dazzle", "end")
+                    if sp.get("lift") and t.range == "close":  # (Levitate, Reverse Gravity: up out of reach)
+                        t.range = "far"
+                    if sp.get("breaks_concentration") and t.concentrating:  # (Earthquake)
+                        t.concentrating = ""
                     events.append(Event("combat", f"   [#e0af68]{t.name} is {cond}.[/]" + (
                         " [dim](It repeats the save at the end of each of its turns.)[/dim]"
                         if sp.get("save_ends") else f" [dim]({sp['cond_note']})[/dim]" if sp.get("cond_note")
@@ -8099,9 +8117,13 @@ def _spirit_guardians(state: GameState, dice: Dice, m: Combatant) -> list[Event]
     return events
 
 
-def _blown_aside(state: GameState, far: bool, name: str) -> bool:
+def _blown_aside(state: GameState, far: bool, name: str, ranged: bool = True) -> bool:
     """Wind Wall, between the hero and anyone at a distance: arrows, bolts and thrown weapons miss (a giant's
     boulder doesn't)."""
+    if not ranged:
+        return False
+    if state.character.concentration == "storm of vengeance":  # (no weapon shoots through the storm)
+        return True
     return (far and state.character.concentration == "wind wall"
             and not any(w in name.lower() for w in ("rock", "boulder", "stone")))
 
@@ -8208,6 +8230,31 @@ def _break_walls(state: GameState, dice: Dice) -> list[Event]:
             events += [ev, Event("roll", f"   🎲 Frigid air · {r.detail()}")]
             events += damage_monster(state, dice, m, {"cold": _saved_damage(m, "CON", ok, r.total)})
     return events
+
+
+STORM = {2: ("4d6", "acid", None, "Acid rain pours down"),
+         3: ("10d6", "lightning", "DEX", "Six bolts of lightning strike"),
+         4: ("2d6", "bludgeoning", None, "Hailstones hammer down")}
+
+
+def _storm(state: GameState, dice: Dice) -> list[Event]:
+    """Storm of Vengeance, at the start of each of the hero's later turns: acid rain, then six lightning bolts
+    (DEX for half), then hail, then freezing rain (1d6 cold) to the end, on every enemy under the cloud."""
+    ch, enc = state.character, state.encounter
+    if ch.concentration != "storm of vengeance" or not enc.active_enemies():
+        return []
+    turn = ch.choices["storm of vengeance"] = int(ch.choices.get("storm of vengeance", 1)) + 1
+    expr, kind, save, text = STORM.get(turn, ("1d6", "cold", None, "Gusts and freezing rain lash the ground"))
+    foes = enc.active_enemies()[:6] if save else enc.active_enemies()
+    r = dice.roll(expr)
+    events = [Event("roll", f"⛈ {text} · {r.detail()} {kind}", f"Storm of Vengeance turn {turn}: {r.total} {kind}")]
+    for m in foes:
+        ok = False
+        if save:
+            ev, ok = _monster_save(dice, m, save, ch.spell_dc, magic=True)
+            events.append(ev)
+        events += damage_monster(state, dice, m, {kind: _saved_damage(m, save or "CON", ok, r.total)})
+    return events + _check_end(state)
 
 
 def _hound(state: GameState, dice: Dice) -> list[Event]:
