@@ -64,7 +64,8 @@ A few things are simpler than at a real table, which experienced players may wan
 - One hero, plus any companions who join you in the story. The game plays their turns.
 - No battle map. Each enemy is either *close* (within reach) or *far* (about 30 feet away).
 - All twelve classes (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock and
-  wizard), each with one subclass, and spells up to 3rd level.
+  wizard), each with one subclass, and all 339 spells from the SRD 5.2.1. A few spells that work outside a fight
+  (like Clone or Symbol) are told by the GM rather than played out by the game.
 
 ## Stuck?
 
