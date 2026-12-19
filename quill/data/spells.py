@@ -9,7 +9,8 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
       teleport, aid, cure, goodberry, temphp. `flag` marks a creature that fails the save ("outlined" by
       Faerie Fire, "enfeebled" by Ray of Enfeeblement) while you concentrate. `upcast` is extra dice per slot level
       above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
-`ranged: "any"` works at any distance with no penalty. `burst: N` hits up to N named enemies at any range;
+`ranged: "any"` works at any distance with no penalty. `burst: N` hits up to N named enemies at any range
+(`more_targets`: one more for each slot level above the spell's);
 `reach` needs the target within reach; `save_ends` repeats the save at the end of each of its turns;
 `group` heals you and your companions; `ritual` can be cast outside a fight without a slot (10 more minutes);
 `time: "long"` can't be cast in a fight.
@@ -666,6 +667,75 @@ SPELLS: dict[str, dict] = {
     "planar ally": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 10, "school": "conjuration",
                     "desc": "Ask a god or other great being for help: it sends a celestial, elemental or fiend, "
                             "which serves for a price you agree (often gold or a quest)."},
+    # Damage, condition and healing spells from the SRD that work like the ones above
+    "acid splash": {"level": 0, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                    "damage": "1d6", "type": "acid", "half": False, "burst": 2,
+                    "desc": "An acid bubble bursts on one creature, or two next to each other, within 60 feet: DEX "
+                            "save or 1d6 acid. More dice at levels 5, 11 and 17."},
+    "lightning bolt": {"level": 3, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                       "damage": "8d6", "upcast": "1d6", "type": "lightning", "half": True, "burst": 4,
+                       "desc": "A 100-foot line of lightning from you: each creature in it makes a DEX save, 8d6 "
+                               "lightning (half on a success). +1d6 for each slot level above 3."},
+    "blight": {"level": 4, "kind": "save", "time": "action", "school": "necromancy", "save": "CON", "damage": "8d8",
+               "upcast": "1d8", "type": "necrotic", "half": True,
+               "desc": "Withering magic on one creature within 30 feet: CON save, 8d8 necrotic (half on a success; "
+                       "a plant always fails). +1d8 for each slot level above 4."},
+    "cone of cold": {"level": 5, "kind": "save", "time": "action", "school": "evocation", "save": "CON",
+                     "damage": "8d8", "upcast": "1d8", "type": "cold", "half": True, "burst": 5,
+                     "desc": "A 60-foot cone of freezing air from you: each creature in it makes a CON save, 8d8 "
+                             "cold (half on a success). +1d8 for each slot level above 5."},
+    "circle of death": {"level": 6, "kind": "save", "time": "action", "school": "necromancy", "save": "CON",
+                        "damage": "8d8", "upcast": "2d8", "type": "necrotic", "half": True, "burst": 6,
+                        "not_close": True,
+                        "desc": "Negative energy fills a 60-foot sphere at a point within 150 feet: each creature "
+                                "in it makes a CON save, 8d8 necrotic (half on a success). +2d8 for each slot level "
+                                "above 6."},
+    "chain lightning": {"level": 6, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                        "damage": "10d8", "type": "lightning", "half": True, "burst": 4, "more_targets": True,
+                        "desc": "A bolt at one creature within 150 feet leaps to up to three others near it: each "
+                                "makes a DEX save, 10d8 lightning (half on a success). One more bolt for each slot "
+                                "level above 6."},
+    "freezing sphere": {"level": 6, "kind": "save", "time": "action", "school": "evocation", "save": "CON",
+                        "damage": "10d6", "upcast": "1d6", "type": "cold", "half": True, "burst": 6,
+                        "not_close": True,
+                        "desc": "A frigid globe bursts in a 60-foot sphere up to 300 feet away: each creature in it "
+                                "makes a CON save, 10d6 cold (half on a success). +1d6 for each slot level above 6."},
+    "disintegrate": {"level": 6, "kind": "save", "time": "action", "school": "transmutation", "save": "DEX",
+                     "damage": "10d6+40", "upcast": "3d6", "type": "force", "half": False,
+                     "desc": "A green ray at one creature within 60 feet: DEX save, or 10d6 + 40 force (nothing on "
+                             "a success). At 0 HP it turns to dust. +3d6 for each slot level above 6."},
+    "fire storm": {"level": 7, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                   "damage": "7d10", "type": "fire", "half": True, "burst": 6,
+                   "desc": "A storm of fire fills up to ten 10-foot cubes you arrange within 150 feet: each "
+                           "creature in it makes a DEX save, 7d10 fire (half on a success)."},
+    "sunburst": {"level": 8, "kind": "save", "time": "action", "school": "evocation", "save": "CON", "damage": "12d6",
+                 "type": "radiant", "half": True, "burst": 6, "not_close": True, "condition": "blinded",
+                 "save_ends": True,
+                 "desc": "Sunlight flashes in a 60-foot sphere within 150 feet: each creature in it makes a CON "
+                         "save, or takes 12d6 radiant and is Blinded for a minute (repeating the save at the end of "
+                         "each of its turns). Half damage on a success, and no blindness."},
+    "mind spike": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 60,
+                   "school": "divination", "save": "WIS", "damage": "3d8", "upcast": "1d8", "type": "psychic",
+                   "half": True,
+                   "desc": "A psychic spike into one creature within 120 feet: WIS save, 3d8 psychic (half on a "
+                           "success). On a failure you know where it is for up to an hour; it can't hide from you. "
+                           "+1d8 for each slot level above 2. Concentration."},
+    "blindness/deafness": {"level": 2, "kind": "save", "time": "action", "minutes": 1, "school": "transmutation",
+                           "save": "CON", "type": "", "condition": "blinded", "save_ends": True, "burst": 1,
+                           "more_targets": True,
+                           "desc": "One creature within 120 feet makes a CON save or is Blinded for a minute. It "
+                                   "repeats the save at the end of each of its turns. One more creature for each "
+                                   "slot level above 2."},
+    "hold monster": {"level": 5, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                     "school": "enchantment", "save": "WIS", "type": "", "condition": "paralyzed", "save_ends": True,
+                     "burst": 1, "more_targets": True,
+                     "desc": "One creature within 90 feet makes a WIS save or is Paralyzed. It repeats the save at "
+                             "the end of each of its turns. One more creature for each slot level above 5. "
+                             "Concentration, up to a minute."},
+    "mass cure wounds": {"level": 5, "kind": "heal", "time": "action", "school": "abjuration", "heal": "5d8",
+                         "upcast": "1d8", "group": True,
+                         "desc": "Healing washes over you and your companions: each regains 5d8 + your spellcasting "
+                                 "modifier. +1d8 for each slot level above 5."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -688,7 +758,9 @@ CLASS_SPELLS = {
                "passwall", "planar binding", "scrying", "seeming", "telepathic bond", "teleportation circle",
                "mislead", "guards and wards", "instant summons", "move earth", "programmed illusion", "true seeing",
                "etherealness", "magnificent mansion", "mirage arcane", "plane shift", "project image", "sequester",
-               "teleport", "antipathy/sympathy", "control weather", "demiplane", "astral projection", "gate"],
+               "teleport", "antipathy/sympathy", "control weather", "demiplane", "astral projection", "gate",
+               "acid splash", "lightning bolt", "blight", "cone of cold", "circle of death", "chain lightning",
+               "freezing sphere", "disintegrate", "sunburst", "mind spike", "blindness/deafness", "hold monster"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -700,7 +772,8 @@ CLASS_SPELLS = {
                "water walk", "meld into stone", "remove curse", "divination", "locate creature", "stone shape",
                "commune", "geas", "hallow", "legend lore", "planar binding", "scrying", "find the path",
                "forbiddance", "true seeing", "word of recall", "etherealness", "plane shift", "control weather",
-               "astral projection", "gate", "planar ally"],
+               "astral projection", "gate", "planar ally",
+               "fire storm", "sunburst", "blindness/deafness", "mass cure wounds"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -712,7 +785,10 @@ CLASS_SPELLS = {
                  "silent image", "darkvision", "detect thoughts", "knock", "see invisibility", "spider climb",
                  "clairvoyance", "daylight", "tongues", "water breathing", "water walk", "major image",
                  "gaseous form", "creation", "seeming", "teleportation circle", "move earth", "true seeing",
-                 "etherealness", "plane shift", "teleport", "demiplane", "gate"],
+                 "etherealness", "plane shift", "teleport", "demiplane", "gate",
+                 "acid splash", "lightning bolt", "blight", "cone of cold", "circle of death", "chain lightning",
+                 "freezing sphere", "disintegrate", "fire storm", "sunburst", "mind spike", "blindness/deafness",
+                 "hold monster"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -721,7 +797,8 @@ CLASS_SPELLS = {
                 "mage hand", "comprehend languages", "illusory script", "unseen servant", "spider climb", "enthrall",
                 "tongues", "major image", "gaseous form", "remove curse", "hallucinatory terrain", "dream",
                 "planar binding", "scrying", "teleportation circle", "mislead", "true seeing", "etherealness",
-                "plane shift", "demiplane", "astral projection", "gate"],
+                "plane shift", "demiplane", "astral projection", "gate",
+                "blight", "circle of death", "mind spike", "hold monster"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -736,7 +813,8 @@ CLASS_SPELLS = {
              "dream", "geas", "legend lore", "modify memory", "planar binding", "scrying", "seeming",
              "telepathic bond", "teleportation circle", "mislead", "find the path", "guards and wards",
              "programmed illusion", "true seeing", "etherealness", "magnificent mansion", "mirage arcane",
-             "project image", "teleport", "antipathy/sympathy"],
+             "project image", "teleport", "antipathy/sympathy",
+             "blindness/deafness", "hold monster", "mass cure wounds"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -749,7 +827,8 @@ CLASS_SPELLS = {
               "divination", "hallucinatory terrain", "locate creature", "stone shape", "awaken",
               "commune with nature", "geas", "planar binding", "scrying", "tree stride", "find the path",
               "move earth", "transport via plants", "wind walk", "mirage arcane", "plane shift",
-              "antipathy/sympathy", "control weather"],
+              "antipathy/sympathy", "control weather",
+              "blight", "cone of cold", "fire storm", "sunburst", "mass cure wounds"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",

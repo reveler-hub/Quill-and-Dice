@@ -1,0 +1,77 @@
+"""The spells added from the SRD 5.2.1: each kind of effect works in a fight, and the data is sound."""
+
+from quill import commands
+from quill.data import spells as S
+from tests.test_spells import caster, fight
+from tests.test_tactics import texts
+
+
+def test_every_spell_has_a_known_kind_time_and_school_and_is_on_a_class_list():
+    kinds = {"attack", "save", "auto", "heal", "buff", "reaction", "utility", "teleport", "aid", "cure",
+             "goodberry", "temphp", "smite"}
+    listed = {s for spells in S.CLASS_SPELLS.values() for s in spells}
+    for key, sp in S.SPELLS.items():
+        assert sp["kind"] in kinds and sp["time"] in ("action", "bonus", "reaction", "long") and sp["school"], key
+        assert 0 <= sp["level"] <= 9 and sp["desc"], key
+        assert sp["time"] != "long" or sp.get("cast_minutes") or key == "prayer of healing", key
+        assert key in listed or key == "thaumaturgy", key  # (a tiefling's, not a class's)
+    assert all(s in S.SPELLS for spells in S.CLASS_SPELLS.values() for s in spells)
+
+
+def test_narrated_spells_spend_the_slot_and_keep_concentration():
+    s, d = caster("wizard", 9)
+    events = commands.handle(s, d, "/cast arcane eye").events
+    assert "You cast" in texts(events) and s.character.concentration == "arcane eye"
+    assert s.character.slots_left(4) == s.character.slots_max[3] - 1
+    clock = s.clock
+    commands.handle(s, d, "/cast fabricate")  # 10 minutes to cast
+    assert s.clock == clock + 10
+
+
+def test_lightning_bolt_hits_enemies_near_and_far():
+    s, d = caster("wizard", 5, 20, 1, 1, 1, *([6] * 8), 1, 1, 1)  # initiative, 8d6, the saves
+    gobs = fight(s, d, {"kind": "goblin warrior", "count": 2}, {"kind": "goblin warrior", "range": "far"})
+    commands.handle(s, d, "/cast lightning bolt at " + ", ".join(g.name for g in gobs))
+    assert all(not g.active for g in gobs)
+
+
+def test_chain_lightning_leaps_to_one_more_target_per_slot_level_up():
+    s, d = caster("wizard", 13, 20, 1, *([1] * 6), *([8] * 30))
+    gobs = fight(s, d, {"kind": "goblin warrior", "count": 6, "range": "far"})
+    commands.handle(s, d, "/cast chain lightning level 7")
+    assert sum(not g.active for g in gobs) == 5
+
+
+def test_disintegrate_does_nothing_on_a_save():
+    s, d = caster("wizard", 11, 20, 1, *([6] * 10), 20)  # initiative, 10d6, and the ogre saves
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast disintegrate at ogre")
+    assert ogre.hp == ogre.hp_max
+
+
+def test_hold_monster_holds_a_non_humanoid_and_more_with_a_higher_slot():
+    s, d = caster("wizard", 11, 20, 1, 1, 1, 1)
+    a, b = fight(s, d, {"kind": "ogre", "count": 2})
+    commands.handle(s, d, "/cast hold monster level 6")
+    assert "paralyzed" in a.conditions and "paralyzed" in b.conditions
+
+
+def test_sunburst_blinds_those_who_fail():
+    s, d = caster("wizard", 15, 20, 1, 1, *([1] * 6))
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast sunburst")
+    assert "blinded" in ogre.conditions and ogre.save_ends["blinded"][2] == "sunburst"
+
+
+def test_mass_cure_wounds_heals_you():
+    s, d = caster("cleric", 9)
+    s.character.hp = 5
+    commands.handle(s, d, "/cast mass cure wounds")
+    assert s.character.hp > 5 + 5  # 5d8 + WIS
+
+
+def test_a_new_cantrip_scales_with_level():
+    s, d = caster("wizard", 11, 20, 1, 6, 6, 6, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    events = commands.handle(s, d, "/cast acid splash at ogre").events
+    assert "3d6" in texts(events) and ogre.hp == ogre.hp_max - 18

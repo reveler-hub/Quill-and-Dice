@@ -6430,6 +6430,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if slot > 9 or ch.slots_left(slot) <= 0:
             return [error(f"You have no level {slot} spell slots left. A long rest restores them.")]
     spends_slot = bool(slot) and not again
+    if sp.get("more_targets") and slot:  # (Chain Lightning, Hold Monster...: one more target per slot level up)
+        sp["burst"] = sp.get("burst", 1) + max(0, slot - sp["level"])
 
     kind = sp["kind"]
     needs_enemy = kind in ("attack", "save", "auto") or sp.get("targeted")
