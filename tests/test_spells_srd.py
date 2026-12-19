@@ -241,3 +241,50 @@ def test_true_strike_attacks_with_your_weapon():
     fight(s, d, {"kind": "ogre"})
     events = commands.handle(s, d, "/cast true strike at ogre").events
     assert "INT" in texts(events) and "true strike" in texts(events) and s.encounter.action_used
+
+
+def test_moonbeam_burns_at_the_end_of_its_turn_and_moves_without_a_slot():
+    from quill import combat
+    s, d = caster("druid", 3, 20, 1, 5, 5, 1)  # initiative, 2d10, then a failed save
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast moonbeam at ogre")
+    assert ogre.hp == ogre.hp_max - 10 and ogre.flags["zoned"] == ["spell", "moonbeam"]
+    slots = s.character.slots_left(2)
+    ogre.conditions.append("paralyzed")  # (it stays put)
+    d.rng.faces[:] = [1, 5, 5]  # its save at the end of its turn, then 2d10
+    combat.monster_turn(s, d, ogre)
+    assert ogre.hp == ogre.hp_max - 20
+    s.encounter.action_used = s.encounter.slot_spell_cast = False
+    events = commands.handle(s, d, "/cast moonbeam at ogre").events
+    assert "move the beam" in texts(events) and s.character.slots_left(2) == slots
+
+
+def test_web_restrains_at_the_start_of_a_turn_and_stinking_cloud_costs_the_turn():
+    from quill import combat
+    s, d = caster("wizard", 5, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    events = commands.handle(s, d, "/cast web at ogre").events
+    assert "in the Web" in texts(events) and "restrained" not in ogre.conditions
+    d.rng.faces[:] = [1] * 30
+    combat.monster_turn(s, d, ogre)
+    assert "restrained" in ogre.conditions and ogre.save_ends["restrained"][0] == "STR"
+    s, d = caster("wizard", 5, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast stinking cloud at ogre")
+    d.rng.faces[:] = [1] * 30
+    events = combat.monster_turn(s, d, ogre)
+    assert "loses its turn" in texts(events) and ogre.range == "far"
+
+
+def test_flaming_sphere_rams_as_a_bonus_action_and_a_charging_enemy_leaves_a_cloud():
+    s, d = caster("wizard", 3, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast flaming sphere at ogre")
+    assert ogre.hp == ogre.hp_max  # (no damage until it ends a turn by it, or is rammed)
+    s.encounter.action_used = True
+    d.rng.faces[:] = [3, 3, 1]
+    events = commands.handle(s, d, "/cast flaming sphere at ogre").events
+    assert "roll the sphere" in texts(events) and ogre.hp == ogre.hp_max - 6 and s.encounter.bonus_used
+    from quill import combat
+    combat._charge(ogre)
+    assert "zoned" not in ogre.flags

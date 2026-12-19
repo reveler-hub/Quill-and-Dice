@@ -687,6 +687,12 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         if ok:
             del m.flags["seared"]
             events.append(Event("combat", f"   {m.name} smothers the flames.", f"{m.name} is no longer burning"))
+    zone = _hero_zone(state, dice, m, "start")
+    events += zone
+    if not m.active:
+        return events + _check_end(state)
+    if any("retching" in (e.gm or "") for e in zone):  # (Stinking Cloud: no action this turn)
+        return events + _tick(m, state, dice)
     if "ensnared" in m.flags and "restrained" in m.conditions:  # Ensnaring Strike's vines
         r = dice.roll(_hurt(state, f"{max(1, ch.concentration_slot)}d6"))
         events.append(Event("roll", f"🌿 The vines tear at {m.name} · {r.detail()}", f"{m.name} hurt by the vines"))
@@ -2887,6 +2893,7 @@ def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
 
 def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
     m.range, m.cover = "close", ""  # (round any cover)
+    m.flags.pop("zoned", None)  # (it walks out of the hero's Cloudkill or Web to get at them)
     if dashed:
         why = "slowed" if "slowed" in m.flags else "slow"
         return [Event("combat", f"[#f7768e]{m.name} dashes to reach you[/] [dim](too {why} to attack as well).[/dim]",
@@ -3765,7 +3772,8 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
     if state and dice and m.active and "mucus cloud" in m.traits:
         events += _mucus_cloud(state, dice, m)
     if state and dice and m.active:
-        events += _spirit_guardians(state, dice, m)
+        events += _spirit_guardians(state, dice, m) + _hero_zone(state, dice, m, "end")
+    if state and dice and m.active:
         for cond, (ab, dc, spell) in list(m.save_ends.items()):
             if not m.active or (cond not in m.conditions and cond not in m.flags):
                 m.save_ends.pop(cond, None)
@@ -4401,7 +4409,7 @@ def _castable(state: GameState, time: str) -> list[str]:
         sp = S.SPELLS.get(key)
         if not sp or sp["time"] != time or (key in MARKS and ch.concentration == key) or sp["kind"] == "smite":
             continue  # (Divine Smite: the app asks when a melee attack hits)
-        if sp["level"] == 0 or (key == "spiritual weapon" and ch.concentration == key):
+        if sp["level"] == 0 or ((key == "spiritual weapon" or sp.get("again")) and ch.concentration == key):
             out.append(key)
             continue
         free = ((key == "hunter's mark" and ch.cls == "ranger" and ch.uses_left("favored enemy"))
@@ -6480,7 +6488,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"Your {titled(key)} is still on {marked.name}. It can move to a new target once "
                           f"{marked.name} drops.")]
         # its target got away alive: casting it again is a new casting, with a new slot
-    again = key == "spiritual weapon" and ch.concentration == key  # the weapon attacks again: no slot
+    again = (key == "spiritual weapon" or sp.get("again")) and ch.concentration == key  # used again: no slot
+    if again and sp.get("again_time"):  # (Flaming Sphere: a bonus action to ram it into someone)
+        sp["time"] = sp["again_time"]
     if sp["time"] == "long" and enc:
         took = sp.get("cast_minutes", 10)
         return [error(f"{titled(key)} takes {took} minute{'s' if took > 1 else ''} to cast, so it can't be done "
@@ -6633,7 +6643,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         state.advance(10 if ritual else sp.get("cast_minutes", 10))
     slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else
                  " as a ritual (10 minutes, no slot)" if ritual else
-                 " (the weapon strikes again)" if again else
+                 f" ({sp.get('again_note', 'the weapon strikes again')})" if again else
                  f" (level {slot} slot)" if slot else
                  " (free, from your lineage: once per long rest)" if free and free.endswith(" (free)") else
                  f" (free: {titled(free)})" if free else "")
@@ -6672,7 +6682,23 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 events.append(Event("combat", f"   [dim]{'Beam' if sp.get('beams') else 'Ray'} {i + 1} of {rays}[/dim]"))
             events += _spell_attack(state, dice, key, sp, t, attack_parts, extra_levels, potent)
     elif kind == "save":
-        dmg = dice.roll(_scaled(sp, ch.level, extra_levels)) if sp.get("damage") else None
+        if sp.get("zone") and enc:  # a lingering area: whoever it's moved onto or placed on is in it
+            if again or not sp.get("concentration"):
+                for e in enc.enemies():
+                    if e.flags.get("zoned") == ["spell", key]:
+                        del e.flags["zoned"]
+            for t in chosen:
+                t.flags["zoned"] = ["spell", key]
+            if not sp.get("concentration") and sp.get("minutes"):  # (Grease: a minute, no concentration)
+                if key not in ch.effects:
+                    ch.effects.append(key)
+                ch.effect_until[key] = state.clock + sp["minutes"]
+            if sp.get("zone_only") and not again:  # it bites when they start or end a turn in it, not now
+                names = ", ".join(t.name for t in chosen)
+                events.append(Event("combat", f"   {names} {'is' if len(chosen) == 1 else 'are'} in the "
+                                              f"{titled(key)}.", f"{names} in the {key}"))
+                chosen = []
+        dmg = dice.roll(_scaled(sp, ch.level, extra_levels)) if sp.get("damage") and chosen else None
         if dmg:
             _, note = _empower(dice, dmg, sp.get("empower", 0), sp.get("pay"))
             bonus = sp.pop("affinity", 0)
@@ -7173,6 +7199,45 @@ def font_of_magic(state: GameState, mode: str, level: int) -> list[Event]:
     return [info(f"🔮 You shape {cost} sorcery points into a level {level} spell slot (it fades at your next long "
                  f"rest). {ch.uses_left('sorcery points')} points left.",
                  f"PC makes a level {level} spell slot from {cost} sorcery points")]
+
+
+def _hero_zone(state: GameState, dice: Dice, m: Combatant, when: str) -> list[Event]:
+    """The hero's lingering area spell (Moonbeam, Cloudkill, Web...) on an enemy in it, at the start or end of its
+    turn (the spell's `zone`), once a turn: its save, damage (half on a success, if the spell says so) and any
+    condition. Stinking Cloud's retching costs the creature its turn (the caller sees "retching")."""
+    ch, enc = state.character, state.encounter
+    src = (m.flags.get("zoned") or [None, None])[1]
+    sp = S.SPELLS.get(src or "")
+    if not sp or not enc or not m.active or m.ally or sp.get("zone") != when:
+        return []
+    if (ch.concentration != src) if sp.get("concentration") else (src not in ch.effects):
+        m.flags.pop("zoned", None)  # (the spell is over)
+        return []
+    stamp = f"{enc.round}.{enc.turn}"
+    if m.flags.get("zone_hit", [None, None])[1] == stamp:
+        return []
+    m.flags["zone_hit"] = ["turn", stamp]
+    events = [Event("combat", f"   {sp.get('zone_text', 'The ' + titled(src) + ' catches')} {m.name}.")]
+    ev, ok = _monster_save(dice, m, sp["save"], ch.spell_dc, magic=True)
+    events.append(ev)
+    if sp.get("damage"):
+        dmg = dice.roll(_hurt(state, _scaled(sp, ch.level, max(0, (ch.concentration_slot or sp["level"])
+                                                                - sp["level"]))))
+        amount = _saved_damage(m, sp["save"], ok, dmg.total, sp.get("half", False))
+        events.append(Event("roll", f"   🎲 {sp['type'].title()} · {dmg.detail()}" + (" (halved)" if ok and amount
+                                                                                       else "")))
+        events += damage_monster(state, dice, m, {sp["type"]: amount})
+    cond = sp.get("condition")
+    if not ok and m.active and cond and cond not in m.conditions and _add_condition(m, cond):
+        if sp.get("save_ends"):  # (Web: a Strength check breaks free, stood in for by a STR save)
+            m.save_ends[cond] = [sp.get("escape", sp["save"]), ch.spell_dc, src]
+        events.append(Event("combat", f"   [#e0af68]{m.name} is {cond}.[/]", f"{m.name} is {cond}"))
+        if sp.get("breaks_concentration") and m.concentrating:  # (Sleet Storm)
+            m.concentrating = ""
+    if not ok and m.active and sp.get("retch"):
+        events.append(Event("combat", f"   [#e0af68]{m.name} retches and reels: it loses its turn.[/]",
+                            f"{m.name} is retching (poisoned, no action or bonus action this turn)"))
+    return events
 
 
 def _spirit_guardians(state: GameState, dice: Dice, m: Combatant) -> list[Event]:

@@ -19,6 +19,9 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
 Healing: `heal` is dice (plus your modifier, unless `no_mod`), a number (`upcast_flat` more per slot level up),
 or "all"; `pool` shares it out (Mass Heal); `ends` lists conditions it ends; `regen` adds 1 HP a turn.
 `choose`: the options a buff is cast with (Protection from Energy's damage type).
+`zone`: a lingering area: those it's cast on save again at the "start" or "end" of each of their turns while
+it lasts (`zone_only`: not when it's cast); `again`: cast again while concentrating to use it again with no slot
+(`again_time`: as a bonus action).
 """
 
 SPELLS: dict[str, dict] = {
@@ -865,6 +868,72 @@ SPELLS: dict[str, dict] = {
                     "desc": "Make one attack with the weapon in your hand, using your spellcasting ability for the "
                             "attack and damage; it can deal radiant damage. +1d6 radiant at level 5, 2d6 at 11, 3d6 "
                             "at 17."},
+    # Lingering areas: they catch creatures again on their turns while they last
+    "moonbeam": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                 "school": "evocation", "save": "CON", "damage": "2d10", "upcast": "1d10", "type": "radiant",
+                 "half": True, "burst": 1, "zone": "end", "again": True, "again_note": "you move the beam",
+                 "desc": "A 5-foot beam of moonlight within 120 feet: a creature in it makes a CON save, 2d10 "
+                         "radiant (half on a success), and again at the end of each of its turns there. Cast it "
+                         "again while it lasts to move it onto another creature (an action, no slot). +1d10 for "
+                         "each slot level above 2. Concentration, up to a minute."},
+    "call lightning": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                       "school": "conjuration", "not_close": True, "save": "DEX", "damage": "3d10", "upcast": "1d10",
+                       "type": "lightning", "half": True, "burst": 2, "again": True, "again_note": "another bolt",
+                       "desc": "A storm cloud overhead: a bolt strikes a point within 120 feet, and each creature "
+                               "within 5 feet makes a DEX save, 3d10 lightning (half on a success). Cast it again "
+                               "while it lasts to call another bolt (an action, no slot). +1d10 for each slot level "
+                               "above 3. Concentration, up to 10 minutes."},
+    "flaming sphere": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "conjuration", "save": "DEX", "damage": "2d6", "upcast": "1d6", "type": "fire",
+                       "half": True, "burst": 1, "zone": "end", "zone_only": True, "again": True,
+                       "again_time": "bonus", "again_note": "you roll the sphere into it",
+                       "zone_text": "The flaming sphere scorches",
+                       "desc": "A 5-foot ball of fire next to a creature within 60 feet: a creature that ends its "
+                               "turn by it makes a DEX save, 2d6 fire (half on a success). Cast it again while it "
+                               "lasts to roll it into a creature (a bonus action, no slot), which saves at once. "
+                               "+1d6 for each slot level above 2. Concentration, up to a minute."},
+    "cloudkill": {"level": 5, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                  "school": "conjuration", "not_close": True, "save": "CON", "damage": "5d8", "upcast": "1d8",
+                  "type": "poison", "half": True, "burst": 4, "zone": "end",
+                  "desc": "A 20-foot sphere of poison fog within 120 feet: each creature in it makes a CON save, "
+                          "5d8 poison (half on a success), and again at the end of each of its turns there. +1d8 "
+                          "for each slot level above 5. Concentration, up to 10 minutes."},
+    "insect plague": {"level": 5, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "conjuration", "not_close": True, "save": "CON", "damage": "4d10", "upcast": "1d10",
+                      "type": "piercing", "half": True, "burst": 4, "zone": "end",
+                      "desc": "Locusts swarm a 20-foot sphere within 300 feet: each creature in it makes a CON "
+                              "save, 4d10 piercing (half on a success), and again at the end of each of its turns "
+                              "there. +1d10 for each slot level above 5. Concentration, up to 10 minutes."},
+    "incendiary cloud": {"level": 8, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                         "school": "conjuration", "not_close": True, "save": "DEX", "damage": "10d8", "type": "fire",
+                         "half": True, "burst": 4, "zone": "end",
+                         "desc": "A 20-foot sphere of embers within 150 feet: each creature in it makes a DEX save, "
+                                 "10d8 fire (half on a success), and again at the end of each of its turns there. "
+                                 "Concentration, up to a minute."},
+    "web": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 60,
+            "school": "conjuration", "not_close": True, "save": "DEX", "type": "", "condition": "restrained",
+            "save_ends": True, "escape": "STR", "burst": 3, "zone": "start", "zone_only": True,
+            "zone_text": "The webs cling to",
+            "desc": "Sticky webs fill a 20-foot cube within 60 feet: a creature that starts its turn in them makes "
+                    "a DEX save or is Restrained, until it breaks free (a STR save at the end of each of its "
+                    "turns). Concentration, up to an hour."},
+    "grease": {"level": 1, "kind": "save", "time": "action", "minutes": 1, "school": "conjuration", "not_close": True,
+               "save": "DEX", "type": "", "condition": "prone", "burst": 2, "zone": "end",
+               "zone_text": "The grease slides under",
+               "desc": "Grease covers a 10-foot square within 60 feet for a minute: each creature there makes a DEX "
+                       "save or falls Prone, and again whenever it ends its turn there."},
+    "sleet storm": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                    "school": "conjuration", "not_close": True, "save": "DEX", "type": "", "condition": "prone",
+                    "breaks_concentration": True, "burst": 4, "zone": "start", "zone_only": True,
+                    "zone_text": "The sleet batters",
+                    "desc": "Sleet fills a 20-foot-radius cylinder within 150 feet: a creature that starts its turn "
+                            "in it makes a DEX save or falls Prone and loses its concentration. Concentration, up "
+                            "to a minute."},
+    "stinking cloud": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "conjuration", "not_close": True, "save": "CON", "type": "", "retch": True,
+                       "burst": 4, "zone": "start", "zone_only": True, "zone_text": "The stinking gas chokes",
+                       "desc": "A 20-foot sphere of nauseating gas within 90 feet: a creature that starts its turn "
+                               "in it makes a CON save or retches, losing its turn. Concentration, up to a minute."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -893,7 +962,8 @@ CLASS_SPELLS = {
                "ice storm", "meteor swarm", "dimension door",
                "stoneskin", "protection from energy", "mind blank", "blur", "greater invisibility",
                "enhance ability", "foresight",
-               "magic weapon", "true strike"],
+               "magic weapon", "true strike",
+               "flaming sphere", "cloudkill", "incendiary cloud", "web", "grease", "sleet storm", "stinking cloud"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -911,7 +981,8 @@ CLASS_SPELLS = {
                "heal", "power word heal", "mass heal", "regenerate", "spare the dying", "revivify", "raise dead",
                "resurrection", "true resurrection",
                "protection from energy", "protection from poison", "death ward", "freedom of movement",
-               "enhance ability"],
+               "enhance ability",
+               "insect plague"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -929,7 +1000,9 @@ CLASS_SPELLS = {
                  "hold monster",
                  "ice storm", "meteor swarm", "dimension door",
                  "stoneskin", "protection from energy", "blur", "greater invisibility", "enhance ability",
-                 "magic weapon", "true strike"],
+                 "magic weapon", "true strike",
+                 "flaming sphere", "cloudkill", "insect plague", "incendiary cloud", "web", "grease", "sleet storm",
+                 "stinking cloud"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -962,7 +1035,8 @@ CLASS_SPELLS = {
              "dimension door",
              "power word heal", "regenerate", "raise dead", "resurrection",
              "freedom of movement", "mind blank", "greater invisibility", "enhance ability", "foresight",
-             "true strike"],
+             "true strike",
+             "stinking cloud"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -981,7 +1055,8 @@ CLASS_SPELLS = {
               "heal", "regenerate", "spare the dying", "revivify", "true resurrection", "reincarnate",
               "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
               "enhance ability", "foresight",
-              "shillelagh"],
+              "shillelagh",
+              "moonbeam", "call lightning", "flaming sphere", "insect plague", "incendiary cloud", "sleet storm"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
