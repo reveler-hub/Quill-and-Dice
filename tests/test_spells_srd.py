@@ -1509,3 +1509,101 @@ def test_dispel_evil_and_good_breaks_a_charm():
     actions.set_condition(s, "charmed", True)
     commands.handle(s, d, "/cast dispel evil and good break")
     assert "charmed" not in s.character.conditions and s.character.concentration is None
+
+
+def test_delayed_blast_fireball_grows_and_explodes_when_it_ends():
+    from quill import combat
+    s, d = caster("wizard", 13, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    ogre.hp = ogre.hp_max = 300
+    commands.handle(s, d, "/cast delayed blast fireball at ogre")
+    ch = s.character
+    assert ch.choices["delayed blast fireball"] == 12 and ogre.hp == 300
+    ch.choices["delayed blast fireball"] = 14
+    d.rng.faces[:] = [1] * 14 + [1]  # 14d6, a failed save
+    events = combat.detonate(s, d)
+    assert "explodes" in texts(events) and ogre.hp == 286
+    commands.handle(s, d, "/cast end")
+    assert ch.concentration is None and "delayed blast fireball" not in ch.choices
+
+
+def test_time_stop_gives_turns_in_a_row_until_you_touch_someone():
+    from quill import combat
+    s, d = caster("wizard", 17, 20, 1)
+    _ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    d.rng.faces[:] = [3]  # 1d4+1 = 4 turns
+    commands.handle(s, d, "/cast time stop")
+    ch = s.character
+    assert ch.choices["time stop"] == 3
+    hp = ch.hp
+    events = combat.end_turn(s, d)
+    assert "Time is still stopped" in texts(events) and s.encounter.is_player_turn and ch.hp == hp
+    assert ch.choices["time stop"] == 2
+    d.rng.faces[:] = [15, 5]
+    commands.handle(s, d, "/cast fire bolt at ogre")
+    assert "time stop" not in ch.choices
+
+
+def test_maze_takes_it_out_until_it_finds_the_way():
+    from quill import combat
+    s, d = caster("wizard", 15, 20, 1, 1)
+    ogre = next(e for e in fight(s, d, {"kind": "ogre"}, {"kind": "goblin warrior"}) if e.kind == "ogre")
+    commands.handle(s, d, "/cast maze at ogre")
+    assert ogre.status == "banished" and not ogre.active
+    d.rng.faces[:] = [5]
+    combat._maze(s, d)
+    assert ogre.status == "banished"
+    d.rng.faces[:] = [20]  # INT -3: 17, still lost
+    combat._maze(s, d)
+    assert ogre.status == "banished"
+    ogre.mods["INT"] = 5
+    d.rng.faces[:] = [20]
+    combat._maze(s, d)
+    assert ogre.active and s.character.concentration is None
+
+
+def test_heroes_feast_adds_max_hp_that_stacks_with_aid_and_wears_off():
+    from quill import actions, combat
+    s, d = caster("cleric", 11)
+    combat.companion_join(s, d, "Mara", "tough")
+    ch = s.character
+    base = s.companions[0].hp_max
+    commands.handle(s, d, "/cast aid")
+    hp_max, mara = ch.hp_max, s.companions[0].hp_max
+    d.rng.faces[:] = [5, 5]
+    commands.handle(s, d, "/cast heroes' feast")
+    assert ch.hp_max == hp_max + 10 and s.companions[0].hp_max == mara + 10
+    assert "poison" in ch.resist and "aid" in ch.effects
+    actions.set_condition(s, "frightened", True)
+    assert "frightened" not in ch.conditions
+    s.advance(24 * 60)
+    actions.expire_spells(s)
+    assert "heroes' feast" not in ch.effects and s.companions[0].hp_max == base  # (Aid's 8 hours are up too)
+
+
+def test_wish_copies_a_spell_with_its_level_9_slot():
+    s, d = caster("wizard", 17, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    s.character.spells.remove("hold monster")
+    d.rng.faces[:] = [1]
+    events = commands.handle(s, d, "/cast wish hold monster at ogre").events
+    assert "through Wish" in texts(events) and "paralyzed" in ogre.conditions
+    assert s.character.slots_left(9) == 0 and s.character.slots_left(5) == s.character.slots_max[4]
+
+
+def test_contact_other_plane_can_break_your_mind_until_a_long_rest():
+    from quill import actions
+    s, d = caster("wizard", 9, 1, 1, *([1] * 6))  # (a gnome: Advantage on INT saves)
+    s.character.hp = s.character.hp_max = 80
+    commands.handle(s, d, "/cast contact other plane")
+    assert s.character.hp == 74 and "incapacitated" in s.character.conditions
+    actions.long_rest(s, d)
+    assert "incapacitated" not in s.character.conditions
+
+
+def test_glibness_counts_a_low_charisma_roll_as_15():
+    from quill import actions
+    s, d = caster("bard", 15, 2)
+    commands.handle(s, d, "/cast glibness")
+    events, _ = actions.ability_check(s, d, "persuasion")
+    assert "Glibness" in texts(events) and "[15]" in texts(events)

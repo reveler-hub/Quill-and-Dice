@@ -633,7 +633,8 @@ def c_cast(state, dice, arg):
     for word in sorted({w for sp in S.SPELLS.values() for w in sp.get("modes", {})}):
         m = re.search(rf"(?<![\w/]){word}(?![\w/])", arg, re.IGNORECASE)  # (not inside "enlarge/reduce")
         rest = " ".join((arg[:m.start()] + arg[m.end():]).split()) if m else ""
-        key = S.find(re.split(r"\s+(?:at|on|for)\s+", rest, maxsplit=1)[0]) if m else None
+        named = re.split(r"\s+(?:at|on|for)\s+", rest, maxsplit=1)[0] if m else ""
+        key = S.find(re.sub(r"^wish\s+", "", named, flags=re.IGNORECASE)) if m else None  # (Wish copies it)
         if key and word in S.SPELLS[key].get("modes", {}):  # ("healing" only for a spell with that mode)
             mode, arg = word, rest
     mode = mode or forced
@@ -645,13 +646,18 @@ def c_cast(state, dice, arg):
     parts = re.split(r"\s+(?:at|on|for)\s+", arg, maxsplit=1)
     spell = parts[0].strip()
     targets = [t.strip() for t in re.split(r",|\band\b", parts[1])] if len(parts) > 1 else None
+    wish = re.match(r"wish\s+(.+)", spell, re.IGNORECASE)  # "/cast wish fireball at the ogre": Wish copies it
+    if wish and S.find(wish.group(1)) and S.find(wish.group(1)) != "wish":
+        spell = wish.group(1)
+    else:
+        wish = None
     words = spell.split()
     if not targets and not S.find(spell):  # "/cast guidance stealth"
         cut = next((i for i in range(len(words) - 1, 0, -1) if S.find(" ".join(words[:i]))), None)
         if cut:
             spell, targets = " ".join(words[:cut]), [" ".join(words[cut:])]
     events = combat.cast_spell(state, dice, spell, [t for t in targets or [] if t] or None, slot,
-                               metamagic=metamagic or None, mode=mode)
+                               metamagic=metamagic or None, mode=mode, wish=bool(wish))
     return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 
 

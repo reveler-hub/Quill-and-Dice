@@ -173,6 +173,10 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
                         label=f"{label} check" + (f": {why}" if why else ""), stakes=stakes,
                         bonus_die=("1d4", "Guidance") if guided else None)
+    if bonus[0][0] == "CHA" and "glibness" in ch.effects and r.natural is not None and r.natural < 15:
+        die = next(g for g in r.groups if g.sides == 20)
+        die.kept[0] = 15
+        notes.append("Glibness: the d20 counts as 15")
     extra = _tactical_mind(state, dice, f"{label} check", r, dc, notes)
     events, ok = _resolve_d20(f"{label} check", r, dc, notes, extra)
     if not state.encounter:  # outside a fight a check takes about a minute, so timed spells run down
@@ -472,6 +476,11 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     spell = ch.concentration
     if not spell:
         return []
+    blast: list[Event] = []
+    if spell == "delayed blast fireball" and state.encounter:  # (the bead explodes)
+        from .combat import detonate
+        from .dice import Dice
+        blast = detonate(state, Dice())
     ch.concentration = ch.concentration_until = ch.concentration_turn = ch.guidance = None
     ch.concentration_slot = 0
     released, back, gone = [], [], []  # (back from Banishment, or gone home for good)
@@ -533,7 +542,8 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                     unwalled.append(m.name)
                     continue
                 if flag == "banished" and m.status == "banished":
-                    if expired and m.ctype in BANISHED_HOME:  # (it lasted the minute: sent home for good)
+                    if expired and m.ctype in BANISHED_HOME and spell == "banishment":  # (it lasted the minute:
+                        # sent home for good)
                         gone.append(m.name)
                         continue
                     m.status = "active"
@@ -570,9 +580,9 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     freed += dismiss_summons(state, spell, why=" as the spell ends")
     if expired:
         return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]",
-                      f"PC's {spell} has expired")] + freed
+                      f"PC's {spell} has expired")] + blast + freed
     return [Event("info", f"[#bb9af7]Your concentration on {titled(spell)} breaks.[/]",
-                  f"PC loses concentration on {spell}")] + freed
+                  f"PC loses concentration on {spell}")] + blast + freed
 
 
 def _cursed_falls(state: GameState) -> list[Event]:
@@ -632,6 +642,20 @@ def end_aid(state: GameState) -> None:
         c.aid = 0
 
 
+def end_feast(state: GameState) -> None:
+    """Heroes' Feast wears off: the extra max HP goes, from the hero and the companions who ate."""
+    ch = state.character
+    n = int(ch.choices.pop("heroes' feast", 0))
+    ch.hp_max -= n
+    ch.hp = min(ch.hp, ch.hp_max)
+    for c in state.companions:
+        m = int(ch.choices.pop(f"heroes' feast:{c.name}", 0))
+        c.hp_max -= m
+        c.hp = min(c.hp, c.hp_max)
+    for k in [k for k in ch.choices if k.startswith("heroes' feast:")]:
+        del ch.choices[k]
+
+
 def start_spell_timer(state: GameState, minutes: int | None) -> None:
     """Note when a concentration spell just cast runs out."""
     ch, enc = state.character, state.encounter
@@ -650,6 +674,8 @@ def expire_spells(state: GameState) -> list[Event]:
             del ch.effect_until[name]
             if name == "aid":
                 end_aid(state)
+            if name == "heroes' feast":
+                end_feast(state)
             if name in ch.effects:
                 ch.effects.remove(name)
                 events.append(Event("info", f"[#bb9af7]{titled(name)} ends: its duration is up.[/]",
@@ -1190,6 +1216,10 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
             r = (dice or Dice()).roll("3d6")
             events += drain_max_hp(state, r.total, "The mummy's rot", "until the curse is lifted and you rest")
         return events + expire_conditions(state)
+    for c, t in list(ch.condition_timers.items()):  # (Contact Other Plane's madness lasts until a long rest)
+        if t.get("long_rest") and c in ch.conditions:
+            ch.conditions.remove(c)
+            del ch.condition_timers[c]
     sick, sick_events = ch.sickness, []
     if sick:  # (a death dog's disease: a save each day to shake it off)
         sick_events, ok = saving_throw(state, dice or Dice(), sick["save"], sick["dc"],
@@ -1483,6 +1513,8 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                      f"PC can't be {c} (Freedom of Movement)")]
     if active and c == "charmed" and "mind blank" in ch.effects:
         return [info("[dim]Mind Blank keeps you from being charmed.[/dim]", "PC can't be charmed (Mind Blank)")]
+    if active and c in ("frightened", "poisoned") and "heroes' feast" in ch.effects:
+        return [info(f"[dim]Your Heroes' Feast keeps you from being {c}.[/dim]", f"PC can't be {c} (Heroes' Feast)")]
     if active and c in ("charmed", "frightened") and "calm emotions" in ch.effects:
         return [info(f"[dim]Calm Emotions keeps you from being {c}.[/dim]", f"PC can't be {c} (Calm Emotions)")]
     if active and c == "frightened" and "heroism" in ch.effects:

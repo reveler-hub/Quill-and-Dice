@@ -441,6 +441,8 @@ class Character:
             out += ["bludgeoning", "piercing", "slashing"]
         if self.concentration == "aura of life":
             out.append("necrotic")
+        if "heroes' feast" in self.effects:
+            out.append("poison")
         if self.concentration == "protection from energy" and self.guidance:
             out.append(self.guidance)
         if "protection from poison" in self.effects:

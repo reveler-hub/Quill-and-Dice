@@ -56,6 +56,8 @@ combat._prismatic_spray.
 `upcast_minutes`: it lasts this much longer for each slot level up (Magic Circle). Wards: combat._spell_warded
 (Antimagic Field, Globe of Invulnerability), combat._warded_kind (Magic Circle, Dispel Evil and Good: its two
 early endings are combat._dispel_evil), combat._shell_out (Antilife Shell), combat._hero_counterspell.
+`bead`: Delayed Blast Fireball (combat.detonate when it ends); `maze`: out of the fight until a DC 20 INT check
+(combat._maze). Time Stop, Heroes' Feast, Contact Other Plane: in cast_spell; Wish copies a spell (wish=True).
 """
 
 # Bestow Curse, Contagion: the ability a creature has Disadvantage on saves (and checks) with
@@ -1581,6 +1583,65 @@ SPELLS: dict[str, dict] = {
                                      "evil and good dismiss at <one beside you> (a CHA save, or it's sent back to "
                                      "its own plane), or /cast dispel evil and good break (ends charm and fear such "
                                      "creatures put on you). Concentration, up to a minute."},
+    # The last of the SRD spells (batch 19)
+    "delayed blast fireball": {"level": 7, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                               "school": "evocation", "save": "DEX", "type": "fire", "bead": True, "burst": 8,
+                               "desc": "A glowing bead hangs among your enemies (name up to eight, or everyone in "
+                                       "reach), growing: 12d6 fire, and 1d6 more each time your turn ends. When the "
+                                       "spell ends (/cast end, or when your concentration breaks), it explodes: "
+                                       "each makes a DEX save, the whole damage on a failure, half on a success. "
+                                       "+1d6 for each slot level above 7. Concentration, up to a minute."},
+    "time stop": {"level": 9, "kind": "buff", "time": "action", "school": "transmutation",
+                  "desc": "Time stops for everyone but you: you take 1d4 + 1 turns in a row. It ends at once if "
+                          "anything you do affects another creature."},
+    "maze": {"level": 8, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+             "school": "conjuration", "save": "INT", "type": "", "maze": True, "burst": 1,
+             "desc": "A creature within 60 feet vanishes into a labyrinth on another plane (no save). Each round it "
+                     "tries to find its way out: a DC 20 INT check, escaping on a success. Concentration, up to 10 "
+                     "minutes."},
+    "imprisonment": {"level": 9, "kind": "utility", "time": "long", "cast_minutes": 1, "school": "abjuration",
+                     "desc": "Over a minute you bind a creature within 30 feet: a WIS save, or it's imprisoned "
+                             "until the trigger you name comes to pass: buried, chained, in a demiplane prison, "
+                             "shrunk into a gem, or in endless slumber. It takes a minute to cast, so the GM tells "
+                             "it."},
+    "symbol": {"level": 7, "kind": "utility", "time": "long", "cast_minutes": 1, "school": "abjuration",
+               "desc": "A hidden glyph (taking a minute to draw) that wakes when its trigger comes: everyone within "
+                       "60 feet suffers its effect, death (10d10 necrotic, CON half), discord, fear, pain, sleep or "
+                       "stunning. The GM tells it."},
+    "glyph of warding": {"level": 3, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "abjuration",
+                         "desc": "A hidden glyph (taking an hour to draw) that wakes when its trigger comes: an "
+                                 "explosive rune (5d8 of a damage type you pick, DEX half, in 20 feet; +1d8 for "
+                                 "each slot level above 3) or a spell you store in it. The GM tells it."},
+    "heroes' feast": {"level": 6, "kind": "buff", "time": "long", "cast_minutes": 10, "school": "conjuration",
+                      "desc": "A magnificent feast for you and your companions (ten minutes to conjure, an hour to "
+                              "eat): for 24 hours you resist poison, can't be Frightened or Poisoned, and gain 2d10 "
+                              "max HP and HP (it stacks with Aid)."},
+    "wish": {"level": 9, "kind": "utility", "time": "action", "school": "conjuration",
+             "desc": "The mightiest spell there is. /cast wish fireball at the ogre: copy any spell of level 8 or "
+                     "lower, with no slot of its own and no need to know it. Or wish for something else (health for "
+                     "everyone, a resistance, a reroll, reality reshaped...) and the GM decides what happens; that "
+                     "strains you: your spells hurt you until a long rest, and you may never cast Wish again."},
+    "clone": {"level": 8, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "necromancy",
+              "desc": "Over an hour you grow an inert copy of a creature in a vessel. 120 days later it's ready; if "
+                      "the creature dies, its soul can move into the clone. The GM tells it."},
+    "contingency": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 10, "minutes": 14400,
+                    "school": "abjuration",
+                    "desc": "Over ten minutes you cast a spell of level 5 or lower on yourself, set to take effect "
+                            "when a trigger you describe comes to pass, within 10 days. The GM tells when it fires."},
+    "contact other plane": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True,
+                            "minutes": 1, "school": "divination",
+                            "desc": "You reach out to a mind on another plane: a DC 15 INT save. On a success, ask "
+                                    "up to five questions, each answered in a word by the GM. On a failure, 6d6 "
+                                    "psychic and you're Incapacitated until a long rest."},
+    "glibness": {"level": 8, "kind": "utility", "time": "action", "minutes": 60, "school": "enchantment",
+                 "desc": "For an hour, any CHA check you make counts the d20 as at least 15, and magic that tells "
+                         "truth from lies always finds you truthful."},
+    "magic jar": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 1, "school": "necromancy",
+                  "desc": "Over a minute your soul moves into a container, and from there you can try to possess a "
+                          "humanoid within 100 feet (a CHA save). The GM tells it."},
+    "simulacrum": {"level": 7, "kind": "utility", "time": "long", "cast_minutes": 720, "school": "illusion",
+                   "desc": "Over 12 hours you shape an icy copy of a beast or humanoid, with half its HP, that "
+                           "obeys you. The GM plays it."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1625,7 +1686,9 @@ CLASS_SPELLS = {
                "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "control water",
                "enlarge/reduce",
                "bestow curse", "befuddlement", "mass suggestion", "weird", "phantasmal force", "prismatic spray",
-               "antimagic field", "globe of invulnerability", "magic circle", "counterspell"],
+               "antimagic field", "globe of invulnerability", "magic circle", "counterspell",
+               "delayed blast fireball", "time stop", "maze", "imprisonment", "symbol", "glyph of warding", "wish",
+               "clone", "contingency", "contact other plane", "magic jar", "simulacrum"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1652,7 +1715,8 @@ CLASS_SPELLS = {
                "animate dead", "create undead",
                "earthquake", "control water",
                "bestow curse", "contagion", "calm emotions", "divine word",
-               "antimagic field", "magic circle", "aura of life", "warding bond", "dispel evil and good"],
+               "antimagic field", "magic circle", "aura of life", "warding bond", "dispel evil and good",
+               "symbol", "glyph of warding", "heroes' feast"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1686,7 +1750,8 @@ CLASS_SPELLS = {
                  "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "earthquake",
                  "enlarge/reduce",
                  "mass suggestion", "phantasmal force", "prismatic spray",
-                 "globe of invulnerability", "counterspell"],
+                 "globe of invulnerability", "counterspell",
+                 "delayed blast fireball", "time stop", "wish"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1708,7 +1773,8 @@ CLASS_SPELLS = {
                 "true polymorph",
                 "forcecage",
                 "befuddlement", "weird",
-                "magic circle", "counterspell"],
+                "magic circle", "counterspell",
+                "imprisonment", "contact other plane", "glibness"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1740,7 +1806,8 @@ CLASS_SPELLS = {
              "prismatic wall", "forcecage",
              "feather fall", "enlarge/reduce",
              "bestow curse", "befuddlement", "calm emotions", "compulsion", "mass suggestion", "phantasmal force",
-             "prismatic spray"],
+             "prismatic spray",
+             "symbol", "glyph of warding", "heroes' feast", "glibness"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1773,7 +1840,8 @@ CLASS_SPELLS = {
               "reverse gravity", "gust of wind", "earthquake", "tsunami", "storm of vengeance", "control water",
               "enlarge/reduce",
               "contagion", "befuddlement",
-              "antilife shell"],
+              "antilife shell",
+              "symbol", "heroes' feast"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",

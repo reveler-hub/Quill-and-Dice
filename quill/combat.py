@@ -507,7 +507,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             else:
                 events += (_begin_player_turn(state) + _auras(state, dice) + _hound(state, dice)
                            + _break_walls(state, dice) + _storm(state, dice) + _phantasm(state, dice)
-                           + _violet(state, dice))
+                           + _violet(state, dice) + _maze(state, dice))
                 if not state.encounter:  # (the hound finished the last one)
                     return events
                 over = _check_end(state)  # (a banished foe sent home for good)
@@ -631,6 +631,19 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         state, dice)
     events += actions.end_of_turn_conditions(state, dice) + _hold_breath(state) + _ink_near(state)
     events += _regurgitate(state, dice) + _loathsome(state) + _legendary(state, dice, None)
+    ch = state.character
+    if ch.concentration == "delayed blast fireball":
+        ch.choices["delayed blast fireball"] = int(ch.choices.get("delayed blast fireball", 12)) + 1
+        events.append(Event("combat", f"[dim]The bead of fire swells: {ch.choices['delayed blast fireball']}d6."
+                                      "[/dim]"))
+    if ch.choices.get("time stop") and state.encounter:  # (another turn before anyone else moves)
+        ch.choices["time stop"] -= 1
+        if not ch.choices["time stop"]:
+            ch.choices.pop("time stop")
+        left = ch.choices.get("time stop", 0)
+        return events + _begin_player_turn(state) + [Event(
+            "combat", f"[b #7dcfff]▶ Time is still stopped: another turn![/] [dim]({left} more after this)"
+                      "[/dim]", f"PC's turn again (Time Stop, {left} more after this)")]
     return events + _advance(enc) + _run_until_player(state, dice)
 
 
@@ -3472,7 +3485,8 @@ def _banished_wait(state: GameState) -> list[Event]:
     left = max(1, (ch.concentration_turn or 0) - enc.player_turns)
     who = ", ".join(gone)
     return [info(f"[dim]{who} {'is' if len(gone) == 1 else 'are'} still banished, and the fight waits: "
-                 f"{'it comes' if len(gone) == 1 else 'they come'} back when your Banishment ends (in {left} "
+                 f"{'it comes' if len(gone) == 1 else 'they come'} back when your "
+                 f"{titled(ch.concentration or 'spell')} ends (in {left} "
                  f"round{'s' if left > 1 else ''} at most). /cast end stops concentrating and brings "
                  f"{'it' if len(gone) == 1 else 'them'} back now; /end waits a turn.[/dim]",
                  f"Only banished enemies left ({who}): the fight waits for them; the player can end the spell "
@@ -4639,6 +4653,9 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         del m.flags["turned"]
         for c in ("frightened", "incapacitated"):
             _clear_condition(m, c)
+    if total and enc and enc.is_player_turn and state.character.choices.get("time stop"):
+        notes.append("time starts again")
+        state.character.choices.pop("time stop")
     if total and enc and not m.ally:  # (Calm Emotions: it, or one of its allies, gets hurt)
         calm = [e for e in enc.enemies() if e.flags.pop("calmed", None)]
         if calm:
@@ -7195,7 +7212,7 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
 
 def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | None = None,
                slot: int | None = None, scroll: str | None = None, metamagic: list[str] | None = None,
-               mode: str | None = None) -> list[Event]:
+               mode: str | None = None, wish: bool = False) -> list[Event]:
     """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll. mode: the effect picked
     for a spell with several (Eyebite: asleep, panicked or sickened). metamagic: a sorcerer's
     options for this casting ("quickened spell"...)."""
@@ -7208,6 +7225,17 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if key not in S.CLASS_SPELLS.get(ch.cls, []) and key not in ch.spells:
             return [error(f"The scroll's writing means nothing to you: {titled(key)} isn't on the {ch.cls} spell "
                           "list. Someone who casts it could use it, or you could sell it.")]
+    elif wish:  # (/cast wish fireball: Wish copies any spell of level 8 or lower, for its own level 9 slot)
+        if "wish" not in ch.spells:
+            return [error("You don't know Wish.")]
+        if S.SPELLS[key]["level"] > 8 or key == "wish":
+            return [error(f"Wish can copy spells of level 8 or lower, and {titled(key)} is level "
+                          f"{S.SPELLS[key]['level']}.")]
+        if ch.slots_left(9) <= 0:
+            return [error("You have no level 9 spell slot left for Wish. A long rest restores it.")]
+        if enc and _slot_spent_this_turn(enc):
+            return [error("You've already spent a spell slot this turn. 2024 rules: one slotted spell per turn "
+                          "(cantrips are fine).")]
     elif key not in ch.spells:
         return [error(f"You don't know {titled(key)}. Your spells: {', '.join(titled(s) for s in ch.spells) or 'none'}.")]
     if ch.armor and not ch.trained_for(ch.armor):
@@ -7315,7 +7343,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     lineage = key in ch.species_spells and not scroll  # from the hero's species: their own ability, a free use
     if lineage:
         spell_dc, attack_parts = ch.species_spell_stats()
-    if scroll:  # no slot: the scroll is used up instead, and its level sets the DC and attack bonus
+    if wish:  # (no slot of its own, at its own level: Wish's level 9 slot pays for it)
+        slot, free = 0, "wish"
+        sp["time"] = "action"
+    elif scroll:  # no slot: the scroll is used up instead, and its level sets the DC and attack bonus
         slot, free = 0, "scroll"
         spell_dc, bonus = E.SCROLL_STATS[sp["level"]]
         attack_parts = [("scroll", bonus)]
@@ -7458,6 +7489,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         ch.used["sorcery points"] = ch.used.get("sorcery points", 0) + mm_cost
     if free == "scroll":
         ch.remove_item(scroll)
+    elif free == "wish":
+        ch.slots_used[8] += 1
+        if enc:
+            enc.slot_spell_cast = True
     elif free:
         ch.spend_use(free)
     events: list[Event] = []
@@ -7481,6 +7516,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     if ritual or sp["time"] == "long":
         state.advance(10 if ritual else sp.get("cast_minutes", 10))
     slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else
+                 " through Wish (level 9 slot)" if free == "wish" else
                  " as a ritual (10 minutes, no slot)" if ritual else
                  f" ({sp.get('again_note', 'the weapon strikes again')})" if again else
                  f" (level {slot} slot)" if slot else
@@ -7501,6 +7537,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         events += _reveal(state)
     if chosen:
         enc.last_target = chosen[0].id
+        events += _time_starts(state)
 
     extra_levels = max(0, slot - sp["level"]) if slot else 0
     potent = ch.subclass == "evoker" and ch.level >= 3 and sp["level"] == 0
@@ -7525,6 +7562,26 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             events += _spell_attack(state, dice, key, sp, t, attack_parts, extra_levels, potent)
             if sp.get("shatter"):  # (Ice Knife: hit or miss, the shard explodes)
                 events += _shatter(state, dice, t, sp["shatter"], extra_levels, spell_dc)
+    elif kind == "save" and sp.get("bead"):
+        ch.choices[key] = 12 + extra_levels  # (the d6s in the bead: one more each time your turn ends)
+        for t in chosen:
+            t.flags["bead"] = ["spell", key]
+        events.append(Event("combat", f"   🔥 A glowing bead hangs among {', '.join(t.name for t in chosen)}: "
+                                      f"{ch.choices[key]}d6 fire, growing each turn. [dim](/cast end sets it "
+                                      "off.)[/dim]", f"Delayed Blast Fireball bead ({ch.choices[key]}d6) among "
+                                                     f"{', '.join(t.name for t in chosen)}"))
+    elif kind == "save" and sp.get("maze"):
+        t = chosen[0]
+        t.flags["banished"] = t.flags["mazed"] = ["spell", key]
+        t.status = "banished"
+        _clear_condition(t, "invisible")
+        events.append(Event("combat", f"   [#e0af68]{t.name} vanishes into a maze on another plane.[/] [dim](Each "
+                                      "round it tries to find the way out: a DC 20 INT check.)[/dim]",
+                            f"{t.name} is in the Maze: out of the fight while the PC concentrates, or until it "
+                            "escapes (DC 20 INT check each round)"))
+        if _holding(state, t):
+            events += actions.release_grapple(state)
+        events += _banished_wait(state)
     elif kind == "save" and sp.get("divine"):
         events += _divine_word(state, dice, chosen, spell_dc)
     elif kind == "save" and sp.get("prismatic"):
@@ -7843,6 +7900,16 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 lore = [f"{k}: {', '.join(v)}" for k, v in (("immune", t.immune), ("resists", t.resist),
                                                              ("vulnerable", t.vulnerable)) if v]
                 events.append(info(f"   [dim]Hunter's Lore: {'; '.join(lore) or 'no immunities, resistances or vulnerabilities'}.[/dim]"))
+        elif key == "time stop":
+            r = dice.roll("1d4+1")
+            if enc:
+                ch.choices[key] = r.total - 1  # (the turns still to come after this one)
+            events.append(Event("roll", f"   ⏳ Time stops · {r.detail()} turns in a row for you. [dim](It ends if "
+                                        "anything you do affects another creature.)[/dim]",
+                                f"Time Stop: the PC takes {r.total} turns in a row; it ends if they affect anyone "
+                                "else"))
+        elif key == "heroes' feast":
+            events += _heroes_feast(state, dice)
         elif key == "guidance":
             ch.guidance = guided
             events.append(info(f"   🙏 For the next minute you add 1d4 to {titled(guided)} checks.",
@@ -7972,6 +8039,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             item = ch.armor if ch.armor in ch.wear else next(iter(ch.wear))
             del ch.wear[item]
             events.append(info(f"   🔧 Your {item} is whole again.", f"Mending repairs the PC's {item}"))
+        elif key == "contact other plane":
+            events += _contact_other_plane(state, dice)
         elif key == "sanctuary":
             events.append(info("   🛡 You're warded: anyone who tries to attack you must pass a WIS save "
                                f"(DC {ch.spell_dc}) or pick another target. It ends if you attack, cast a spell "
@@ -8701,6 +8770,95 @@ def _aura_of_life(state: GameState, a: Combatant) -> list[Event]:
     a.hp, a.status = 1, "active"
     return [Event("combat", f"[#9ece6a]Your Aura of Life stirs {a.name}: back up with 1 HP.[/]",
                   f"{a.name} regains 1 HP (Aura of Life)")]
+
+
+def _time_starts(state: GameState) -> list[Event]:
+    """Time Stop ends: the hero's spell or attack touched another creature."""
+    if not state.character.choices.pop("time stop", None):
+        return []
+    return [Event("combat", "[#e0af68]Your magic touches another creature, and time starts again.[/]",
+                  "Time Stop ends (the PC affected another creature)")]
+
+
+def detonate(state: GameState, dice: Dice) -> list[Event]:
+    """Delayed Blast Fireball ends: the bead explodes, a DEX save for each enemy it hung among."""
+    ch, enc = state.character, state.encounter
+    n = int(ch.choices.pop("delayed blast fireball", 12))
+    caught = [e for e in enc.active_enemies() if e.flags.get("bead") == ["spell", "delayed blast fireball"]] \
+        if enc else []
+    if not caught:
+        return []
+    r = dice.roll(_hurt(state, f"{n}d6"))
+    events = [Event("roll", f"💥 The bead explodes · {r.detail()} fire", f"Delayed Blast Fireball: {r.total} fire")]
+    for m in caught:
+        ev, ok = _monster_save(dice, m, "DEX", ch.spell_dc, cover=True, magic=True)
+        events.append(ev)
+        events += damage_monster(state, dice, m, {"fire": _saved_damage(m, "DEX", ok, r.total)})
+    return events
+
+
+def _maze(state: GameState, dice: Dice) -> list[Event]:
+    """Maze, once a round (at the start of the hero's turn): the one inside tries a DC 20 INT check to get out."""
+    enc = state.encounter
+    events = []
+    for m in enc.enemies():
+        if m.status != "banished" or m.flags.get("mazed") != ["spell", "maze"]:
+            continue
+        r = dice.roll(f"1d20{signed(m.mods.get('INT', 0))}")
+        ok = r.total >= 20
+        events.append(Event("roll", f"🌀 {m.name} searches for a way out of the maze · INT check {r.detail()} vs DC 20"
+                                    f" · {'[#f7768e]escapes[/]' if ok else '[dim]still lost[/dim]'}",
+                            f"{m.name} {'escapes' if ok else 'is still lost in'} the Maze"))
+        if ok:
+            events += actions.drop_concentration(state)
+    return events
+
+
+def _heroes_feast(state: GameState, dice: Dice) -> list[Event]:
+    """Heroes' Feast: an hour's eating, then 2d10 more max HP (and HP) for 24 hours for the hero and companions,
+    resistance to poison, and no Frightened or Poisoned."""
+    ch = state.character
+    if "heroes' feast" in ch.effects:  # (a new feast replaces the last)
+        actions.end_feast(state)
+    else:
+        ch.effects.append("heroes' feast")
+    state.advance(60)
+    ch.effect_until["heroes' feast"] = state.clock + 24 * 60
+    r = dice.roll("2d10")
+    ch.hp_max += r.total
+    ch.hp += r.total
+    ch.choices["heroes' feast"] = r.total
+    for c in state.companions:
+        c.hp_max += r.total
+        c.hp += r.total
+        ch.choices[f"heroes' feast:{c.name}"] = r.total
+    events = [Event("roll", f"   🍗 An hour of feasting · {r.detail()} more max HP for 24 hours ({ch.hp}/{ch.hp_max})."
+                            " You resist poison and can't be Frightened or Poisoned.",
+                    f"Heroes' Feast: +{r.total} max HP and HP for the PC"
+                    + "".join(f" and {c.name}" for c in state.companions)
+                    + "; resistance to poison, immune to Frightened and Poisoned, for 24 hours")]
+    for c in ("frightened", "poisoned"):
+        if c in ch.conditions:
+            events += actions.set_condition(state, c, False)
+    return events
+
+
+def _contact_other_plane(state: GameState, dice: Dice) -> list[Event]:
+    """Contact Other Plane: a DC 15 INT save. Five one-word answers from the GM, or 6d6 psychic and Incapacitated
+    until a long rest."""
+    events, ok = actions.saving_throw(state, dice, "INT", 15, why="as an otherworldly mind brushes yours",
+                                      stakes="If it fails, 6d6 psychic and you're Incapacitated until a long rest.")
+    if ok:
+        return events + [info("   A vast mind answers. Ask up to five questions: each answer is a single word.",
+                              "Contact Other Plane worked: the PC may ask up to five questions, each answered by "
+                              "the GM in one word (yes, no, maybe, never, irrelevant, unclear) or a short phrase")]
+    r = dice.roll("6d6")
+    events.append(Event("roll", f"   🎲 The contact sears your mind · {r.detail()} psychic"))
+    events += actions.damage_player(state, dice, r.total, "psychic")
+    if state.character.hp > 0:
+        events += actions.set_condition(state, "incapacitated", True, hold=False)
+        state.character.condition_timers.setdefault("incapacitated", {})["long_rest"] = True
+    return events
 
 
 def _hound(state: GameState, dice: Dice) -> list[Event]:
