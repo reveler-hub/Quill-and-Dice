@@ -294,6 +294,378 @@ SPELLS: dict[str, dict] = {
     "dispel magic":  {"level": 3, "kind": "utility", "time": "action", "school": "abjuration",
                       "desc": "End a spell on a creature, object or effect. Level 3 or lower ends at once; a higher "
                               "one needs a check (the GM asks for it)."},
+    # Utility spells from the SRD, levels 0-2: the GM narrates them
+    "light": {"level": 0, "kind": "utility", "time": "action", "minutes": 60, "school": "evocation",
+              "desc": "An object you touch (not one someone else holds) shines like a torch for an hour: bright "
+                      "light 20 feet around, dim light 20 feet more, in any color."},
+    "mage hand": {"level": 0, "kind": "utility", "time": "action", "minutes": 1, "school": "conjuration",
+                  "desc": "A floating spectral hand within 30 feet for a minute. It can open an unlocked door or "
+                          "container, fetch or stow an item, or pour out a vial, but can't attack or carry more "
+                          "than 10 pounds."},
+    "message": {"level": 0, "kind": "utility", "time": "action", "school": "transmutation",
+                "desc": "Whisper a message to a creature within 120 feet; only it hears, and it can whisper back. "
+                        "It goes round corners and through thin walls if you know where the creature is."},
+    "elementalism": {"level": 0, "kind": "utility", "time": "action", "school": "transmutation",
+                     "desc": "Small elemental tricks within 30 feet: a breeze that shuts doors, a word written in "
+                             "dust, a harmless puff of flame or smoke, a spray of mist, or shaping a little sand or "
+                             "water."},
+    "alarm": {"level": 1, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True, "minutes": 480,
+              "school": "abjuration",
+              "desc": "Ward a door, window or area (up to a 20-foot cube) for 8 hours: a handbell rings, or only "
+                      "you are alerted (it wakes you), when a creature you didn't name touches or enters it."},
+    "comprehend languages": {"level": 1, "kind": "utility", "time": "action", "ritual": True, "minutes": 60,
+                             "school": "divination",
+                             "desc": "For an hour you understand any spoken or signed language, and any writing you "
+                                     "touch (about a minute a page). It doesn't break codes or secret messages."},
+    "create or destroy water": {"level": 1, "kind": "utility", "time": "action", "school": "transmutation",
+                                "desc": "Make up to 10 gallons of clean water in a container (or as rain on a "
+                                        "30-foot cube, putting out open flames), or destroy that much water or a "
+                                        "30-foot cube of fog. 10 gallons more for each slot level above 1."},
+    "detect evil and good": {"level": 1, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
+                             "school": "divination",
+                             "desc": "For 10 minutes you sense where any aberration, celestial, elemental, fey, "
+                                     "fiend or undead is within 30 feet. Blocked by a foot of stone or a sheet of "
+                                     "lead. Concentration."},
+    "detect poison and disease": {"level": 1, "kind": "utility", "time": "action", "ritual": True,
+                                  "concentration": True, "minutes": 10, "school": "divination",
+                                  "desc": "For 10 minutes you sense poisons, venomous creatures and magical "
+                                          "diseases within 30 feet, and what kind each is. Concentration."},
+    "disguise self": {"level": 1, "kind": "utility", "time": "action", "minutes": 60, "school": "illusion",
+                      "desc": "For an hour you look like someone else (clothes and gear too), up to a foot shorter "
+                              "or taller. Touch reveals it, and an Investigation check against your spell DC sees "
+                              "through it."},
+    "floating disk": {"level": 1, "kind": "utility", "time": "action", "ritual": True, "minutes": 60,
+                      "school": "conjuration",
+                      "desc": "A 3-foot disk of force floats at waist height for an hour and carries up to 500 "
+                              "pounds, following you on flat ground."},
+    "identify": {"level": 1, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True,
+                 "school": "divination",
+                 "desc": "Touch a magic item to learn what it does, how to use it, whether it needs attunement and "
+                         "how many charges it has; or touch a creature to learn what spells are on it."},
+    "illusory script": {"level": 1, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True,
+                        "minutes": 14400, "school": "illusion",
+                        "desc": "Write a message that only the people you choose can read, for 10 days; to anyone "
+                                "else it looks like unreadable magic script, or a different message."},
+    "jump": {"level": 1, "kind": "utility", "time": "bonus", "minutes": 1, "school": "transmutation",
+             "desc": "Bonus action. For a minute, a creature you touch can leap up to 30 feet once a turn by "
+                     "spending 10 feet of movement. One more creature for each slot level above 1."},
+    "purify food and drink": {"level": 1, "kind": "utility", "time": "action", "ritual": True,
+                              "school": "transmutation",
+                              "desc": "Removes poison and rot from ordinary food and drink in a 5-foot sphere."},
+    "silent image": {"level": 1, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
+                     "school": "illusion",
+                     "desc": "A silent image of an object, creature or effect up to a 15-foot cube, within 60 feet, "
+                             "which you can move with an action. Touch passes through it; an Investigation check "
+                             "sees through it. Concentration, up to 10 minutes."},
+    "unseen servant": {"level": 1, "kind": "utility", "time": "action", "ritual": True, "minutes": 60,
+                       "school": "conjuration",
+                       "desc": "An invisible, mindless helper for an hour that fetches, cleans, carries and serves. "
+                               "It can't attack, and 1 damage ends it."},
+    "animal friendship": {"level": 1, "kind": "utility", "time": "action", "minutes": 1440, "school": "enchantment",
+                          "desc": "A beast you can see within 30 feet makes a WIS save or is Charmed by you for 24 "
+                                  "hours, or until you or your allies hurt it. One more beast for each slot level "
+                                  "above 1."},
+    "animal messenger": {"level": 2, "kind": "utility", "time": "action", "ritual": True, "minutes": 1440,
+                         "school": "enchantment",
+                         "desc": "A Tiny beast carries a message of up to 25 words to someone you describe at a "
+                                 "place you've been, travelling up to 25 miles in 24 hours (50 if it flies). +48 "
+                                 "hours for each slot level above 2."},
+    "arcane lock": {"level": 2, "kind": "utility", "time": "action", "school": "abjuration",
+                    "desc": "Lock a door, window, chest or the like by magic until it's dispelled. You and those "
+                            "you name open it freely; others can't by mundane means. Knock opens it for 10 minutes."},
+    "arcanist's magic aura": {"level": 2, "kind": "utility", "time": "action", "minutes": 1440, "school": "illusion",
+                              "desc": "For 24 hours a creature or object you touch reads to magic as a different "
+                                      "creature type, or an object seems magical or not, or its magic seems a "
+                                      "different kind."},
+    "augury": {"level": 2, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True,
+               "school": "divination",
+               "desc": "Ask about a plan you'll carry out within 30 minutes; the GM gives an omen: Weal (good), Woe "
+                       "(bad), both, or nothing. A second casting before a long rest may give a random answer."},
+    "continual flame": {"level": 2, "kind": "utility", "time": "action", "school": "evocation",
+                        "desc": "A flame on an object you touch gives torchlight forever, with no heat or fuel. It "
+                                "can be covered but not put out."},
+    "darkvision": {"level": 2, "kind": "utility", "time": "action", "minutes": 480, "school": "transmutation",
+                   "desc": "For 8 hours a willing creature you touch can see in the dark up to 150 feet."},
+    "detect thoughts": {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 1,
+                        "school": "divination",
+                        "desc": "For up to a minute, sense thinking creatures within 30 feet, or read one "
+                                "creature's surface thoughts (it can try a WIS save to end it and probe deeper). "
+                                "Concentration."},
+    "find traps": {"level": 2, "kind": "utility", "time": "action", "school": "divination",
+                   "desc": "You sense whether any trap is within 120 feet and in sight, but not where it is or what "
+                           "it is."},
+    "gentle repose": {"level": 2, "kind": "utility", "time": "action", "ritual": True, "minutes": 14400,
+                      "school": "necromancy",
+                      "desc": "For 10 days a corpse you touch doesn't rot and can't become undead; those days don't "
+                              "count against the time limit for raising it."},
+    "knock": {"level": 2, "kind": "utility", "time": "action", "school": "transmutation",
+              "desc": "An object within 60 feet, like a door, chest or manacles, unlocks, unsticks or unbars (one "
+                      "lock). An Arcane Lock is suppressed for 10 minutes. A loud knock is heard 300 feet away."},
+    "locate animals or plants": {"level": 2, "kind": "utility", "time": "action", "ritual": True,
+                                 "school": "divination",
+                                 "desc": "Name a kind of beast or plant: you learn the direction and distance to "
+                                         "the closest one within 5 miles."},
+    "locate object": {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "divination",
+                      "desc": "For up to 10 minutes you sense the direction of an object you know within 1,000 feet "
+                              "(or the nearest of a kind). Blocked by lead. Concentration."},
+    "magic mouth": {"level": 2, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True,
+                    "school": "illusion",
+                    "desc": "Put a message of up to 25 words into an object; a mouth speaks it when a trigger you "
+                            "set happens (someone comes near, a sound...)."},
+    "rope trick": {"level": 2, "kind": "utility", "time": "action", "minutes": 60, "school": "transmutation",
+                   "desc": "A rope rises to an invisible space for up to eight Medium creatures, for an hour. "
+                           "Nobody can see in, and the rope can be pulled up."},
+    "see invisibility": {"level": 2, "kind": "utility", "time": "action", "minutes": 60, "school": "divination",
+                         "desc": "For an hour you see invisible creatures and objects, and into the Ethereal Plane."},
+    "spider climb": {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                     "school": "transmutation",
+                     "desc": "For up to an hour a willing creature you touch can climb walls and ceilings "
+                             "hands-free, at its full speed. One more creature for each slot level above 2. "
+                             "Concentration."},
+    "enthrall": {"level": 2, "kind": "utility", "time": "action", "concentration": True, "minutes": 1,
+                 "school": "enchantment",
+                 "desc": "Creatures you choose within 60 feet make a WIS save (any you're fighting succeed) or take "
+                         "-10 on Perception for up to a minute, so you can distract them. Concentration."},
+    # Utility spells from the SRD, levels 3-9: the GM narrates them
+    "clairvoyance": {"level": 3, "kind": "utility", "time": "long", "cast_minutes": 10, "concentration": True,
+                     "minutes": 10, "school": "divination",
+                     "desc": "An invisible sensor within a mile, somewhere you know or an obvious spot (behind a "
+                             "door, round a corner): you see or hear through it for up to 10 minutes. Concentration."},
+    "create food and water": {"level": 3, "kind": "utility", "time": "action", "school": "conjuration",
+                              "desc": "45 pounds of plain food and 30 gallons of fresh water, enough for 15 people "
+                                      "for a day. The food spoils after 24 hours."},
+    "daylight": {"level": 3, "kind": "utility", "time": "action", "minutes": 60, "school": "evocation",
+                 "desc": "Sunlight fills a 60-foot sphere (dim light 60 feet more) for an hour, at a point or on an "
+                         "object. It dispels magical darkness of level 3 or lower."},
+    "nondetection": {"level": 3, "kind": "utility", "time": "action", "minutes": 480, "school": "abjuration",
+                     "desc": "For 8 hours a creature, place or object you touch can't be found or targeted by "
+                             "divination or scrying magic."},
+    "phantom steed": {"level": 3, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True, "minutes": 60,
+                      "school": "illusion",
+                      "desc": "A quiet, horselike steed for an hour, with saddle and bridle, that gallops 100 feet "
+                              "a turn (about 13 miles an hour). Taking 1 damage or more makes it vanish."},
+    "sending": {"level": 3, "kind": "utility", "time": "action", "school": "divination",
+                "desc": "Send a message of up to 25 words to a creature you've met, anywhere; it hears you in its "
+                        "mind and can answer at once."},
+    "speak with dead": {"level": 3, "kind": "utility", "time": "action", "minutes": 10, "school": "necromancy",
+                        "desc": "A corpse within 10 feet answers up to five questions over 10 minutes, from what it "
+                                "knew in life. Its answers are brief and can be cryptic. Not on the same corpse "
+                                "twice in 10 days."},
+    "speak with plants": {"level": 3, "kind": "utility", "time": "action", "minutes": 10, "school": "transmutation",
+                          "desc": "For 10 minutes, plants within 30 feet can talk with you about what happened "
+                                  "there in the past day, and follow simple commands, like opening a way through."},
+    "tongues": {"level": 3, "kind": "utility", "time": "action", "minutes": 60, "school": "divination",
+                "desc": "For an hour, a creature you touch understands every spoken language, and everyone who "
+                        "knows a language understands it."},
+    "water breathing": {"level": 3, "kind": "utility", "time": "action", "ritual": True, "minutes": 1440,
+                        "school": "transmutation",
+                        "desc": "Up to ten willing creatures within 30 feet can breathe underwater for 24 hours."},
+    "water walk": {"level": 3, "kind": "utility", "time": "action", "ritual": True, "minutes": 60,
+                   "school": "transmutation",
+                   "desc": "For an hour, up to ten willing creatures within 30 feet can walk on water, mud, snow or "
+                           "even lava (still taking the heat) as if it were solid ground."},
+    "tiny hut": {"level": 3, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True, "minutes": 480,
+                 "school": "evocation",
+                 "desc": "A 10-foot dome stays around you for 8 hours. Those inside when it's made pass freely; "
+                         "nothing else (no creature, spell or weather) gets in, and it's comfortable and dry. Ends "
+                         "if you leave."},
+    "major image": {"level": 3, "kind": "utility", "time": "action", "concentration": True, "minutes": 10,
+                    "school": "illusion",
+                    "desc": "An image up to a 20-foot cube, with sound, smell and even temperature, within 120 "
+                            "feet. It can't hurt anyone; an Investigation check sees through it. Concentration, up "
+                            "to 10 minutes."},
+    "meld into stone": {"level": 3, "kind": "utility", "time": "action", "ritual": True, "minutes": 480,
+                        "school": "transmutation",
+                        "desc": "Step into a stone wall or boulder big enough to hold you and stay hidden inside "
+                                "for up to 8 hours. You can't see out; damage to the stone can force you out."},
+    "gaseous form": {"level": 3, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                     "school": "transmutation",
+                     "desc": "A willing creature you touch becomes a misty cloud for up to an hour: it flies slowly "
+                             "(10 feet), slips through tiny cracks and resists weapon damage, but can't attack, "
+                             "cast or talk. Concentration."},
+    "plant growth": {"level": 3, "kind": "utility", "time": "action", "school": "transmutation",
+                     "desc": "Plants in a 100-foot sphere within 150 feet grow thick and tangled (moving through "
+                             "takes four times the movement), or, cast over 8 hours, the land for half a mile "
+                             "yields twice the crops for a year."},
+    "remove curse": {"level": 3, "kind": "utility", "time": "action", "school": "abjuration",
+                     "desc": "All curses on one creature or object you touch end. A cursed magic item keeps its "
+                             "curse, but its owner can let go of it."},
+    "arcane eye": {"level": 4, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                   "school": "divination",
+                   "desc": "An invisible, floating eye you see through for up to an hour, with darkvision; it moves "
+                           "30 feet a turn and fits through an inch-wide gap. Concentration."},
+    "divination": {"level": 4, "kind": "utility", "time": "action", "ritual": True, "school": "divination",
+                   "desc": "Ask one question about something that will happen within 7 days; the GM gives a true "
+                           "answer, maybe a short phrase or a riddle."},
+    "fabricate": {"level": 4, "kind": "utility", "time": "long", "cast_minutes": 10, "school": "transmutation",
+                  "desc": "Turn raw materials within 120 feet into finished things of the same stuff: a bridge from "
+                          "trees, rope from hemp, clothes from wool (a Large object, or Medium from metal or stone)."},
+    "hallucinatory terrain": {"level": 4, "kind": "utility", "time": "long", "cast_minutes": 10, "minutes": 1440,
+                              "school": "illusion",
+                              "desc": "For 24 hours, a 150-foot cube of land looks, sounds and smells like other "
+                                      "land: a road becomes a swamp, a cliff a gentle slope. Touch shows the truth."},
+    "locate creature": {"level": 4, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                        "school": "divination",
+                        "desc": "For up to an hour you sense the direction of a creature you know within 1,000 feet "
+                                "(or the nearest of a kind). Running water 10 feet wide blocks it. Concentration."},
+    "private sanctum": {"level": 4, "kind": "utility", "time": "long", "cast_minutes": 10, "minutes": 1440,
+                        "school": "abjuration",
+                        "desc": "For 24 hours an area up to a 100-foot cube is secure: no sound out, dark and foggy "
+                                "from outside, no teleporting or scrying in, as you choose."},
+    "secret chest": {"level": 4, "kind": "utility", "time": "action", "school": "conjuration",
+                     "desc": "Hide a chest (up to 12 cubic feet) on the Ethereal Plane; call it back to you "
+                             "whenever you like with the small replica you keep."},
+    "stone shape": {"level": 4, "kind": "utility", "time": "action", "school": "transmutation",
+                    "desc": "Shape a piece of stone up to 5 feet across as you like: a passage through a wall, a "
+                            "sealed door, a statue or a crude weapon."},
+    "awaken": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 480, "school": "transmutation",
+               "desc": "After 8 hours tracing a gem, a beast or plant you touch gains Intelligence 10 and a "
+                       "language you know, and is friendly to you for 30 days."},
+    "commune": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True, "minutes": 1,
+                "school": "divination",
+                "desc": "Ask your god up to three yes-or-no questions and get true answers (or 'unclear'). Casting "
+                        "again before a long rest may give random answers."},
+    "commune with nature": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True,
+                            "school": "divination",
+                            "desc": "Learn up to three facts about the land within 3 miles (300 feet underground): "
+                                    "water, people, creatures, plants, terrain."},
+    "creation": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1, "school": "illusion",
+                 "desc": "Make an object of plant matter or stone or metal up to a 5-foot cube, from shadow. It "
+                         "lasts from minutes (gems, metals) to a day (plants); made into currency or food, it fails."},
+    "dream": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1, "minutes": 480, "school": "illusion",
+              "desc": "Speak to someone you know in their dreams; they remember it on waking. Or make it a "
+                      "nightmare: a WIS save, or 3d6 psychic and no rest that night."},
+    "geas": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1, "minutes": 43200,
+             "school": "enchantment",
+             "desc": "Command a creature within 60 feet to do (or not do) something; WIS save, or it's Charmed and "
+                     "bound for 30 days, taking 5d10 psychic once a day if it disobeys."},
+    "hallow": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1440, "school": "abjuration",
+               "desc": "Over 24 hours, make an area up to 60 feet across holy or unholy: chosen kinds of creature "
+                       "can't enter or charm those inside, plus one more ward like courage or darkness."},
+    "legend lore": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 10, "school": "divination",
+                    "desc": "Name a famous person, place or object: you learn the important lore about it, more the "
+                            "more you already know."},
+    "modify memory": {"level": 5, "kind": "utility", "time": "action", "concentration": True, "minutes": 1,
+                      "school": "enchantment",
+                      "desc": "A creature within 60 feet makes a WIS save (Advantage if you're fighting it) or you "
+                              "can change its memory of an event in the last 24 hours. Concentration, up to a "
+                              "minute."},
+    "passwall": {"level": 5, "kind": "utility", "time": "action", "minutes": 60, "school": "transmutation",
+                 "desc": "For an hour a passage up to 5 feet wide, 8 feet tall and 20 feet deep opens in a wood, "
+                         "plaster or stone wall within 30 feet."},
+    "planar binding": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 60, "minutes": 1440,
+                       "school": "abjuration",
+                       "desc": "Bind a celestial, elemental, fey or fiend within 60 feet to serve you for 24 hours "
+                               "(longer with higher slots): it makes a CHA save or follows your commands."},
+    "scrying": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 10, "concentration": True,
+                "minutes": 10, "school": "divination",
+                "desc": "See and hear a creature on your plane for up to 10 minutes, through an invisible sensor "
+                        "near it. It makes a WIS save (easier the less you know of it) to block you. Concentration."},
+    "seeming": {"level": 5, "kind": "utility", "time": "action", "minutes": 480, "school": "illusion",
+                "desc": "For 8 hours give each creature you choose within 30 feet a new look (unwilling ones make a "
+                        "CHA save). Touch or an Investigation check reveals it."},
+    "telepathic bond": {"level": 5, "kind": "utility", "time": "action", "ritual": True, "minutes": 60,
+                        "school": "divination",
+                        "desc": "Up to eight willing creatures within 30 feet can talk mind to mind for an hour, at "
+                                "any distance on the same plane."},
+    "teleportation circle": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 1,
+                             "school": "conjuration",
+                             "desc": "Draw a circle that opens a portal for a round to a permanent teleportation "
+                                     "circle whose sigils you know."},
+    "tree stride": {"level": 5, "kind": "utility", "time": "action", "concentration": True, "minutes": 1,
+                    "school": "conjuration",
+                    "desc": "For up to a minute, step into a tree and out of another of the same kind within 500 "
+                            "feet, using 5 feet of movement. Concentration."},
+    "mislead": {"level": 5, "kind": "utility", "time": "action", "concentration": True, "minutes": 60,
+                "school": "illusion",
+                "desc": "You turn invisible while an illusory double of you appears, which you can move and see and "
+                        "hear through. The invisibility ends if you attack, deal damage or cast. Concentration, up "
+                        "to an hour."},
+    "find the path": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 1, "concentration": True,
+                      "minutes": 1440, "school": "divination",
+                      "desc": "For up to a day you know the most direct route to a place you know on the same "
+                              "plane, and which way to go at every turn. Concentration."},
+    "forbiddance": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 10, "ritual": True,
+                    "minutes": 1440, "school": "abjuration",
+                    "desc": "For a day, nobody can teleport or use portals into an area up to 40,000 square feet; "
+                            "chosen kinds of creature (celestials, fiends, undead...) take 5d10 radiant or necrotic "
+                            "entering it."},
+    "guards and wards": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 60, "minutes": 1440,
+                         "school": "abjuration",
+                         "desc": "For 24 hours, ward up to 2,500 square feet: fog in corridors, magically locked "
+                                 "doors, webs on stairs, misleading paths and more."},
+    "instant summons": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 1, "ritual": True,
+                        "school": "conjuration",
+                        "desc": "Mark an object (up to 10 pounds) and a sapphire; crush the sapphire later to bring "
+                                "the object to your hand from anywhere."},
+    "move earth": {"level": 6, "kind": "utility", "time": "action", "concentration": True, "minutes": 120,
+                   "school": "transmutation",
+                   "desc": "For up to 2 hours, reshape dirt, sand or clay in a 40-foot square within 120 feet: "
+                           "raise or lower it, dig trenches, build walls. It moves slowly (10 minutes a change). "
+                           "Concentration."},
+    "programmed illusion": {"level": 6, "kind": "utility", "time": "action", "school": "illusion",
+                            "desc": "An illusion up to a 30-foot cube, with sound, that plays for up to 5 minutes "
+                                    "when a trigger you set happens, again and again."},
+    "transport via plants": {"level": 6, "kind": "utility", "time": "action", "minutes": 1, "school": "conjuration",
+                             "desc": "For a minute, step into a big plant and out of another plant of the same kind "
+                                     "anywhere on this plane that you've seen or touched."},
+    "true seeing": {"level": 6, "kind": "utility", "time": "action", "minutes": 60, "school": "divination",
+                    "desc": "For an hour a willing creature you touch has Truesight to 120 feet: it sees through "
+                            "darkness, invisibility and illusions, and the true form of shapechangers."},
+    "wind walk": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 1, "minutes": 480,
+                  "school": "transmutation",
+                  "desc": "You and up to ten willing creatures become clouds for 8 hours, flying at 300 feet. "
+                          "Changing back takes a minute."},
+    "word of recall": {"level": 6, "kind": "utility", "time": "action", "school": "conjuration",
+                       "desc": "You and up to five willing creatures within 5 feet teleport to a sanctuary you've "
+                               "prepared (by casting it there first)."},
+    "etherealness": {"level": 7, "kind": "utility", "time": "action", "school": "conjuration", "minutes": 480,
+                     "desc": "For up to 8 hours you step into the Ethereal Plane: you can pass through walls and "
+                             "see the world dimly, but can't touch or be touched by anything there."},
+    "magnificent mansion": {"level": 7, "kind": "utility", "time": "long", "cast_minutes": 1, "minutes": 1440,
+                            "school": "conjuration",
+                            "desc": "A door to a grand extradimensional mansion with servants and a feast for 100, "
+                                    "for 24 hours, for you and those you choose."},
+    "mirage arcane": {"level": 7, "kind": "utility", "time": "long", "cast_minutes": 10, "minutes": 14400,
+                      "school": "illusion",
+                      "desc": "For 10 days, land up to a mile square looks, sounds, smells and even feels like "
+                              "other land; a creature with Truesight sees through it."},
+    "plane shift": {"level": 7, "kind": "utility", "time": "action", "school": "conjuration",
+                    "desc": "You and up to eight willing creatures holding hands travel to another plane of "
+                            "existence. You arrive near your destination (exactly, if you know a teleportation "
+                            "circle there)."},
+    "project image": {"level": 7, "kind": "utility", "time": "action", "concentration": True, "minutes": 1440,
+                      "school": "illusion",
+                      "desc": "For up to a day, an illusory copy of you appears up to 500 miles away somewhere "
+                              "you've seen; you can see, hear and speak through it. Damage ends it. Concentration."},
+    "sequester": {"level": 7, "kind": "utility", "time": "action", "school": "transmutation",
+                  "desc": "An object or willing creature you touch becomes invisible and hidden from all divination "
+                          "until a condition you set; a creature sleeps without aging."},
+    "teleport": {"level": 7, "kind": "utility", "time": "action", "school": "conjuration",
+                 "desc": "You and up to eight willing creatures within 10 feet teleport to a place on this plane; "
+                         "the better you know it, the more likely you arrive on target."},
+    "antipathy/sympathy": {"level": 8, "kind": "utility", "time": "long", "cast_minutes": 60, "minutes": 14400,
+                           "school": "enchantment",
+                           "desc": "For 10 days, a creature or object repels (Frightened) or draws in (Charmed) one "
+                                   "kind of creature within 120 feet; each makes a WIS save."},
+    "control weather": {"level": 8, "kind": "utility", "time": "long", "cast_minutes": 10, "concentration": True,
+                        "minutes": 480, "school": "transmutation",
+                        "desc": "Outdoors, change the weather within 5 miles over 1d4 x 10 minutes: rain, "
+                                "temperature and wind. Concentration, up to 8 hours."},
+    "demiplane": {"level": 8, "kind": "utility", "time": "action", "minutes": 60, "school": "conjuration",
+                  "desc": "A door to an empty 30-foot room of wood or stone, for an hour. Whatever's inside when it "
+                          "ends stays there, and you can reach that room again by casting it."},
+    "astral projection": {"level": 9, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "necromancy",
+                          "desc": "You and up to eight willing creatures travel to the Astral Plane, leaving your "
+                                  "bodies asleep; a silver cord ties each astral body to its own."},
+    "gate": {"level": 9, "kind": "utility", "time": "action", "concentration": True, "minutes": 1,
+             "school": "conjuration",
+             "desc": "A portal 5 to 20 feet wide to an exact place on another plane, for up to a minute. Naming a "
+                     "creature there pulls it through to you (it isn't under your control). Concentration."},
+    "planar ally": {"level": 6, "kind": "utility", "time": "long", "cast_minutes": 10, "school": "conjuration",
+                    "desc": "Ask a god or other great being for help: it sends a celestial, elemental or fiend, "
+                            "which serves for a price you agree (often gold or a quest)."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -303,42 +675,95 @@ CLASS_SPELLS = {
                "fog cloud", "longstrider",
                "misty step", "scorching ray", "hold person", "shatter", "invisibility", "suggestion", "alter self",
                "dragon's breath",
-               "fireball", "fly", "dispel magic"],
+               "fireball", "fly", "dispel magic",
+               "light", "mage hand", "message", "elementalism", "alarm", "comprehend languages", "disguise self",
+               "floating disk", "identify", "illusory script", "jump", "silent image", "unseen servant",
+               "arcane lock", "arcanist's magic aura", "augury", "continual flame", "darkvision", "detect thoughts",
+               "gentle repose", "knock", "locate object", "magic mouth", "rope trick", "see invisibility",
+               "spider climb",
+               "clairvoyance", "nondetection", "phantom steed", "sending", "speak with dead", "tongues",
+               "water breathing", "tiny hut", "major image", "gaseous form", "remove curse", "arcane eye",
+               "divination", "fabricate", "hallucinatory terrain", "locate creature", "private sanctum",
+               "secret chest", "stone shape", "creation", "dream", "geas", "legend lore", "modify memory",
+               "passwall", "planar binding", "scrying", "seeming", "telepathic bond", "teleportation circle",
+               "mislead", "guards and wards", "instant summons", "move earth", "programmed illusion", "true seeing",
+               "etherealness", "magnificent mansion", "mirage arcane", "plane shift", "project image", "sequester",
+               "teleport", "antipathy/sympathy", "control weather", "demiplane", "astral projection", "gate"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
                "aid", "spiritual weapon", "lesser restoration", "prayer of healing", "hold person", "silence",
-               "spirit guardians", "mass healing word", "dispel magic"],
+               "spirit guardians", "mass healing word", "dispel magic",
+               "light", "create or destroy water", "detect evil and good", "detect poison and disease",
+               "purify food and drink", "augury", "continual flame", "find traps", "gentle repose", "locate object",
+               "clairvoyance", "create food and water", "daylight", "sending", "speak with dead", "tongues",
+               "water walk", "meld into stone", "remove curse", "divination", "locate creature", "stone shape",
+               "commune", "geas", "hallow", "legend lore", "planar binding", "scrying", "find the path",
+               "forbiddance", "true seeing", "word of recall", "etherealness", "plane shift", "control weather",
+               "astral projection", "gate", "planar ally"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
                  "ray of sickness", "false life", "charm person", "detect magic", "fog cloud",
                  "misty step", "scorching ray", "hold person", "invisibility", "shatter", "darkness", "suggestion",
                  "alter self", "dragon's breath",
-                 "fireball", "fly", "dispel magic"],
+                 "fireball", "fly", "dispel magic",
+                 "light", "mage hand", "message", "elementalism", "comprehend languages", "disguise self", "jump",
+                 "silent image", "darkvision", "detect thoughts", "knock", "see invisibility", "spider climb",
+                 "clairvoyance", "daylight", "tongues", "water breathing", "water walk", "major image",
+                 "gaseous form", "creation", "seeming", "teleportation circle", "move earth", "true seeing",
+                 "etherealness", "plane shift", "teleport", "demiplane", "gate"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
                 "hold person", "invisibility", "misty step", "darkness", "ray of enfeeblement", "suggestion",
-                "dispel magic", "fly"],
+                "dispel magic", "fly",
+                "mage hand", "comprehend languages", "illusory script", "unseen servant", "spider climb", "enthrall",
+                "tongues", "major image", "gaseous form", "remove curse", "hallucinatory terrain", "dream",
+                "planar binding", "scrying", "teleportation circle", "mislead", "true seeing", "etherealness",
+                "plane shift", "demiplane", "astral projection", "gate"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
              "hold person", "invisibility", "shatter", "silence", "lesser restoration", "aid", "zone of truth",
              "suggestion",
-             "dispel magic"],
+             "dispel magic",
+             "light", "mage hand", "message", "comprehend languages", "disguise self", "identify", "illusory script",
+             "silent image", "unseen servant", "animal friendship", "animal messenger", "detect thoughts", "knock",
+             "locate animals or plants", "locate object", "magic mouth", "see invisibility", "enthrall",
+             "clairvoyance", "nondetection", "sending", "speak with dead", "speak with plants", "tongues",
+             "tiny hut", "major image", "plant growth", "hallucinatory terrain", "locate creature", "awaken",
+             "dream", "geas", "legend lore", "modify memory", "planar binding", "scrying", "seeming",
+             "telepathic bond", "teleportation circle", "mislead", "find the path", "guards and wards",
+             "programmed illusion", "true seeing", "etherealness", "magnificent mansion", "mirage arcane",
+             "project image", "teleport", "antipathy/sympathy"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
               "hold person", "lesser restoration", "pass without trace", "aid",
-              "dispel magic"],
+              "dispel magic",
+              "message", "elementalism", "create or destroy water", "detect poison and disease", "jump",
+              "purify food and drink", "animal friendship", "animal messenger", "augury", "continual flame",
+              "darkvision", "find traps", "locate animals or plants", "locate object",
+              "daylight", "speak with plants", "water breathing", "water walk", "meld into stone", "plant growth",
+              "divination", "hallucinatory terrain", "locate creature", "stone shape", "awaken",
+              "commune with nature", "geas", "planar binding", "scrying", "tree stride", "find the path",
+              "move earth", "transport via plants", "wind walk", "mirage arcane", "plane shift",
+              "antipathy/sympathy", "control weather"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
-                "dispel magic"],
+                "dispel magic",
+                "detect evil and good", "detect poison and disease", "purify food and drink", "gentle repose",
+                "locate object",
+                "create food and water", "daylight", "remove curse", "locate creature", "geas"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
-               "aid", "lesser restoration", "pass without trace", "silence"],
+               "aid", "lesser restoration", "pass without trace", "silence",
+               "alarm", "detect poison and disease", "jump", "animal friendship", "animal messenger", "darkvision",
+               "find traps", "locate animals or plants", "locate object",
+               "daylight", "nondetection", "speak with plants", "water breathing", "water walk", "meld into stone",
+               "plant growth", "locate creature", "commune with nature", "tree stride"],
 }
 
 

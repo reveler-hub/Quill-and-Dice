@@ -45,11 +45,11 @@ def test_decide_later_leaves_the_rest_for_learn(monkeypatch):
 
 def test_levelling_up_asks_for_new_spells(monkeypatch):
     s, _ = hero("wizard")
-    asked = _answer(monkeypatch, 0, 0, 0)  # level 4: the ASI, then two spellbook spells
+    asked = _answer(monkeypatch, 0, 0, 0, 0)  # level 4: the ASI, a fourth cantrip, then two spellbook spells
     events = actions.level_up(s)
     titles = [t for t, _ in asked]
     assert sum("Learn a spell" in t for t in titles) == 2
-    assert not any("cantrip" in t for t in titles)  # owed one, but the app has no other wizard cantrips
+    assert sum("cantrip" in t for t in titles) == 1
     assert "You learn" in texts(events) and spellbook.owed(s.character) == (0, 0)
 
 
