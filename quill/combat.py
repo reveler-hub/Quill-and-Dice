@@ -685,6 +685,12 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         if ok:
             del m.flags["seared"]
             events.append(Event("combat", f"   {m.name} smothers the flames.", f"{m.name} is no longer burning"))
+    if "ensnared" in m.flags and "restrained" in m.conditions:  # Ensnaring Strike's vines
+        r = dice.roll(_hurt(state, f"{max(1, ch.concentration_slot)}d6"))
+        events.append(Event("roll", f"🌿 The vines tear at {m.name} · {r.detail()}", f"{m.name} hurt by the vines"))
+        events += damage_monster(state, dice, m, {"piercing": r.total})
+        if not m.active:
+            return events + _check_end(state)
     for sp in m.specials + [a for a in m.attacks if a.get("recharge")]:  # Recharge abilities roll a d6 at the
         if not sp.get("ready", True) and dice.roll("1d6").total >= sp.get("recharge", 6):  # start of its turn,
             sp["ready"] = True  # (even one that can't act this turn)
@@ -4622,7 +4628,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         for p in parts:
             if p["type"] == w["type"] and w["type"] in t.resist + t.immune and "radiant" not in t.resist + t.immune:
                 p["type"] = "radiant"
-    smite, smite_events = _divine_smite(state, t, crit) if not ranged and "ranged" not in props else (None, [])
+    melee = not ranged and "ranged" not in props  # (Ensnaring Strike works with any weapon; smites need melee)
+    smite, smite_events = (_divine_smite(state, dice, t, crit) if melee or enc.smite_with == "ensnaring strike"
+                           else (None, []))
     events += smite_events
     if smite:
         parts.append(smite)
@@ -4691,13 +4699,16 @@ def arm_smite(state: GameState, slot: int | None = None) -> list[Event]:
 
 
 def arm_smite_spell(state: GameState, key: str, slot: int | None = None) -> list[Event]:
-    """Searing Smite: a bonus action right after a melee hit. Said beforehand, the next melee hit this turn casts it."""
+    """Searing Smite and the like: a bonus action right after a hit. Said beforehand, the next hit this turn casts it
+    (a melee hit, or any weapon hit for Ensnaring Strike)."""
     ch, enc = state.character, state.encounter
     name = titled(key)
     if not enc:
         return [error(f"{name} is cast when you hit something in a fight.")]
-    level = slot or next((lvl for lvl in range(1, 6) if ch.slots_left(lvl)), 0)
-    why = ("It's not your turn." if not enc.is_player_turn else
+    lowest = S.SPELLS[key]["level"]
+    level = slot or next((lvl for lvl in range(lowest, 10) if ch.slots_left(lvl)), 0)
+    why = (f"{name} needs at least a level {lowest} slot." if slot and slot < lowest else
+           "It's not your turn." if not enc.is_player_turn else
            "You've already used your bonus action this turn." if enc.bonus_used else
            "You've already spent a spell slot this turn." if enc.slot_spell_cast else
            f"You have no level {slot} slot." if slot and not ch.slots_left(slot) else
@@ -4705,12 +4716,14 @@ def arm_smite_spell(state: GameState, key: str, slot: int | None = None) -> list
     if why:
         return [error(why)]
     enc.smite_with, enc.smite = key, level
-    return [info(f"✨ Your next melee hit this turn will cast {name} (level {level} slot).",
-                 f"PC will cast {name} on their next melee hit this turn (level {level} slot)")]
+    hit = "weapon" if key == "ensnaring strike" else "melee"
+    return [info(f"✨ Your next {hit} hit this turn will cast {name} (level {level} slot).",
+                 f"PC will cast {name} on their next {hit} hit this turn (level {level} slot)")]
 
 
-def _smite_spell(state: GameState, t: Combatant) -> tuple[dict | None, list[Event]]:
-    """The smite spell said beforehand (Searing Smite) lands with this hit: the slot and bonus action go now."""
+def _smite_spell(state: GameState, dice: Dice, t: Combatant) -> tuple[dict | None, list[Event]]:
+    """The smite spell said beforehand (Searing Smite, Shining Smite, Ensnaring Strike) lands with this hit: the slot
+    and bonus action go now."""
     ch, enc = state.character, state.encounter
     key, slot = enc.smite_with, enc.smite
     enc.smite_with, enc.smite = "", 0
@@ -4718,6 +4731,8 @@ def _smite_spell(state: GameState, t: Combatant) -> tuple[dict | None, list[Even
         return None, [info(f"   [dim]{titled(key)} fizzles: no bonus action or slot left for it.[/dim]")]
     ch.slots_used[slot - 1] += 1
     enc.slot_spell_cast = enc.bonus_used = True
+    if key in ("shining smite", "ensnaring strike"):
+        return _concentration_smite(state, dice, t, key, slot)
     n = slot  # 1d6, and 1d6 more per slot level above 1
     t.flags["seared"] = ["until", n]
     return ({"expr": f"{n}d6", "type": "fire", "label": "searing smite"},
@@ -4726,14 +4741,47 @@ def _smite_spell(state: GameState, t: Combatant) -> tuple[dict | None, list[Even
                    f"PC casts Searing Smite (level {slot}) on {t.name}: it burns ({n}d6 fire a turn, CON save ends)")])
 
 
-def _divine_smite(state: GameState, t: Combatant, crit: bool) -> tuple[dict | None, list[Event]]:
+def _concentration_smite(state: GameState, dice: Dice, t: Combatant, key: str,
+                         slot: int) -> tuple[dict | None, list[Event]]:
+    """Shining Smite (2d6 radiant, and the target glows: attacks on it have Advantage) or Ensnaring Strike (a STR
+    save, Advantage if it's Large or bigger, or vines Restrain it and deal 1d6 piercing at the start of each of its
+    turns; it repeats the save at the end of each turn, standing in for breaking free): both last while you
+    concentrate, up to a minute. Each deals 1d6 more per slot level above its own."""
+    ch = state.character
+    events = actions.drop_concentration(state)
+    ch.concentration, ch.concentration_slot = key, slot
+    actions.start_spell_timer(state, S.SPELLS[key].get("minutes"))
+    if key == "shining smite":
+        t.flags["outlined"] = ["spell", key]
+        return ({"expr": f"{slot}d6", "type": "radiant", "label": "shining smite"},
+                events + [Event("combat", f"   ✨ [b #e0af68]Shining Smite![/] [dim](level {slot} slot)[/dim] {t.name} "
+                                          "glows: attacks against it have Advantage while you concentrate.",
+                                f"PC casts Shining Smite (level {slot}) on {t.name}: it glows, attacks on it have "
+                                "Advantage (concentration)")])
+    big = t.size in ("large", "huge", "gargantuan")
+    ev, ok = _monster_save(dice, t, "STR", ch.spell_dc, adv=1 if big else 0, magic=True)
+    events += [Event("combat", f"   🌿 [b #e0af68]Ensnaring Strike![/] [dim](level {slot} slot)[/dim] Vines grasp at "
+                               f"{t.name}.", f"PC casts Ensnaring Strike (level {slot}) on {t.name}"), ev]
+    if ok or not _add_condition(t, "restrained"):
+        events += actions.drop_concentration(state)
+        return None, events + [Event("combat", f"   [dim]The vines shrivel away from {t.name}.[/dim]",
+                                     f"{t.name} isn't ensnared")]
+    t.save_ends["restrained"] = ["STR", ch.spell_dc, key]
+    t.flags["ensnared"] = ["spell", key]
+    return None, events + [Event("combat", f"   [#e0af68]{t.name} is restrained by the vines: {slot}d6 piercing at the "
+                                           "start of each of its turns.[/] [dim](It repeats the save at the end of "
+                                           "each of its turns.)[/dim]",
+                                 f"{t.name} is restrained ({slot}d6 piercing a turn, STR save ends)")]
+
+
+def _divine_smite(state: GameState, dice: Dice, t: Combatant, crit: bool) -> tuple[dict | None, list[Event]]:
     """After a melee hit: smite if the player said so beforehand, or (in the app) ask. Returns the damage part."""
     ch, enc = state.character, state.encounter
     if enc.smite_with and _voiceless(ch):  # (an invisible stalker's Vortex: no breath for the words)
         return None, [info(f"   [dim]The wind tears the words away: no {titled(enc.smite_with)} this time (it's still "
                            "ready for a later hit).[/dim]", "PC can't cast their smite spell in the Vortex")]
     if enc.smite_with:
-        return _smite_spell(state, t)
+        return _smite_spell(state, dice, t)
     options = smite_options(state)
     if not options:
         return None, []
@@ -6592,6 +6640,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 f" + {bonus} [dim]({sp.get('bonus_label', 'elemental affinity')})[/dim] = {dmg.total + bonus}"
                 if bonus else "")))
             dmg.modifier += bonus
+        dmg2 = None  # a second kind of damage (Flame Strike: fire and radiant)
+        if sp.get("damage2"):
+            dmg2 = dice.roll(_scaled({"damage": sp["damage2"], "upcast": sp.get("upcast2"), "level": sp["level"]},
+                                     ch.level, extra_levels))
+            events.append(Event("roll", f"   🎲 {sp['type2'].title()} damage · {dmg2.detail()}"))
         for t in chosen:  # (Sacred Flame: "no benefit from Half Cover or Three-Quarters Cover")
             heightened = "heightened spell" in mm and t is chosen[0]
             ev, ok = _monster_save(dice, t, sp["save"], spell_dc, cover=key != "sacred flame",
@@ -6603,7 +6656,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 amount = (dmg.total // 2 if potent and not sp.get("half") else 0) if ok else dmg.total
                 if sp.get("half"):  # (an assassin's Evasion)
                     amount = _saved_damage(t, sp["save"], ok, dmg.total)
-                events += damage_monster(state, dice, t, {sp["type"]: amount})
+                parts = {sp["type"]: amount}
+                if dmg2:
+                    parts[sp["type2"]] = parts.get(sp["type2"], 0) + _saved_damage(t, sp["save"], ok, dmg2.total)
+                events += damage_monster(state, dice, t, parts)
             flag = sp.get("flag")
             if flag and not ok and t.active:
                 t.flags[flag] = ["spell", key]
@@ -6731,7 +6787,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 events += _spirit_guardians(state, dice, t)
     elif kind == "teleport":
         if not enc:
-            events.append(info(f"   💨 {sp['desc']}", "PC teleports up to 30 feet"))
+            events.append(info(f"   💨 {sp['desc']}", f"PC teleports up to {sp.get('feet', 30)} feet"))
         elif leap:
             leap.range, leap.cover = "close", ""  # (round any cover)
             enc.last_target = leap.id
@@ -6742,7 +6798,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             for e in enc.close_enemies():
                 e.range = "far"
             events += actions.release_grapple(state)
-            events.append(info("   💨 You vanish in silver mist and reappear 30 feet away, out of everyone's reach. "
+            events.append(info(f"   💨 You vanish in silver mist and reappear {sp.get('feet', 30)} feet away, out of "
+                               "everyone's reach. "
                                "[dim](Teleporting provokes no opportunity attacks.)[/dim]",
                                "PC teleports out of reach of every enemy"))
     elif kind == "aid":

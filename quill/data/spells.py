@@ -13,7 +13,8 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
 (`more_targets`: one more for each slot level above the spell's);
 `reach` needs the target within reach; `save_ends` repeats the save at the end of each of its turns;
 `group` heals you and your companions; `ritual` can be cast outside a fight without a slot (10 more minutes);
-`time: "long"` can't be cast in a fight.
+`time: "long"` can't be cast in a fight. `damage2`/`type2`/`upcast2`: a second kind of damage from the same save
+(Flame Strike); `feet`: how far a teleport goes.
 """
 
 SPELLS: dict[str, dict] = {
@@ -736,6 +737,42 @@ SPELLS: dict[str, dict] = {
                          "upcast": "1d8", "group": True,
                          "desc": "Healing washes over you and your companions: each regains 5d8 + your spellcasting "
                                  "modifier. +1d8 for each slot level above 5."},
+    # Two kinds of damage, smites and a teleport
+    "ice storm": {"level": 4, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                  "damage": "2d10", "upcast": "1d10", "type": "bludgeoning", "damage2": "4d6", "type2": "cold",
+                  "half": True, "burst": 4, "not_close": True,
+                  "desc": "Hail pounds a 20-foot-radius cylinder up to 300 feet away: each creature in it makes a "
+                          "DEX save, 2d10 bludgeoning and 4d6 cold (half on a success). +1d10 bludgeoning for each "
+                          "slot level above 4."},
+    "flame strike": {"level": 5, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                     "damage": "5d6", "upcast": "1d6", "type": "fire", "damage2": "5d6", "upcast2": "1d6",
+                     "type2": "radiant", "half": True, "burst": 3,
+                     "desc": "A column of holy fire roars down on a 10-foot radius within 60 feet: each creature in "
+                             "it makes a DEX save, 5d6 fire and 5d6 radiant (half on a success). +1d6 of each for "
+                             "each slot level above 5."},
+    "meteor swarm": {"level": 9, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                     "damage": "20d6", "type": "fire", "damage2": "20d6", "type2": "bludgeoning", "half": True,
+                     "burst": 8, "not_close": True,
+                     "desc": "Four blazing meteors strike points up to a mile away, each a 40-foot sphere: each "
+                             "creature in them makes a DEX save, 20d6 fire and 20d6 bludgeoning (half on a "
+                             "success), once however many spheres it's in."},
+    "ensnaring strike": {"level": 1, "kind": "smite", "time": "bonus", "concentration": True, "minutes": 1,
+                         "school": "conjuration",
+                         "desc": "Bonus action, right after you hit with a weapon (melee or ranged): vines grasp "
+                                 "the target. STR save (Advantage if it's Large or bigger) or it's Restrained and "
+                                 "takes 1d6 piercing at the start of each of its turns; it repeats the save at the "
+                                 "end of each turn. +1d6 for each slot level above 1. Concentration, up to a "
+                                 "minute. Say it before you attack (/cast ensnaring strike)."},
+    "shining smite": {"level": 2, "kind": "smite", "time": "bonus", "concentration": True, "school": "transmutation",
+                      "minutes": 1,
+                      "desc": "Bonus action, right after you hit with a melee weapon or an unarmed strike: +2d6 "
+                              "radiant, and the target glows: attacks against it have Advantage and it can't be "
+                              "invisible. +1d6 for each slot level above 2. Concentration, up to a minute. Say it "
+                              "before you attack (/cast shining smite)."},
+    "dimension door": {"level": 4, "kind": "teleport", "time": "action", "school": "conjuration", "feet": 500,
+                       "desc": "Teleport up to 500 feet, to a spot you can see or describe, taking one willing "
+                               "creature next to you along. In a fight: out of everyone's reach (no opportunity "
+                               "attacks), or next to an enemy you name."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -760,7 +797,8 @@ CLASS_SPELLS = {
                "etherealness", "magnificent mansion", "mirage arcane", "plane shift", "project image", "sequester",
                "teleport", "antipathy/sympathy", "control weather", "demiplane", "astral projection", "gate",
                "acid splash", "lightning bolt", "blight", "cone of cold", "circle of death", "chain lightning",
-               "freezing sphere", "disintegrate", "sunburst", "mind spike", "blindness/deafness", "hold monster"],
+               "freezing sphere", "disintegrate", "sunburst", "mind spike", "blindness/deafness", "hold monster",
+               "ice storm", "meteor swarm", "dimension door"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -773,7 +811,8 @@ CLASS_SPELLS = {
                "commune", "geas", "hallow", "legend lore", "planar binding", "scrying", "find the path",
                "forbiddance", "true seeing", "word of recall", "etherealness", "plane shift", "control weather",
                "astral projection", "gate", "planar ally",
-               "fire storm", "sunburst", "blindness/deafness", "mass cure wounds"],
+               "fire storm", "sunburst", "blindness/deafness", "mass cure wounds",
+               "flame strike"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -788,7 +827,8 @@ CLASS_SPELLS = {
                  "etherealness", "plane shift", "teleport", "demiplane", "gate",
                  "acid splash", "lightning bolt", "blight", "cone of cold", "circle of death", "chain lightning",
                  "freezing sphere", "disintegrate", "fire storm", "sunburst", "mind spike", "blindness/deafness",
-                 "hold monster"],
+                 "hold monster",
+                 "ice storm", "meteor swarm", "dimension door"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -798,7 +838,8 @@ CLASS_SPELLS = {
                 "tongues", "major image", "gaseous form", "remove curse", "hallucinatory terrain", "dream",
                 "planar binding", "scrying", "teleportation circle", "mislead", "true seeing", "etherealness",
                 "plane shift", "demiplane", "astral projection", "gate",
-                "blight", "circle of death", "mind spike", "hold monster"],
+                "blight", "circle of death", "mind spike", "hold monster",
+                "dimension door"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -814,7 +855,8 @@ CLASS_SPELLS = {
              "telepathic bond", "teleportation circle", "mislead", "find the path", "guards and wards",
              "programmed illusion", "true seeing", "etherealness", "magnificent mansion", "mirage arcane",
              "project image", "teleport", "antipathy/sympathy",
-             "blindness/deafness", "hold monster", "mass cure wounds"],
+             "blindness/deafness", "hold monster", "mass cure wounds",
+             "dimension door"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -828,21 +870,24 @@ CLASS_SPELLS = {
               "commune with nature", "geas", "planar binding", "scrying", "tree stride", "find the path",
               "move earth", "transport via plants", "wind walk", "mirage arcane", "plane shift",
               "antipathy/sympathy", "control weather",
-              "blight", "cone of cold", "fire storm", "sunburst", "mass cure wounds"],
+              "blight", "cone of cold", "fire storm", "sunburst", "mass cure wounds",
+              "ice storm"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
                 "dispel magic",
                 "detect evil and good", "detect poison and disease", "purify food and drink", "gentle repose",
                 "locate object",
-                "create food and water", "daylight", "remove curse", "locate creature", "geas"],
+                "create food and water", "daylight", "remove curse", "locate creature", "geas",
+                "shining smite"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",
                "alarm", "detect poison and disease", "jump", "animal friendship", "animal messenger", "darkvision",
                "find traps", "locate animals or plants", "locate object",
                "daylight", "nondetection", "speak with plants", "water breathing", "water walk", "meld into stone",
-               "plant growth", "locate creature", "commune with nature", "tree stride"],
+               "plant growth", "locate creature", "commune with nature", "tree stride",
+               "ensnaring strike"],
 }
 
 

@@ -75,3 +75,42 @@ def test_a_new_cantrip_scales_with_level():
     ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
     events = commands.handle(s, d, "/cast acid splash at ogre").events
     assert "3d6" in texts(events) and ogre.hp == ogre.hp_max - 18
+
+
+def test_flame_strike_deals_fire_and_radiant():
+    s, d = caster("cleric", 9, 20, 1, *([6] * 10), 1)  # initiative, 5d6 + 5d6, the ogre fails
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    events = commands.handle(s, d, "/cast flame strike at ogre").events
+    assert "Radiant damage" in texts(events) and ogre.hp == ogre.hp_max - 60
+
+
+def test_shining_smite_makes_the_target_glow_while_you_concentrate():
+    from quill import actions
+    s, d = caster("paladin", 5, 20, 1, 20, *([3] * 10))
+    ogre, = fight(s, d, {"kind": "ogre"})
+    assert "level 2 slot" in texts(commands.handle(s, d, "/cast shining smite").events)
+    commands.handle(s, d, "/attack ogre")
+    assert ogre.flags.get("outlined") == ["spell", "shining smite"] and s.character.concentration == "shining smite"
+    assert s.character.slots_left(2) == s.character.slots_max[1] - 1
+    actions.drop_concentration(s)
+    assert "outlined" not in ogre.flags
+
+
+def test_ensnaring_strike_restrains_and_the_vines_hurt_each_turn():
+    from quill import combat
+    s, d = caster("ranger", 5, 20, 1, 20, *([3] * 6), 1)  # initiative, the hit and damage, then the save fails
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast ensnaring strike")
+    commands.handle(s, d, "/attack ogre with longbow")
+    assert "restrained" in ogre.conditions and s.character.concentration == "ensnaring strike"
+    hp = ogre.hp
+    d.rng.faces[:] = [4] + [1] * 20  # the vines' 1d6, then 1s: its attacks miss and its repeat save fails
+    combat.monster_turn(s, d, ogre)
+    assert ogre.hp == hp - 4 and "restrained" in ogre.conditions
+
+
+def test_dimension_door_gets_you_out_of_reach():
+    s, d = caster("wizard", 7, 20, 1, 1)
+    gobs = fight(s, d, {"kind": "goblin warrior", "count": 2})
+    events = commands.handle(s, d, "/cast dimension door").events
+    assert all(g.range == "far" for g in gobs) and "500 feet" in texts(events)
