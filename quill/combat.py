@@ -553,6 +553,8 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     events = actions.expire_spells(state)
     if "heroism" in ch.effects and ch.hp > 0 and ch.mod(ch.spell_ability or "CHA") > 0:
         events += actions.gain_temp_hp(state, ch.mod(ch.spell_ability or "CHA"), "Heroism")
+    if "regenerate" in ch.effects and 0 < ch.hp < ch.hp_max:  # (the spell: 1 HP at the start of each turn)
+        events += actions.heal_player(state, 1)
     if "commanded" in ch.conditions and "prone" not in ch.conditions and ch.hp > 0:  # (Command: you grovel now)
         ch.conditions.append("prone")
         events.append(Event("combat", "[#e0af68]You throw yourself to the ground and grovel, as commanded.[/] "
@@ -6731,13 +6733,30 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}{note}"))
             events += damage_monster(state, dice, t, {sp["type"]: r.total})
     elif kind == "heal":
-        dice_expr = _scaled({"damage": sp["heal"], "upcast": sp.get("upcast")}, ch.level, extra_levels)
-        bonus = ch.mod(ch.spell_ability) if ch.spell_ability else 0
-        if slot and ch.subclass == "life" and ch.level >= 3:
-            bonus += 2 + slot  # Disciple of Life
-        r = dice.roll(f"{dice_expr}{signed(bonus)}")
-        amount = max(1, r.total)
-        events.append(Event("roll", f"   🎲 Healing · {r.detail()}"))
+        if sp["heal"] == "all" or sp["heal"].isdigit():  # Heal: 70 HP; Power Word Heal and Mass Heal: all of it
+            amount = 10 ** 6 if sp["heal"] == "all" else int(sp["heal"]) + sp.get("upcast_flat", 0) * extra_levels
+            events.append(Event("roll", "   💚 Healing · " + ("all lost HP" if sp["heal"] == "all" else
+                                                             f"{amount} HP")))
+        else:
+            dice_expr = _scaled({"damage": sp["heal"], "upcast": sp.get("upcast")}, ch.level, extra_levels)
+            bonus = ch.mod(ch.spell_ability) if ch.spell_ability and not sp.get("no_mod") else 0
+            if slot and ch.subclass == "life" and ch.level >= 3:
+                bonus += 2 + slot  # Disciple of Life
+            r = dice.roll(f"{dice_expr}{signed(bonus)}")
+            amount = max(1, r.total)
+            events.append(Event("roll", f"   🎲 Healing · {r.detail()}"))
+        if sp.get("regen"):  # Regenerate: 1 HP at the start of each of your turns for the hour
+            if key not in ch.effects:
+                ch.effects.append(key)
+            ch.effect_until[key] = state.clock + sp["minutes"]
+        for cond in sp.get("ends", []):  # (Heal: blinded, deafened, poisoned...)
+            healed = [patient] if not sp.get("group") else [None] + list(enc.allies() if enc else [])
+            for who in healed:
+                if who is None and cond in ch.conditions:
+                    events += actions.cure_poison(state) if cond == "poisoned" else actions.set_condition(
+                        state, cond, False)
+                elif isinstance(who, Combatant) and cond in who.conditions:
+                    _clear_condition(who, cond)
         if sp.get("once_per_rest"):  # Prayer of Healing: each of you once until a long rest
             skipped = [ch.name] if ch.prayed else []
             if not ch.prayed:
@@ -6752,6 +6771,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if skipped:
                 events.append(info(f"   [dim]{', '.join(skipped)} already had this prayer's help since the last "
                                    "long rest.[/dim]"))
+        elif sp.get("group") and sp.get("pool"):  # Mass Heal: up to 700 HP shared, you first
+            left = amount
+            for a in [None] + list(enc.allies() if enc else state.companions):
+                hp, top = (ch.hp, ch.hp_max) if a is None else (a.hp, a.hp_max)
+                share = min(left, max(0, top - hp))
+                if share:
+                    events += actions.heal_player(state, share) if a is None else heal_ally(state, a, share)
+                    left -= share
         elif sp.get("group"):  # you and every companion
             events += actions.heal_player(state, amount)
             for a in (enc.allies() if enc else [c for c in state.companions]):

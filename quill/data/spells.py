@@ -15,6 +15,8 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
 `group` heals you and your companions; `ritual` can be cast outside a fight without a slot (10 more minutes);
 `time: "long"` can't be cast in a fight. `damage2`/`type2`/`upcast2`: a second kind of damage from the same save
 (Flame Strike); `feet`: how far a teleport goes.
+Healing: `heal` is dice (plus your modifier, unless `no_mod`), a number (`upcast_flat` more per slot level up),
+or "all"; `pool` shares it out (Mass Heal); `ends` lists conditions it ends; `regen` adds 1 HP a turn.
 """
 
 SPELLS: dict[str, dict] = {
@@ -773,6 +775,42 @@ SPELLS: dict[str, dict] = {
                        "desc": "Teleport up to 500 feet, to a spot you can see or describe, taking one willing "
                                "creature next to you along. In a fight: out of everyone's reach (no opportunity "
                                "attacks), or next to an enemy you name."},
+    # Healing, and bringing back the dead (the GM tells that: companions never die, only drop)
+    "heal": {"level": 6, "kind": "heal", "time": "action", "school": "abjuration", "heal": "70", "upcast_flat": 10,
+             "ends": ["blinded", "deafened", "poisoned"],
+             "desc": "Positive energy restores 70 HP to you or someone you choose within 60 feet, and ends Blinded, "
+                     "Deafened and Poisoned. +10 HP for each slot level above 6."},
+    "power word heal": {"level": 9, "kind": "heal", "time": "action", "school": "enchantment", "heal": "all",
+                        "ends": ["charmed", "frightened", "paralyzed", "poisoned", "stunned"],
+                        "desc": "One creature within 60 feet (you, or someone you choose) regains all its HP, and "
+                                "Charmed, Frightened, Paralyzed, Poisoned and Stunned end."},
+    "mass heal": {"level": 9, "kind": "heal", "time": "action", "school": "abjuration", "heal": "700", "group": True,
+                  "pool": True, "ends": ["blinded", "deafened", "poisoned"],
+                  "desc": "Up to 700 HP of healing shared among you and your companions (you first), which also "
+                          "ends Blinded, Deafened and Poisoned."},
+    "regenerate": {"level": 7, "kind": "heal", "time": "long", "cast_minutes": 1, "minutes": 60,
+                   "school": "transmutation", "heal": "4d8+15", "no_mod": True, "regen": True,
+                   "desc": "A creature you touch regains 4d8 + 15 HP, then 1 HP at the start of each of its turns "
+                           "for an hour; lost body parts grow back in 2 minutes."},
+    "spare the dying": {"level": 0, "kind": "utility", "time": "action", "school": "necromancy",
+                        "desc": "A creature within 15 feet at 0 HP becomes stable (the range doubles at levels 5, "
+                                "11 and 17). Companions who drop are already stable; this is for others in the "
+                                "story."},
+    "revivify": {"level": 3, "kind": "utility", "time": "action", "school": "necromancy",
+                 "desc": "Touch a creature that died within the last minute: it comes back with 1 HP (not from old "
+                         "age, and lost body parts stay lost)."},
+    "raise dead": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "necromancy",
+                   "desc": "Bring back a creature dead no more than 10 days (not undead, head attached) with 1 HP. "
+                           "It takes -4 on D20 tests, easing by 1 each long rest."},
+    "resurrection": {"level": 7, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "necromancy",
+                     "desc": "Bring back a creature dead up to a century (not of old age) with all its HP and any "
+                             "lost body parts. It takes -4 on D20 tests, easing by 1 each long rest."},
+    "true resurrection": {"level": 9, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "necromancy",
+                          "desc": "Bring back a creature dead up to 200 years (not of old age) with all its HP, "
+                                  "cured of poison, disease and curses, in a new body if its own is gone."},
+    "reincarnate": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "necromancy",
+                    "desc": "A Humanoid dead no more than 10 days returns in a new adult body of a random species "
+                            "(roll 1d10), keeping its memories and abilities."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -812,7 +850,9 @@ CLASS_SPELLS = {
                "forbiddance", "true seeing", "word of recall", "etherealness", "plane shift", "control weather",
                "astral projection", "gate", "planar ally",
                "fire storm", "sunburst", "blindness/deafness", "mass cure wounds",
-               "flame strike"],
+               "flame strike",
+               "heal", "power word heal", "mass heal", "regenerate", "spare the dying", "revivify", "raise dead",
+               "resurrection", "true resurrection"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -856,7 +896,8 @@ CLASS_SPELLS = {
              "programmed illusion", "true seeing", "etherealness", "magnificent mansion", "mirage arcane",
              "project image", "teleport", "antipathy/sympathy",
              "blindness/deafness", "hold monster", "mass cure wounds",
-             "dimension door"],
+             "dimension door",
+             "power word heal", "regenerate", "raise dead", "resurrection"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -871,7 +912,8 @@ CLASS_SPELLS = {
               "move earth", "transport via plants", "wind walk", "mirage arcane", "plane shift",
               "antipathy/sympathy", "control weather",
               "blight", "cone of cold", "fire storm", "sunburst", "mass cure wounds",
-              "ice storm"],
+              "ice storm",
+              "heal", "regenerate", "spare the dying", "revivify", "true resurrection", "reincarnate"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -879,7 +921,8 @@ CLASS_SPELLS = {
                 "detect evil and good", "detect poison and disease", "purify food and drink", "gentle repose",
                 "locate object",
                 "create food and water", "daylight", "remove curse", "locate creature", "geas",
-                "shining smite"],
+                "shining smite",
+                "revivify", "raise dead"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",
@@ -887,7 +930,8 @@ CLASS_SPELLS = {
                "find traps", "locate animals or plants", "locate object",
                "daylight", "nondetection", "speak with plants", "water breathing", "water walk", "meld into stone",
                "plant growth", "locate creature", "commune with nature", "tree stride",
-               "ensnaring strike"],
+               "ensnaring strike",
+               "revivify"],
 }
 
 

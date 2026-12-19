@@ -114,3 +114,36 @@ def test_dimension_door_gets_you_out_of_reach():
     gobs = fight(s, d, {"kind": "goblin warrior", "count": 2})
     events = commands.handle(s, d, "/cast dimension door").events
     assert all(g.range == "far" for g in gobs) and "500 feet" in texts(events)
+
+
+def test_heal_restores_70_and_ends_poison_and_power_word_heal_restores_everything():
+    from quill import actions
+    s, d = caster("cleric", 11)
+    s.character.hp = 1
+    actions.set_condition(s, "poisoned", True)
+    commands.handle(s, d, "/cast heal")
+    assert s.character.hp == min(s.character.hp_max, 71) and "poisoned" not in s.character.conditions
+    s, d = caster("cleric", 17)
+    s.character.hp = 1
+    commands.handle(s, d, "/cast power word heal")
+    assert s.character.hp == s.character.hp_max
+
+
+def test_mass_heal_shares_700_hp_and_regenerate_heals_each_turn():
+    s, d = caster("cleric", 17)
+    s.character.hp = 1
+    commands.handle(s, d, "/cast mass heal")
+    assert s.character.hp == s.character.hp_max
+    s, d = caster("cleric", 13, *([4] * 4), 20, 1)
+    s.character.hp = 1
+    commands.handle(s, d, "/cast regenerate")
+    healed = 1 + 4 * 4 + 15 + 2 + 7  # 4d8 + 15, and Disciple of Life (a Life cleric): 2 + the slot level
+    assert s.character.hp == healed and "regenerate" in s.character.effects
+    fight(s, d, {"kind": "goblin warrior", "range": "far"})
+    assert s.character.hp == healed + 1  # its first turn
+
+
+def test_the_dead_are_raised_in_the_story():
+    s, d = caster("cleric", 9)
+    events = commands.handle(s, d, "/cast raise dead").events
+    assert "You cast" in texts(events) and s.character.slots_left(5) == s.character.slots_max[4] - 1
