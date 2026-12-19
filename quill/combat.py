@@ -775,7 +775,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if (special and not near and _area_feet(special)  # (too short: come closer; a storm giant's Lightning Storm
             and max(_area_feet(special), special.get("reach", 0)) < FAR_GAP):  # strikes from 500 feet)
         if _closing(m, stood, state.encounter.underwater) == "walk" and not rules.cannot_move(m.conditions):
-            events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
+            events += _hero_zone(state, dice, m, "move") + _charge(m) + _spirit_guardians(state, dice, m) + _zone(
+                state, dice, m)
             near = True
             if not m.active:
                 return events
@@ -791,12 +792,13 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         if how == "dash" and "hasted" in m.flags:  # (Hasten already gave it a Dash)
             how = "walk"
         if how == "walk":  # it moves up and still attacks
-            events += _charge(m) + _spirit_guardians(state, dice, m) + _zone(state, dice, m)
+            events += _hero_zone(state, dice, m, "move") + _charge(m) + _spirit_guardians(state, dice, m) + _zone(
+                state, dice, m)
             near = charged = True
             if not m.active:
                 return events
         elif how == "dash":  # too slow this turn: it spends its action catching up
-            return events + _charge(m, dashed=True) + _tick(m, state, dice)
+            return events + _hero_zone(state, dice, m, "move") + _charge(m, dashed=True) + _tick(m, state, dice)
     if (near and "nimble escape" in m.traits and m.bloodied and m.ranged_attack and not stood
             and not rules.cannot_move(m.conditions)):
         # Nimble Escape: a bonus-action Disengage, then it backs off and shoots this same turn
@@ -2963,6 +2965,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         del m.flags["sapped"]
         sources.append(-1)
         why.append("sapped")
+    if "red-hot" in m.flags:
+        sources.append(-1)
+        why.append("red-hot metal")
     if "enfeebled" in m.flags and not atk.get("ranged"):
         sources.append(-1)
         why.append("enfeebled")
@@ -3773,6 +3778,10 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
         events += _mucus_cloud(state, dice, m)
     if state and dice and m.active:
         events += _spirit_guardians(state, dice, m) + _hero_zone(state, dice, m, "end")
+    if state and dice and m.active and "acid_later" in m.flags:  # (Acid Arrow, Vitriolic Sphere)
+        r = dice.roll(_hurt(state, m.flags.pop("acid_later")[1]))
+        events.append(Event("roll", f"🧪 The acid burns {m.name} again · {r.detail()}", f"{m.name} burns (acid)"))
+        events += damage_monster(state, dice, m, {"acid": r.total})
     if state and dice and m.active:
         for cond, (ab, dc, spell) in list(m.save_ends.items()):
             if not m.active or (cond not in m.conditions and cond not in m.flags):
@@ -4407,9 +4416,11 @@ def _castable(state: GameState, time: str) -> list[str]:
         return out
     for key in ch.spells:
         sp = S.SPELLS.get(key)
-        if not sp or sp["time"] != time or (key in MARKS and ch.concentration == key) or sp["kind"] == "smite":
+        again = (key == "spiritual weapon" or sp and sp.get("again")) and ch.concentration == key
+        when = sp and (sp.get("again_time", sp["time"]) if again else sp["time"])  # (Heat Metal: a bonus action)
+        if not sp or when != time or (key in MARKS and ch.concentration == key) or sp["kind"] == "smite":
             continue  # (Divine Smite: the app asks when a melee attack hits)
-        if sp["level"] == 0 or ((key == "spiritual weapon" or sp.get("again")) and ch.concentration == key):
+        if sp["level"] == 0 or again:
             out.append(key)
             continue
         free = ((key == "hunter's mark" and ch.cls == "ranger" and ch.uses_left("favored enemy"))
@@ -6530,7 +6541,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         sp["burst"] = sp.get("burst", 1) + max(0, slot - sp["level"])
 
     kind = sp["kind"]
-    needs_enemy = kind in ("attack", "save", "auto", "strike") or sp.get("targeted")
+    needs_enemy = (kind in ("attack", "save", "auto", "strike") or sp.get("targeted")) and not (
+        sp.get("evoke") and not again)  # (Flame Blade: the first casting only puts the blade in your hand)
     chosen: list[Combatant] = []
     if needs_enemy:
         if not enc:
@@ -6665,7 +6677,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
 
     extra_levels = max(0, slot - sp["level"]) if slot else 0
     potent = ch.subclass == "evoker" and ch.level >= 3 and sp["level"] == 0
-    if kind == "attack":
+    if kind == "attack" and sp.get("evoke") and not again:
+        events.append(Event("combat", f"   {sp['evoke']} [dim](Cast it again to attack with it: "
+                                      f"/cast {key} <target>, an action, no slot.)[/dim]", f"PC: {sp['evoke']}"))
+    elif kind == "attack":
         rays = sp.get("rays", 1) + (extra_levels if sp.get("rays") else 0)
         if sp.get("beams"):  # Eldritch Blast: more beams, not more dice
             rays = 1 + (ch.level >= 5) + (ch.level >= 11) + (ch.level >= 17)
@@ -6723,6 +6738,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 amount = (dmg.total // 2 if potent and not sp.get("half") else 0) if ok else dmg.total
                 if sp.get("half"):  # (an assassin's Evasion)
                     amount = _saved_damage(t, sp["save"], ok, dmg.total)
+                if sp.get("always"):  # (Heat Metal: the save is only against dropping it)
+                    amount = dmg.total
                 parts = {sp["type"]: amount}
                 if dmg2:
                     parts[sp["type2"]] = parts.get(sp["type2"], 0) + _saved_damage(t, sp["save"], ok, dmg2.total)
@@ -6735,9 +6752,16 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 what = {"outlined": "is outlined in glittering light: attacks against it have advantage",
                         "enfeebled": "is weakened: its melee attacks have disadvantage"}.get(flag, f"is {flag}")
                 events.append(Event("combat", f"   [#e0af68]{t.name} {what}.[/]", f"{t.name} {flag}"))
+            if not ok and t.active and sp.get("later"):  # (Vitriolic Sphere: more acid at the end of its next turn)
+                t.flags["acid_later"] = ["later", sp["later"]]
+            if not ok and t.active and sp.get("heat"):  # (Heat Metal: it holds on to the red-hot metal)
+                _flag(state, t, "red-hot", "start")
+                events.append(Event("combat", f"   {t.name} keeps hold of the red-hot metal: Disadvantage on its "
+                                              "attacks until your next turn.", f"{t.name} has Disadvantage on "
+                                              "attacks until the PC's next turn (Heat Metal)"))
             cond = sp.get("condition")
             if cond and not ok and t.active:
-                if _add_condition(t, cond):
+                if _add_condition(t, cond, sp.get("rounds")):
                     if sp.get("save_ends"):
                         t.save_ends[cond] = [sp["save"], spell_dc, key]
                     if sp.get("also"):
@@ -7031,7 +7055,15 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         totals, detail = _roll_parts(dice, parts, crit)
         sp["empower"] = sp.get("empower", 0) - parts[0].get("empowered", 0)
         events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}"))
+        before = t.hp
         events += damage_monster(state, dice, t, totals, crit=crit)
+        if sp.get("drain"):  # (Vampiric Touch: half the damage it took comes back to you as HP)
+            back = min(before - max(0, t.hp), totals.get(dtype, 0)) // 2
+            if back > 0:
+                events += actions.heal_player(state, back)
+        if sp.get("later") and t.active:  # (Acid Arrow: more acid at the end of its next turn)
+            t.flags["acid_later"] = ["later", _scaled({"damage": sp["later"], "upcast": sp.get("upcast"),
+                                                       "level": sp["level"]}, ch.level, extra_levels)]
         if sp.get("slow") and t.active:
             _flag(state, t, "slowed", "start")
             events.append(Event("combat", f"   🐌 {t.name}'s speed drops by 10 feet until your next turn.",
@@ -7054,9 +7086,10 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
             _flag(state, t, "guided", "end")
             events.append(Event("combat", f"   ✨ {t.name} glows: the next attack against it has advantage.",
                                 f"{t.name} lit up by Guiding Bolt"))
-    elif potent:
+    elif potent or sp.get("miss_half"):
         d = dice.roll(_hurt(state, expr))
-        events.append(Event("roll", f"   🎲 Potent Cantrip: half damage on a miss · {d.detail()}"))
+        events.append(Event("roll", f"   🎲 {'Potent Cantrip: half' if potent else 'It splashes for half'} damage "
+                                    f"on a miss · {d.detail()}"))
         events += damage_monster(state, dice, t, {sp["type"]: d.total // 2})
     return events
 
@@ -7203,8 +7236,9 @@ def font_of_magic(state: GameState, mode: str, level: int) -> list[Event]:
 
 def _hero_zone(state: GameState, dice: Dice, m: Combatant, when: str) -> list[Event]:
     """The hero's lingering area spell (Moonbeam, Cloudkill, Web...) on an enemy in it, at the start or end of its
-    turn (the spell's `zone`), once a turn: its save, damage (half on a success, if the spell says so) and any
-    condition. Stinking Cloud's retching costs the creature its turn (the caller sees "retching")."""
+    turn, or ("move") as it rushes out at the hero (Spike Growth): the spell's `zone`. Once a turn: its save,
+    damage (half on a success, if the spell says so) and any condition. Stinking Cloud's retching costs the
+    creature its turn (the caller sees "retching")."""
     ch, enc = state.character, state.encounter
     src = (m.flags.get("zoned") or [None, None])[1]
     sp = S.SPELLS.get(src or "")
@@ -7218,15 +7252,18 @@ def _hero_zone(state: GameState, dice: Dice, m: Combatant, when: str) -> list[Ev
         return []
     m.flags["zone_hit"] = ["turn", stamp]
     events = [Event("combat", f"   {sp.get('zone_text', 'The ' + titled(src) + ' catches')} {m.name}.")]
-    ev, ok = _monster_save(dice, m, sp["save"], ch.spell_dc, magic=True)
-    events.append(ev)
+    ok = False  # (Wall of Fire's burning side and Spike Growth's spikes: no save)
+    if not sp.get("zone_nosave"):
+        ev, ok = _monster_save(dice, m, sp["save"], ch.spell_dc, magic=True)
+        events.append(ev)
     if sp.get("damage"):
         dmg = dice.roll(_hurt(state, _scaled(sp, ch.level, max(0, (ch.concentration_slot or sp["level"])
                                                                 - sp["level"]))))
         amount = _saved_damage(m, sp["save"], ok, dmg.total, sp.get("half", False))
-        events.append(Event("roll", f"   🎲 {sp['type'].title()} · {dmg.detail()}" + (" (halved)" if ok and amount
-                                                                                       else "")))
-        events += damage_monster(state, dice, m, {sp["type"]: amount})
+        kind = sp.get("zone_type", sp["type"])  # (Wall of Thorns: piercing when it appears, slashing after)
+        events.append(Event("roll", f"   🎲 {kind.title()} · {dmg.detail()}" + (" (halved)" if ok and amount
+                                                                                else "")))
+        events += damage_monster(state, dice, m, {kind: amount})
     cond = sp.get("condition")
     if not ok and m.active and cond and cond not in m.conditions and _add_condition(m, cond):
         if sp.get("save_ends"):  # (Web: a Strength check breaks free, stood in for by a STR save)

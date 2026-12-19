@@ -20,8 +20,12 @@ Healing: `heal` is dice (plus your modifier, unless `no_mod`), a number (`upcast
 or "all"; `pool` shares it out (Mass Heal); `ends` lists conditions it ends; `regen` adds 1 HP a turn.
 `choose`: the options a buff is cast with (Protection from Energy's damage type).
 `zone`: a lingering area: those it's cast on save again at the "start" or "end" of each of their turns while
-it lasts (`zone_only`: not when it's cast); `again`: cast again while concentrating to use it again with no slot
-(`again_time`: as a bonus action).
+it lasts, or ("move") when they rush out at you (`zone_only`: not when it's cast; `zone_nosave`: no save;
+`zone_type`: its damage type after the first); `again`: cast again while concentrating to use it again with no
+slot (`again_time`: as a bonus action; `evoke`: the first casting only readies it, Flame Blade).
+`always`: the damage lands even on a successful save (Heat Metal; `heat`: a failure gives Disadvantage on its
+attacks); `rounds`: how long a condition lasts; `later`: more damage at the end of the target's next turn (Acid
+Arrow); `miss_half`: half damage on a miss; `drain`: you regain half the damage as HP (Vampiric Touch).
 """
 
 SPELLS: dict[str, dict] = {
@@ -934,6 +938,88 @@ SPELLS: dict[str, dict] = {
                        "burst": 4, "zone": "start", "zone_only": True, "zone_text": "The stinking gas chokes",
                        "desc": "A 20-foot sphere of nauseating gas within 90 feet: a creature that starts its turn "
                                "in it makes a CON save or retches, losing its turn. Concentration, up to a minute."},
+    # Walls, tentacles and spikes, and spells you use again (batch 8)
+    "wall of fire": {"level": 4, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                     "school": "evocation", "not_close": True, "save": "DEX", "damage": "5d8", "upcast": "1d8",
+                     "type": "fire", "half": True, "burst": 4, "zone": "end", "zone_nosave": True,
+                     "zone_text": "The wall of fire sears",
+                     "desc": "A wall of fire within 120 feet: each creature where it appears makes a DEX save, 5d8 "
+                             "fire (half on a success), and a creature that ends its turn by its burning side takes "
+                             "5d8 fire again, no save. +1d8 for each slot level above 4. Concentration, up to a "
+                             "minute."},
+    "wall of thorns": {"level": 6, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                       "school": "conjuration", "not_close": True, "save": "DEX", "damage": "7d8", "upcast": "1d8",
+                       "type": "piercing", "half": True, "burst": 4, "zone": "end", "zone_type": "slashing",
+                       "zone_text": "The thorns tear at",
+                       "desc": "A wall of thorny brush within 120 feet: each creature where it appears makes a DEX "
+                               "save, 7d8 piercing (half on a success), and a creature that ends its turn in it "
+                               "saves again against 7d8 slashing. +1d8 for each slot level above 6. Concentration, "
+                               "up to 10 minutes."},
+    "blade barrier": {"level": 6, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "evocation", "not_close": True, "save": "DEX", "damage": "6d10", "type": "force",
+                      "half": True, "burst": 4, "zone": "end", "zone_text": "The whirling blades slash",
+                      "desc": "A wall of whirling magic blades within 90 feet: each creature in it makes a DEX "
+                              "save, 6d10 force (half on a success), and again when it ends its turn there. "
+                              "Concentration, up to 10 minutes."},
+    "black tentacles": {"level": 4, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                        "school": "conjuration", "not_close": True, "save": "STR", "damage": "3d6",
+                        "type": "bludgeoning", "condition": "restrained", "save_ends": True, "burst": 3,
+                        "zone": "end", "zone_text": "The tentacles grab at",
+                        "desc": "Black tentacles fill a 20-foot square within 90 feet: each creature in it makes a "
+                                "STR save or takes 3d6 bludgeoning and is Restrained, and saves again when it ends "
+                                "its turn there. A Restrained creature breaks free with a STR save at the end of "
+                                "each of its turns. Concentration, up to a minute."},
+    "spike growth": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                     "school": "transmutation", "not_close": True, "save": "DEX", "damage": "4d4", "type": "piercing",
+                     "burst": 4, "zone": "move", "zone_only": True, "zone_nosave": True,
+                     "zone_text": "The spikes rip into",
+                     "desc": "Hidden spikes cover the ground in a 20-foot radius within 150 feet: a creature in it "
+                             "that rushes out at you crosses them, 4d4 piercing (2d4 for each 5 feet). "
+                             "Concentration, up to 10 minutes."},
+    "sunbeam": {"level": 6, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                "school": "evocation", "save": "CON", "damage": "6d8", "type": "radiant", "half": True, "burst": 2,
+                "condition": "blinded", "rounds": 1, "again": True, "again_note": "a new line of sunlight",
+                "desc": "A 60-foot line of sunlight from you: each creature in it makes a CON save, 6d8 radiant and "
+                        "Blinded until your next turn on a failure, half damage only on a success. Cast it again "
+                        "while it lasts for a new line (an action, no slot). Concentration, up to a minute."},
+    "heat metal": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                   "school": "transmutation", "save": "CON", "damage": "2d8", "upcast": "1d8", "type": "fire",
+                   "always": True, "heat": True, "burst": 1, "again": True, "again_time": "bonus",
+                   "again_note": "the metal sears again",
+                   "desc": "A creature's metal weapon or armor within 60 feet glows red-hot: 2d8 fire, and it makes "
+                           "a CON save or has Disadvantage on its attacks until your next turn. Cast it again while "
+                           "it lasts to burn it again (a bonus action, no slot). +1d8 for each slot level above 2. "
+                           "Concentration, up to a minute."},
+    "vampiric touch": {"level": 3, "kind": "attack", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "necromancy", "damage": "3d6", "upcast": "1d6", "type": "necrotic", "ranged": False,
+                       "drain": True, "again": True, "again_note": "you reach out again",
+                       "desc": "A melee spell attack: 3d6 necrotic, and you regain HP equal to half the damage. "
+                               "Cast it again while it lasts to touch again (an action, no slot). +1d6 for each "
+                               "slot level above 3. Concentration, up to a minute."},
+    "flame blade": {"level": 2, "kind": "attack", "time": "bonus", "concentration": True, "minutes": 10,
+                    "school": "evocation", "damage": "3d6", "upcast": "1d6", "type": "fire", "ranged": False,
+                    "add_mod": True, "evoke": "A blade of fire flickers into your hand.", "again": True,
+                    "again_time": "action", "again_note": "you swing the fiery blade",
+                    "desc": "Bonus action: a fiery scimitar appears in your free hand. Cast it again while it lasts "
+                            "to make a melee spell attack with it (an action, no slot): 3d6 + your spellcasting "
+                            "modifier fire. +1d6 for each slot level above 2. Concentration, up to 10 minutes."},
+    "arcane sword": {"level": 7, "kind": "attack", "time": "action", "concentration": True, "minutes": 1,
+                     "school": "evocation", "damage": "4d12", "type": "force", "ranged": "any", "add_mod": True,
+                     "again": True, "again_time": "bonus", "again_note": "the sword strikes again",
+                     "desc": "A spectral sword within 90 feet makes a melee spell attack: 4d12 + your spellcasting "
+                             "modifier force. Cast it again while it lasts to attack with it again (a bonus action, "
+                             "no slot). Concentration, up to a minute."},
+    "acid arrow": {"level": 2, "kind": "attack", "time": "action", "school": "evocation", "damage": "4d4",
+                   "upcast": "1d4", "type": "acid", "later": "2d4", "miss_half": True,
+                   "desc": "A ranged spell attack: 4d4 acid, and 2d4 acid more at the end of the target's next "
+                           "turn; on a miss, half the first damage only. +1d4 to both for each slot level above 2."},
+    "vitriolic sphere": {"level": 4, "kind": "save", "time": "action", "school": "evocation", "not_close": True,
+                         "save": "DEX", "damage": "10d4", "upcast": "2d4", "type": "acid", "half": True, "burst": 4,
+                         "later": "5d4",
+                         "desc": "A ball of acid bursts in a 20-foot sphere within 150 feet: each creature in it "
+                                 "makes a DEX save, 10d4 acid and 5d4 more at the end of its next turn on a "
+                                 "failure, half the first damage only on a success. +2d4 for each slot level above "
+                                 "4."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -963,7 +1049,9 @@ CLASS_SPELLS = {
                "stoneskin", "protection from energy", "mind blank", "blur", "greater invisibility",
                "enhance ability", "foresight",
                "magic weapon", "true strike",
-               "flaming sphere", "cloudkill", "incendiary cloud", "web", "grease", "sleet storm", "stinking cloud"],
+               "flaming sphere", "cloudkill", "incendiary cloud", "web", "grease", "sleet storm", "stinking cloud",
+               "wall of fire", "black tentacles", "sunbeam", "vampiric touch", "arcane sword", "acid arrow",
+               "vitriolic sphere"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -982,7 +1070,8 @@ CLASS_SPELLS = {
                "resurrection", "true resurrection",
                "protection from energy", "protection from poison", "death ward", "freedom of movement",
                "enhance ability",
-               "insect plague"],
+               "insect plague",
+               "blade barrier", "sunbeam"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1002,7 +1091,8 @@ CLASS_SPELLS = {
                  "stoneskin", "protection from energy", "blur", "greater invisibility", "enhance ability",
                  "magic weapon", "true strike",
                  "flaming sphere", "cloudkill", "insect plague", "incendiary cloud", "web", "grease", "sleet storm",
-                 "stinking cloud"],
+                 "stinking cloud",
+                 "wall of fire", "sunbeam", "vampiric touch", "flame blade", "vitriolic sphere"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1015,7 +1105,8 @@ CLASS_SPELLS = {
                 "blight", "circle of death", "mind spike", "hold monster",
                 "dimension door",
                 "foresight",
-                "true strike"],
+                "true strike",
+                "vampiric touch"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1036,7 +1127,8 @@ CLASS_SPELLS = {
              "power word heal", "regenerate", "raise dead", "resurrection",
              "freedom of movement", "mind blank", "greater invisibility", "enhance ability", "foresight",
              "true strike",
-             "stinking cloud"],
+             "stinking cloud",
+             "heat metal", "arcane sword"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1056,7 +1148,8 @@ CLASS_SPELLS = {
               "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
               "enhance ability", "foresight",
               "shillelagh",
-              "moonbeam", "call lightning", "flaming sphere", "insect plague", "incendiary cloud", "sleet storm"],
+              "moonbeam", "call lightning", "flaming sphere", "insect plague", "incendiary cloud", "sleet storm",
+              "wall of fire", "wall of thorns", "spike growth", "sunbeam", "heat metal", "flame blade"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1079,7 +1172,8 @@ CLASS_SPELLS = {
                "revivify",
                "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
                "enhance ability",
-               "magic weapon"],
+               "magic weapon",
+               "spike growth"],
 }
 
 

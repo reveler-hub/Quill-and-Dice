@@ -288,3 +288,127 @@ def test_flaming_sphere_rams_as_a_bonus_action_and_a_charging_enemy_leaves_a_clo
     from quill import combat
     combat._charge(ogre)
     assert "zoned" not in ogre.flags
+
+
+def test_wall_of_fire_burns_with_no_save_when_a_creature_ends_its_turn_there():
+    from quill import combat
+    s, d = caster("druid", 7, 20, 1, 1, 1, 1, 1, 1, 1)  # initiative, 5d8, then a failed DEX save
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast wall of fire at ogre")
+    assert ogre.hp == ogre.hp_max - 5
+    ogre.conditions.append("incapacitated")  # (it stays put)
+    d.rng.faces[:] = [2] * 5  # no save this time: 5d8
+    events = combat.monster_turn(s, d, ogre)
+    assert ogre.hp == ogre.hp_max - 15 and "wall of fire sears" in texts(events)
+
+
+def test_wall_of_thorns_pierces_then_slashes():
+    from quill import combat
+    s, d = caster("druid", 11, 20, 1, *([1] * 7), 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast wall of thorns at ogre")
+    assert ogre.hp == ogre.hp_max - 7
+    ogre.conditions.append("incapacitated")
+    d.rng.faces[:] = [1] + [2] * 7  # a failed save, then 7d8
+    events = combat.monster_turn(s, d, ogre)
+    assert ogre.hp == ogre.hp_max - 21 and "Slashing" in texts(events)
+
+
+def test_black_tentacles_hurt_and_restrain_on_a_failure():
+    s, d = caster("wizard", 7, 20, 1, 2, 2, 2, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast black tentacles at ogre")
+    assert ogre.hp == ogre.hp_max - 6 and "restrained" in ogre.conditions
+    assert ogre.save_ends["restrained"][0] == "STR"
+
+
+def test_spike_growth_hurts_a_creature_that_rushes_out_of_it():
+    from quill import combat
+    s, d = caster("druid", 3, 20, 1)
+    wolf, = fight(s, d, {"kind": "wolf", "range": "far"})
+    commands.handle(s, d, "/cast spike growth at wolf")
+    assert wolf.hp == wolf.hp_max and wolf.flags["zoned"] == ["spell", "spike growth"]
+    d.rng.faces[:] = [1, 1, 1, 1] + [1] * 20  # 4d4 as it crosses, then its attack misses
+    events = combat.monster_turn(s, d, wolf)
+    assert "spikes rip" in texts(events) and wolf.hp == wolf.hp_max - 4 and wolf.range == "close"
+
+
+def test_sunbeam_blinds_until_your_next_turn_and_shines_again_without_a_slot():
+    s, d = caster("cleric", 11, 20, 1, *([1] * 6), 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast sunbeam at ogre")
+    assert ogre.hp == ogre.hp_max - 6 and "blinded" in ogre.conditions and ogre.timers["blinded"] == 1
+    slots = s.character.slots_left(6)
+    s.encounter.action_used = s.encounter.slot_spell_cast = False
+    d.rng.faces[:] = [1] * 6 + [20]
+    events = commands.handle(s, d, "/cast sunbeam at ogre").events
+    assert "new line of sunlight" in texts(events) and s.character.slots_left(6) == slots
+
+
+def test_heat_metal_burns_even_on_a_save_and_again_as_a_bonus_action():
+    from quill import combat
+    s, d = caster("bard", 3, 20, 1, 1, 1, 20)  # 2d8, then a successful save
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast heat metal at ogre")
+    assert ogre.hp == ogre.hp_max - 2 and "red-hot" not in ogre.flags
+    assert "heat metal" in combat._castable(s, "bonus") and "heat metal" not in combat._castable(s, "action")
+    s.encounter.slot_spell_cast = False
+    d.rng.faces[:] = [1, 1, 1]
+    events = commands.handle(s, d, "/cast heat metal at ogre").events
+    assert "sears again" in texts(events) and s.encounter.bonus_used
+    assert ogre.hp == ogre.hp_max - 4 and "red-hot" in ogre.flags
+
+
+def test_vampiric_touch_heals_you_half_the_damage():
+    s, d = caster("wizard", 5, 20, 1, 19, 6, 6, 6)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    s.character.hp -= 20
+    hp = s.character.hp
+    commands.handle(s, d, "/cast vampiric touch at ogre")
+    assert ogre.hp == ogre.hp_max - 18 and s.character.hp == hp + 9
+
+
+def test_flame_blade_appears_then_attacks_when_cast_again():
+    s, d = caster("druid", 3, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    events = commands.handle(s, d, "/cast flame blade").events
+    assert "blade of fire" in texts(events) and s.encounter.bonus_used and ogre.hp == ogre.hp_max
+    d.rng.faces[:] = [19, 1, 1, 1]
+    events = commands.handle(s, d, "/cast flame blade at ogre").events
+    assert "swing the fiery blade" in texts(events)
+    assert ogre.hp == ogre.hp_max - 3 - s.character.mod("WIS")
+
+
+def test_arcane_sword_strikes_at_range():
+    s, d = caster("wizard", 13, 20, 1, 19, 1, 1, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast arcane sword at ogre")
+    assert ogre.hp == ogre.hp_max - 4 - s.character.mod("INT")
+
+
+def test_acid_arrow_burns_again_at_the_end_of_its_next_turn_and_splashes_on_a_miss():
+    from quill import combat
+    s, d = caster("wizard", 3, 20, 1, 19, 1, 1, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast acid arrow at ogre")
+    assert ogre.hp == ogre.hp_max - 4 and ogre.flags["acid_later"] == ["later", "2d4"]
+    ogre.conditions.append("incapacitated")
+    d.rng.faces[:] = [1, 1]
+    events = combat.monster_turn(s, d, ogre)
+    assert ogre.hp == ogre.hp_max - 6 and "acid burns" in texts(events) and "acid_later" not in ogre.flags
+    s, d = caster("wizard", 3, 20, 1, 2, 2, 2, 2, 2)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast acid arrow at ogre")
+    assert ogre.hp == ogre.hp_max - 4 and "acid_later" not in ogre.flags
+
+
+def test_vitriolic_sphere_burns_again_only_those_who_fail():
+    from quill import combat
+    s, d = caster("wizard", 7, 20, 1, *([1] * 10), 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast vitriolic sphere at ogre")
+    assert ogre.hp == ogre.hp_max - 10 and ogre.flags["acid_later"] == ["later", "5d4"]
+    ogre.conditions.append("incapacitated")
+    d.rng.faces[:] = [1] * 5
+    combat.monster_turn(s, d, ogre)
+    assert ogre.hp == ogre.hp_max - 15
