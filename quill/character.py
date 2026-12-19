@@ -82,6 +82,7 @@ class Character:
     copied_spells: list[str] = field(default_factory=list)  # wizard: copied from scrolls or books (extra spells)
     prayed: bool = False  # healed by Prayer of Healing since the last long rest (it works once per rest)
     marked: str | None = None
+    enchanted: dict = field(default_factory=dict)  # Magic Weapon: {"weapon": name, "bonus": 1-3} while it lasts
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options
     lineage: str | None = None  # elven lineage, dragon ancestry, fiendish legacy, giant ancestry...

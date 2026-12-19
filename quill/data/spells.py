@@ -6,7 +6,8 @@ is licensed under the Creative Commons Attribution 4.0 International License.
 
 kind: attack (spell attack roll), save (targets save), auto (always hits),
       heal, buff, reaction (offered by the app at the right moment), utility (the GM narrates it),
-      teleport, aid, cure, goodberry, temphp. `flag` marks a creature that fails the save ("outlined" by
+      teleport, aid, cure, goodberry, temphp, strike (True Strike: an attack with your weapon). `flag` marks a
+      creature that fails the save ("outlined" by
       Faerie Fire, "enfeebled" by Ray of Enfeeblement) while you concentrate. `upcast` is extra dice per slot level
       above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
 `ranged: "any"` works at any distance with no penalty. `burst: N` hits up to N named enemies at any range
@@ -852,6 +853,18 @@ SPELLS: dict[str, dict] = {
                   "school": "divination",
                   "desc": "For 8 hours you see a moment ahead: Advantage on every attack, check and save, and "
                           "attacks against you have Disadvantage."},
+    # Weapon spells
+    "magic weapon": {"level": 2, "kind": "buff", "time": "bonus", "minutes": 60, "school": "transmutation",
+                     "desc": "Bonus action. The ordinary weapon in your hand becomes a +1 magic weapon for an hour "
+                             "(+1 to hit and damage): +2 with a level 3-5 slot, +3 with level 6 or higher."},
+    "shillelagh": {"level": 0, "kind": "buff", "time": "bonus", "minutes": 1, "school": "transmutation",
+                   "desc": "Bonus action. For a minute, the club or quarterstaff in your hand hits with your "
+                           "spellcasting ability instead of Strength, its damage die is a d8 (d10 at level 5, d12 "
+                           "at 11, 2d6 at 17), and it can deal force damage."},
+    "true strike": {"level": 0, "kind": "strike", "time": "action", "school": "divination",
+                    "desc": "Make one attack with the weapon in your hand, using your spellcasting ability for the "
+                            "attack and damage; it can deal radiant damage. +1d6 radiant at level 5, 2d6 at 11, 3d6 "
+                            "at 17."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -879,7 +892,8 @@ CLASS_SPELLS = {
                "freezing sphere", "disintegrate", "sunburst", "mind spike", "blindness/deafness", "hold monster",
                "ice storm", "meteor swarm", "dimension door",
                "stoneskin", "protection from energy", "mind blank", "blur", "greater invisibility",
-               "enhance ability", "foresight"],
+               "enhance ability", "foresight",
+               "magic weapon", "true strike"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -914,7 +928,8 @@ CLASS_SPELLS = {
                  "freezing sphere", "disintegrate", "fire storm", "sunburst", "mind spike", "blindness/deafness",
                  "hold monster",
                  "ice storm", "meteor swarm", "dimension door",
-                 "stoneskin", "protection from energy", "blur", "greater invisibility", "enhance ability"],
+                 "stoneskin", "protection from energy", "blur", "greater invisibility", "enhance ability",
+                 "magic weapon", "true strike"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -926,7 +941,8 @@ CLASS_SPELLS = {
                 "plane shift", "demiplane", "astral projection", "gate",
                 "blight", "circle of death", "mind spike", "hold monster",
                 "dimension door",
-                "foresight"],
+                "foresight",
+                "true strike"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -945,7 +961,8 @@ CLASS_SPELLS = {
              "blindness/deafness", "hold monster", "mass cure wounds",
              "dimension door",
              "power word heal", "regenerate", "raise dead", "resurrection",
-             "freedom of movement", "mind blank", "greater invisibility", "enhance ability", "foresight"],
+             "freedom of movement", "mind blank", "greater invisibility", "enhance ability", "foresight",
+             "true strike"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -963,7 +980,8 @@ CLASS_SPELLS = {
               "ice storm",
               "heal", "regenerate", "spare the dying", "revivify", "true resurrection", "reincarnate",
               "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
-              "enhance ability", "foresight"],
+              "enhance ability", "foresight",
+              "shillelagh"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -973,7 +991,8 @@ CLASS_SPELLS = {
                 "create food and water", "daylight", "remove curse", "locate creature", "geas",
                 "shining smite",
                 "revivify", "raise dead",
-                "protection from poison", "death ward"],
+                "protection from poison", "death ward",
+                "magic weapon"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",
@@ -984,7 +1003,8 @@ CLASS_SPELLS = {
                "ensnaring strike",
                "revivify",
                "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
-               "enhance ability"],
+               "enhance ability",
+               "magic weapon"],
 }
 
 

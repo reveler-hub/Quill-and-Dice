@@ -4516,10 +4516,12 @@ def _weapon_parts(ch, wname: str, w: dict, ab: str) -> list[tuple[str, int]]:
 
 
 def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: str, ranged: bool,
-                           add_mod: bool = True, tag: str = "", cleave: bool = True) -> list[Event]:
-    """Roll one weapon attack and its damage. Spending the action is up to the caller."""
+                           add_mod: bool = True, tag: str = "", cleave: bool = True,
+                           true_strike: bool = False) -> list[Event]:
+    """Roll one weapon attack and its damage. Spending the action is up to the caller. true_strike: the cantrip's
+    attack (your spellcasting ability, and radiant damage if that's better, with more at levels 5, 11 and 17)."""
     ch, enc = state.character, state.encounter
-    w = _weapon_stats(wname)
+    w = dict(_weapon_stats(wname))
     props = w["props"]
     near = t.range == "close"
     martial = ch.martial_arts and ch.monk_weapon(wname)  # Martial Arts: DEX if better, and the Martial Arts die
@@ -4529,6 +4531,16 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         ab = "DEX" if ch.mod("DEX") >= ch.mod("STR") else "STR"
     else:
         ab = "STR"
+    shillelagh = "shillelagh" in ch.effects and w["base"] in ("club", "quarterstaff") and not ranged
+    if (shillelagh or true_strike) and ch.spell_ability:
+        ab = ch.spell_ability
+    if shillelagh:  # a d8 (d10 at level 5, d12 at 11, 2d6 at 17), force if that hurts more
+        w["damage"] = "2d6" if ch.level >= 17 else f"1d{8 + 2 * (ch.level >= 5) + 2 * (ch.level >= 11)}"
+        w["type"] = _best_type(t, ["force"], w["type"])
+    if true_strike:
+        w["type"] = _best_type(t, ["radiant"], w["type"])
+    if "magic weapon" in ch.effects and ch.enchanted.get("weapon") == wname:
+        w["magic"] = max(w["magic"], ch.enchanted.get("bonus", 1))
     bonus = _weapon_parts(ch, wname, w, ab)
     sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t)]
     if ab == "STR":
@@ -4607,6 +4619,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
 
     dmg_mod = (mod if add_mod or mod < 0 else 0) + w["magic"]
     parts = []
+    if true_strike and ch.level >= 5:
+        parts.append({"expr": f"{(ch.level >= 5) + (ch.level >= 11) + (ch.level >= 17)}d6", "type": "radiant",
+                      "label": "true strike"})
     if w["damage"] == "1" and martial:  # a monk's unarmed strike: the Martial Arts die
         kind = _best_type(t, ["bludgeoning", "force"], "bludgeoning") if ch.level >= 6 else w["type"]  # Empowered
         parts.append({"expr": f"1d{ch.ma_die}{signed(mod) if mod else ''}", "type": kind})
@@ -6431,6 +6446,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     if (ch.cls == "druid" and ch.level >= 7 and sp["level"] == 0 and sp.get("damage") and ch.mod("WIS") > 0
             and key in S.CLASS_SPELLS["druid"]):
         sp["affinity"], sp["bonus_label"] = ch.mod("WIS"), "potent spellcasting"  # Elemental Fury: + WIS
+    if key in ("magic weapon", "shillelagh", "true strike"):
+        held = ch.weapon and E.weapon(ch.weapon)
+        if not held:
+            return [error(f"{titled(key)} needs a weapon in your hand. Ready one first: /equip <weapon>.")]
+        if key == "magic weapon" and held["magic"]:
+            return [error(f"Your {ch.weapon} is already magic: Magic Weapon only works on an ordinary one.")]
+        if key == "shillelagh" and held["base"] not in ("club", "quarterstaff"):
+            return [error(f"Shillelagh needs a club or a quarterstaff in your hand, not a {ch.weapon}.")]
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
     choice = None  # Protection from Energy's damage type, Enhance Ability's ability
@@ -6497,7 +6520,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         sp["burst"] = sp.get("burst", 1) + max(0, slot - sp["level"])
 
     kind = sp["kind"]
-    needs_enemy = kind in ("attack", "save", "auto") or sp.get("targeted")
+    needs_enemy = kind in ("attack", "save", "auto", "strike") or sp.get("targeted")
     chosen: list[Combatant] = []
     if needs_enemy:
         if not enc:
@@ -6524,6 +6547,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             t = _target(state, q)
             if isinstance(t, Event):
                 return [t]
+            if kind == "strike" and t.range == "far" and "ranged" not in E.weapon(ch.weapon)["props"]:
+                return [error(f"{t.name} is out of reach of your {ch.weapon}: move in first (/move "
+                              f"{t.name.lower()}).")]
             if t.range == "far" and ((kind == "attack" and sp.get("ranged") is False) or sp.get("reach")):
                 return [error(f"{t.name} is out of reach. {titled(key)} needs you right next to it: move in first "
                               f"(/move {t.name.lower()}).")]
@@ -6830,12 +6856,18 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             for cond in ("paralyzed", "restrained") if key == "freedom of movement" else ():
                 if cond in ch.conditions:
                     events += actions.set_condition(state, cond, False)
+            if key == "magic weapon":  # +1, +2 with a level 3-5 slot, +3 with level 6+
+                ch.enchanted = {"weapon": ch.weapon, "bonus": 3 if slot >= 6 else 2 if slot >= 3 else 1}
+                events[-1].text += f" [dim](Your {ch.weapon} is +{ch.enchanted['bonus']}.)[/dim]"
             if key == "greater invisibility" and "invisible" not in ch.conditions:
                 ch.conditions.append("invisible")
                 ch.hide_invisible = False
         if key == "spirit guardians" and enc:  # it washes over everyone already in reach
             for t in enc.close_enemies():
                 events += _spirit_guardians(state, dice, t)
+    elif kind == "strike":  # True Strike: one attack with your weapon, guided by your spellcasting ability
+        events += _resolve_player_attack(state, dice, chosen[0], ch.weapon, "ranged" in E.weapon(ch.weapon)["props"],
+                                         tag="true strike", true_strike=True)
     elif kind == "teleport":
         if not enc:
             events.append(info(f"   💨 {sp['desc']}", f"PC teleports up to {sp.get('feet', 30)} feet"))

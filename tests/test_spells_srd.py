@@ -8,7 +8,7 @@ from tests.test_tactics import texts
 
 def test_every_spell_has_a_known_kind_time_and_school_and_is_on_a_class_list():
     kinds = {"attack", "save", "auto", "heal", "buff", "reaction", "utility", "teleport", "aid", "cure",
-             "goodberry", "temphp", "smite"}
+             "goodberry", "temphp", "smite", "strike"}
     listed = {s for spells in S.CLASS_SPELLS.values() for s in spells}
     for key, sp in S.SPELLS.items():
         assert sp["kind"] in kinds and sp["time"] in ("action", "bonus", "reaction", "long") and sp["school"], key
@@ -216,3 +216,28 @@ def test_enhance_ability_gives_advantage_on_its_checks():
     commands.handle(s, d, "/cast enhance ability int")
     events, ok = actions.ability_check(s, d, "arcana", 15)
     assert "advantage" in texts(events) and ok
+
+
+def test_magic_weapon_makes_your_weapon_plus_one_or_more():
+    s, d = caster("paladin", 9)
+    commands.handle(s, d, "/cast magic weapon level 3")
+    assert s.character.enchanted == {"weapon": s.character.weapon, "bonus": 2}
+
+
+def test_shillelagh_uses_your_spellcasting_ability_and_a_d8():
+    s, d = caster("druid", 3, 20, 1, 15, 8)
+    s.character.weapon = "quarterstaff"
+    s.character.add_item("quarterstaff")
+    fight(s, d, {"kind": "goblin warrior"})
+    commands.handle(s, d, "/cast shillelagh")
+    events = commands.handle(s, d, "/attack goblin").events
+    assert "WIS +3" in texts(events) and "1d8" in texts(events)  # (force only when it hurts more)
+
+
+def test_true_strike_attacks_with_your_weapon():
+    s, d = caster("wizard", 5, 20, 1, 15, 4, 6)
+    s.character.weapon = "dagger"
+    s.character.add_item("dagger")
+    fight(s, d, {"kind": "ogre"})
+    events = commands.handle(s, d, "/cast true strike at ogre").events
+    assert "INT" in texts(events) and "true strike" in texts(events) and s.encounter.action_used
