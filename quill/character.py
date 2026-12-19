@@ -83,6 +83,8 @@ class Character:
     prayed: bool = False  # healed by Prayer of Healing since the last long rest (it works once per rest)
     marked: str | None = None
     enchanted: dict = field(default_factory=dict)  # Magic Weapon: {"weapon": name, "bonus": 1-3} while it lasts
+    choices: dict = field(default_factory=dict)  # a lasting spell's option: {"fire shield": "warm"}
+    images: int = 0  # Mirror Image: duplicates left
     death: DeathSaves = field(default_factory=DeathSaves)
     # 2024 character options
     lineage: str | None = None  # elven lineage, dragon ancestry, fiendish legacy, giant ancestry...
@@ -155,6 +157,7 @@ class Character:
     def ac(self) -> int:
         slow = (2 if "sluggish" in self.conditions else 0) + (2 if "choking" in self.conditions else 0)  # (a Slow
         # spell, a green dragon's Noxious Miasma: −2 AC)
+        slow -= 2 if self.concentration == "haste" else 0  # (Haste: +2)
         if self.form_data:  # Wild Shape: the beast's AC (spells like Shield of Faith still help)
             ac = self.form_data["ac"] + (2 if "shield of faith" in self.effects else 0) + (
                 5 if "shield spell" in self.effects else 0)
@@ -361,6 +364,8 @@ class Character:
             out.append(self.guidance)
         if "protection from poison" in self.effects:
             out.append("poison")
+        if "fire shield" in self.effects:  # (a warm shield resists cold, a chill one fire)
+            out.append("cold" if self.choices.get("fire shield") == "warm" else "fire")
         return list(dict.fromkeys(r for r in out if r))
 
     # ── Sorcerer ────────────────────────────────────────────────────────────

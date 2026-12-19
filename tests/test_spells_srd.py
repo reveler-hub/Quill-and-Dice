@@ -658,3 +658,132 @@ def test_a_dominated_creature_turns_on_you_when_the_spell_ends():
     assert bandit.ally and s.encounter  # (the goblin fights on)
     events = actions.drop_concentration(s)
     assert not bandit.ally and "charmed" not in bandit.conditions and "turns on you" in texts(events)
+
+
+def test_haste_gives_ac_dex_advantage_and_one_more_attack_then_lethargy():
+    from quill import actions
+    s, d = caster("wizard", 5, 20, 1)
+    fight(s, d, {"kind": "ogre"})
+    ac = s.character.ac
+    commands.handle(s, d, "/cast haste")
+    assert s.character.ac == ac + 2
+    enc = s.encounter
+    enc.haste_action = True  # (from the start of your next turn)
+    assert actions.spend(s, "attack") is None  # (the action's already gone on the spell: Haste's own action)
+    assert enc.attacks_left == 0 and actions.spend(s, "attack")
+    actions.drop_concentration(s)
+    assert "incapacitated" in s.character.conditions
+
+
+def test_mirror_image_duplicates_take_hits():
+    from quill import combat
+    s, d = caster("wizard", 3, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast mirror image")
+    assert s.character.images == 3
+    hp = s.character.hp
+    d.rng.faces[:] = [20, 5, 1, 1]  # a hit (a crit), then 3d6: one 3+
+    events = combat._monster_attack(s, d, ogre, ogre.attacks[0])
+    assert s.character.hp == hp and s.character.images == 2 and "shatters one of your duplicates" in texts(events)
+
+
+def test_blink_takes_you_out_of_reach_until_your_turn():
+    from quill import combat
+    s, d = caster("wizard", 5, 20, 1)
+    fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast blink")
+    d.rng.faces[:] = [6] + [10] * 20  # the d6 at the end of your turn, then whatever the ogre rolls
+    hp = s.character.hp
+    events = combat.end_turn(s, d)
+    assert "Ethereal Plane" in texts(events) and s.character.hp == hp
+    assert "ethereal" not in s.character.effects  # (back at the start of your turn)
+
+
+def test_fire_shield_burns_a_melee_attacker_and_resists():
+    from quill import combat
+    s, d = caster("wizard", 7, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast fire shield warm")
+    assert "cold" in s.character.resist
+    d.rng.faces[:] = [19, 1, 1, 4, 4]  # its hit, 2d8 damage, then the shield's 2d8
+    combat._monster_attack(s, d, ogre, ogre.attacks[0])
+    assert ogre.hp == ogre.hp_max - 8
+
+
+def test_holy_aura_blinds_an_undead_that_hits_you():
+    from quill import combat
+    s, d = caster("cleric", 15, 20, 1)
+    wight, = fight(s, d, {"kind": "wight"})
+    commands.handle(s, d, "/cast holy aura")
+    atk = next(a for a in wight.attacks if not a.get("ranged"))
+    d.rng.faces[:] = [20, 20, 1, 1, 1, 1, 20, 20, 1]  # a hit, damage, your concentration save, its CON save
+    combat._monster_attack(s, d, wight, atk)
+    assert "blinded" in wight.conditions
+
+
+def test_resistance_takes_a_d4_off_once_a_turn():
+    from quill import actions
+    s, d = caster("cleric", 3, 20, 1)
+    fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast resistance fire")
+    hp = s.character.hp
+    d.rng.faces[:] = [3]
+    actions.damage_player(s, d, 5, "fire")
+    assert s.character.hp == hp - 2
+    actions.damage_player(s, d, 5, "fire")
+    assert s.character.hp == hp - 7  # (only once a turn)
+
+
+def test_beacon_of_hope_maximises_healing():
+    s, d = caster("cleric", 5, 20, 1)
+    fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast beacon of hope")
+    s.character.hp = 1
+    s.encounter.slot_spell_cast = False
+    s.encounter.bonus_used = False
+    events = commands.handle(s, d, "/cast healing word").events
+    assert "Beacon of Hope: 2d4 at its most" in texts(events) and s.character.hp == 1 + 8 + 7  # (WIS 4, Life 3)
+
+
+def test_expeditious_retreat_dashes_as_a_bonus_action():
+    s, d = caster("wizard", 3, 20, 1)
+    fight(s, d, {"kind": "ogre", "range": "far"})
+    moves = s.encounter.moves_left
+    commands.handle(s, d, "/cast expeditious retreat")
+    assert s.encounter.moves_left == moves + 1
+    s.encounter.bonus_used = False
+    events = commands.handle(s, d, "/dash").events
+    assert "Expeditious Retreat" in texts(events) and not s.encounter.action_used
+
+
+def test_greater_restoration_lifts_exhaustion_and_drained_max_hp():
+    s, d = caster("cleric", 9)
+    s.character.exhaustion = 2
+    commands.handle(s, d, "/cast greater restoration exhaustion")
+    assert s.character.exhaustion == 1
+    s.character.hp_max -= 7
+    s.character.drained = 7
+    s.character.slots_used = [0] * 9
+    commands.handle(s, d, "/cast greater restoration drained")
+    assert s.character.drained == 0
+
+
+def test_harm_lowers_max_hp():
+    s, d = caster("cleric", 11, 20, 1, *([2] * 14), 1)
+    ogre, = fight(s, d, {"kind": "storm giant", "range": "far"})
+    commands.handle(s, d, "/cast harm at storm giant")
+    assert ogre.hp_max < 230 and ogre.hp == ogre.hp_max
+
+
+def test_ice_knife_bursts_hit_or_miss():
+    s, d = caster("wizard", 3, 20, 1, 2, 3, 3, 1)  # a miss, then 2d6 cold, then its failed save
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    events = commands.handle(s, d, "/cast ice knife at ogre").events
+    assert "shard explodes" in texts(events) and ogre.hp == ogre.hp_max - 6
+
+
+def test_sorcerous_burst_explodes_on_an_8():
+    s, d = caster("sorcerer", 1, 20, 1, 15, 8, 3)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    events = commands.handle(s, d, "/cast sorcerous burst at ogre").events
+    assert "explodes" in texts(events) and ogre.hp == ogre.hp_max - 11

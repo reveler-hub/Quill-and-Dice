@@ -123,6 +123,7 @@ class Encounter:
     extra_attack_used: bool = False  # the Light property's extra attack, once per turn
     slot_spell_cast: bool = False  # 2024: only one spell slot per turn
     extra_actions: int = 0  # Action Surge
+    haste_action: bool = False  # Haste: one more action this turn (one attack, Dash, Disengage, Hide or Utilize)
     moved: bool = False
     stepped: bool = False  # moved to another place this turn (not just stood up): out of a Moonbeam
     dodging: bool = False

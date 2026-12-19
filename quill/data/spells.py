@@ -37,6 +37,9 @@ Stone's three saves) or "dance"; `fought_adv`: Advantage on the save in a fight;
 `hold`: the condition lasts while you concentrate; `modes`: effects to pick from (Eyebite), `no_retry`: not on
 one that resisted it; `fail_damage`: each failed repeat save deals the damage again, `ends_on_save`: a success
 ends the spell (Phantasmal Killer).
+`sap_max`: a failed save lowers its max HP by the damage (Harm); `shatter`: hit or miss, a burst of damage the
+target (and one beside it) saves against (Ice Knife); `explode`: each top roll adds a die, up to your spellcasting
+modifier (Sorcerous Burst); `types`: the damage type is whichever of these hurts it most.
 """
 
 SPELLS: dict[str, dict] = {
@@ -1149,6 +1152,66 @@ SPELLS: dict[str, dict] = {
                                    "on DEX saves, and it spends each turn's action trying to stop (a WIS save). On "
                                    "a success it still can't move until your next turn. Concentration, up to a "
                                    "minute."},
+    # Spells that guard or speed you, and a few to hurt (batch 11)
+    "haste": {"level": 3, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+              "school": "transmutation",
+              "desc": "You're hastened: +2 AC, Advantage on DEX saves, double speed, and one more action each turn "
+                      "(one attack, Dash, Disengage, Hide or Utilize; not a spell). When it ends you're "
+                      "Incapacitated until the end of your next turn. Concentration, up to a minute."},
+    "mirror image": {"level": 2, "kind": "buff", "time": "action", "minutes": 1, "school": "illusion",
+                     "desc": "Three illusory duplicates surround you for a minute. Each time an attack hits you, "
+                             "roll a d6 for each one left: on any 3 or higher a duplicate takes the hit instead and "
+                             "vanishes. A blinded attacker isn't fooled."},
+    "blink": {"level": 3, "kind": "buff", "time": "action", "minutes": 1, "school": "transmutation",
+              "desc": "For a minute, at the end of each of your turns roll a d6: on 4-6 you vanish into the "
+                      "Ethereal Plane until the start of your next turn, out of every enemy's reach."},
+    "fire shield": {"level": 4, "kind": "buff", "time": "action", "minutes": 10, "school": "evocation",
+                    "choose": ["Warm", "Chill"],
+                    "desc": "Flames wreathe you for 10 minutes: a warm shield (resistance to cold) or a chill "
+                            "shield (resistance to fire). A creature that hits you in melee takes 2d8 fire (warm) "
+                            "or cold (chill). /cast fire shield warm, or chill."},
+    "holy aura": {"level": 8, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                  "school": "abjuration",
+                  "desc": "Holy light shines from you: you have Advantage on all saves, attacks against you have "
+                          "Disadvantage, and a fiend or undead that hits you in melee makes a CON save or is "
+                          "Blinded until the end of its next turn. Concentration, up to a minute."},
+    "resistance": {"level": 0, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                   "school": "abjuration",
+                   "choose": ["Acid", "Bludgeoning", "Cold", "Fire", "Lightning", "Necrotic", "Piercing", "Poison",
+                              "Radiant", "Slashing", "Thunder"],
+                   "desc": "Pick a damage type: once a turn, damage of that type you take is reduced by 1d4. /cast "
+                           "resistance fire. Concentration, up to a minute."},
+    "beacon of hope": {"level": 3, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "abjuration",
+                       "desc": "Advantage on WIS saves and death saves, and any healing you get is the most it can "
+                               "be. Concentration, up to a minute."},
+    "expeditious retreat": {"level": 1, "kind": "buff", "time": "bonus", "concentration": True, "minutes": 10,
+                            "school": "transmutation",
+                            "desc": "Bonus action: you Dash now, and while it lasts you can Dash as a bonus action "
+                                    "(/dash). Concentration, up to 10 minutes."},
+    "greater restoration": {"level": 5, "kind": "cure", "time": "action", "school": "abjuration",
+                            "cures": ["charmed", "petrified", "cursed", "exhaustion", "drained"],
+                            "desc": "End one of these on yourself: Charmed, Petrified, a curse, one level of "
+                                    "exhaustion, or lost max HP. /cast greater restoration exhaustion."},
+    "finger of death": {"level": 7, "kind": "save", "time": "action", "school": "necromancy", "save": "CON",
+                        "damage": "7d8+30", "type": "necrotic", "half": True, "burst": 1,
+                        "desc": "A creature within 60 feet makes a CON save: 7d8 + 30 necrotic, half on a success. "
+                                "A humanoid it kills rises as a zombie at your command (the GM's to play)."},
+    "harm": {"level": 6, "kind": "save", "time": "action", "school": "necromancy", "save": "CON", "damage": "14d6",
+             "type": "necrotic", "half": True, "burst": 1, "sap_max": True,
+             "desc": "A creature within 60 feet makes a CON save: 14d6 necrotic, and its max HP drops by as much, "
+                     "on a failure; half damage only on a success."},
+    "ice knife": {"level": 1, "kind": "attack", "time": "action", "school": "conjuration", "damage": "1d10",
+                  "type": "piercing", "shatter": {"damage": "2d6", "upcast": "1d6", "type": "cold"},
+                  "desc": "A ranged spell attack: 1d10 piercing. Hit or miss, the shard explodes: the target and a "
+                          "creature beside it make a DEX save or take 2d6 cold. +1d6 cold for each slot level above "
+                          "1."},
+    "sorcerous burst": {"level": 0, "kind": "attack", "time": "action", "school": "evocation", "damage": "1d8",
+                        "type": "fire", "explode": True,
+                        "types": ["acid", "cold", "fire", "lightning", "poison", "psychic", "thunder"],
+                        "desc": "A ranged spell attack: 1d8 damage of whichever kind hurts it most (acid, cold, "
+                                "fire, lightning, poison, psychic or thunder). Each 8 rolled adds another d8, up to "
+                                "your spellcasting modifier in extra dice. More dice at levels 5, 11 and 17."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1183,7 +1246,9 @@ CLASS_SPELLS = {
                "vitriolic sphere",
                "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion",
                "power word stun", "power word kill", "flesh to stone", "eyebite", "phantasmal killer",
-               "dominate person", "dominate monster", "charm monster", "irresistible dance"],
+               "dominate person", "dominate monster", "charm monster", "irresistible dance",
+               "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
+               "ice knife"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1204,7 +1269,8 @@ CLASS_SPELLS = {
                "enhance ability",
                "insect plague",
                "blade barrier", "sunbeam",
-               "bane", "banishment"],
+               "bane", "banishment",
+               "holy aura", "resistance", "beacon of hope", "greater restoration", "harm"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1228,7 +1294,9 @@ CLASS_SPELLS = {
                  "wall of fire", "sunbeam", "vampiric touch", "flame blade", "vitriolic sphere",
                  "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion",
                  "power word stun", "power word kill", "flesh to stone", "eyebite", "dominate person",
-                 "dominate beast", "dominate monster", "charm monster"],
+                 "dominate beast", "dominate monster", "charm monster",
+                 "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
+                 "ice knife", "sorcerous burst"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1244,7 +1312,8 @@ CLASS_SPELLS = {
                 "true strike",
                 "vampiric touch",
                 "hypnotic pattern", "fear", "bane", "banishment",
-                "power word stun", "power word kill", "eyebite", "dominate monster", "charm monster"],
+                "power word stun", "power word kill", "eyebite", "dominate monster", "charm monster",
+                "mirror image", "expeditious retreat", "finger of death"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1269,7 +1338,8 @@ CLASS_SPELLS = {
              "heat metal", "arcane sword",
              "sleep", "color spray", "hypnotic pattern", "fear", "slow", "bane", "confusion",
              "power word stun", "power word kill", "eyebite", "phantasmal killer", "dominate person",
-             "dominate monster", "charm monster", "irresistible dance"],
+             "dominate monster", "charm monster", "irresistible dance",
+             "mirror image", "greater restoration"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1292,7 +1362,8 @@ CLASS_SPELLS = {
               "moonbeam", "call lightning", "flaming sphere", "insect plague", "incendiary cloud", "sleet storm",
               "wall of fire", "wall of thorns", "spike growth", "sunbeam", "heat metal", "flame blade",
               "confusion",
-              "flesh to stone", "dominate beast", "charm monster"],
+              "flesh to stone", "dominate beast", "charm monster",
+              "fire shield", "resistance", "greater restoration", "ice knife"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1304,7 +1375,8 @@ CLASS_SPELLS = {
                 "revivify", "raise dead",
                 "protection from poison", "death ward",
                 "magic weapon",
-                "banishment"],
+                "banishment",
+                "greater restoration"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",
@@ -1318,7 +1390,8 @@ CLASS_SPELLS = {
                "enhance ability",
                "magic weapon",
                "spike growth",
-               "dominate beast"],
+               "dominate beast",
+               "greater restoration"],
 }
 
 

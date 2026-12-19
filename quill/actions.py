@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from . import journal, rules
@@ -228,6 +229,8 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     if ab in sp.get("save_adv", []):
         sources.append(1)  # Gnomish Cunning
+    if (ab == "DEX" and ch.concentration == "haste") or (ab == "WIS" and ch.concentration == "beacon of hope"):
+        sources.append(1)  # (the spells)
     if vs_condition == "poisoned" and "protection from poison" in ch.effects:
         sources.append(1)
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
@@ -315,6 +318,13 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
     if resisted:
         events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage"
                            + (" (halved)." if any("immune" not in r for r in resisted) else ".") + "[/dim]"))
+    ward = ch.choices.get("resistance") if ch.concentration == "resistance" else None
+    if (ward and total > 0 and any(k == ward for _, k in parts)
+            and (not state.encounter or state.encounter.once_per_turn("resistance"))):  # (the cantrip: once a turn)
+        r = dice.roll("1d4")
+        total = max(0, total - r.total)
+        events.append(info(f"[dim]Resistance takes {r.total} off the {ward} damage ({r.detail()}).[/dim]",
+                           f"Resistance: -{r.total} damage"))
     if ch.death.dead or total <= 0:
         return events
     absorbed = min(ch.temp_hp, total)
@@ -486,6 +496,11 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
         ch.effects.remove(spell)
     if spell == "hunter's mark":
         ch.marked = None
+    lethargy = []
+    if spell == "haste" and state.encounter:  # (a wave of lethargy: Incapacitated until the end of your next turn)
+        lethargy = [info("[#e0af68]As Haste ends, a wave of lethargy washes over you: Incapacitated until the end of "
+                         "your next turn.[/]", "Haste ends: PC incapacitated until the end of their next turn")]
+        lethargy += set_condition(state, "incapacitated", True, rounds=1, hold=False)
     if spell in ("invisibility", "greater invisibility") and "invisible" in ch.conditions and not ch.hide_invisible:
         ch.conditions.remove("invisible")
         ch.condition_timers.pop("invisible", None)
@@ -496,6 +511,7 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                    f"{n} is banished for good (sent to its home plane)") for n in gone]
     freed += [info(f"[#9ece6a]{n} stays stone for good: only Greater Restoration or the like could undo it.[/]",
                    f"{n} is permanently petrified") for n in gone_stone] + back_events
+    freed += lethargy
     if expired:
         return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]",
                       f"PC's {spell} has expired")] + freed
@@ -610,6 +626,11 @@ def dry_slime(state: GameState) -> bool:
     return "slimy" in state.character.conditions and not wet
 
 
+def max_dice(expr: str) -> str:
+    """Every die at its highest: '2d4+2' is '8+2' (Beacon of Hope, a fiend warlock's Fiendish Vigor)."""
+    return re.sub(r"(\d+)d(\d+)", lambda g: str(int(g.group(1)) * int(g.group(2))), expr)
+
+
 def heal_player(state: GameState, amount: int) -> list[Event]:
     ch = state.character
     if ch.death.dead:
@@ -662,7 +683,7 @@ def gain_temp_hp(state: GameState, amount: int, why: str) -> list[Event]:
 def death_save(state: GameState, dice: Dice) -> list[Event]:
     ch = state.character
     d = ch.death
-    r, notes = d20_test(state, dice, 0, target=10, save=True,
+    r, notes = d20_test(state, dice, 0, target=10, save=True, adv=1 if ch.concentration == "beacon of hope" else 0,
                         label=f"Death saving throw: you're at 0 HP and dying (✔ {d.successes}/3  ✘ {d.failures}/3)",
                         stakes="If it stands, you mark a death save failure (a natural 1 marks two). "
                                "Three failures and you die.")
@@ -741,6 +762,12 @@ def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
         enc.attacks_left -= 1
         return None
     if enc.action_used:
+        if enc.haste_action and not magic:  # (Haste: one attack only)
+            enc.haste_action = False
+            if cost == "attack":
+                enc.attack_action = True
+            enc.attacks_left = 0
+            return None
         if enc.extra_actions > 0 and not magic:
             enc.extra_actions -= 1  # Action Surge
         elif enc.extra_actions > 0:
@@ -783,7 +810,7 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
         ch.goodberries[0][1] -= 1
         if ch.goodberries[0][1] <= 0:
             ch.goodberries.pop(0)
-    r = dice.roll(data["heal"])
+    r = dice.roll(max_dice(data["heal"]) if ch.concentration == "beacon of hope" else data["heal"])
     how = " [dim](bonus action)[/dim]" if state.encounter else ""
     verb = "eats" if data.get("eat") else "drinks"
     return [Event("roll", f"🧪 [b]{titled(item.name)}[/b]{how} · {r.detail()}", f"PC {verb} {item.name}")] + \

@@ -295,6 +295,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     ch.marked = MARK_AWAY if gone and gone.hp > 0 else None
     if "shield spell" in ch.effects:
         ch.effects.remove("shield spell")
+    if "ethereal" in ch.effects:  # (Blink: back from the Ethereal Plane)
+        ch.effects.remove("ethereal")
     actions.release_grapple(state)
     downed = []
     for a in enc.allies():
@@ -539,6 +541,9 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.disengaged = enc.reaction_used = enc.attack_action = enc.tactical_shift = False
     enc.main_weapon = None
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
+    enc.haste_action = state.character.concentration == "haste"
+    if "ethereal" in state.character.effects:  # (Blink: back at the start of your turn)
+        state.character.effects.remove("ethereal")
     enc.extra_actions = 0
     enc.moved = enc.dodging = enc.steady_aim = enc.still = False
     enc.reckless = enc.exposed = enc.rage_fed = False
@@ -594,7 +599,8 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
                 if name == "dazzle":  # (Color Spray's blindness lasts until the end of your next turn)
                     _clear_condition(m, "blinded")
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
-    events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state)
+    events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state) + _blink(
+        state, dice)
     events += actions.end_of_turn_conditions(state, dice) + _hold_breath(state) + _ink_near(state)
     events += _regurgitate(state, dice) + _loathsome(state) + _legendary(state, dice, None)
     return events + _advance(enc) + _run_until_player(state, dice)
@@ -772,9 +778,11 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if standing and ch.hp <= 0:  # (its Nightmare dropped you)
         return events + _tick(m, state, dice)
     victim = _pick_victim(state, dice, m)  # None: the player
-    if victim is None and "banished" in ch.conditions:  # (a gold dragon's Banish: in a demiplane, out of reach)
-        events.append(Event("combat", f"[dim]{m.name} can't get at you: you're banished, out of this world.[/dim]",
-                            f"{m.name} can't reach the banished PC"))
+    if victim is None and _away(ch):  # (a gold dragon's Banish: in a demiplane, out of reach; Blink)
+        where = "you've blinked into the Ethereal Plane" if "ethereal" in ch.effects else \
+            "you're banished, out of this world"
+        events.append(Event("combat", f"[dim]{m.name} can't get at you: {where}.[/dim]",
+                            f"{m.name} can't reach the PC ({where})"))
         return events + _tick(m, state, dice)
     if victim is None and state.encounter.swallowed_by:  # (inside another monster: out of its reach)
         victim = next(iter(state.encounter.active_allies()), None)
@@ -1232,7 +1240,7 @@ def _zone(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     Moonbeam where they stand. A save for half."""
     ch, enc = state.character, state.encounter
     sp = next((s for s in m.specials if s.get("zone") and s["name"] == m.concentrating), None)
-    if (not sp or not m.active or ch.hp <= 0 or ch.death.dead or "banished" in ch.conditions
+    if (not sp or not m.active or ch.hp <= 0 or ch.death.dead or _away(ch)
             or (sp["zone"] == "aura" and m.range != "close")):
         return []
     stamp = [enc.round, enc.turn]
@@ -1560,7 +1568,7 @@ def _auras(state: GameState, dice: Dice) -> list[Event]:
             events += actions.set_condition(state, c, False)
     events += _smothering(state, dice) + _bleed(state, dice) + _shock(state, dice) + _fester(state, dice)
     events += _stomach(state, dice)
-    if ch.hp <= 0 or "banished" in ch.conditions:  # (in a gold dragon's demiplane: no aura reaches)
+    if ch.hp <= 0 or _away(ch):  # (in a gold dragon's demiplane, or the Ethereal Plane: no aura reaches)
         return events
     for m in enc.active_enemies() if enc else []:
         for sp in m.specials:
@@ -1630,7 +1638,7 @@ def _legendary_action(state: GameState, dice: Dice, m: Combatant) -> list[Event]
     """Which legendary action: shield the most hurt of its side if one is Bloodied, else strike if it can reach
     the hero, else shield itself."""
     ch, enc = state.character, state.encounter
-    if "banished" in ch.conditions:  # (a gold dragon's Banish: nothing here can reach the hero)
+    if _away(ch):  # (a gold dragon's Banish, or Blink: nothing here can reach the hero)
         return []
     shields = [la for la in m.legendary if la.get("temp_hp") and not la.get("spent")]
     hurt = sorted((e for e in enc.active_enemies() if e.bloodied and "ac_bonus" not in e.flags
@@ -2749,7 +2757,7 @@ def heal_ally(state: GameState, ally: Combatant | Companion, amount: int) -> lis
 def _out_of_reach(state: GameState) -> bool:
     """Nothing in the fight can get at the hero: they're inside a monster, or banished to a gold dragon's
     demiplane."""
-    return bool(state.encounter.swallowed_by) or "banished" in state.character.conditions
+    return bool(state.encounter.swallowed_by) or _away(state.character)
 
 
 def _harmless(state: GameState, m: Combatant) -> list[Event]:
@@ -2773,7 +2781,7 @@ def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None
     if not allies:
         return None
     ch = state.character
-    pool: list[Combatant | None] = ([] if ch.hp <= 0 or ch.death.dead or "banished" in ch.conditions
+    pool: list[Combatant | None] = ([] if ch.hp <= 0 or ch.death.dead or _away(ch)
                                     else [None]) + allies  # (a gold dragon's Banish: the hero is out of reach)
     if len(pool) == 1:
         return pool[0]
@@ -2944,6 +2952,42 @@ def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
     into = (M.MONSTERS.get(m.kind) or {}).get("name", m.name).lower()
     mine = "cursed" in ch.conditions and ch.condition_timers.get("cursed", {}).get("into", "wererat") == into
     return not curse or not (mine or f"{atk['name']} curse" in m.used)  # (Wild Shape keeps your creature type)
+
+
+def _shatter(state: GameState, dice: Dice, t: Combatant, burst: dict, extra_levels: int, dc: int) -> list[Event]:
+    """Ice Knife's shard explodes: the target and anything beside it make a DEX save or take the cold damage."""
+    enc = state.encounter
+    near = [t] + [e for e in enc.active_enemies() if e is not t and e.range == t.range == "close"][:1] if enc else [t]
+    r = dice.roll(_hurt(state, _scaled({"damage": burst["damage"], "upcast": burst.get("upcast"), "level": 1},
+                                       state.character.level, extra_levels)))
+    events = [Event("roll", f"   ❄ The shard explodes · {r.detail()} {burst['type']}")]
+    for e in near:
+        if not e.active:
+            continue
+        ev, ok = _monster_save(dice, e, "DEX", dc, magic=True)
+        events.append(ev)
+        if not ok:
+            events += damage_monster(state, dice, e, {burst["type"]: r.total})
+    return events
+
+
+def _away(ch) -> bool:
+    """Out of this world for now: banished (a gold dragon's Banish), or blinked into the Ethereal Plane."""
+    return "banished" in ch.conditions or "ethereal" in ch.effects
+
+
+def _blink(state: GameState, dice: Dice) -> list[Event]:
+    """Blink, at the end of the hero's turn: a d6, and on 4-6 they vanish into the Ethereal Plane until the start
+    of their next turn."""
+    ch = state.character
+    if "blink" not in ch.effects or ch.hp <= 0:
+        return []
+    r = dice.roll("1d6")
+    if r.total >= 4:
+        ch.effects.append("ethereal")
+        return [Event("roll", f"👻 Blink · {r.detail()}: you vanish into the Ethereal Plane until your next turn.",
+                      "PC blinks into the Ethereal Plane: nothing can reach them until their next turn")]
+    return [Event("roll", f"👻 Blink · {r.detail()}: you stay put this time.", "PC doesn't blink this turn")]
 
 
 def _slain(state: GameState, t: Combatant, text: str) -> list[Event]:
@@ -3219,6 +3263,18 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         return events + actions.damage_player(state, dice, [(r.total // 2, atk["type"])])
     if not hit:
         return events
+    if ch.images and "mirror image" in ch.effects and "blinded" not in m.conditions:
+        r6 = dice.roll(f"{ch.images}d6")
+        if any(v >= 3 for g in r6.groups for v in g.kept):  # (Mirror Image: a duplicate takes the hit)
+            ch.images -= 1
+            events.append(Event("roll", f"   👥 Mirror Image · {r6.detail()}: the blow shatters one of your duplicates "
+                                        f"({ch.images} left).", f"Mirror Image: a duplicate is hit instead "
+                                                                f"({ch.images} left)"))
+            if not ch.images:
+                ch.effects.remove("mirror image")
+                ch.effect_until.pop("mirror image", None)
+            return events
+        events.append(Event("roll", f"   👥 Mirror Image · {r6.detail()}: it finds the real you."))
     if atk.get("then_adv"):
         m.flags["poised"] = ["poised", 0]
     charge = atk.get("charge") if charged and atk.get("charge") is not None else None
@@ -3275,7 +3331,29 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         events += actions.drain_max_hp(state, taken, f"{m.name}'s {atk['name']}")
     events += _storms_thunder(state, dice, m, before - ch.hp - ch.temp_hp)
     events += _hellish_rebuke(state, dice, m, before - ch.hp - ch.temp_hp)
+    if not atk.get("ranged") and m.range == "close" and m.active:
+        events += _strike_back(state, dice, m)
     return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
+
+
+def _strike_back(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Hit in melee: a Fire Shield erupts (2d8 fire from a warm one, cold from a chill one), and Holy Aura may blind
+    a fiend or undead (a CON save, until the end of its next turn)."""
+    ch, events = state.character, []
+    if "fire shield" in ch.effects:
+        kind = "fire" if ch.choices.get("fire shield") == "warm" else "cold"
+        r = dice.roll("2d8")
+        events.append(Event("roll", f"   🔥 Your Fire Shield erupts at {m.name} · {r.detail()} {kind}",
+                            f"Fire Shield: {r.total} {kind} to {m.name}"))
+        events += damage_monster(state, dice, m, {kind: r.total})
+    if (ch.concentration == "holy aura" and m.ctype in ("fiend", "undead") and m.active
+            and "blinded" not in m.conditions):
+        ev, ok = _monster_save(dice, m, "CON", ch.spell_dc, magic=True)
+        events.append(ev)
+        if not ok and _add_condition(m, "blinded", 1):
+            events.append(Event("combat", f"   ✨ The holy light blinds {m.name} until the end of its next turn.",
+                                f"{m.name} blinded (Holy Aura)"))
+    return events
 
 
 def _stabilized(state: GameState, m: Combatant, atk: dict) -> list[Event]:
@@ -4318,6 +4396,15 @@ def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, in
         if p.get("empower"):
             p["empowered"], note = _empower(dice, r, p["empower"], p.get("pay"))
             extra += note
+        budget = p.get("explode", 0)  # (Sorcerous Burst: each top roll adds another die, up to a limit)
+        tops = sum(1 for g in r.groups if g.sign > 0 and g.sides > 1 for v in g.kept if v == g.sides)
+        sides = next((g.sides for g in r.groups if g.sides > 1), 0)
+        while tops and budget:
+            more = dice.roll(f"1d{sides}")
+            budget -= 1
+            tops += (more.total == sides) - 1
+            r.modifier += more.total
+            extra += f" [dim](+{more.total}: a top roll explodes)[/dim]"
         totals[p["type"]] = totals.get(p["type"], 0) + r.total
         label = f" [dim]({p['label']})[/dim]" if p.get("label") else ""
         flat = str(p["expr"]).isdigit()  # (a fixed bonus like Rage's +2: "2 slashing (rage)", not "2 = 2")
@@ -6060,14 +6147,16 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
     if not enc:
         return [error("That only matters in combat.")]
     cunning = ch.cls == "rogue" and ch.level >= 2 and not enc.bonus_used  # Cunning Action
+    retreat = kind == "dash" and ch.concentration == "expeditious retreat" and not enc.bonus_used and not cunning
     focus = (ch.cls == "monk" and ch.level >= 2 and ch.martial_arts and not enc.bonus_used
              and kind in ("dash", "disengage"))  # Step of the Wind and Patient Defense, without a Focus Point
 
     if kind in ("dash", "disengage", "hide"):
-        err = _spend(state, "bonus" if cunning or focus else "action")
+        err = _spend(state, "bonus" if cunning or focus or retreat else "action")
         if err:
             return [error(err)]
-        how = " as a bonus action (Cunning Action)" if cunning else (
+        how = " as a bonus action (Cunning Action)" if cunning else " as a bonus action (Expeditious Retreat)" if \
+            retreat else (
             f" as a bonus action ({'Step of the Wind' if kind == 'dash' else 'Patient Defense'})" if focus else "")
         if kind == "dash":
             enc.moves_left += 1
@@ -6830,7 +6919,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             patient = find_ally(state, q) or (enc.find(q) if enc else None) or " ".join(targets[0].split())[:60]
     cure = None
     if kind == "cure":
-        curable = [c for c in sp["cures"] if c in ch.conditions]
+        curable = [c for c in sp["cures"] if c in ch.conditions or (c == "exhaustion" and ch.exhaustion)
+                   or (c == "drained" and ch.drained)]  # (Greater Restoration: a level of exhaustion, lost max HP)
         cure = (targets[0].lower().strip() if targets else (curable[0] if len(curable) == 1 else None))
         if cure not in curable:
             return [error(f"{titled(key)} ends one of: {', '.join(sp['cures'])}. "
@@ -6930,6 +7020,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if rays > 1:
                 events.append(Event("combat", f"   [dim]{'Beam' if sp.get('beams') else 'Ray'} {i + 1} of {rays}[/dim]"))
             events += _spell_attack(state, dice, key, sp, t, attack_parts, extra_levels, potent)
+            if sp.get("shatter"):  # (Ice Knife: hit or miss, the shard explodes)
+                events += _shatter(state, dice, t, sp["shatter"], extra_levels, spell_dc)
     elif kind == "save":
         if sp.get("zone") and enc:  # a lingering area: whoever it's moved onto or placed on is in it
             if again or not sp.get("concentration"):
@@ -7021,6 +7113,12 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 events += actions.drop_concentration(state)  # (Phantasmal Killer: a success ends it)
             if not ok and t.active and sp.get("control"):
                 events += _control(state, t, key, sp)
+            if not ok and dmg and sp.get("sap_max") and t.status in ("active", "dead"):  # (Harm: max HP down too)
+                t.hp_max = max(1, t.hp_max - dmg.total)
+                t.hp = min(t.hp, t.hp_max)
+                if t.active:
+                    events.append(Event("combat", f"   {t.name}'s max HP drops by {dmg.total}, to {t.hp_max}.",
+                                        f"{t.name} max HP now {t.hp_max}"))
             if not ok and t.active and sp.get("later"):  # (Vitriolic Sphere: more acid at the end of its next turn)
                 t.flags["acid_later"] = ["later", sp["later"]]
             if not ok and t.active and sp.get("heat"):  # (Heat Metal: it holds on to the red-hot metal)
@@ -7133,9 +7231,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             bonus = ch.mod(ch.spell_ability) if ch.spell_ability and not sp.get("no_mod") else 0
             if slot and ch.subclass == "life" and ch.level >= 3:
                 bonus += 2 + slot  # Disciple of Life
-            r = dice.roll(f"{dice_expr}{signed(bonus)}")
+            beacon = ch.concentration == "beacon of hope" and patient is None  # (the most it can be)
+            r = dice.roll(f"{actions.max_dice(dice_expr) if beacon else dice_expr}{signed(bonus)}")
             amount = max(1, r.total)
-            events.append(Event("roll", f"   🎲 Healing · {r.detail()}"))
+            events.append(Event("roll", f"   🎲 Healing · {r.detail()}" + (
+                f" [dim](Beacon of Hope: {dice_expr} at its most)[/dim]" if beacon else "")))
         if sp.get("regen"):  # Regenerate: 1 HP at the start of each of your turns for the hour
             if key not in ch.effects:
                 ch.effects.append(key)
@@ -7200,6 +7300,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 ch.effect_until[key] = state.clock + sp["minutes"]
             if choice:
                 ch.guidance = choice
+                ch.choices[key] = choice.lower()
+            if key == "mirror image":
+                ch.images = 3
+            if key == "expeditious retreat" and enc:  # (you Dash as you cast it)
+                enc.moves_left += 1
             note = f" AC is now {ch.ac}." if key in ("mage armor", "barkskin") else ""
             events.append(info(f"   {sp['desc']}{note}", f"PC is under {titled(key)}"
                                + (f" ({choice})" if choice else "")))
@@ -7260,6 +7365,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             events.append(info(f"   💪 {who} gain {amount} max HP and {amount} HP for 8 hours "
                                f"({ch.hp}/{ch.hp_max}).", f"Aid: +{amount} max HP to PC"
                                + (f" and {', '.join(helped)}" if helped else "")))
+    elif kind == "cure" and cure == "exhaustion":
+        ch.exhaustion -= 1
+        events.append(info(f"   One level of exhaustion lifts ({ch.exhaustion} left).",
+                           f"PC loses a level of exhaustion ({ch.exhaustion} left)"))
+    elif kind == "cure" and cure == "drained":
+        ch.hp_max += ch.drained
+        events.append(info(f"   Your lost max HP comes back: {ch.hp_max} again.", "PC's max HP restored"))
+        ch.drained = 0
     elif kind == "cure":
         events += actions.cure_poison(state) if cure == "poisoned" else actions.set_condition(state, cure, False)
     elif kind == "temphp":
@@ -7349,7 +7462,8 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         expr += signed(ch.mod(ch.spell_ability))
     if hit:
         dtype = _best_type(t, sp["types"], ch.affinity or sp["type"]) if sp.get("types") else sp["type"]
-        parts = [{"expr": expr, "type": dtype, "empower": sp.get("empower", 0), "pay": sp.get("pay")}]
+        parts = [{"expr": expr, "type": dtype, "empower": sp.get("empower", 0), "pay": sp.get("pay"),
+                  "explode": max(0, ch.mod(ch.spell_ability)) if sp.get("explode") and ch.spell_ability else 0}]
         if sp.get("affinity") and (dtype == ch.affinity or sp.get("bonus_label")):
             parts.append({"expr": str(sp.pop("affinity")), "type": dtype,
                           "label": sp.get("bonus_label", "elemental affinity")})
