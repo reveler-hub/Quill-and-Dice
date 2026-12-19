@@ -73,6 +73,9 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
         die = (ch.condition_timers.get("giggling") or {}).get("die", "1d6")  # (an ancient one's: 1d8)
         expr += f"-{die}"
         notes.append(f"giggling −{die}")
+    if "foresight" in ch.effects or (save and ch.concentration == "holy aura"):
+        adv = rules.combine(adv, 1)
+        notes.append("Foresight" if "foresight" in ch.effects else "Holy Aura")
     r = dice.roll(expr, adv)
     if r.natural == 1 and ch.species_data.get("luck"):
         r = dice.roll(expr, adv)
@@ -159,6 +162,8 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         sources.append(1)  # Remarkable Athlete
     if ch.raging and bonus[0][0] == "STR":
         sources.append(1)  # Rage: Advantage on Strength checks
+    if ch.concentration == "enhance ability" and ch.guidance == bonus[0][0]:
+        sources.append(1)  # (the spell: Advantage on checks with one ability)
     if bonus[0][0] == "STR":
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     label = rules.stat_label(kind, key)
@@ -223,6 +228,8 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     if ab in sp.get("save_adv", []):
         sources.append(1)  # Gnomish Cunning
+    if vs_condition == "poisoned" and "protection from poison" in ch.effects:
+        sources.append(1)
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
         sources.append(1)  # Dwarven Resilience, Fey Ancestry, Brave
     parts = ch.save_parts(ab) + ([(f"{cover} cover", rules.COVER[cover])] if ab == "DEX" and cover in rules.COVER
@@ -290,6 +297,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
     total = 0
     resisted = []
     for amt, kind in parts:
+        if kind == "psychic" and "mind blank" in ch.effects:  # (the spell: Immunity to Psychic damage)
+            resisted.append("psychic (immune)")
+            continue
         if (kind and kind in ch.resist) or "petrified" in ch.conditions:  # (stone resists everything)
             amt //= 2
             resisted.append(kind or "all")
@@ -303,7 +313,8 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
             resisted.append("fire (underwater)")
         total += max(0, amt)
     if resisted:
-        events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage (halved).[/dim]"))
+        events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage"
+                           + (" (halved)." if any("immune" not in r for r in resisted) else ".") + "[/dim]"))
     if ch.death.dead or total <= 0:
         return events
     absorbed = min(ch.temp_hp, total)
@@ -323,6 +334,13 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                 ch.death.dead = True
                 events.append(Event("combat", "[b #f7768e]💀 The blow is overwhelming. You are killed outright.[/]",
                                     "PC killed outright by massive damage"))
+            elif "death ward" in ch.effects:  # (the spell: the first drop to 0 HP leaves you on 1, then it ends)
+                ch.hp = 1
+                ch.effects.remove("death ward")
+                ch.effect_until.pop("death ward", None)
+                events.append(Event("combat", "[b #e0af68]✨ Death Ward! The blow should have felled you, but you "
+                                              "stay on your feet with 1 HP.[/] [dim](The ward is spent.)[/dim]",
+                                    "PC drops to 1 HP instead (Death Ward, now spent)"))
             elif ch.spend_use("relentless endurance"):
                 ch.hp = 1
                 events.append(Event("combat", "[b #e0af68]🔥 Relentless Endurance! You refuse to fall and stay "
@@ -436,7 +454,7 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
         ch.effects.remove(spell)
     if spell == "hunter's mark":
         ch.marked = None
-    if spell == "invisibility" and "invisible" in ch.conditions and not ch.hide_invisible:
+    if spell in ("invisibility", "greater invisibility") and "invisible" in ch.conditions and not ch.hide_invisible:
         ch.conditions.remove("invisible")
         ch.condition_timers.pop("invisible", None)
     freed = [info(f"[dim]{', '.join(released)} {'is' if len(released) == 1 else 'are'} free of it.[/dim]",
@@ -1330,6 +1348,11 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
     if active and ch.aura_wards(c):
         aura = "Aura of Devotion" if c == "charmed" else "Aura of Courage"
         return [info(f"[dim]Your {aura} keeps you from being {c}.[/dim]", f"PC can't be {c} ({aura})")]
+    if active and c in ("paralyzed", "restrained") and "freedom of movement" in ch.effects:
+        return [info(f"[dim]Freedom of Movement keeps you from being {c}.[/dim]",
+                     f"PC can't be {c} (Freedom of Movement)")]
+    if active and c == "charmed" and "mind blank" in ch.effects:
+        return [info("[dim]Mind Blank keeps you from being charmed.[/dim]", "PC can't be charmed (Mind Blank)")]
     if active and c == "frightened" and "heroism" in ch.effects:
         return [info("[dim]Heroism keeps you from being frightened.[/dim]", "PC can't be frightened (Heroism)")]
     if not active and c == "poisoned" and ch.sickness and c in ch.conditions:  # (another poison wore off, but

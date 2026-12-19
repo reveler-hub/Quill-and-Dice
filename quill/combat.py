@@ -2968,6 +2968,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "protection from evil and good" in ch.effects and m.ctype in PROTECTED_FROM:
         sources.append(-1)
         why.append("protection from evil and good")
+    for spell, on in (("blur", ch.concentration == "blur"), ("foresight", "foresight" in ch.effects),
+                      ("holy aura", ch.concentration == "holy aura")):
+        if on:  # (the spells: attacks against you have Disadvantage)
+            sources.append(-1)
+            why.append(spell)
     if m.bloodied and ("bloodied fury" in m.traits or "bloodied frenzy" in m.traits):
         sources.append(1)
         why.append("bloodied fury")
@@ -6428,6 +6433,14 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         sp["affinity"], sp["bonus_label"] = ch.mod("WIS"), "potent spellcasting"  # Elemental Fury: + WIS
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
+    choice = None  # Protection from Energy's damage type, Enhance Ability's ability
+    if sp.get("choose"):
+        pick = " ".join(targets or []).lower().strip()
+        choice = next((o for o in sp["choose"] if pick and o.lower().startswith(pick[:3])), None)
+        if not choice:
+            return [error(f"Pick one for {titled(key)}: {', '.join(sp['choose'])}. For example: /cast {key} "
+                          f"{sp['choose'][0].lower()}.")]
+        targets = None
     guided = None  # the skill Guidance helps with
     if sp.get("skill"):
         try:
@@ -6807,8 +6820,19 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             ch.effects.append(key)
             if not sp.get("concentration") and sp.get("minutes"):
                 ch.effect_until[key] = state.clock + sp["minutes"]
-            note = f" AC is now {ch.ac}." if key == "mage armor" else ""
-            events.append(info(f"   {sp['desc']}{note}"))
+            if choice:
+                ch.guidance = choice
+            note = f" AC is now {ch.ac}." if key in ("mage armor", "barkskin") else ""
+            events.append(info(f"   {sp['desc']}{note}", f"PC is under {titled(key)}"
+                               + (f" ({choice})" if choice else "")))
+            if key == "protection from poison" and "poisoned" in ch.conditions:
+                events += actions.cure_poison(state)
+            for cond in ("paralyzed", "restrained") if key == "freedom of movement" else ():
+                if cond in ch.conditions:
+                    events += actions.set_condition(state, cond, False)
+            if key == "greater invisibility" and "invisible" not in ch.conditions:
+                ch.conditions.append("invisible")
+                ch.hide_invisible = False
         if key == "spirit guardians" and enc:  # it washes over everyone already in reach
             for t in enc.close_enemies():
                 events += _spirit_guardians(state, dice, t)

@@ -71,7 +71,8 @@ class Character:
     concentration_until: int | None = None  # game clock (minutes) when the spell's duration runs out
     concentration_turn: int | None = None  # in a fight: the player turn it runs out at (a round is 6 seconds)
     effect_until: dict[str, int] = field(default_factory=dict)  # other spells that time out (game clock minutes)
-    guidance: str | None = None  # the skill Guidance helps with
+    guidance: str | None = None  # the choice a concentration spell was cast with: Guidance's skill, Protection from
+    # Energy's damage type, Enhance Ability's ability
     concentration_slot: int = 0  # the slot level the concentration spell was cast with (for its damage)
     aid: int = 0  # extra max HP from the Aid spell
     drained: int = 0  # max HP taken by a wight's Life Drain or the like, back after a long rest
@@ -154,8 +155,9 @@ class Character:
         slow = (2 if "sluggish" in self.conditions else 0) + (2 if "choking" in self.conditions else 0)  # (a Slow
         # spell, a green dragon's Noxious Miasma: −2 AC)
         if self.form_data:  # Wild Shape: the beast's AC (spells like Shield of Faith still help)
-            return self.form_data["ac"] + (2 if "shield of faith" in self.effects else 0) + (
-                5 if "shield spell" in self.effects else 0) - slow
+            ac = self.form_data["ac"] + (2 if "shield of faith" in self.effects else 0) + (
+                5 if "shield spell" in self.effects else 0)
+            return (max(ac, 17) if "barkskin" in self.effects else ac) - slow
         dex = self.mod("DEX")
         worn = E.armor(self.armor) if self.armor else None
         if worn:
@@ -178,6 +180,8 @@ class Character:
             ac += 2 + self.shield_bonus
         if "shield of faith" in self.effects:
             ac += 2
+        if "barkskin" in self.effects:  # (the spell: your AC can't be less than 17)
+            ac = max(ac, 17)
         return ac - slow
 
     @property
@@ -350,6 +354,12 @@ class Character:
             out.append(self.affinity)
         if self.form_data:
             out += self.form_data.get("resist", [])
+        if self.concentration == "stoneskin":
+            out += ["bludgeoning", "piercing", "slashing"]
+        if self.concentration == "protection from energy" and self.guidance:
+            out.append(self.guidance)
+        if "protection from poison" in self.effects:
+            out.append("poison")
         return list(dict.fromkeys(r for r in out if r))
 
     # ── Sorcerer ────────────────────────────────────────────────────────────

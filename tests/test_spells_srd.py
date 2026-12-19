@@ -147,3 +147,72 @@ def test_the_dead_are_raised_in_the_story():
     s, d = caster("cleric", 9)
     events = commands.handle(s, d, "/cast raise dead").events
     assert "You cast" in texts(events) and s.character.slots_left(5) == s.character.slots_max[4] - 1
+
+
+def test_barkskin_and_stoneskin():
+    s, d = caster("druid", 7)
+    s.character.armor = None
+    commands.handle(s, d, "/cast barkskin")
+    assert s.character.ac == 17
+    commands.handle(s, d, "/cast stoneskin")
+    assert {"bludgeoning", "piercing", "slashing"} <= set(s.character.resist)
+
+
+def test_protection_from_energy_asks_which_type():
+    s, d = caster("wizard", 5)
+    assert "Pick one" in texts(commands.handle(s, d, "/cast protection from energy").events)
+    commands.handle(s, d, "/cast protection from energy fire")
+    assert "fire" in s.character.resist and s.character.guidance == "fire"
+    from quill import actions
+    actions.drop_concentration(s)
+    assert "fire" not in s.character.resist
+
+
+def test_death_ward_leaves_you_on_1_hp_once():
+    from quill import actions
+    s, d = caster("cleric", 7)
+    commands.handle(s, d, "/cast death ward")
+    actions.damage_player(s, d, s.character.hp + 5, "slashing")
+    assert s.character.hp == 1 and "death ward" not in s.character.effects
+
+
+def test_freedom_of_movement_and_mind_blank_block_conditions():
+    from quill import actions
+    s, d = caster("cleric", 7)
+    commands.handle(s, d, "/cast freedom of movement")
+    actions.set_condition(s, "restrained", True)
+    assert "restrained" not in s.character.conditions
+    w, d = caster("wizard", 15)
+    commands.handle(w, d, "/cast mind blank")
+    hp = w.character.hp
+    actions.damage_player(w, d, 10, "psychic")
+    actions.set_condition(w, "charmed", True)
+    assert w.character.hp == hp and "charmed" not in w.character.conditions
+
+
+def test_blur_and_foresight_give_attackers_disadvantage():
+    from quill import combat
+    s, d = caster("wizard", 3, 20, 1)
+    gob, = fight(s, d, {"kind": "goblin warrior"})
+    commands.handle(s, d, "/cast blur")
+    d.rng.faces[:] = [20, 1] + [1] * 10  # disadvantage keeps the 1
+    events = combat.monster_turn(s, d, gob)
+    assert "blur" in texts(events)
+
+
+def test_greater_invisibility_lasts_through_your_attacks():
+    s, d = caster("wizard", 7, 20, 1, 1, *([10] * 10))
+    fight(s, d, {"kind": "goblin warrior", "count": 2, "range": "far"})  # (two: the fight goes on)
+    commands.handle(s, d, "/cast greater invisibility")
+    assert "invisible" in s.character.conditions
+    s.encounter.slot_spell_cast = s.encounter.action_used = False
+    commands.handle(s, d, "/cast fire bolt at goblin")
+    assert "invisible" in s.character.conditions
+
+
+def test_enhance_ability_gives_advantage_on_its_checks():
+    from quill import actions
+    s, d = caster("wizard", 3, 2, 18)
+    commands.handle(s, d, "/cast enhance ability int")
+    events, ok = actions.ability_check(s, d, "arcana", 15)
+    assert "advantage" in texts(events) and ok

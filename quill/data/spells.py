@@ -17,6 +17,7 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
 (Flame Strike); `feet`: how far a teleport goes.
 Healing: `heal` is dice (plus your modifier, unless `no_mod`), a number (`upcast_flat` more per slot level up),
 or "all"; `pool` shares it out (Mass Heal); `ends` lists conditions it ends; `regen` adds 1 HP a turn.
+`choose`: the options a buff is cast with (Protection from Energy's damage type).
 """
 
 SPELLS: dict[str, dict] = {
@@ -811,6 +812,46 @@ SPELLS: dict[str, dict] = {
     "reincarnate": {"level": 5, "kind": "utility", "time": "long", "cast_minutes": 60, "school": "necromancy",
                     "desc": "A Humanoid dead no more than 10 days returns in a new adult body of a random species "
                             "(roll 1d10), keeping its memories and abilities."},
+    # Spells that protect or strengthen you (the app runs them)
+    "barkskin": {"level": 2, "kind": "buff", "time": "bonus", "minutes": 60, "school": "transmutation",
+                 "desc": "Bonus action. For an hour your skin turns to bark: your AC is 17 if it's lower (in Wild "
+                         "Shape too)."},
+    "stoneskin": {"level": 4, "kind": "buff", "time": "action", "concentration": True, "minutes": 60,
+                  "school": "transmutation",
+                  "desc": "Your skin turns hard as stone: Resistance to bludgeoning, piercing and slashing damage "
+                          "(half damage). Concentration, up to an hour."},
+    "protection from energy": {"level": 3, "kind": "buff", "time": "action", "concentration": True, "minutes": 60,
+                               "school": "abjuration", "choose": ["acid", "cold", "fire", "lightning", "thunder"],
+                               "desc": "Resistance to one damage type you choose (acid, cold, fire, lightning or "
+                                       "thunder): half damage from it. Concentration, up to an hour. For example: "
+                                       "/cast protection from energy fire."},
+    "protection from poison": {"level": 2, "kind": "buff", "time": "action", "minutes": 60, "school": "abjuration",
+                               "desc": "Ends Poisoned on you, and for an hour you have Resistance to poison damage "
+                                       "and Advantage on saves against being poisoned."},
+    "death ward": {"level": 4, "kind": "buff", "time": "action", "minutes": 480, "school": "abjuration",
+                   "desc": "For 8 hours, the first time you'd drop to 0 HP you drop to 1 HP instead, and the ward "
+                           "ends."},
+    "freedom of movement": {"level": 4, "kind": "buff", "time": "action", "minutes": 60, "school": "abjuration",
+                            "desc": "For an hour nothing can Paralyze or Restrain you (it ends both now), difficult "
+                                    "terrain doesn't slow you and you can swim at your speed."},
+    "mind blank": {"level": 8, "kind": "buff", "time": "action", "minutes": 1440, "school": "abjuration",
+                   "desc": "For 24 hours you're immune to psychic damage and to being Charmed, and no magic can "
+                           "read your thoughts, find you or watch you."},
+    "blur": {"level": 2, "kind": "buff", "time": "action", "concentration": True, "minutes": 1, "school": "illusion",
+             "desc": "Your body blurs: attacks against you have Disadvantage. Concentration, up to a minute."},
+    "greater invisibility": {"level": 4, "kind": "buff", "time": "action", "concentration": True, "minutes": 1,
+                             "school": "illusion",
+                             "desc": "You turn invisible, and stay so even when you attack or cast: attacks against "
+                                     "you have Disadvantage and yours have Advantage. Concentration, up to a minute."},
+    "enhance ability": {"level": 2, "kind": "buff", "time": "action", "concentration": True, "minutes": 60,
+                        "school": "transmutation", "choose": ["STR", "DEX", "INT", "WIS", "CHA"],
+                        "desc": "Advantage on ability checks with one ability you choose (Strength, Dexterity, "
+                                "Intelligence, Wisdom or Charisma). Concentration, up to an hour. For example: "
+                                "/cast enhance ability strength."},
+    "foresight": {"level": 9, "kind": "buff", "time": "long", "cast_minutes": 1, "minutes": 480,
+                  "school": "divination",
+                  "desc": "For 8 hours you see a moment ahead: Advantage on every attack, check and save, and "
+                          "attacks against you have Disadvantage."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -836,7 +877,9 @@ CLASS_SPELLS = {
                "teleport", "antipathy/sympathy", "control weather", "demiplane", "astral projection", "gate",
                "acid splash", "lightning bolt", "blight", "cone of cold", "circle of death", "chain lightning",
                "freezing sphere", "disintegrate", "sunburst", "mind spike", "blindness/deafness", "hold monster",
-               "ice storm", "meteor swarm", "dimension door"],
+               "ice storm", "meteor swarm", "dimension door",
+               "stoneskin", "protection from energy", "mind blank", "blur", "greater invisibility",
+               "enhance ability", "foresight"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -852,7 +895,9 @@ CLASS_SPELLS = {
                "fire storm", "sunburst", "blindness/deafness", "mass cure wounds",
                "flame strike",
                "heal", "power word heal", "mass heal", "regenerate", "spare the dying", "revivify", "raise dead",
-               "resurrection", "true resurrection"],
+               "resurrection", "true resurrection",
+               "protection from energy", "protection from poison", "death ward", "freedom of movement",
+               "enhance ability"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -868,7 +913,8 @@ CLASS_SPELLS = {
                  "acid splash", "lightning bolt", "blight", "cone of cold", "circle of death", "chain lightning",
                  "freezing sphere", "disintegrate", "fire storm", "sunburst", "mind spike", "blindness/deafness",
                  "hold monster",
-                 "ice storm", "meteor swarm", "dimension door"],
+                 "ice storm", "meteor swarm", "dimension door",
+                 "stoneskin", "protection from energy", "blur", "greater invisibility", "enhance ability"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -879,7 +925,8 @@ CLASS_SPELLS = {
                 "planar binding", "scrying", "teleportation circle", "mislead", "true seeing", "etherealness",
                 "plane shift", "demiplane", "astral projection", "gate",
                 "blight", "circle of death", "mind spike", "hold monster",
-                "dimension door"],
+                "dimension door",
+                "foresight"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -897,7 +944,8 @@ CLASS_SPELLS = {
              "project image", "teleport", "antipathy/sympathy",
              "blindness/deafness", "hold monster", "mass cure wounds",
              "dimension door",
-             "power word heal", "regenerate", "raise dead", "resurrection"],
+             "power word heal", "regenerate", "raise dead", "resurrection",
+             "freedom of movement", "mind blank", "greater invisibility", "enhance ability", "foresight"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -913,7 +961,9 @@ CLASS_SPELLS = {
               "antipathy/sympathy", "control weather",
               "blight", "cone of cold", "fire storm", "sunburst", "mass cure wounds",
               "ice storm",
-              "heal", "regenerate", "spare the dying", "revivify", "true resurrection", "reincarnate"],
+              "heal", "regenerate", "spare the dying", "revivify", "true resurrection", "reincarnate",
+              "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
+              "enhance ability", "foresight"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -922,7 +972,8 @@ CLASS_SPELLS = {
                 "locate object",
                 "create food and water", "daylight", "remove curse", "locate creature", "geas",
                 "shining smite",
-                "revivify", "raise dead"],
+                "revivify", "raise dead",
+                "protection from poison", "death ward"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",
@@ -931,7 +982,9 @@ CLASS_SPELLS = {
                "daylight", "nondetection", "speak with plants", "water breathing", "water walk", "meld into stone",
                "plant growth", "locate creature", "commune with nature", "tree stride",
                "ensnaring strike",
-               "revivify"],
+               "revivify",
+               "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
+               "enhance ability"],
 }
 
 
