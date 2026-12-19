@@ -412,3 +412,115 @@ def test_vitriolic_sphere_burns_again_only_those_who_fail():
     d.rng.faces[:] = [1] * 5
     combat.monster_turn(s, d, ogre)
     assert ogre.hp == ogre.hp_max - 15
+
+
+def test_sleep_incapacitates_then_puts_to_sleep_and_damage_wakes_it():
+    from quill import combat
+    s, d = caster("wizard", 3, 20, 1, 1)  # initiative, then a failed WIS save
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast sleep at ogre")
+    assert "incapacitated" in ogre.conditions and "drowsy" in ogre.flags
+    d.rng.faces[:] = [1]  # it fails again at the end of its turn
+    combat.monster_turn(s, d, ogre)
+    assert "unconscious" in ogre.conditions
+    combat.damage_monster(s, d, ogre, {"fire": 1})
+    assert "unconscious" not in ogre.conditions and "incapacitated" not in ogre.conditions
+
+
+def test_sleep_doesnt_touch_the_sleepless():
+    s, d = caster("wizard", 3, 20, 1)
+    zombie, = fight(s, d, {"kind": "zombie", "range": "far"})
+    events = commands.handle(s, d, "/cast sleep at zombie").events
+    assert "doesn't sleep" in texts(events) and "incapacitated" not in zombie.conditions
+
+
+def test_color_spray_blinds_until_the_end_of_your_next_turn():
+    from quill import combat
+    s, d = caster("wizard", 3, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast color spray")
+    assert "blinded" in ogre.conditions
+    d.rng.faces[:] = [1] * 40  # (its attacks miss)
+    combat.end_turn(s, d)
+    assert "blinded" in ogre.conditions  # (still, through its turn and into yours)
+    combat.end_turn(s, d)
+    assert "blinded" not in ogre.conditions
+
+
+def test_hypnotic_pattern_charms_until_damaged():
+    from quill import combat
+    s, d = caster("wizard", 5, 20, 1, 1, 1, 1)
+    gobs = fight(s, d, {"kind": "goblin warrior", "count": 2, "range": "far"})
+    commands.handle(s, d, "/cast hypnotic pattern")
+    assert all("charmed" in g.conditions and "incapacitated" in g.conditions for g in gobs)
+    combat.damage_monster(s, d, gobs[0], {"fire": 1})
+    assert "charmed" not in gobs[0].conditions and "charmed" in gobs[1].conditions
+    from quill import actions
+    actions.drop_concentration(s)
+    assert "incapacitated" not in gobs[1].conditions
+
+
+def test_fear_makes_it_flee():
+    from quill import combat
+    s, d = caster("wizard", 5, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast fear at ogre")
+    assert "frightened" in ogre.conditions
+    d.rng.faces[:] = [1]  # its save at the end of its turn fails
+    events = combat.monster_turn(s, d, ogre)
+    assert "flees" in texts(events) and ogre.range == "far" and "frightened" in ogre.conditions
+
+
+def test_slow_lowers_ac_and_dex_saves_and_allows_one_attack():
+    from quill import combat
+    s, d = caster("wizard", 5, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast slow at ogre")
+    assert ogre.flags["slow"] == ["spell", "slow"] and ogre.reaction_used
+    assert combat._ac_against(ogre)[0] == ogre.ac - 2
+    assert combat._closing(ogre, False) == "dash"  # (half of 40 feet isn't enough to close and attack)
+
+
+def test_bane_takes_a_d4_off_its_saves():
+    from quill import combat
+    s, d = caster("cleric", 3, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast bane at ogre")
+    assert "baned" in ogre.flags
+    d.rng.faces[:] = [10, 4]
+    ev, ok = combat._monster_save(d, ogre, "WIS", 10)
+    assert "1d4 [4]" in ev.text and not ok
+
+
+def test_banishment_takes_it_out_of_the_fight_until_the_spell_ends():
+    from quill import actions
+    s, d = caster("cleric", 7, 20, 1, 1, 1)
+    _, ogre = fight(s, d, {"kind": "ogre", "range": "far"}, {"kind": "goblin warrior", "range": "far"})
+    commands.handle(s, d, "/cast banishment at ogre")
+    assert ogre.status == "banished" and not ogre.active and s.encounter
+    events = actions.drop_concentration(s)
+    assert ogre.status == "active" and "reappears" in texts(events)
+
+
+def test_a_fiend_banished_for_the_full_minute_is_gone_for_good():
+    from quill import actions
+    s, d = caster("cleric", 7, 20, 1, 1)
+    imp, = fight(s, d, {"kind": "imp", "range": "far"})
+    imp.resist_left = 0
+    commands.handle(s, d, "/cast banishment at imp")
+    assert imp.status == "banished" and s.encounter  # (the fight waits for it)
+    events = actions.drop_concentration(s, expired=True)
+    assert imp.status == "banished" and "doesn't come back" in texts(events)
+    from quill import combat
+    assert combat._check_end(s) and s.encounter is None  # (that's the fight won)
+
+
+def test_confusion_rolls_its_turn():
+    from quill import combat
+    s, d = caster("wizard", 7, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast confusion at ogre")
+    assert "confused" in ogre.flags
+    d.rng.faces[:] = [4, 20]  # stands there; then it saves at the end of its turn
+    events = combat.monster_turn(s, d, ogre)
+    assert "bewildered" in texts(events) and "confused" not in ogre.flags

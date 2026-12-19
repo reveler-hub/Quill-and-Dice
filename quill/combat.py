@@ -284,7 +284,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     # Giving up or running is only worth XP once there's been a fight: a blow landed or a round gone by. Ended
     # before anyone acted ("they surrender at once"), it's a story ending, worth whatever XP the GM awards for it.
     fought = enc.round > 1 or any(e.hp < e.hp_max for e in enc.enemies())
-    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "knocked out")
+    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "knocked out", "banished")
              or (e.status == "surrendered" and fought))
     if ending and fought:
         # Driving enemies off is worth half their XP; a surrender counts in full, as above.
@@ -426,7 +426,8 @@ def fight_story(state: GameState, enc, outcome: str) -> str:
 
 def _check_end(state: GameState) -> list[Event]:
     enc = state.encounter
-    if enc and not enc.active_enemies():
+    if enc and not enc.active_enemies() and not any(e.status == "banished" and "banished" in e.flags
+                                                    for e in enc.enemies()):  # (Banishment: it comes back)
         return end_combat(state, "victory")
     return []
 
@@ -479,6 +480,9 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                         "could stabilize_player or heal_player them; the player presses /end to go on")]
             else:
                 events += _begin_player_turn(state) + _auras(state, dice)
+                over = _check_end(state)  # (a banished foe sent home for good)
+                if over:
+                    return events + over
                 if ch.death.dead:  # (a kraken's acid or a pit fiend's poison finished you)
                     return events + end_combat(state, "player_down", award_xp=False)
                 if ch.hp <= 0:  # (it dropped you: your death saves start next turn)
@@ -587,6 +591,8 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         for name, (kind, n) in list(m.flags.items()):
             if (kind == "end" and n <= enc.player_turns) or (kind == "rounds" and n <= enc.round):
                 del m.flags[name]
+                if name == "dazzle":  # (Color Spray's blindness lasts until the end of your next turn)
+                    _clear_condition(m, "blinded")
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
     events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state)
     events += actions.end_of_turn_conditions(state, dice) + _hold_breath(state) + _ink_near(state)
@@ -619,7 +625,7 @@ def _flag(state: GameState, m: Combatant, name: str, until: str) -> None:
 def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     """One enemy's turn. Close enemies fight hand to hand; far ones shoot, or close in."""
     ch = state.character
-    m.reaction_used = False
+    m.reaction_used = "slow" in m.flags or "confused" in m.flags  # (Slow, Confusion: no reactions)
     if state.encounter.marked_by == m.id and "mark_lasts" not in m.flags:  # (a worg's mark lasts until the start
         state.encounter.marked_by = ""  # of its next turn; a Guiding Bolt's until the end of it)
     events: list[Event] = []
@@ -723,6 +729,19 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
                             f"{m.name} puts out the fire (now prone)"))
         return events + _tick(m, state, dice)
 
+    if "fleeing" in m.flags and "frightened" in m.conditions:  # (Fear: it Dashes away from you)
+        if m.range == "close" and not rules.cannot_move(m.conditions):
+            m.range = "far"
+            events.append(Event("combat", f"[#e0af68]{m.name} flees from you in terror.[/]", f"{m.name} flees (Fear)"))
+        else:
+            events.append(Event("combat", f"[dim]{m.name} cowers, keeping as far from you as it can.[/dim]",
+                                f"{m.name} cowers (Fear)"))
+        return events + _tick(m, state, dice)
+    if "confused" in m.flags:
+        turn, done = _confused(state, dice, m)
+        events += turn
+        if done:
+            return events + _tick(m, state, dice)
     stood = False
     if "prone" in m.conditions and not rules.cannot_move(m.conditions):
         _clear_condition(m, "prone")  # standing up uses half its movement
@@ -822,6 +841,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     count, plan, swap = max(1, m.multiattack), list(m.sequence), None
     if m.flags.pop("hasted", None):  # (a clay golem's Hasten: one more Slam)
         count += 1
+    if "slow" in m.flags:  # (the Slow spell: one attack)
+        count = 1
     if not near and M.MONSTERS.get(m.kind, {}).get("or_ranged"):  # (a medusa out of reach: three Poison Rays)
         plan = []
     if victim is None:
@@ -2763,7 +2784,8 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         sources.append(1)
     if "roused" in m.flags:  # (a frost giant's War Cry)
         sources.append(1)
-    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
+    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}" + ("-1d4" if "baned" in m.flags else ""),
+                  rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     hit = r.natural == 20 or (r.natural != 1 and r.total >= a.ac)
     if hit and atk.get("then_adv"):
@@ -2874,6 +2896,8 @@ def _closing(m: Combatant, stood: bool, water: bool = False) -> str | None:
         return None
     base = (m.swim or m.speed // 2) if water else max(m.speed, m.fly)  # (a flyer swoops in)
     speed = max(0, base - (10 if "slowed" in m.flags else 0) - (20 if "frozen" in m.flags else 0))
+    if "slow" in m.flags:  # (the Slow spell: half speed)
+        speed //= 2
     move = speed - (base // 2 if stood else 0)
     if move >= FAR_GAP:
         return "walk"
@@ -2891,6 +2915,33 @@ def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
     into = (M.MONSTERS.get(m.kind) or {}).get("name", m.name).lower()
     mine = "cursed" in ch.conditions and ch.condition_timers.get("cursed", {}).get("into", "wererat") == into
     return not curse or not (mine or f"{atk['name']} curse" in m.used)  # (Wild Shape keeps your creature type)
+
+
+def _confused(state: GameState, dice: Dice, m: Combatant) -> tuple[list[Event], bool]:
+    """Confusion: a d10 decides its turn. 1 it wanders off; 2-6 it does nothing; 7-8 one melee attack at someone
+    in reach (or nothing); 9-10 it acts as it likes (False: go on with its turn)."""
+    r = dice.roll("1d10")
+    events = [Event("roll", f"🌀 {m.name} is confused · {r.detail()}", f"{m.name} confused: d10 {r.total}")]
+    if r.total == 1:
+        if m.range == "close" and not rules.cannot_move(m.conditions):
+            m.range = "far"
+        events.append(Event("combat", f"   {m.name} wanders off aimlessly.", f"{m.name} wanders away (no action)"))
+    elif r.total <= 6:
+        events.append(Event("combat", f"   {m.name} stands there, bewildered.", f"{m.name} does nothing"))
+    elif r.total <= 8:
+        victim = _pick_victim(state, dice, m)
+        atk, adv = _choose_attack(state, m, True) if m.range == "close" else (None, 0)
+        if not atk:
+            events.append(Event("combat", f"   {m.name} lashes out, but no one is in reach.", f"{m.name} does nothing"))
+        elif victim is None:
+            events += _monster_attack(state, dice, m, atk, adv)
+        else:
+            events += _monster_attack_ally(state, dice, m, atk, adv, victim)
+    else:
+        events.append(Event("combat", f"   {m.name} shakes its head and acts as it likes this turn.",
+                            f"{m.name} acts normally this turn"))
+        return events, False
+    return events, True
 
 
 def _charge(m: Combatant, dashed: bool = False) -> list[Event]:
@@ -3010,7 +3061,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         sources.append(drag)
         why.append(drag_why(shot))
     sources += [-1] if "averse" in m.flags else []  # (a flesh golem shrinking from fire)
-    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}", rules.combine(*sources))
+    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}" + ("-1d4" if "baned" in m.flags else ""),
+                  rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     shelter = "" if atk.get("beside") else player_cover(state, m)
     cover = rules.COVER.get(shelter, 0)
@@ -3778,6 +3830,17 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
         events += _mucus_cloud(state, dice, m)
     if state and dice and m.active:
         events += _spirit_guardians(state, dice, m) + _hero_zone(state, dice, m, "end")
+    if state and dice and m.active and m.flags.pop("drowsy", None) and "entranced" in m.flags:  # (Sleep)
+        ev, ok = _monster_save(dice, m, "WIS", state.character.spell_dc, magic=True)
+        events.append(ev)
+        if ok:
+            m.flags.pop("entranced")
+            _clear_condition(m, "incapacitated")
+            events.append(Event("combat", f"[#e0af68]{m.name} fights off the drowsiness.[/]",
+                                f"{m.name} shakes off Sleep"))
+        elif _add_condition(m, "unconscious"):
+            events.append(Event("combat", f"[#e0af68]{m.name} falls fast asleep: Unconscious until it takes "
+                                          "damage or your spell ends.[/]", f"{m.name} is unconscious (Sleep)"))
     if state and dice and m.active and "acid_later" in m.flags:  # (Acid Arrow, Vitriolic Sphere)
         r = dice.roll(_hurt(state, m.flags.pop("acid_later")[1]))
         events.append(Event("roll", f"🧪 The acid burns {m.name} again · {r.detail()}", f"{m.name} burns (acid)"))
@@ -3820,6 +3883,12 @@ def _mucus_cloud(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     if not ok:
         events += actions.set_condition(state, "slimy", True, hold=False)
     return events
+
+
+def spell_conditions(key: str) -> list[str]:
+    """The conditions one of the hero's spells puts on a creature (Sleep: incapacitated, then unconscious)."""
+    sp = S.SPELLS.get(key, {})
+    return [c for c in (sp.get("condition"), sp.get("also"), sp.get("worse")) if c]
 
 
 def _add_condition(m: Combatant, cond: str, rounds: int | None = None) -> bool:
@@ -3910,6 +3979,12 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         del m.flags["turned"]
         for c in ("frightened", "incapacitated"):
             _clear_condition(m, c)
+    if total and "entranced" in m.flags:  # (Sleep, Hypnotic Pattern: any damage snaps it out)
+        src = m.flags.pop("entranced")[1]
+        m.flags.pop("drowsy", None)
+        for c in spell_conditions(src):
+            _clear_condition(m, c)
+        notes.append(f"it snaps out of your {titled(src)}")
     shared = 0
     if "damage transfer" in m.traits and total and (_holding(state, m) or "attached" in m.flags):  # (a rug of
         total = shared = total // 2  # smothering, a cloaker: half, and the one it wraps takes the same)
@@ -6163,9 +6238,10 @@ def _ac_against(t: Combatant) -> tuple[int, str]:
     cover = enemy_cover(t)
     shield = 5 if "shield" in t.flags else 0  # (a mage's Shield spell)
     shimmer = t.flags["ac_bonus"][1] if "ac_bonus" in t.flags else 0  # (a unicorn's Shimmering Shield)
-    return (t.ac + rules.COVER.get(cover, 0) + shield + shimmer,
+    slow = 2 if "slow" in t.flags else 0  # (the Slow spell)
+    return (t.ac + rules.COVER.get(cover, 0) + shield + shimmer - slow,
             (f" ({rules.cover_label(cover)})" if cover else "") + (" (Shield +5)" if shield else "")
-            + (f" (Shimmering Shield +{shimmer})" if shimmer else ""))
+            + (f" (Shimmering Shield +{shimmer})" if shimmer else "") + (" (Slow -2)" if slow else ""))
 
 
 def _monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: bool = False,
@@ -6197,7 +6273,9 @@ def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: b
         return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False
     adv = rules.combine(adv, rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0)
     shelter = enemy_cover(t) if cover and ab == "DEX" else ""
-    r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0))}", adv)
+    slow = 2 if ab == "DEX" and "slow" in t.flags else 0  # (Slow: -2; Bane: -1d4)
+    r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0) - slow)}"
+                  + ("-1d4" if "baned" in t.flags else ""), adv)
     ok = r.total >= dc
     note = f" [dim]({rules.cover_label(shelter)})[/dim]" if shelter else ""
     knack = _reaction_magic(t, "ingenuity") if not ok and r.total + 2 >= dc else None
@@ -6729,6 +6807,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             events.append(Event("roll", f"   🎲 {sp['type2'].title()} damage · {dmg2.detail()}"))
         for t in chosen:  # (Sacred Flame: "no benefit from Half Cover or Three-Quarters Cover")
             heightened = "heightened spell" in mm and t is chosen[0]
+            if sp.get("sleep") and "exhaustion" in t.condition_immune:  # (Sleep: undead and constructs don't sleep)
+                events.append(Event("combat", f"   [dim]{t.name} doesn't sleep: it shrugs off the spell.[/dim]",
+                                    f"{t.name} unaffected (doesn't sleep)"))
+                continue
             ev, ok = _monster_save(dice, t, sp["save"], spell_dc, cover=key != "sacred flame",
                                    adv=-1 if heightened else 0, magic=True)
             if heightened:
@@ -6750,8 +6832,22 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 if sp.get("save_ends"):
                     t.save_ends[flag] = [sp["save"], spell_dc, key]
                 what = {"outlined": "is outlined in glittering light: attacks against it have advantage",
-                        "enfeebled": "is weakened: its melee attacks have disadvantage"}.get(flag, f"is {flag}")
+                        "enfeebled": "is weakened: its melee attacks have disadvantage",
+                        "slow": "is slowed: -2 AC and DEX saves, half speed, no reactions, one attack a turn",
+                        "baned": "is baned: it takes 1d4 off its attack rolls and saves",
+                        "confused": "is confused: it can't react, and a d10 each turn decides what it does",
+                        "banished": "vanishes to a harmless demiplane, out of the fight while you concentrate"
+                        }.get(flag, f"is {flag}")
+                if sp.get("save_ends"):
+                    what += " (it repeats the save at the end of each of its turns)"
                 events.append(Event("combat", f"   [#e0af68]{t.name} {what}.[/]", f"{t.name} {flag}"))
+                if flag in ("slow", "confused"):
+                    t.reaction_used = True
+                if flag == "banished":
+                    t.status = "banished"
+                    _clear_condition(t, "invisible")
+                    if _holding(state, t):
+                        events += actions.release_grapple(state)
             if not ok and t.active and sp.get("later"):  # (Vitriolic Sphere: more acid at the end of its next turn)
                 t.flags["acid_later"] = ["later", sp["later"]]
             if not ok and t.active and sp.get("heat"):  # (Heat Metal: it holds on to the red-hot metal)
@@ -6767,9 +6863,15 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     if sp.get("also"):
                         _add_condition(t, sp["also"])
                         cond = f"{sp['also']} and {cond}"
+                    for mark in ("wakes", "worse", "fleeing", "dazzle"):  # (Sleep, Hypnotic Pattern, Fear, Color Spray)
+                        if sp.get(mark):
+                            t.flags[{"wakes": "entranced", "worse": "drowsy"}.get(mark, mark)] = ["spell", key]
+                    if sp.get("dazzle"):  # (until the end of your next turn)
+                        _flag(state, t, "dazzle", "end")
                     events.append(Event("combat", f"   [#e0af68]{t.name} is {cond}.[/]" + (
                         " [dim](It repeats the save at the end of each of its turns.)[/dim]"
-                        if sp.get("save_ends") else ""), f"{t.name} is {cond}"))
+                        if sp.get("save_ends") else f" [dim]({sp['cond_note']})[/dim]" if sp.get("cond_note")
+                        else ""), f"{t.name} is {cond}"))
                     if rules.cannot_act(t.conditions) and _holding(state, t):  # an Incapacitated grappler lets go
                         events += actions.release_grapple(state)
                 else:

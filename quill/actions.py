@@ -430,6 +430,9 @@ def end_wild_shape(state: GameState, why: str = "") -> list[Event]:
                  f"PC's Wild Shape ({beast}) ends{' ' + why if why else ''}")]
 
 
+BANISHED_HOME = ("aberration", "celestial", "elemental", "fey", "fiend")  # (Banishment sends these home for good)
+
+
 def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     ch = state.character
     spell = ch.concentration
@@ -437,7 +440,7 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
         return []
     ch.concentration = ch.concentration_until = ch.concentration_turn = ch.guidance = None
     ch.concentration_slot = 0
-    released = []
+    released, back, gone = [], [], []  # (back from Banishment, or gone home for good)
     for m in state.encounter.combatants if state.encounter else []:  # Hold Person, Entangle, Faerie Fire...
         for cond, (_, _, src) in list(m.save_ends.items()):
             if src == spell:
@@ -448,6 +451,18 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
         for flag, (kind, src) in list(m.flags.items()):
             if kind == "spell" and src == spell:
                 del m.flags[flag]
+                if flag == "entranced":  # (Sleep, Hypnotic Pattern: it wakes)
+                    from .combat import spell_conditions
+                    for c in spell_conditions(spell):
+                        if c in m.conditions:
+                            m.conditions.remove(c)
+                if flag == "banished" and m.status == "banished":
+                    if expired and m.ctype in BANISHED_HOME:  # (it lasted the minute: sent home for good)
+                        gone.append(m.name)
+                        continue
+                    m.status = "active"
+                    back.append(m.name)
+                    continue
                 if m.name not in released:
                     released.append(m.name)
     if spell in ch.effects:
@@ -459,6 +474,9 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
         ch.condition_timers.pop("invisible", None)
     freed = [info(f"[dim]{', '.join(released)} {'is' if len(released) == 1 else 'are'} free of it.[/dim]",
                   f"{', '.join(released)} freed")] if released else []
+    freed += [info(f"[#f7768e]{n} reappears where it vanished![/]", f"{n} returns from Banishment") for n in back]
+    freed += [info(f"[#9ece6a]{n} doesn't come back: the spell has sent it home to its own plane.[/]",
+                   f"{n} is banished for good (sent to its home plane)") for n in gone]
     if expired:
         return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]",
                       f"PC's {spell} has expired")] + freed

@@ -26,6 +26,10 @@ slot (`again_time`: as a bonus action; `evoke`: the first casting only readies i
 `always`: the damage lands even on a successful save (Heat Metal; `heat`: a failure gives Disadvantage on its
 attacks); `rounds`: how long a condition lasts; `later`: more damage at the end of the target's next turn (Acid
 Arrow); `miss_half`: half damage on a miss; `drain`: you regain half the damage as HP (Vampiric Touch).
+Conditions: `wakes`: damage ends it (Hypnotic Pattern); `worse`: a second failed save at the end of its next turn
+adds this condition (Sleep; `sleep`: creatures immune to exhaustion aren't affected); `fleeing`: it runs from you
+on its turns (Fear); `dazzle`: it lasts until the end of your next turn (Color Spray); `cond_note`: shown with
+it. Flags: "slow", "baned", "confused" and "banished" (out of the fight while you concentrate).
 """
 
 SPELLS: dict[str, dict] = {
@@ -1020,6 +1024,56 @@ SPELLS: dict[str, dict] = {
                                  "makes a DEX save, 10d4 acid and 5d4 more at the end of its next turn on a "
                                  "failure, half the first damage only on a success. +2d4 for each slot level above "
                                  "4."},
+    # Spells that hinder creatures (batch 9)
+    "sleep": {"level": 1, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+              "school": "enchantment", "type": "", "save": "WIS", "condition": "incapacitated",
+              "worse": "unconscious", "wakes": True, "sleep": True, "burst": 2,
+              "cond_note": "It saves again at the end of its next turn, or falls asleep. Damage wakes it.",
+              "desc": "Up to two creatures close together within 60 feet make a WIS save or are Incapacitated; at "
+                      "the end of its next turn each saves again, and on a second failure falls Unconscious. Damage "
+                      "wakes it. Creatures that don't sleep (most undead and constructs) aren't affected. "
+                      "Concentration, up to a minute."},
+    "color spray": {"level": 1, "kind": "save", "time": "action", "school": "illusion", "type": "", "save": "CON",
+                    "condition": "blinded", "area": True, "dazzle": True,
+                    "cond_note": "until the end of your next turn",
+                    "desc": "A dazzling cone of colored light: each creature within 15 feet makes a CON save or is "
+                            "Blinded until the end of your next turn."},
+    "hypnotic pattern": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                         "school": "illusion", "type": "", "save": "WIS", "condition": "charmed",
+                         "also": "incapacitated", "wakes": True, "burst": 6,
+                         "cond_note": "until your spell ends, or it takes damage",
+                         "desc": "A swirling pattern of colors: up to six creatures in a 30-foot cube within 120 "
+                                 "feet make a WIS save or are Charmed and Incapacitated, standing still, until the "
+                                 "spell ends or they take damage. Concentration, up to a minute."},
+    "fear": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 1, "school": "illusion",
+             "type": "", "save": "WIS", "condition": "frightened", "save_ends": True, "fleeing": True, "burst": 4,
+             "desc": "A 30-foot cone of terror: each creature in it makes a WIS save or drops what it holds, is "
+                     "Frightened, and flees from you on each of its turns, saving again at the end of each. "
+                     "Concentration, up to a minute."},
+    "slow": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+             "school": "transmutation", "type": "", "save": "WIS", "flag": "slow", "save_ends": True, "burst": 6,
+             "desc": "Up to six creatures in a 40-foot cube within 120 feet make a WIS save or are slowed: half "
+                     "speed, -2 AC and DEX saves, no reactions, and only one attack a turn. Each saves again at the "
+                     "end of each of its turns. Concentration, up to a minute."},
+    "bane": {"level": 1, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+             "school": "enchantment", "type": "", "save": "CHA", "flag": "baned", "burst": 3, "more_targets": True,
+             "desc": "Up to three creatures within 30 feet make a CHA save, or take 1d4 off each attack roll and "
+                     "saving throw they make. One more creature for each slot level above 1. Concentration, up to a "
+                     "minute."},
+    "banishment": {"level": 4, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                   "school": "abjuration", "type": "", "save": "CHA", "flag": "banished", "burst": 1,
+                   "more_targets": True,
+                   "desc": "A creature within 30 feet makes a CHA save or vanishes to a harmless demiplane while "
+                           "you concentrate. If it isn't from this world (an aberration, celestial, elemental, fey "
+                           "or fiend) and the spell lasts the full minute, it never comes back. One more creature "
+                           "for each slot level above 4. Concentration, up to a minute."},
+    "confusion": {"level": 4, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                  "school": "enchantment", "type": "", "save": "WIS", "flag": "confused", "save_ends": True,
+                  "burst": 4, "more_targets": True,
+                  "desc": "Creatures in a 10-foot sphere within 90 feet make a WIS save or are confused: no "
+                          "reactions, and a d10 each turn decides what they do (wander, stand there, lash out at "
+                          "someone in reach, or act normally). Each saves again at the end of each of its turns. "
+                          "One more creature for each slot level above 4. Concentration, up to a minute."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1051,7 +1105,8 @@ CLASS_SPELLS = {
                "magic weapon", "true strike",
                "flaming sphere", "cloudkill", "incendiary cloud", "web", "grease", "sleet storm", "stinking cloud",
                "wall of fire", "black tentacles", "sunbeam", "vampiric touch", "arcane sword", "acid arrow",
-               "vitriolic sphere"],
+               "vitriolic sphere",
+               "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1071,7 +1126,8 @@ CLASS_SPELLS = {
                "protection from energy", "protection from poison", "death ward", "freedom of movement",
                "enhance ability",
                "insect plague",
-               "blade barrier", "sunbeam"],
+               "blade barrier", "sunbeam",
+               "bane", "banishment"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1092,7 +1148,8 @@ CLASS_SPELLS = {
                  "magic weapon", "true strike",
                  "flaming sphere", "cloudkill", "insect plague", "incendiary cloud", "web", "grease", "sleet storm",
                  "stinking cloud",
-                 "wall of fire", "sunbeam", "vampiric touch", "flame blade", "vitriolic sphere"],
+                 "wall of fire", "sunbeam", "vampiric touch", "flame blade", "vitriolic sphere",
+                 "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1106,7 +1163,8 @@ CLASS_SPELLS = {
                 "dimension door",
                 "foresight",
                 "true strike",
-                "vampiric touch"],
+                "vampiric touch",
+                "hypnotic pattern", "fear", "bane", "banishment"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1128,7 +1186,8 @@ CLASS_SPELLS = {
              "freedom of movement", "mind blank", "greater invisibility", "enhance ability", "foresight",
              "true strike",
              "stinking cloud",
-             "heat metal", "arcane sword"],
+             "heat metal", "arcane sword",
+             "sleep", "color spray", "hypnotic pattern", "fear", "slow", "bane", "confusion"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1149,7 +1208,8 @@ CLASS_SPELLS = {
               "enhance ability", "foresight",
               "shillelagh",
               "moonbeam", "call lightning", "flaming sphere", "insect plague", "incendiary cloud", "sleet storm",
-              "wall of fire", "wall of thorns", "spike growth", "sunbeam", "heat metal", "flame blade"],
+              "wall of fire", "wall of thorns", "spike growth", "sunbeam", "heat metal", "flame blade",
+              "confusion"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1160,7 +1220,8 @@ CLASS_SPELLS = {
                 "shining smite",
                 "revivify", "raise dead",
                 "protection from poison", "death ward",
-                "magic weapon"],
+                "magic weapon",
+                "banishment"],
     "ranger": ["hunter's mark", "cure wounds", "entangle", "goodberry", "detect magic", "fog cloud",
                "speak with animals", "longstrider",
                "aid", "lesser restoration", "pass without trace", "silence",
