@@ -1230,3 +1230,172 @@ def test_reduce_shrinks_an_enemy_and_its_blows():
     assert hp - s.character.hp == 2
     actions.drop_concentration(s)
     assert ogre.size == "large"
+
+
+def test_bestow_curse_withers_dreads_and_needs_a_touch():
+    from quill import combat
+    s, d = caster("wizard", 9, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    ogre.range = "far"
+    events = commands.handle(s, d, "/cast bestow curse wither at ogre").events
+    assert "out of reach" in texts(events)
+    ogre.range = "close"
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast bestow curse wither at ogre")
+    assert "curse:wither" in ogre.flags and s.character.concentration == "bestow curse"
+    assert any(p["label"] == "your curse" for p in combat._on_hit_extras(s, ogre, {}, None, weapon=False))
+
+
+def test_bestow_curse_on_an_ability_and_without_concentration_from_a_level_5_slot():
+    from quill import combat
+    s, d = caster("wizard", 9, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast bestow curse wis at ogre level 5")
+    assert "curse:wis" in ogre.flags and s.character.concentration is None
+    d.rng.faces[:] = [20, 1]  # Disadvantage: the 1 counts
+    _, ok = combat._monster_save(d, ogre, "WIS", 5)
+    assert not ok
+
+
+def test_bestow_curse_dodge_and_dread():
+    from quill import combat
+    s, d = caster("wizard", 9, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    ogre.flags["curse:dodge"] = ["spell", "bestow curse"]
+    d.rng.faces[:] = [1]
+    events = combat.monster_turn(s, d, ogre)
+    assert "dodging" in texts(events) and combat._outlined(ogre) == -1
+    ogre.flags["curse:dread"] = ["spell", "bestow curse"]
+    d.rng.faces[:] = [20, 1, 1, 1, 1]
+    events = combat._monster_attack(s, d, ogre, ogre.attacks[0])
+    assert "your curse" in texts(events)
+
+
+def test_contagion_sickens_until_three_saves():
+    from quill import combat
+    s, d = caster("cleric", 9, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1] * 12  # 11d8, then a failed save
+    commands.handle(s, d, "/cast contagion wis at ogre")
+    assert ogre.hp == ogre.hp_max - 11 and "poisoned" in ogre.conditions and "curse:wis" in ogre.flags
+    for _ in range(3):
+        d.rng.faces[:] = [20]
+        combat._tick(ogre, s, d)
+    assert "poisoned" not in ogre.conditions and "curse:wis" not in ogre.flags
+
+
+def test_befuddlement_stops_its_spells():
+    from quill import combat
+    s, d = caster("wizard", 15, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1] * 11
+    commands.handle(s, d, "/cast befuddlement at ogre")
+    assert ogre.hp == ogre.hp_max - 10 and combat._spent(ogre, {"name": "Fireball", "spell": True})
+
+
+def test_calm_emotions_calms_humanoids_until_one_is_hurt():
+    from quill import combat
+    s, d = caster("cleric", 3, 20, 1, 1, 1)
+    b1, b2, _ogre = fight(s, d, {"kind": "bandit", "count": 2}, {"kind": "ogre"})
+    d.rng.faces[:] = [1, 1]
+    events = commands.handle(s, d, "/cast calm emotions").events
+    assert "calmed" in b1.flags and "calmed" in b2.flags and "isn't a humanoid" in texts(events)
+    assert "stands back" in texts(combat.monster_turn(s, d, b1))
+    combat.damage_monster(s, d, b2, {"fire": 1})
+    assert "calmed" not in b1.flags and "calmed" not in b2.flags
+
+
+def test_calm_emotions_soothes_you():
+    from quill import actions
+    s, d = caster("cleric", 3)
+    actions.set_condition(s, "frightened", True)
+    commands.handle(s, d, "/cast calm emotions soothe")
+    assert "frightened" not in s.character.conditions
+    actions.set_condition(s, "charmed", True)
+    assert "charmed" not in s.character.conditions
+
+
+def test_compulsion_walks_them_away():
+    from quill import combat
+    s, d = caster("bard", 7, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast compulsion at ogre")
+    assert "charmed" in ogre.conditions
+    d.rng.faces[:] = [1]
+    events = combat.monster_turn(s, d, ogre)
+    assert ogre.range == "far" and "walks away" in texts(events) and "charmed" in ogre.conditions
+
+
+def test_mass_suggestion_stops_them_until_hurt():
+    from quill import combat
+    s, d = caster("wizard", 11, 20, 1, 1)
+    b1, b2 = fight(s, d, {"kind": "bandit", "count": 2})
+    d.rng.faces[:] = [1, 1]
+    commands.handle(s, d, "/cast mass suggestion")
+    assert all("incapacitated" in b.conditions and "charmed" in b.conditions for b in (b1, b2))
+    assert s.character.concentration is None
+    combat.damage_monster(s, d, b1, {"fire": 1})
+    assert "charmed" not in b1.conditions and "charmed" in b2.conditions
+
+
+def test_divine_word_kills_the_weak_stuns_others_and_sends_fiends_home():
+    s, d = caster("cleric", 13, 20, 1, 1, 1)
+    foes = {e.kind: e for e in fight(s, d, {"kind": "bandit"}, {"kind": "ogre"}, {"kind": "imp"})}
+    bandit, ogre, imp = foes["bandit"], foes["ogre"], foes["imp"]
+    ogre.hp = 25
+    d.rng.faces[:] = [1] * 6
+    commands.handle(s, d, "/cast divine word")
+    assert bandit.status == "dead" and imp.status == "banished" and s.encounter.bonus_used
+    assert all(c in ogre.conditions for c in ("blinded", "deafened", "stunned"))
+
+
+def test_weird_frightens_and_hurts_again_until_saved():
+    from quill import combat
+    s, d = caster("wizard", 17, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    ogre.hp = ogre.hp_max = 200
+    d.rng.faces[:] = [1] * 11
+    commands.handle(s, d, "/cast weird at ogre")
+    assert ogre.hp == 190 and "frightened" in ogre.conditions
+    d.rng.faces[:] = [1] * 6  # a failed save, 5d10
+    combat._tick(ogre, s, d)
+    assert ogre.hp == 185
+    ogre.save_ends["frightened"][1] = 10  # (a DC it can beat)
+    d.rng.faces[:] = [20]
+    combat._tick(ogre, s, d)
+    assert "frightened" not in ogre.conditions and s.character.concentration == "weird"
+
+
+def test_phantasmal_force_hurts_each_turn_until_seen_through():
+    from quill import combat
+    s, d = caster("wizard", 3, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1, 1, 1]  # 2d8, a failed save
+    commands.handle(s, d, "/cast phantasmal force at ogre")
+    assert ogre.hp == ogre.hp_max - 2 and "phantasm" in ogre.flags
+    d.rng.faces[:] = [3, 3]
+    combat._phantasm(s, d)
+    assert ogre.hp == ogre.hp_max - 8
+    d.rng.faces[:] = [20]
+    events = combat._tick(ogre, s, d)
+    assert "sees through" in texts(events) and s.character.concentration is None
+
+
+def test_prismatic_spray_rays():
+    from quill import combat
+    s, d = caster("wizard", 13, 20, 1, 1)
+    o1, o2 = fight(s, d, {"kind": "ogre", "count": 2})
+    o1.hp = o1.hp_max = o2.hp = o2.hp_max = 300
+    d.rng.faces[:] = [1, 1, *([1] * 12), 8, 6, 8, 7, 1]  # red, a failed save, 12d6; an 8: indigo and violet
+    commands.handle(s, d, f"/cast prismatic spray at {o1.name}, {o2.name}")
+    assert o1.hp == 288 and "restrained" in o2.conditions and "blinded" in o2.conditions
+    for _ in range(3):
+        d.rng.faces[:] = [1]
+        combat._stone_save(s, d, o2)
+    assert o2.status == "petrified"
+    o2.status = "active"
+    d.rng.faces[:] = [1]
+    combat._violet(s, d)
+    assert o2.status == "banished"

@@ -1476,6 +1476,8 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                      f"PC can't be {c} (Freedom of Movement)")]
     if active and c == "charmed" and "mind blank" in ch.effects:
         return [info("[dim]Mind Blank keeps you from being charmed.[/dim]", "PC can't be charmed (Mind Blank)")]
+    if active and c in ("charmed", "frightened") and "calm emotions" in ch.effects:
+        return [info(f"[dim]Calm Emotions keeps you from being {c}.[/dim]", f"PC can't be {c} (Calm Emotions)")]
     if active and c == "frightened" and "heroism" in ch.effects:
         return [info("[dim]Heroism keeps you from being frightened.[/dim]", "PC can't be frightened (Heroism)")]
     if not active and c == "poisoned" and ch.sickness and c in ch.conditions:  # (another poison wore off, but

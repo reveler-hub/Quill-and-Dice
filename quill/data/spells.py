@@ -47,7 +47,16 @@ modifier (Sorcerous Burst); `types`: the damage type is whichever of these hurts
 `lift`: a creature that fails is lifted out of reach (Levitate; with the "floating" condition); `fall`: the
 damage when the spell ends and it falls (Reverse Gravity); `breaks_concentration`: a failure ends its
 concentration (Earthquake). Storm of Vengeance's later turns: combat._storm.
+`default_mode`: the effect when none is named (Calm Emotions); flags "curse:<ability>" (Disadvantage on its saves
+with it: Bestow Curse, Contagion), "curse:dread"/"curse:dodge"/"curse:wither", "befuddled" (no spells), "calmed"
+(it won't fight until it or its allies are hurt), "phantasm" (`study`: an INT check ends it, not a save);
+`compelled`: it walks away on its turns (Compulsion); `control` "contagion": three saves decide it; `fail_damage`
+can be its own dice (Weird); `divine` (Divine Word) and `prismatic` (Prismatic Spray): combat._divine_word,
+combat._prismatic_spray.
 """
+
+# Bestow Curse, Contagion: the ability a creature has Disadvantage on saves (and checks) with
+CURSE_MODES = {a: {"flag": f"curse:{a}"} for a in ("str", "dex", "con", "int", "wis", "cha")}
 
 SPELLS: dict[str, dict] = {
     # Cantrips
@@ -1447,6 +1456,82 @@ SPELLS: dict[str, dict] = {
                                "damage with your weapons. /cast reduce at the ogre: on a failed CON save it shrinks "
                                "a size, with Disadvantage on STR saves and 1d4 less damage from its attacks. "
                                "Concentration, up to a minute."},
+    # Curses and spells that cloud the mind (batch 17)
+    "bestow curse": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                     "school": "necromancy", "save": "WIS", "type": "", "burst": 1, "reach": True,
+                     "modes": {**CURSE_MODES, "dread": {"flag": "curse:dread"}, "dodge": {"flag": "curse:dodge"},
+                               "wither": {"flag": "curse:wither"}},
+                     "desc": "Touch a creature: it makes a WIS save or is cursed with the effect you pick: an "
+                             "ability (str, dex, con, int, wis or cha: Disadvantage on its checks and saves with "
+                             "it), dread (Disadvantage on its attacks against you), dodge (a WIS save at the start "
+                             "of each of its turns, or it spends the turn dodging) or wither (1d8 more necrotic "
+                             "whenever you hurt it with an attack or a spell). /cast bestow curse wither at the "
+                             "ogre. Concentration, up to a minute; with a level 5+ slot, no concentration and it "
+                             "lasts 8 hours or more."},
+    "contagion": {"level": 5, "kind": "save", "time": "action", "minutes": 10080, "school": "necromancy",
+                  "save": "CON", "damage": "11d8", "type": "necrotic", "half": False, "condition": "poisoned",
+                  "control": "contagion", "burst": 1, "reach": True,
+                  "modes": CURSE_MODES,
+                  "desc": "Your touch brings a magical sickness: on a failed CON save the creature takes 11d8 "
+                          "necrotic and is Poisoned, with Disadvantage on saves with the ability you pick (str, "
+                          "dex, con, int, wis or cha). At the end of each of its turns it saves again: three "
+                          "successes and it recovers, three failures and it stays sick for 7 days. /cast contagion "
+                          "con at the ogre."},
+    "befuddlement": {"level": 8, "kind": "save", "time": "action", "school": "enchantment", "save": "INT",
+                     "damage": "10d12", "type": "psychic", "half": True, "flag": "befuddled", "burst": 1,
+                     "desc": "You blast the mind of a creature within 150 feet: an INT save, 10d12 psychic and it "
+                             "can't cast spells (for 30 days at least) on a failure, half damage only on a success."},
+    "calm emotions": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                      "school": "enchantment", "save": "CHA", "type": "", "default_mode": "calm",
+                      "modes": {"calm": {"flag": "calmed", "humanoid": True, "burst": 6},
+                                "soothe": {"kind": "buff", "desc": "Calm washes over you: you can't be Charmed or "
+                                                                   "Frightened while you concentrate."}},
+                      "desc": "Humanoids in a 20-foot sphere within 60 feet (name up to six) make a CHA save or "
+                              "lose their will to fight you while you concentrate: they stand by, until they or "
+                              "their allies take damage. Or /cast calm emotions soothe: you can't be Charmed or "
+                              "Frightened while it lasts, and those conditions end. Concentration, up to a minute."},
+    "compulsion": {"level": 4, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                   "school": "enchantment", "save": "WIS", "type": "", "condition": "charmed", "save_ends": True,
+                   "compelled": True, "burst": 6,
+                   "desc": "The creatures you pick within 30 feet (name up to six) make a WIS save or are Charmed: "
+                           "on each of their turns they walk away from you in the direction you choose, then save "
+                           "again to break free. Concentration, up to a minute."},
+    "mass suggestion": {"level": 6, "kind": "save", "time": "action", "minutes": 1440, "school": "enchantment",
+                        "save": "WIS", "type": "", "condition": "charmed", "also": "incapacitated", "wakes": True,
+                        "burst": 12, "cond_note": "following your suggestion, until you or your allies hurt it",
+                        "desc": "Suggest a course of action (25 words at most) to up to twelve creatures within 60 "
+                                "feet that can hear and understand you, like \"Drop your weapons, and dance!\": each "
+                                "makes a WIS save or is Charmed and follows it, for 24 hours or until you or your "
+                                "allies hurt it. In a fight they stop fighting to do it."},
+    "divine word": {"level": 7, "kind": "save", "time": "bonus", "school": "evocation", "save": "CHA", "type": "",
+                    "divine": True, "burst": 12,
+                    "desc": "A bonus action: a word of power. The creatures you pick within 30 feet make a CHA "
+                            "save. On a failure, by its HP: 20 or fewer, it dies; 21-30, Blinded, Deafened and "
+                            "Stunned; 31-40, Blinded and Deafened; 41-50, Deafened for a minute. A celestial, "
+                            "elemental, fey or fiend that fails is sent home to its own plane, whatever its HP."},
+    "weird": {"level": 9, "kind": "save", "time": "action", "concentration": True, "minutes": 1, "school": "illusion",
+              "save": "WIS", "damage": "10d10", "type": "psychic", "half": True, "condition": "frightened",
+              "save_ends": True, "fail_damage": "5d10", "burst": 8,
+              "desc": "Illusory terrors in a 30-foot sphere within 120 feet: each creature you pick (up to eight) "
+                      "makes a WIS save, 10d10 psychic and Frightened on a failure, half damage only on a success. "
+                      "A Frightened one saves again at the end of each of its turns: 5d10 psychic on a failure, "
+                      "free of it on a success. Concentration, up to a minute."},
+    "phantasmal force": {"level": 2, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                         "school": "illusion", "save": "INT", "damage": "2d8", "type": "psychic", "half": False,
+                         "flag": "phantasm", "save_ends": True, "study": True, "ends_on_save": True, "burst": 1,
+                         "desc": "A creature within 60 feet makes an INT save, or sees a phantasm you craft (no "
+                                 "bigger than a 10-foot cube) and believes it is real: a beast, a fire, a falling "
+                                 "ceiling... It takes 2d8 psychic now and at the start of each of your turns. At "
+                                 "the end of each of its turns it studies it (an INT check against your DC), seeing "
+                                 "through it on a success. Concentration, up to a minute."},
+    "prismatic spray": {"level": 7, "kind": "save", "time": "action", "school": "evocation", "save": "DEX",
+                        "type": "", "prismatic": True, "burst": 8,
+                        "desc": "Eight rays of light flash in a 60-foot cone (name up to eight): each creature "
+                                "makes a DEX save and a d8 picks its ray. Red, orange, yellow, green or blue: 12d6 "
+                                "fire, acid, lightning, poison or cold (half on a success). Indigo, on a failure: "
+                                "Restrained, then CON saves at the end of its turns, three failures and it's turned "
+                                "to stone. Violet, on a failure: Blinded, and a WIS save at the start of your next "
+                                "turn, or it's sent to another plane. An 8: two rays."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1489,7 +1574,8 @@ CLASS_SPELLS = {
                "polymorph", "true polymorph", "shapechange",
                "wall of force", "wall of stone", "wall of ice", "prismatic wall", "forcecage", "resilient sphere",
                "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "control water",
-               "enlarge/reduce"],
+               "enlarge/reduce",
+               "bestow curse", "befuddlement", "mass suggestion", "weird", "phantasmal force", "prismatic spray"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1514,7 +1600,8 @@ CLASS_SPELLS = {
                "holy aura", "resistance", "beacon of hope", "greater restoration", "harm",
                "conjure celestial", "guardian of faith",
                "animate dead", "create undead",
-               "earthquake", "control water"],
+               "earthquake", "control water",
+               "bestow curse", "contagion", "calm emotions", "divine word"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1546,7 +1633,8 @@ CLASS_SPELLS = {
                  "polymorph",
                  "wall of stone",
                  "telekinesis", "reverse gravity", "levitate", "feather fall", "gust of wind", "earthquake",
-                 "enlarge/reduce"],
+                 "enlarge/reduce",
+                 "mass suggestion", "phantasmal force", "prismatic spray"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1566,7 +1654,8 @@ CLASS_SPELLS = {
                 "mirror image", "expeditious retreat", "finger of death",
                 "create undead",
                 "true polymorph",
-                "forcecage"],
+                "forcecage",
+                "befuddlement", "weird"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1596,7 +1685,9 @@ CLASS_SPELLS = {
              "animate objects",
              "polymorph", "true polymorph",
              "prismatic wall", "forcecage",
-             "feather fall", "enlarge/reduce"],
+             "feather fall", "enlarge/reduce",
+             "bestow curse", "befuddlement", "calm emotions", "compulsion", "mass suggestion", "phantasmal force",
+             "prismatic spray"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1627,7 +1718,8 @@ CLASS_SPELLS = {
               "polymorph", "shapechange", "animal shapes",
               "wall of stone", "wind wall",
               "reverse gravity", "gust of wind", "earthquake", "tsunami", "storm of vengeance", "control water",
-              "enlarge/reduce"],
+              "enlarge/reduce",
+              "contagion", "befuddlement"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
