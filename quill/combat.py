@@ -302,6 +302,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     if ending and fought:
         # Driving enemies off is worth half their XP; a surrender counts in full, as above.
         xp += sum(e.xp for e in enc.enemies() if e.status in ("active", "fled")) // 2
+    if outcome == "walled":  # (sealed behind a wall: as good as driven off)
+        xp += sum(e.xp for e in enc.enemies() if e.status == "walled off") // 2
     state.encounter = None
     aftermath += actions.end_rage(state, "as the fight ends")
     gone = enc.get(ch.marked) if ch.marked else None  # a marked enemy that got away still carries the mark
@@ -331,7 +333,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     state.advance(max(1, -(-enc.round // 10)))  # a round is 6 seconds
     ended = actions.expire_conditions(state, end_of_combat=True) + actions.stand_up(state)
     label = {"victory": "Victory!", "enemies_fled": "The enemies flee!", "enemies_surrendered": "The enemies surrender!",
-             "player_fled": "You escape!", "player_down": "You have fallen…"}.get(outcome, "Combat ends.")
+             "player_fled": "You escape!", "player_down": "You have fallen…",
+             "walled": "The rest are sealed behind your wall: you can get away!"}.get(outcome, "Combat ends.")
     events = [Event("combat", f"[b #9ece6a]🏆 {label}[/]" if outcome != "player_down" else f"[b #f7768e]{label}[/]",
                     f"Combat over: {outcome}")]
     if downed:
@@ -425,7 +428,8 @@ def fight_story(state: GameState, enc, outcome: str) -> str:
         return f"You fought {who} and lost."
     if outcome == "player_fled":
         return f"You fought {who} and ran away."
-    counts = {s: sum(f.status == s for f in foes) for s in ("dead", "knocked out", "fled", "surrendered", "active")}
+    counts = {s: sum(f.status == s for f in foes) for s in ("dead", "knocked out", "fled", "surrendered", "walled off",
+                                                           "active")}
     if counts["dead"] == len(foes):
         return f"You fought {who} and killed {obj if len(foes) == 1 else 'them all'}."
     if counts["knocked out"] == len(foes):
@@ -436,7 +440,7 @@ def fight_story(state: GameState, enc, outcome: str) -> str:
     parts = [f"you killed {counts['dead']}"] if counts["dead"] else []
     if counts["knocked out"]:
         parts.append(f"{'you ' if not parts else ''}knocked out {counts['knocked out']}")
-    parts += [f"{counts[s]} {s}" for s in ("fled", "surrendered") if counts[s]]
+    parts += [f"{counts[s]} {s}" for s in ("fled", "surrendered", "walled off") if counts[s]]
     if counts["active"]:
         parts.append(f"{counts['active']} still standing when it ended")
     return f"You fought {who}: " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]) + "."
@@ -446,6 +450,8 @@ def _check_end(state: GameState) -> list[Event]:
     enc = state.encounter
     if enc and not enc.active_enemies() and not any(e.status == "banished" and "banished" in e.flags
                                                     for e in enc.enemies()):  # (Banishment: it comes back)
+        if any(e.status == "walled off" for e in enc.enemies()):  # (the rest are sealed away: you can go)
+            return end_combat(state, "walled")
         return end_combat(state, "victory")
     return []
 
@@ -497,7 +503,8 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                         "PC's turn: dying at 0 HP (one death save a turn). Before the next, someone in the scene "
                         "could stabilize_player or heal_player them; the player presses /end to go on")]
             else:
-                events += _begin_player_turn(state) + _auras(state, dice) + _hound(state, dice)
+                events += (_begin_player_turn(state) + _auras(state, dice) + _hound(state, dice)
+                           + _break_walls(state, dice))
                 if not state.encounter:  # (the hound finished the last one)
                     return events
                 over = _check_end(state)  # (a banished foe sent home for good)
@@ -3479,6 +3486,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
                     charged: bool = False) -> list[Event]:
     ch, enc = state.character, state.encounter
     near = m.range == "close" or atk.get("beside", False)  # (a Spiritual Weapon strikes from beside you)
+    if _blown_aside(state, m.range == "far" and (atk.get("ranged") or atk.get("thrown")), atk["name"]):
+        return [Event("roll", f"💨 {m.name}'s {atk['name'].lower()} is caught by your Wind Wall and flies up and "
+                              "away: a miss.", f"{m.name}'s {atk['name']} deflected by Wind Wall (miss)")]
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
     why = []
     if m.flags.pop("poised", None):  # (a pirate captain's Rapier hit sets up its next attack)
@@ -5186,6 +5196,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         w["type"] = _best_type(t, ["radiant"], w["type"])
     if "magic weapon" in ch.effects and ch.enchanted.get("weapon") == wname:
         w["magic"] = max(w["magic"], ch.enchanted.get("bonus", 1))
+    if ranged and _blown_aside(state, not near, wname):
+        return [Event("roll", f"💨 Your {wname} flies into your own Wind Wall and is blown up and away: a miss.",
+                      f"PC's {wname} deflected by their Wind Wall (miss)")]
     bonus = _weapon_parts(ch, wname, w, ab)
     sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t)]
     if ab == "STR":
@@ -7260,6 +7273,12 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if isinstance(leap, Event):
             return [leap]
 
+    walled: list[Combatant] = []
+    if kind == "wall":  # Wall of Force, Wall of Stone, Wall of Ice, Forcecage, Resilient Sphere, Prismatic Wall
+        walled = _wall_targets(state, key, sp, targets)
+        if isinstance(walled, Event):
+            return [walled]
+        chosen = walled
     shape_plan = None
     if kind == "shape":  # Polymorph, True Polymorph, Shapechange, Animal Shapes: who becomes what
         shape_plan = _shape_plan(state, key, targets)
@@ -7506,6 +7525,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                                     f"{t.name} {'flees' if sp.get('flee') else 'pushed'} away"))
         if sp.get("flag") == "banished":  # (the last one there was: the fight waits for it)
             events += _banished_wait(state)
+    elif kind == "wall":
+        events += _wall(state, dice, key, sp, slot or sp["level"], walled, spell_dc)
     elif kind == "shape":
         events += _shape(state, dice, key, slot or sp["level"], shape_plan, spell_dc)
     elif kind == "summon":  # Giant Insect, Summon Dragon, Animate Objects, Animate Dead, Create Undead
@@ -8075,6 +8096,117 @@ def _spirit_guardians(state: GameState, dice: Dice, m: Combatant) -> list[Event]
             ch.choices.pop(key)
             events.append(Event("combat", "   [dim]Its work done, the Guardian of Faith fades away.[/dim]",
                                 "Guardian of Faith vanishes (60 damage dealt)"))
+    return events
+
+
+def _blown_aside(state: GameState, far: bool, name: str) -> bool:
+    """Wind Wall, between the hero and anyone at a distance: arrows, bolts and thrown weapons miss (a giant's
+    boulder doesn't)."""
+    return (far and state.character.concentration == "wind wall"
+            and not any(w in name.lower() for w in ("rock", "boulder", "stone")))
+
+
+def _wall_targets(state: GameState, key: str, sp: dict, targets: list[str] | None) -> list[Combatant] | Event:
+    """Who a wall shuts away: those named, or else everyone at a distance."""
+    enc, wall = state.encounter, sp["wall"]
+    if not enc:
+        return error(f"Outside a fight, {titled(key)} is told by the GM: describe where you put it.")
+    if not targets:
+        chosen = enc.far_enemies() if wall.get("default") == "far" else []
+        if not chosen:
+            return error(f"Name who {titled(key)} shuts away: /cast {key} at the ogre"
+                         + (" (with no one named, it cuts off everyone at a distance, and nobody is)."
+                            if wall.get("default") == "far" else "."))
+    else:
+        chosen = []
+        for q in targets:
+            t = _target(state, q)
+            if isinstance(t, Event):
+                return t
+            if t not in chosen:
+                chosen.append(t)
+    biggest = wall.get("max_size")
+    too_big = [t.name for t in chosen if biggest and SIZES.index(t.size if t.size in SIZES else "medium")
+               > SIZES.index(biggest)]
+    if too_big:
+        return error(f"{', '.join(too_big)} {'is' if len(too_big) == 1 else 'are'} too big for {titled(key)} "
+                     f"({biggest.title()} or smaller).")
+    if len(chosen) > wall.get("max", 99):
+        most = "one creature" if wall["max"] == 1 else f"{wall['max']} creatures"
+        return error(f"{titled(key)} can hold {most}.")
+    return chosen
+
+
+def _wall(state: GameState, dice: Dice, key: str, sp: dict, slot: int, chosen: list[Combatant],
+          dc: int) -> list[Event]:
+    """The wall goes up: each one named is shut away (a save first, for some), out of the fight while it lasts.
+    A stone or ice wall can be hacked through (_break_walls)."""
+    ch, wall = state.character, sp["wall"]
+    events: list[Event] = []
+    shut = []
+    hurt = None
+    if wall.get("damage"):  # (Wall of Ice: the ones it cuts through are hurt as they're pushed aside)
+        expr = f"{wall['damage'] + 2 * max(0, slot - sp['level'])}d6"
+        hurt = dice.roll(_hurt(state, expr))
+        events.append(Event("roll", f"   🎲 {wall['type'].title()} · {hurt.detail()}"))
+    for t in chosen:
+        if hurt:
+            ev, ok = _monster_save(dice, t, "DEX", dc, magic=True)
+            events.append(ev)
+            events += damage_monster(state, dice, t, {wall["type"]: _saved_damage(t, "DEX", ok, hurt.total)})
+            if not t.active:
+                continue
+        if wall.get("save") and (not wall.get("save_close") or t.range == "close"):  # (Wall of Stone: only one
+            ev, ok = _monster_save(dice, t, wall["save"], dc, magic=True)  # it would close round)
+            events.append(ev)
+            if ok:
+                events.append(info(f"   {t.name} gets clear before it closes.", f"{t.name} escapes {key}"))
+                continue
+        t.status = "walled off"
+        t.flags["walled"] = ["spell" if sp.get("concentration") else "wall", key]
+        if wall.get("hp"):
+            ch.choices[f"wall:{t.id}"] = wall["hp"]
+        shut.append(t.name)
+    if shut:
+        breach = (f" It can be broken through ({wall['hp']} HP" + (f", AC {wall['ac']}" if wall.get("ac") else "")
+                  + ")." if wall.get("hp") else " Nothing gets through it.")
+        events.append(info(f"   🧱 {', '.join(shut)} {'is' if len(shut) == 1 else 'are'} shut away by your "
+                           f"{titled(key)}, out of the fight while it lasts.{breach}",
+                           f"{', '.join(shut)} walled off by {key}: can't reach or be reached"
+                           + (f" (they can break through: {wall['hp']} HP)" if wall.get("hp") else "")))
+    return events + _check_end(state)
+
+
+def _break_walls(state: GameState, dice: Dice) -> list[Event]:
+    """At the start of the hero's turn, each enemy behind a wall of stone or ice hacks at it, and breaks out once
+    it has done the wall's HP in damage (through the frigid air an ice wall leaves: a CON save or 5d6 cold)."""
+    ch, enc = state.character, state.encounter
+    events: list[Event] = []
+    for m in enc.enemies():
+        pool = f"wall:{m.id}"
+        if m.status != "walled off" or pool not in ch.choices or rules.cannot_act(m.conditions):
+            continue
+        key = m.flags.get("walled", ["", ""])[1]
+        wall = S.SPELLS.get(key, {}).get("wall", {})
+        hits = (average_dice(m.melee_attack["damage"]) if m.melee_attack else 0) * max(1, m.multiattack)
+        if wall.get("ac") and m.melee_attack and m.melee_attack["bonus"] + 10 < wall["ac"]:
+            hits //= 2  # (it struggles to land blows on the wall)
+        ch.choices[pool] -= max(1, int(hits))
+        if ch.choices[pool] > 0:
+            events.append(Event("combat", f"[dim]{m.name} batters at your {titled(key)} "
+                                          f"({ch.choices[pool]} HP of it left).[/dim]",
+                                f"{m.name} hacks at the {key} ({ch.choices[pool]} HP left)"))
+            continue
+        ch.choices.pop(pool)
+        m.status, m.range = "active", "far"
+        m.flags.pop("walled", None)
+        events.append(Event("combat", f"[#f7768e]{m.name} smashes through your {titled(key)}![/]",
+                            f"{m.name} breaks through the {key}, back in the fight (at a distance)"))
+        if wall.get("air"):  # (the sheet of frigid air where the ice was)
+            ev, ok = _monster_save(dice, m, "CON", ch.spell_dc, magic=True)
+            r = dice.roll(f"{wall['air'] + max(0, ch.concentration_slot - S.SPELLS[key]['level'])}d6")
+            events += [ev, Event("roll", f"   🎲 Frigid air · {r.detail()}")]
+            events += damage_monster(state, dice, m, {"cold": _saved_damage(m, "CON", ok, r.total)})
     return events
 
 

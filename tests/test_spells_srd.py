@@ -8,7 +8,7 @@ from tests.test_tactics import texts
 
 def test_every_spell_has_a_known_kind_time_and_school_and_is_on_a_class_list():
     kinds = {"attack", "save", "auto", "heal", "buff", "reaction", "utility", "teleport", "aid", "cure",
-             "goodberry", "temphp", "smite", "strike", "word", "summon", "shape"}
+             "goodberry", "temphp", "smite", "strike", "word", "summon", "shape", "wall"}
     listed = {s for spells in S.CLASS_SPELLS.values() for s in spells}
     for key, sp in S.SPELLS.items():
         assert sp["kind"] in kinds and sp["time"] in ("action", "bonus", "reaction", "long") and sp["school"], key
@@ -1078,3 +1078,66 @@ def test_a_form_attacks_with_the_monsters_bite_and_its_extra_damage():
     d.rng.faces[:] = [19, 4, 4, 4]
     events = commands.handle(s, d, "/attack goblin").events
     assert "Bite" in texts(events) and "poison" in texts(events)
+
+
+def test_wall_of_force_shuts_away_the_enemies_at_a_distance_and_ends_the_fight_if_none_are_left():
+    s, d = caster("wizard", 9, 20, 1, 1)
+    a, b = fight(s, d, {"kind": "goblin warrior"}, {"kind": "goblin warrior"})
+    for g in (a, b):
+        g.range = "far"
+    events = commands.handle(s, d, "/cast wall of force").events
+    assert a.status == b.status == "walled off" and "sealed behind your wall" in texts(events)
+    assert s.encounter is None
+
+
+def test_a_wall_lets_its_enemies_back_when_concentration_ends():
+    from quill import actions
+    s, d = caster("wizard", 9, 20, 1, 1)
+    ogre, _gob = sorted(fight(s, d, {"kind": "ogre"}, {"kind": "goblin warrior"}), key=lambda c: c.kind != "ogre")
+    commands.handle(s, d, "/cast wall of force at ogre")
+    assert ogre.status == "walled off" and s.encounter
+    events = actions.drop_concentration(s)
+    assert ogre.status == "active" and "can reach you again" in texts(events)
+
+
+def test_wall_of_stone_gives_one_beside_you_a_save_and_can_be_battered_through():
+    from quill import combat
+    s, d = caster("wizard", 9, 20, 1, 1)
+    ogre, _gob = sorted(fight(s, d, {"kind": "ogre"}, {"kind": "goblin warrior"}), key=lambda c: c.kind != "ogre")
+    d.rng.faces[:] = [1]  # the ogre (beside you) fails its DEX save
+    commands.handle(s, d, "/cast wall of stone at ogre")
+    assert ogre.status == "walled off" and s.character.choices[f"wall:{ogre.id}"] == 180
+    s.character.choices[f"wall:{ogre.id}"] = 5
+    events = combat._break_walls(s, d)
+    assert ogre.status == "active" and ogre.range == "far" and "smashes through" in texts(events)
+
+
+def test_wall_of_ice_hurts_those_it_cuts_through():
+    s, d = caster("wizard", 11, 20, 1, 1)
+    ogre, _gob = sorted(fight(s, d, {"kind": "ogre"}, {"kind": "goblin warrior"}), key=lambda c: c.kind != "ogre")
+    d.rng.faces[:] = [3] * 10 + [1]  # 30 cold, and the ogre fails its save
+    commands.handle(s, d, "/cast wall of ice at ogre")
+    assert ogre.hp == ogre.hp_max - 30 and ogre.status == "walled off"
+
+
+def test_resilient_sphere_holds_one_and_a_save_keeps_it_out():
+    s, d = caster("wizard", 9, 20, 1, 1)
+    _ogre, gob = sorted(fight(s, d, {"kind": "ogre"}, {"kind": "goblin warrior"}), key=lambda c: c.kind != "ogre")
+    assert "one creature" in texts(commands.handle(s, d, "/cast resilient sphere at ogre and goblin").events)
+    d.rng.faces[:] = [20]
+    commands.handle(s, d, "/cast resilient sphere at goblin")
+    assert gob.status == "active"
+
+
+def test_wind_wall_blows_arrows_aside():
+    from quill import combat
+    s, d = caster("druid", 5, 20, 1)
+    archer, = fight(s, d, {"kind": "bandit"})
+    archer.range = "far"
+    d.rng.faces[:] = [1, 1, 1, 1, 20]  # a weak gust, and the bandit saves
+    commands.handle(s, d, "/cast wind wall at bandit")
+    assert archer.active
+    bow = next(a for a in archer.attacks if a.get("ranged"))
+    hp = s.character.hp
+    events = combat._monster_attack(s, d, archer, bow)
+    assert "Wind Wall" in texts(events) and s.character.hp == hp

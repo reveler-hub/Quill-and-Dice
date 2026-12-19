@@ -469,6 +469,7 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     ch.concentration = ch.concentration_until = ch.concentration_turn = ch.guidance = None
     ch.concentration_slot = 0
     released, back, gone = [], [], []  # (back from Banishment, or gone home for good)
+    unwalled: list[str] = []  # (a wall gone: they're back in the fight)
     gone_stone: list[str] = []  # (Flesh to Stone for the full minute)
     back_events: list[Event] = []  # (a dominated creature turning on you again)
     for m in state.encounter.combatants if state.encounter else []:  # Hold Person, Entangle, Faerie Fire...
@@ -506,6 +507,11 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                     from .combat import free_dominated
                     back_events.extend(free_dominated(m))
                     continue
+                if flag == "walled" and m.status == "walled off":  # (the wall is gone)
+                    m.status = "active"
+                    ch.choices.pop(f"wall:{m.id}", None)
+                    unwalled.append(m.name)
+                    continue
                 if flag == "banished" and m.status == "banished":
                     if expired and m.ctype in BANISHED_HOME:  # (it lasted the minute: sent home for good)
                         gone.append(m.name)
@@ -532,6 +538,9 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     freed = [info(f"[dim]{', '.join(released)} {'is' if len(released) == 1 else 'are'} free of it.[/dim]",
                   f"{', '.join(released)} freed")] if released else []
     freed += [info(f"[#f7768e]{n} reappears where it vanished![/]", f"{n} returns from Banishment") for n in back]
+    if unwalled:
+        freed.append(info(f"[#f7768e]Your {spell} is gone: {', '.join(unwalled)} can reach you again![/]",
+                          f"{spell} ended: {', '.join(unwalled)} back in the fight"))
     freed += [info(f"[#9ece6a]{n} doesn't come back: the spell has sent it home to its own plane.[/]",
                    f"{n} is banished for good (sent to its home plane)") for n in gone]
     freed += [info(f"[#9ece6a]{n} stays stone for good: only Greater Restoration or the like could undo it.[/]",

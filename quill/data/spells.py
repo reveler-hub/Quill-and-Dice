@@ -9,7 +9,9 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
       teleport, aid, cure, goodberry, temphp, strike (True Strike: an attack with your weapon), word (a Power
       Word: no save, works if it has `max_hp` or fewer; `kills`, or the `condition`), summon (creatures that
       fight on your side: combat.summon_stats), shape (Polymorph and the like: an enemy into a beast, the hero
-      into a creature: character.SHAPE_SPELLS). `flag` marks a
+      into a creature: character.SHAPE_SPELLS), wall (shuts enemies away while it lasts: `wall` {"default":
+      "far" (everyone at a distance unless named), "save"/"save_close", "hp"/"ac" (it can be broken through),
+      "damage"/"type"/"air" (Wall of Ice), "max", "max_size"}). `flag` marks a
       creature that fails the save ("outlined" by
       Faerie Fire, "enfeebled" by Ray of Enfeeblement) while you concentrate. `upcast` is extra dice per slot level
       above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
@@ -1342,6 +1344,48 @@ SPELLS: dict[str, dict] = {
                       "desc": "You become a Large or smaller beast of Challenge Rating 4 or less for 24 hours, with "
                               "its HP as temporary HP; no spells in that form. /cast animal shapes into giant elk; "
                               "/cast animal shapes end (a bonus action) to change back."},
+    # Walls and barriers (batch 15)
+    "wall of force": {"level": 5, "kind": "wall", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "evocation", "wall": {"default": "far"},
+                      "desc": "An invisible wall of force that nothing can pass or harm shuts enemies away, out of "
+                              "the fight while you concentrate: everyone at a distance, or those you name (/cast "
+                              "wall of force at the ogre). If only shut-away enemies are left, you can get away. "
+                              "Concentration, up to 10 minutes."},
+    "wall of stone": {"level": 5, "kind": "wall", "time": "action", "concentration": True, "minutes": 10,
+                      "school": "evocation",
+                      "wall": {"default": "far", "save": "DEX", "save_close": True, "hp": 180, "ac": 15},
+                      "desc": "A wall of solid stone shuts enemies away while you concentrate: everyone at a "
+                              "distance, or those you name; one you'd close it round (an enemy beside you) can make "
+                              "a DEX save to get clear. They can batter their way through (AC 15, 180 HP). "
+                              "Concentration, up to 10 minutes."},
+    "wall of ice": {"level": 6, "kind": "wall", "time": "action", "concentration": True, "minutes": 10,
+                    "school": "evocation", "wall": {"damage": 10, "type": "cold", "hp": 30, "ac": 12, "air": 5},
+                    "desc": "A wall of ice cuts through the enemies you name: each makes a DEX save, 10d6 cold "
+                            "(half on a success), and is shut away on the far side while you concentrate. They can "
+                            "break through (AC 12, 30 HP), into frigid air: a CON save or 5d6 cold. +2d6 (and +1d6 "
+                            "for the air) for each slot level above 6. Concentration, up to 10 minutes."},
+    "wind wall": {"level": 3, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                  "school": "evocation", "save": "STR", "damage": "4d8", "type": "bludgeoning", "half": True,
+                  "burst": 3,
+                  "desc": "A wall of strong wind rises: each creature where it rises (name up to three) makes a STR "
+                          "save, 4d8 bludgeoning (half on a success). While you concentrate, arrows, bolts and "
+                          "other weapons shot or thrown across it miss, both ways (a giant's boulder doesn't). "
+                          "Concentration, up to a minute."},
+    "prismatic wall": {"level": 9, "kind": "wall", "time": "action", "minutes": 10, "school": "abjuration",
+                       "wall": {"default": "far"},
+                       "desc": "A blazing, seven-coloured wall shuts away everyone at a distance, or those you "
+                               "name, for 10 minutes (no concentration): crossing it means a save against each "
+                               "layer, so no one does. If only shut-away enemies are left, you can get away."},
+    "forcecage": {"level": 7, "kind": "wall", "time": "action", "concentration": True, "minutes": 60,
+                  "school": "evocation", "wall": {"max": 4, "max_size": "huge"},
+                  "desc": "An invisible cage of force traps up to four Huge or smaller enemies you name, out of the "
+                          "fight while you concentrate; nothing breaks it. /cast forcecage at the ogre. "
+                          "Concentration, up to an hour."},
+    "resilient sphere": {"level": 4, "kind": "wall", "time": "action", "concentration": True, "minutes": 1,
+                         "school": "abjuration", "wall": {"max": 1, "max_size": "large", "save": "DEX"},
+                         "desc": "A shimmering sphere encloses a Large or smaller enemy (a DEX save to avoid it): "
+                                 "nothing gets in or out, so it's out of the fight while you concentrate. "
+                                 "Concentration, up to a minute."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1381,7 +1425,8 @@ CLASS_SPELLS = {
                "ice knife",
                "conjure minor elementals", "conjure elemental", "faithful hound", "arcane hand",
                "summon dragon", "animate objects", "animate dead", "create undead", "find familiar",
-               "polymorph", "true polymorph", "shapechange"],
+               "polymorph", "true polymorph", "shapechange",
+               "wall of force", "wall of stone", "wall of ice", "prismatic wall", "forcecage", "resilient sphere"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1434,7 +1479,8 @@ CLASS_SPELLS = {
                  "ice knife", "sorcerous burst",
                  "arcane hand",
                  "animate objects",
-                 "polymorph"],
+                 "polymorph",
+                 "wall of stone"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1453,7 +1499,8 @@ CLASS_SPELLS = {
                 "power word stun", "power word kill", "eyebite", "dominate monster", "charm monster",
                 "mirror image", "expeditious retreat", "finger of death",
                 "create undead",
-                "true polymorph"],
+                "true polymorph",
+                "forcecage"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1481,7 +1528,8 @@ CLASS_SPELLS = {
              "dominate monster", "charm monster", "irresistible dance",
              "mirror image", "greater restoration",
              "animate objects",
-             "polymorph", "true polymorph"],
+             "polymorph", "true polymorph",
+             "prismatic wall", "forcecage"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1509,7 +1557,8 @@ CLASS_SPELLS = {
               "conjure animals", "conjure woodland beings", "conjure minor elementals", "conjure elemental",
               "conjure fey",
               "giant insect",
-              "polymorph", "shapechange", "animal shapes"],
+              "polymorph", "shapechange", "animal shapes",
+              "wall of stone", "wind wall"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1539,7 +1588,8 @@ CLASS_SPELLS = {
                "spike growth",
                "dominate beast",
                "greater restoration",
-               "conjure animals", "conjure woodland beings"],
+               "conjure animals", "conjure woodland beings",
+               "wind wall"],
 }
 
 
