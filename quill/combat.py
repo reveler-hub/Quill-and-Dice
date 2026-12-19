@@ -502,7 +502,7 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                                                      "turn is lost. [dim]/end (F2) moves on.[/dim]",
                                            "PC's turn, but they're groveling (Command): the turn is lost, no actions "
                                            "or moves; the player presses /end")]
-                return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")]
+                return events + [Event("combat", "[b #7dcfff]▶ Your turn![/]")] + _banished_wait(state)
         elif c.active:
             for m in enc.enemies() if c.ally else []:
                 if "reactive" in m.traits:  # (a marilith: a reaction on every turn)
@@ -2915,6 +2915,34 @@ def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
     into = (M.MONSTERS.get(m.kind) or {}).get("name", m.name).lower()
     mine = "cursed" in ch.conditions and ch.condition_timers.get("cursed", {}).get("into", "wererat") == into
     return not curse or not (mine or f"{atk['name']} curse" in m.used)  # (Wild Shape keeps your creature type)
+
+
+def _banished_wait(state: GameState) -> list[Event]:
+    """Only banished enemies left: the fight waits for them to come back. Say how long, and how to end it now."""
+    ch, enc = state.character, state.encounter
+    gone = [e.name for e in enc.enemies() if e.status == "banished" and "banished" in e.flags]
+    if not gone or enc.active_enemies():
+        return []
+    left = max(1, (ch.concentration_turn or 0) - enc.player_turns)
+    who = ", ".join(gone)
+    return [info(f"[dim]{who} {'is' if len(gone) == 1 else 'are'} still banished, and the fight waits: "
+                 f"{'it comes' if len(gone) == 1 else 'they come'} back when your Banishment ends (in {left} "
+                 f"round{'s' if left > 1 else ''} at most). /cast end stops concentrating and brings "
+                 f"{'it' if len(gone) == 1 else 'them'} back now; /end waits a turn.[/dim]",
+                 f"Only banished enemies left ({who}): the fight waits for them; the player can end the spell "
+                 "(/cast end) or wait")]
+
+
+def end_concentration(state: GameState) -> list[Event]:
+    """Stop concentrating on purpose (no action needed, 2024 rules)."""
+    ch = state.character
+    if not ch.concentration:
+        return [error("You aren't concentrating on a spell.")]
+    spell = ch.concentration
+    events = actions.drop_concentration(state)
+    events[0] = Event("info", f"[#bb9af7]You stop concentrating on {titled(spell)}.[/]",
+                      f"PC ends their {spell} on purpose")
+    return events
 
 
 def _confused(state: GameState, dice: Dice, m: Combatant) -> tuple[list[Event], bool]:
@@ -6845,6 +6873,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     t.reaction_used = True
                 if flag == "banished":
                     t.status = "banished"
+                    if enc.active_enemies():  # (with none left, _banished_wait says it all)
+                        events.append(Event("combat", "   [dim](/cast end brings it back whenever you like.)[/dim]"))
                     _clear_condition(t, "invisible")
                     if _holding(state, t):
                         events += actions.release_grapple(state)
@@ -6888,6 +6918,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                                                                   if sp.get("flee") else
                                                                   "is blasted 10 feet away, out of your reach."),
                                     f"{t.name} {'flees' if sp.get('flee') else 'pushed'} away"))
+        if sp.get("flag") == "banished":  # (the last one there was: the fight waits for it)
+            events += _banished_wait(state)
     elif kind == "auto":
         darts = sp["darts"] + extra_levels
         bounced: dict[str, bool] = {}  # (a tarrasque's carapace: one d6 for the spell)

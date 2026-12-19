@@ -524,3 +524,13 @@ def test_confusion_rolls_its_turn():
     d.rng.faces[:] = [4, 20]  # stands there; then it saves at the end of its turn
     events = combat.monster_turn(s, d, ogre)
     assert "bewildered" in texts(events) and "confused" not in ogre.flags
+
+
+def test_cast_end_stops_concentrating_and_brings_a_banished_foe_back():
+    s, d = caster("cleric", 7, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    events = commands.handle(s, d, "/cast banishment at ogre").events
+    assert ogre.status == "banished" and "the fight waits" in texts(events) and s.encounter
+    events = commands.handle(s, d, "/cast banishment end").events
+    assert ogre.status == "active" and "reappears" in texts(events) and not s.character.concentration
+    assert "aren't concentrating" in texts(commands.handle(s, d, "/cast end").events)

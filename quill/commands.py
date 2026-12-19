@@ -144,6 +144,8 @@ def help_combat(ch) -> str:
         (line("/features wild shape wolf", "become a beast", "(…wild shape end to change back)"),
          cls == "druid" and lvl >= 2),
         (line("/land polar", "choose your Circle's land after a long rest"), ch.subclass == "land"),
+        (line("/cast end", "stop concentrating on your spell", "(no action needed)"),
+         any(S.SPELLS.get(k, {}).get("concentration") for k in ch.spells)),
     ) if ok]
     rows += [line("/end", "end your turn", "(F2)"), line("/rest short 2", "short rest, spending 2 hit dice"),
              line("/rest long", "sleep: HP, spells and powers come back", "(the GM says if it's safe)"),
@@ -618,6 +620,10 @@ def c_cast(state, dice, arg):
             metamagic.append(f"{word} spell")
             arg = (arg[:m.start()] + arg[m.end():]).strip()
     arg = " ".join(arg.split())
+    words = arg.lower().split()
+    if words and words[-1] in ("end", "stop") and (len(words) == 1 or S.find(" ".join(words[:-1]))
+                                                    == state.character.concentration):
+        return Outcome(combat.end_concentration(state))  # "/cast end", "/cast banishment end"
     slot = None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", arg)
     if m:
