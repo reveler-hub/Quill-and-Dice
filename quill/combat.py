@@ -284,7 +284,7 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
     # Giving up or running is only worth XP once there's been a fight: a blow landed or a round gone by. Ended
     # before anyone acted ("they surrender at once"), it's a story ending, worth whatever XP the GM awards for it.
     fought = enc.round > 1 or any(e.hp < e.hp_max for e in enc.enemies())
-    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "knocked out", "banished")
+    xp = sum(e.xp for e in enc.enemies() if e.status in ("dead", "knocked out", "banished", "petrified")
              or (e.status == "surrendered" and fought))
     if ending and fought:
         # Driving enemies off is worth half their XP; a surrender counts in full, as above.
@@ -736,6 +736,17 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         else:
             events.append(Event("combat", f"[dim]{m.name} cowers, keeping as far from you as it can.[/dim]",
                                 f"{m.name} cowers (Fear)"))
+        return events + _tick(m, state, dice)
+    if "dancing" in m.flags:  # (Irresistible Dance: its action goes on trying to stop)
+        ev, ok = _monster_save(dice, m, "WIS", ch.spell_dc, magic=True)
+        events.append(ev)
+        if ok:
+            m.flags.pop("dancing")
+            m.flags.pop("cond:charmed", None)
+            _clear_condition(m, "charmed")
+            events.append(Event("combat", f"[#e0af68]{m.name} stops dancing.[/]", f"{m.name} stops dancing"))
+        else:
+            events.append(Event("combat", f"[dim]{m.name} dances on, helplessly.[/dim]", f"{m.name} keeps dancing"))
         return events + _tick(m, state, dice)
     if "confused" in m.flags:
         turn, done = _confused(state, dice, m)
@@ -2804,11 +2815,29 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     a.hp = max(0, a.hp - total)
     events.append(Event("roll", "   💥 " + " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled),
                         f"{a.name} takes {total} damage ({a.hp}/{a.hp_max} left)"))
-    if a.hp == 0:
+    if a.hp == 0 and "dominated" in a.flags:  # (a dominated enemy isn't a companion: it dies)
+        a.status = "dead"
+        events.append(Event("combat", f"[b #f7768e]{a.name} falls![/]", f"{a.name} dies"))
+    elif a.hp == 0:
         a.status = "down"
         events.append(Event("combat", f"[b #f7768e]{a.name} falls![/] [dim](down, not dead: heal them to get them "
                                       "back up)[/dim]", f"{a.name} is down (0 HP)"))
+    elif total and "dominated" in a.flags:  # each time it's hurt it fights your control
+        ev, ok = _monster_save(dice, a, "WIS", state.character.spell_dc, magic=True)
+        events.append(ev)
+        if ok:
+            events += free_dominated(a)
     return events
+
+
+def free_dominated(a: Combatant) -> list[Event]:
+    """A dominated creature breaks free (or the spell ends): back on its own side."""
+    a.ally = False
+    for f in ("dominated", "cond:charmed"):
+        a.flags.pop(f, None)
+    _clear_condition(a, "charmed")
+    return [Event("combat", f"[#f7768e]{a.name} breaks free of your control and turns on you![/]",
+                  f"{a.name} is no longer dominated: an enemy again")]
 
 
 def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
@@ -2892,7 +2921,7 @@ def _closing(m: Combatant, stood: bool, water: bool = False) -> str | None:
     turn), or None (it can't). Slow takes 10 feet off its speed; standing up from prone costs half of it.
     water: underwater, it swims (at half its speed if it has no swimming speed). Frozen (a water elemental hit
     by cold) takes 20 feet off."""
-    if rules.cannot_move(m.conditions):
+    if rules.cannot_move(m.conditions) or "rooted" in m.flags or "dancing" in m.flags:
         return None
     base = (m.swim or m.speed // 2) if water else max(m.speed, m.fly)  # (a flyer swoops in)
     speed = max(0, base - (10 if "slowed" in m.flags else 0) - (20 if "frozen" in m.flags else 0))
@@ -2915,6 +2944,77 @@ def _worth_one(state: GameState, m: Combatant, atk: dict) -> bool:
     into = (M.MONSTERS.get(m.kind) or {}).get("name", m.name).lower()
     mine = "cursed" in ch.conditions and ch.condition_timers.get("cursed", {}).get("into", "wererat") == into
     return not curse or not (mine or f"{atk['name']} curse" in m.used)  # (Wild Shape keeps your creature type)
+
+
+def _slain(state: GameState, t: Combatant, text: str) -> list[Event]:
+    """Power Word Kill: it dies, whatever its HP or resistances."""
+    t.hp = t.temp_hp = 0
+    t.status = "dead"
+    events = [Event("combat", f"[b #9ece6a]☠ {text}[/]", f"{t.name} dies (Power Word Kill)")]
+    npc = state.person(t.person) if t.person else None
+    if npc:
+        npc.dead = True
+    return events + _monster_gone(state, t)
+
+
+def _control(state: GameState, t: Combatant, key: str, sp: dict) -> list[Event]:
+    """A failed save against a spell that takes hold of it: Dominate (it fights for you), Flesh to Stone (it
+    starts turning to stone) or Irresistible Dance (it dances)."""
+    how = sp["control"]
+    if how == "dominate":
+        if not _add_condition(t, "charmed"):
+            return [Event("combat", f"   [dim]{t.name} can't be charmed.[/dim]", f"{t.name} immune to charm")]
+        t.ally = True
+        t.flags["dominated"] = ["spell", key]
+        t.flags["cond:charmed"] = ["spell", key]
+        events = [Event("combat", f"   [#9ece6a]{t.name} is Charmed and under your control: it fights for you now.[/] "
+                                  "[dim](Each time it takes damage it saves again to break free.)[/dim]",
+                        f"{t.name} is dominated by the PC: it fights on the PC's side until it saves (on taking "
+                        "damage) or the spell ends; the PC can give it orders")]
+        return events + (actions.release_grapple(state) if _holding(state, t) else [])
+    if how == "stone":
+        if not _add_condition(t, "restrained"):
+            return []
+        t.flags["stoning"] = ["spell", key]
+        t.flags["cond:restrained"] = ["spell", key]
+        t.flags["stone_tally"] = ["tally", [0, 0]]
+        return [Event("combat", f"   [#e0af68]{t.name}'s flesh starts to harden: Restrained.[/] [dim](A CON save at "
+                                "the end of each of its turns: three failures and it turns to stone, three "
+                                "successes and it shakes the spell off.)[/dim]",
+                      f"{t.name} restrained (Flesh to Stone)")]
+    if how == "dance":
+        _add_condition(t, "charmed")
+        t.flags["dancing"] = ["spell", key]
+        t.flags["cond:charmed"] = ["spell", key]
+        return [Event("combat", f"   [#e0af68]{t.name} bursts into a wild dance![/] [dim](It can't move, attacks "
+                                "against it have Advantage, and it spends its turns trying to stop: a WIS save.)[/dim]",
+                      f"{t.name} dances (Irresistible Dance): speed 0, attacks on it have Advantage, Disadvantage "
+                      "on its DEX saves; it uses its action to repeat the WIS save")]
+    return []
+
+
+def _stone_save(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Flesh to Stone, at the end of its turn: a CON save, counted. Three failures: Petrified (out of the fight).
+    Three successes: the spell ends."""
+    ch = state.character
+    ev, ok = _monster_save(dice, m, "CON", ch.spell_dc, magic=True)
+    tally = m.flags["stone_tally"][1]
+    tally[1 if ok else 0] += 1
+    events = [ev, Event("combat", f"   [dim]Flesh to Stone: {tally[0]} failure{'s' if tally[0] != 1 else ''}, "
+                                  f"{tally[1]} success{'es' if tally[1] != 1 else ''}.[/dim]")]
+    if tally[1] >= 3:
+        return events + actions.drop_concentration(state)
+    if tally[0] >= 3:
+        _clear_condition(m, "restrained")
+        m.flags.pop("cond:restrained", None)
+        _add_condition(m, "petrified")
+        m.flags["cond:petrified"] = ["spell", "flesh to stone"]
+        m.status = "petrified"
+        events.append(Event("combat", f"[b #9ece6a]{m.name} turns to stone![/] [dim](Out of the fight. Hold your "
+                                      "concentration for the full minute and it stays stone for good.)[/dim]",
+                            f"{m.name} is petrified (Flesh to Stone): out of the fight; permanent if the PC keeps "
+                            "concentrating for the full minute"))
+    return events
 
 
 def _banished_wait(state: GameState) -> list[Event]:
@@ -3047,6 +3147,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if "red-hot" in m.flags:
         sources.append(-1)
         why.append("red-hot metal")
+    if "haunted" in m.flags:
+        sources.append(-1)
+        why.append("haunted by its worst fears")
     if "enfeebled" in m.flags and not atk.get("ranged"):
         sources.append(-1)
         why.append("enfeebled")
@@ -3874,12 +3977,25 @@ def _tick(m: Combatant, state: GameState | None = None, dice: Dice | None = None
         events.append(Event("roll", f"🧪 The acid burns {m.name} again · {r.detail()}", f"{m.name} burns (acid)"))
         events += damage_monster(state, dice, m, {"acid": r.total})
     if state and dice and m.active:
+        if "stoning" in m.flags and "restrained" in m.conditions:
+            events += _stone_save(state, dice, m)
         for cond, (ab, dc, spell) in list(m.save_ends.items()):
             if not m.active or (cond not in m.conditions and cond not in m.flags):
                 m.save_ends.pop(cond, None)
                 continue
             ev, ok = _monster_save(dice, m, ab, dc, magic=spell in S.SPELLS)
             events.append(ev)
+            sp = S.SPELLS.get(spell, {})
+            if not ok and sp.get("fail_damage") and state.character.concentration == spell:  # (Phantasmal Killer)
+                ch = state.character
+                r = dice.roll(_hurt(state, _scaled(sp, ch.level, max(0, ch.concentration_slot - sp["level"]))))
+                events.append(Event("roll", f"   🎲 {titled(spell)}: {sp['type'].title()} · {r.detail()}"))
+                events += damage_monster(state, dice, m, {sp["type"]: r.total})
+            if ok and sp.get("ends_on_save") and state.character.concentration == spell:
+                del m.save_ends[cond]
+                m.flags.pop(cond, None)
+                events += actions.drop_concentration(state)
+                continue
             if ok:
                 del m.save_ends[cond]
                 _clear_condition(m, cond)
@@ -3916,7 +4032,7 @@ def _mucus_cloud(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
 def spell_conditions(key: str) -> list[str]:
     """The conditions one of the hero's spells puts on a creature (Sleep: incapacitated, then unconscious)."""
     sp = S.SPELLS.get(key, {})
-    return [c for c in (sp.get("condition"), sp.get("also"), sp.get("worse")) if c]
+    return sp.get("wake_conditions") or [c for c in (sp.get("condition"), sp.get("also"), sp.get("worse")) if c]
 
 
 def _add_condition(m: Combatant, cond: str, rounds: int | None = None) -> bool:
@@ -4012,6 +4128,7 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         m.flags.pop("drowsy", None)
         for c in spell_conditions(src):
             _clear_condition(m, c)
+            m.flags.pop(f"cond:{c}", None)
         notes.append(f"it snaps out of your {titled(src)}")
     shared = 0
     if "damage transfer" in m.traits and total and (_holding(state, m) or "attached" in m.flags):  # (a rug of
@@ -6246,7 +6363,7 @@ def _channel_divinity(state: GameState, dice: Dice, power: str, target: str | No
 
 def _outlined(t: Combatant) -> int:
     """Faerie Fire: attacks against a creature outlined in light have advantage."""
-    return 1 if "outlined" in t.flags else 0
+    return 1 if "outlined" in t.flags or "dancing" in t.flags else 0  # (Irresistible Dance too)
 
 
 def enemy_cover(t: Combatant) -> str:
@@ -6299,7 +6416,8 @@ def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: b
         adv = rules.combine(adv, 1)  # hobgoblin captain's aura)
     if ab in ("STR", "DEX") and rules.condition_effect(t.conditions, "fail_str_dex"):
         return Event("roll", f"   {t.name} {ab} save · automatically fails", f"{t.name} fails save"), False
-    adv = rules.combine(adv, rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0)
+    adv = rules.combine(adv, rules.condition_effect(t.conditions, "dex_save") if ab == "DEX" else 0,
+                        -1 if ab == "DEX" and "dancing" in t.flags else 0)
     shelter = enemy_cover(t) if cover and ab == "DEX" else ""
     slow = 2 if ab == "DEX" and "slow" in t.flags else 0  # (Slow: -2; Bane: -1d4)
     r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0) - slow)}"
@@ -6517,8 +6635,10 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
 # ── Spells ──────────────────────────────────────────────────────────────────
 
 def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | None = None,
-               slot: int | None = None, scroll: str | None = None, metamagic: list[str] | None = None) -> list[Event]:
-    """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll. metamagic: a sorcerer's
+               slot: int | None = None, scroll: str | None = None, metamagic: list[str] | None = None,
+               mode: str | None = None) -> list[Event]:
+    """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll. mode: the effect picked
+    for a spell with several (Eyebite: asleep, panicked or sickened). metamagic: a sorcerer's
     options for this casting ("quickened spell"...)."""
     ch = state.character
     enc = state.encounter
@@ -6581,6 +6701,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"Shillelagh needs a club or a quarterstaff in your hand, not a {ch.weapon}.")]
     if key == "mage armor" and ch.armor:
         return [error(f"Mage Armor only works while you wear no armor (you're wearing {ch.armor}).")]
+    if sp.get("modes"):  # (Eyebite: one of its effects)
+        if mode not in sp["modes"]:
+            return [error(f"Pick an effect for {titled(key)}: {', '.join(sp['modes'])}. For example: /cast {key} "
+                          f"{next(iter(sp['modes']))} at the ogre.")]
+        sp.update(sp["modes"][mode])
     choice = None  # Protection from Energy's damage type, Enhance Ability's ability
     if sp.get("choose"):
         pick = " ".join(targets or []).lower().strip()
@@ -6647,7 +6772,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         sp["burst"] = sp.get("burst", 1) + max(0, slot - sp["level"])
 
     kind = sp["kind"]
-    needs_enemy = (kind in ("attack", "save", "auto", "strike") or sp.get("targeted")) and not (
+    needs_enemy = (kind in ("attack", "save", "auto", "strike", "word") or sp.get("targeted")) and not (
         sp.get("evoke") and not again)  # (Flame Blade: the first casting only puts the blade in your hand)
     chosen: list[Combatant] = []
     if needs_enemy:
@@ -6687,9 +6812,12 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if sp.get("not_close") and t.range == "close":
                 return [error(f"{t.name} is right next to you: {titled(key)} would catch you in the blast. Aim it "
                               "at enemies at range, or back off first.")]
-            if sp.get("humanoid") and t.ctype != "humanoid":
-                return [error(f"{titled(key)} only works on humanoids, and {t.name} is "
+            only = "humanoid" if sp.get("humanoid") else sp.get("ctype")  # (Dominate Beast: beasts)
+            if only and t.ctype != only:
+                return [error(f"{titled(key)} only works on {only}s, and {t.name} is "
                               f"{'an' if t.ctype[:1] in 'aeiou' else 'a'} {t.ctype or 'monster'}.")]
+            if sp.get("no_retry") and t.flags.get("resisted") == ["spell", key]:  # (Eyebite)
+                return [error(f"{t.name} has already resisted this {titled(key)}: pick another creature.")]
             if t not in chosen:
                 chosen.append(t)
 
@@ -6839,8 +6967,13 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 events.append(Event("combat", f"   [dim]{t.name} doesn't sleep: it shrugs off the spell.[/dim]",
                                     f"{t.name} unaffected (doesn't sleep)"))
                 continue
-            ev, ok = _monster_save(dice, t, sp["save"], spell_dc, cover=key != "sacred flame",
-                                   adv=-1 if heightened else 0, magic=True)
+            if t.ctype in sp.get("immune_types", ()):  # (Flesh to Stone: constructs)
+                events.append(Event("combat", f"   [dim]{t.name} is unaffected ({t.ctype}).[/dim]",
+                                    f"{t.name} unaffected"))
+                continue
+            adv = rules.combine(-1 if heightened else 0, 1 if sp.get("fought_adv") else 0)  # (Dominate: you're
+            ev, ok = _monster_save(dice, t, sp["save"], spell_dc, cover=key != "sacred flame",  # fighting it)
+                                   adv=adv, magic=True)
             if heightened:
                 ev.text += " [dim](Heightened: disadvantage)[/dim]"
             events.append(ev)
@@ -6863,6 +6996,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                         "enfeebled": "is weakened: its melee attacks have disadvantage",
                         "slow": "is slowed: -2 AC and DEX saves, half speed, no reactions, one attack a turn",
                         "baned": "is baned: it takes 1d4 off its attack rolls and saves",
+                        "haunted": "is haunted by its worst fears: Disadvantage on its attacks",
                         "confused": "is confused: it can't react, and a d10 each turn decides what it does",
                         "banished": "vanishes to a harmless demiplane, out of the fight while you concentrate"
                         }.get(flag, f"is {flag}")
@@ -6878,6 +7012,15 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     _clear_condition(t, "invisible")
                     if _holding(state, t):
                         events += actions.release_grapple(state)
+            if ok and t.active and sp.get("rooted_on_save"):  # (Flesh to Stone, Irresistible Dance)
+                _flag(state, t, "rooted", "start")
+                events.append(Event("combat", f"   {t.name} can't move until your next turn.", f"{t.name} speed 0"))
+            if ok and sp.get("no_retry"):
+                t.flags["resisted"] = ["spell", key]
+            if ok and sp.get("ends_on_save") and len(chosen) == 1 and ch.concentration == key:
+                events += actions.drop_concentration(state)  # (Phantasmal Killer: a success ends it)
+            if not ok and t.active and sp.get("control"):
+                events += _control(state, t, key, sp)
             if not ok and t.active and sp.get("later"):  # (Vitriolic Sphere: more acid at the end of its next turn)
                 t.flags["acid_later"] = ["later", sp["later"]]
             if not ok and t.active and sp.get("heat"):  # (Heat Metal: it holds on to the red-hot metal)
@@ -6893,6 +7036,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                     if sp.get("also"):
                         _add_condition(t, sp["also"])
                         cond = f"{sp['also']} and {cond}"
+                    if sp.get("hold"):  # (Eyebite: it lasts while you concentrate)
+                        t.flags[f"cond:{sp['condition']}"] = ["spell", key]
                     for mark in ("wakes", "worse", "fleeing", "dazzle"):  # (Sleep, Hypnotic Pattern, Fear, Color Spray)
                         if sp.get(mark):
                             t.flags[{"wakes": "entranced", "worse": "drowsy"}.get(mark, mark)] = ["spell", key]
@@ -6920,6 +7065,29 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                                     f"{t.name} {'flees' if sp.get('flee') else 'pushed'} away"))
         if sp.get("flag") == "banished":  # (the last one there was: the fight waits for it)
             events += _banished_wait(state)
+    elif kind == "word":  # Power Word Stun, Power Word Kill: no save, only a limit on its HP
+        for t in chosen:
+            events.append(Event("combat", f"   [dim]{t.name} has {t.hp} HP: "
+                                          f"{'within' if t.hp <= sp['max_hp'] else 'over'} the spell's "
+                                          f"{sp['max_hp']}.[/dim]", f"{t.name} {t.hp} HP vs {sp['max_hp']}"))
+            if t.hp <= sp["max_hp"] and sp.get("kills"):
+                events += _slain(state, t, f"{t.name} dies at your word!")
+            elif t.hp <= sp["max_hp"]:
+                if _add_condition(t, sp["condition"]):
+                    t.save_ends[sp["condition"]] = [sp["save"], spell_dc, key]
+                    events.append(Event("combat", f"   [#e0af68]{t.name} is {sp['condition']}.[/] [dim](It makes a "
+                                                  f"{sp['save']} save at the end of each of its turns.)[/dim]",
+                                        f"{t.name} is {sp['condition']}"))
+                else:
+                    events.append(Event("combat", f"   [dim]{t.name} can't be {sp['condition']}.[/dim]"))
+            elif sp.get("damage"):
+                r = dice.roll(_hurt(state, sp["damage"]))
+                events.append(Event("roll", f"   🎲 {sp['type'].title()} · {r.detail()}"))
+                events += damage_monster(state, dice, t, {sp["type"]: r.total})
+            else:
+                _flag(state, t, "rooted", "start")
+                events.append(Event("combat", f"   {t.name} reels: it can't move until your next turn.",
+                                    f"{t.name} speed 0 until the PC's next turn"))
     elif kind == "auto":
         darts = sp["darts"] + extra_levels
         bounced: dict[str, bool] = {}  # (a tarrasque's carapace: one d6 for the spell)

@@ -624,6 +624,12 @@ def c_cast(state, dice, arg):
     if words and words[-1] in ("end", "stop") and (len(words) == 1 or S.find(" ".join(words[:-1]))
                                                     == state.character.concentration):
         return Outcome(combat.end_concentration(state))  # "/cast end", "/cast banishment end"
+    mode = None  # "/cast eyebite asleep at ogre": the effect, for a spell with several
+    for word in ("asleep", "panicked", "sickened"):
+        m = re.search(rf"\b{word}\b", arg, re.IGNORECASE)
+        if m:
+            mode = word
+            arg = " ".join((arg[:m.start()] + arg[m.end():]).split())
     slot = None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", arg)
     if m:
@@ -638,7 +644,7 @@ def c_cast(state, dice, arg):
         if cut:
             spell, targets = " ".join(words[:cut]), [" ".join(words[cut:])]
     events = combat.cast_spell(state, dice, spell, [t for t in targets or [] if t] or None, slot,
-                               metamagic=metamagic or None)
+                               metamagic=metamagic or None, mode=mode)
     return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 
 

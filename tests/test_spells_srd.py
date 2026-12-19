@@ -8,7 +8,7 @@ from tests.test_tactics import texts
 
 def test_every_spell_has_a_known_kind_time_and_school_and_is_on_a_class_list():
     kinds = {"attack", "save", "auto", "heal", "buff", "reaction", "utility", "teleport", "aid", "cure",
-             "goodberry", "temphp", "smite", "strike"}
+             "goodberry", "temphp", "smite", "strike", "word"}
     listed = {s for spells in S.CLASS_SPELLS.values() for s in spells}
     for key, sp in S.SPELLS.items():
         assert sp["kind"] in kinds and sp["time"] in ("action", "bonus", "reaction", "long") and sp["school"], key
@@ -534,3 +534,127 @@ def test_cast_end_stops_concentrating_and_brings_a_banished_foe_back():
     events = commands.handle(s, d, "/cast banishment end").events
     assert ogre.status == "active" and "reappears" in texts(events) and not s.character.concentration
     assert "aren't concentrating" in texts(commands.handle(s, d, "/cast end").events)
+
+
+def test_power_word_stun_stuns_only_up_to_150_hp():
+    s, d = caster("wizard", 15, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast power word stun at ogre")
+    assert "stunned" in ogre.conditions and ogre.save_ends["stunned"][0] == "CON"
+    s, d = caster("wizard", 15, 20, 1)
+    giant, = fight(s, d, {"kind": "storm giant", "range": "far"})
+    commands.handle(s, d, "/cast power word stun at storm giant")
+    assert "stunned" not in giant.conditions and "rooted" in giant.flags
+
+
+def test_power_word_kill_kills_up_to_100_hp_and_hurts_the_rest():
+    s, d = caster("wizard", 17, 20, 1, 1)
+    ogre, gob = fight(s, d, {"kind": "ogre", "range": "far"}, {"kind": "goblin warrior", "range": "far"})
+    if ogre.kind != "ogre":
+        ogre, gob = gob, ogre
+    events = commands.handle(s, d, "/cast power word kill at ogre").events
+    assert ogre.status == "dead" and "dies at your word" in texts(events)
+    s, d = caster("wizard", 17, 20, 1, *([1] * 12))
+    giant, = fight(s, d, {"kind": "storm giant", "range": "far"})
+    commands.handle(s, d, "/cast power word kill at storm giant")
+    assert giant.active and giant.hp == giant.hp_max - 12
+
+
+def test_flesh_to_stone_petrifies_after_three_failed_saves():
+    from quill import combat
+    s, d = caster("wizard", 11, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast flesh to stone at ogre")
+    assert "restrained" in ogre.conditions
+    for _ in range(3):
+        d.rng.faces[:] = [1]
+        combat._tick(ogre, s, d)
+    assert "petrified" in ogre.conditions and ogre.status == "petrified" and s.encounter is not None
+    assert combat._check_end(s) and s.encounter is None  # (the fight's won)
+
+
+def test_flesh_to_stone_ends_after_three_successes():
+    from quill import combat
+    s, d = caster("wizard", 11, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast flesh to stone at ogre")
+    for _ in range(3):
+        d.rng.faces[:] = [20]
+        combat._tick(ogre, s, d)
+    assert "restrained" not in ogre.conditions and not s.character.concentration
+
+
+def test_eyebite_asks_for_an_effect_and_puts_to_sleep():
+    s, d = caster("wizard", 11, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    assert "Pick an effect" in texts(commands.handle(s, d, "/cast eyebite at ogre").events)
+    commands.handle(s, d, "/cast eyebite asleep at ogre")
+    assert "unconscious" in ogre.conditions
+    from quill import combat
+    combat.damage_monster(s, d, ogre, {"fire": 1})
+    assert "unconscious" not in ogre.conditions
+
+
+def test_eyebite_cant_try_again_on_one_that_resisted():
+    s, d = caster("wizard", 11, 20, 1, 20)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast eyebite sickened at ogre")
+    assert "poisoned" not in ogre.conditions
+    s.encounter.action_used = False
+    assert "already resisted" in texts(commands.handle(s, d, "/cast eyebite sickened at ogre").events)
+
+
+def test_phantasmal_killer_hurts_again_on_each_failed_save():
+    from quill import combat
+    s, d = caster("wizard", 7, 20, 1, *([1] * 4), 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast phantasmal killer at ogre")
+    assert ogre.hp == ogre.hp_max - 4 and "haunted" in ogre.flags
+    d.rng.faces[:] = [1] + [2] * 4
+    combat._tick(ogre, s, d)
+    assert ogre.hp == ogre.hp_max - 12
+    d.rng.faces[:] = [20]
+    combat._tick(ogre, s, d)
+    assert "haunted" not in ogre.flags and not s.character.concentration
+
+
+def test_dominate_person_turns_an_enemy_to_your_side_until_hurt():
+    from quill import combat
+    s, d = caster("wizard", 9, 20, 1, 1, 1, 1)  # (Advantage on its save: two dice)
+    bandit, gob = fight(s, d, {"kind": "bandit", "range": "far"}, {"kind": "goblin warrior", "range": "far"})
+    if bandit.kind != "bandit":
+        bandit, gob = gob, bandit
+    events = commands.handle(s, d, "/cast dominate person at bandit").events
+    assert bandit.ally and "charmed" in bandit.conditions and "fights for you" in texts(events)
+    assert bandit not in s.encounter.enemies() and s.encounter  # (the goblin's still fighting)
+    d.rng.faces[:] = [15, 1, 20]  # the goblin hits it (lightly), and it saves
+    events = combat._monster_attack_ally(s, d, gob, gob.attacks[0], 0, bandit)
+    assert not bandit.ally and "breaks free" in texts(events)
+
+
+def test_dominate_beast_only_works_on_beasts():
+    s, d = caster("druid", 7, 20, 1)
+    fight(s, d, {"kind": "ogre", "range": "far"})
+    assert "only works on beasts" in texts(commands.handle(s, d, "/cast dominate beast at ogre").events)
+
+
+def test_irresistible_dance_makes_it_dance_and_easy_to_hit():
+    from quill import combat
+    s, d = caster("wizard", 11, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast irresistible dance at ogre")
+    assert "dancing" in ogre.flags and combat._outlined(ogre) and combat._closing(ogre, False) is None
+    d.rng.faces[:] = [20]
+    events = combat.monster_turn(s, d, ogre)
+    assert "stops dancing" in texts(events) and "dancing" not in ogre.flags
+
+
+def test_a_dominated_creature_turns_on_you_when_the_spell_ends():
+    from quill import actions
+    s, d = caster("wizard", 9, 20, 1, 1, 1, 1)
+    foes = fight(s, d, {"kind": "bandit", "range": "far"}, {"kind": "goblin warrior", "range": "far"})
+    bandit = next(e for e in foes if e.kind == "bandit")
+    commands.handle(s, d, "/cast dominate person at bandit")
+    assert bandit.ally and s.encounter  # (the goblin fights on)
+    events = actions.drop_concentration(s)
+    assert not bandit.ally and "charmed" not in bandit.conditions and "turns on you" in texts(events)

@@ -441,6 +441,8 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     ch.concentration = ch.concentration_until = ch.concentration_turn = ch.guidance = None
     ch.concentration_slot = 0
     released, back, gone = [], [], []  # (back from Banishment, or gone home for good)
+    gone_stone: list[str] = []  # (Flesh to Stone for the full minute)
+    back_events: list[Event] = []  # (a dominated creature turning on you again)
     for m in state.encounter.combatants if state.encounter else []:  # Hold Person, Entangle, Faerie Fire...
         for cond, (_, _, src) in list(m.save_ends.items()):
             if src == spell:
@@ -450,12 +452,27 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                     released.append(m.name)
         for flag, (kind, src) in list(m.flags.items()):
             if kind == "spell" and src == spell:
-                del m.flags[flag]
+                if m.flags.pop(flag, None) is None:  # (gone already: freeing a dominated creature)
+                    continue
                 if flag == "entranced":  # (Sleep, Hypnotic Pattern: it wakes)
                     from .combat import spell_conditions
                     for c in spell_conditions(spell):
                         if c in m.conditions:
                             m.conditions.remove(c)
+                if flag.startswith("cond:"):  # (a condition that lasts while you concentrate)
+                    cond = flag[5:]
+                    if cond == "petrified" and expired:  # (Flesh to Stone held the full minute: stone for good)
+                        m.flags[flag] = ["for good", spell]
+                        gone_stone.append(m.name)
+                        continue
+                    if cond in m.conditions:
+                        m.conditions.remove(cond)
+                    if cond == "petrified" and m.status == "petrified":
+                        m.status = "active"
+                if flag == "dominated" and m.ally:
+                    from .combat import free_dominated
+                    back_events.extend(free_dominated(m))
+                    continue
                 if flag == "banished" and m.status == "banished":
                     if expired and m.ctype in BANISHED_HOME:  # (it lasted the minute: sent home for good)
                         gone.append(m.name)
@@ -477,6 +494,8 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
     freed += [info(f"[#f7768e]{n} reappears where it vanished![/]", f"{n} returns from Banishment") for n in back]
     freed += [info(f"[#9ece6a]{n} doesn't come back: the spell has sent it home to its own plane.[/]",
                    f"{n} is banished for good (sent to its home plane)") for n in gone]
+    freed += [info(f"[#9ece6a]{n} stays stone for good: only Greater Restoration or the like could undo it.[/]",
+                   f"{n} is permanently petrified") for n in gone_stone] + back_events
     if expired:
         return [Event("info", f"[#bb9af7]{titled(spell)} ends: its duration is up.[/]",
                       f"PC's {spell} has expired")] + freed

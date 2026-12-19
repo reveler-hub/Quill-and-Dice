@@ -6,7 +6,8 @@ is licensed under the Creative Commons Attribution 4.0 International License.
 
 kind: attack (spell attack roll), save (targets save), auto (always hits),
       heal, buff, reaction (offered by the app at the right moment), utility (the GM narrates it),
-      teleport, aid, cure, goodberry, temphp, strike (True Strike: an attack with your weapon). `flag` marks a
+      teleport, aid, cure, goodberry, temphp, strike (True Strike: an attack with your weapon), word (a Power
+      Word: no save, works if it has `max_hp` or fewer; `kills`, or the `condition`). `flag` marks a
       creature that fails the save ("outlined" by
       Faerie Fire, "enfeebled" by Ray of Enfeeblement) while you concentrate. `upcast` is extra dice per slot level
       above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
@@ -30,6 +31,12 @@ Conditions: `wakes`: damage ends it (Hypnotic Pattern); `worse`: a second failed
 adds this condition (Sleep; `sleep`: creatures immune to exhaustion aren't affected); `fleeing`: it runs from you
 on its turns (Fear); `dazzle`: it lasts until the end of your next turn (Color Spray); `cond_note`: shown with
 it. Flags: "slow", "baned", "confused" and "banished" (out of the fight while you concentrate).
+`control`: what a failed save does: "dominate" (it fights for you; damage gives it a save), "stone" (Flesh to
+Stone's three saves) or "dance"; `fought_adv`: Advantage on the save in a fight; `ctype`: only that creature type;
+`immune_types`: creature types it can't affect; `rooted_on_save`: a success still roots it until your next turn;
+`hold`: the condition lasts while you concentrate; `modes`: effects to pick from (Eyebite), `no_retry`: not on
+one that resisted it; `fail_damage`: each failed repeat save deals the damage again, `ends_on_save`: a success
+ends the spell (Phantasmal Killer).
 """
 
 SPELLS: dict[str, dict] = {
@@ -1074,6 +1081,74 @@ SPELLS: dict[str, dict] = {
                           "reactions, and a d10 each turn decides what they do (wander, stand there, lash out at "
                           "someone in reach, or act normally). Each saves again at the end of each of its turns. "
                           "One more creature for each slot level above 4. Concentration, up to a minute."},
+    # Words of power, and spells that take hold of a creature (batch 10)
+    "power word stun": {"level": 8, "kind": "word", "time": "action", "school": "enchantment", "max_hp": 150,
+                        "condition": "stunned", "save": "CON", "type": "",
+                        "desc": "One creature within 60 feet with 150 HP or fewer is Stunned (it makes a CON save "
+                                "at the end of each of its turns to end it); one with more can't move until your "
+                                "next turn. No save against the word itself."},
+    "power word kill": {"level": 9, "kind": "word", "time": "action", "school": "enchantment", "max_hp": 100,
+                        "kills": True, "damage": "12d12", "type": "psychic",
+                        "desc": "One creature within 60 feet with 100 HP or fewer dies. One with more takes 12d12 "
+                                "psychic instead. No save."},
+    "flesh to stone": {"level": 6, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "transmutation", "type": "", "burst": 1, "save": "CON", "control": "stone",
+                       "immune_types": ["construct"], "rooted_on_save": True,
+                       "desc": "A creature within 60 feet makes a CON save. On a failure it's Restrained, and at "
+                               "the end of each of its turns saves again: three failures and it turns to stone "
+                               "(Petrified), three successes and the spell ends. On a success it can't move until "
+                               "your next turn. Constructs aren't affected. Held for the full minute, the stone is "
+                               "for good. Concentration, up to a minute."},
+    "eyebite": {"level": 6, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                "school": "necromancy", "type": "", "burst": 1, "save": "WIS", "hold": True, "no_retry": True,
+                "again": True, "again_note": "your gaze falls on another", "wake_conditions": ["unconscious"],
+                "modes": {"asleep": {"condition": "unconscious", "wakes": True},
+                          "panicked": {"condition": "frightened", "fleeing": True},
+                          "sickened": {"condition": "poisoned"}},
+                "desc": "Your eyes turn to inky voids. A creature within 60 feet makes a WIS save or suffers the "
+                        "effect you pick: asleep (Unconscious until it takes damage), panicked (Frightened, fleeing "
+                        "from you) or sickened (Poisoned), while the spell lasts. Cast it again each turn at "
+                        "another creature (an action, no slot), but not one that resisted it. /cast eyebite asleep "
+                        "at <target>. Concentration, up to a minute."},
+    "phantasmal killer": {"level": 4, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                          "school": "illusion", "type": "psychic", "burst": 1, "save": "WIS", "damage": "4d10",
+                          "upcast": "1d10", "half": True, "flag": "haunted", "save_ends": True, "fail_damage": True,
+                          "ends_on_save": True,
+                          "desc": "A creature within 120 feet sees its worst fears: a WIS save, 4d10 psychic and "
+                                  "Disadvantage on its attacks on a failure, half damage and the spell ends on a "
+                                  "success. At the end of each of its turns it saves again: a failure deals the "
+                                  "damage again, a success ends the spell. +1d10 for each slot level above 4. "
+                                  "Concentration, up to a minute."},
+    "dominate person": {"level": 5, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                        "school": "enchantment", "type": "", "burst": 1, "save": "WIS", "humanoid": True,
+                        "control": "dominate", "fought_adv": True,
+                        "desc": "A humanoid within 60 feet makes a WIS save (with Advantage if you're fighting it) "
+                                "or is Charmed and under your control: it fights on your side. Each time it takes "
+                                "damage it saves again to break free. Concentration, up to a minute."},
+    "dominate beast": {"level": 4, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                       "school": "enchantment", "type": "", "burst": 1, "save": "WIS", "ctype": "beast",
+                       "control": "dominate", "fought_adv": True,
+                       "desc": "A beast within 60 feet makes a WIS save (with Advantage if you're fighting it) or "
+                               "is Charmed and under your control: it fights on your side. Each time it takes "
+                               "damage it saves again to break free. Concentration, up to a minute."},
+    "dominate monster": {"level": 8, "kind": "save", "time": "action", "concentration": True, "minutes": 60,
+                         "school": "enchantment", "type": "", "burst": 1, "save": "WIS", "control": "dominate",
+                         "fought_adv": True,
+                         "desc": "Any creature within 60 feet makes a WIS save (with Advantage if you're fighting "
+                                 "it) or is Charmed and under your control: it fights on your side. Each time it "
+                                 "takes damage it saves again to break free. Concentration, up to an hour."},
+    "charm monster": {"level": 4, "kind": "utility", "time": "action", "minutes": 60, "school": "enchantment",
+                      "desc": "A creature within 30 feet makes a WIS save (with Advantage if you're fighting it) or "
+                              "is Charmed by you for an hour, or until you or your allies harm it: it's Friendly to "
+                              "you. One more creature for each slot level above 4. The GM plays out what it does."},
+    "irresistible dance": {"level": 6, "kind": "save", "time": "action", "concentration": True, "minutes": 1,
+                           "school": "enchantment", "type": "", "burst": 1, "save": "WIS", "control": "dance",
+                           "rooted_on_save": True,
+                           "desc": "A creature within 30 feet makes a WIS save. On a failure it's Charmed and "
+                                   "dances: it can't move, attacks against it have Advantage, it has Disadvantage "
+                                   "on DEX saves, and it spends each turn's action trying to stop (a WIS save). On "
+                                   "a success it still can't move until your next turn. Concentration, up to a "
+                                   "minute."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1106,7 +1181,9 @@ CLASS_SPELLS = {
                "flaming sphere", "cloudkill", "incendiary cloud", "web", "grease", "sleet storm", "stinking cloud",
                "wall of fire", "black tentacles", "sunbeam", "vampiric touch", "arcane sword", "acid arrow",
                "vitriolic sphere",
-               "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion"],
+               "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion",
+               "power word stun", "power word kill", "flesh to stone", "eyebite", "phantasmal killer",
+               "dominate person", "dominate monster", "charm monster", "irresistible dance"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1149,7 +1226,9 @@ CLASS_SPELLS = {
                  "flaming sphere", "cloudkill", "insect plague", "incendiary cloud", "web", "grease", "sleet storm",
                  "stinking cloud",
                  "wall of fire", "sunbeam", "vampiric touch", "flame blade", "vitriolic sphere",
-                 "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion"],
+                 "sleep", "color spray", "hypnotic pattern", "fear", "slow", "banishment", "confusion",
+                 "power word stun", "power word kill", "flesh to stone", "eyebite", "dominate person",
+                 "dominate beast", "dominate monster", "charm monster"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1164,7 +1243,8 @@ CLASS_SPELLS = {
                 "foresight",
                 "true strike",
                 "vampiric touch",
-                "hypnotic pattern", "fear", "bane", "banishment"],
+                "hypnotic pattern", "fear", "bane", "banishment",
+                "power word stun", "power word kill", "eyebite", "dominate monster", "charm monster"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1187,7 +1267,9 @@ CLASS_SPELLS = {
              "true strike",
              "stinking cloud",
              "heat metal", "arcane sword",
-             "sleep", "color spray", "hypnotic pattern", "fear", "slow", "bane", "confusion"],
+             "sleep", "color spray", "hypnotic pattern", "fear", "slow", "bane", "confusion",
+             "power word stun", "power word kill", "eyebite", "phantasmal killer", "dominate person",
+             "dominate monster", "charm monster", "irresistible dance"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1209,7 +1291,8 @@ CLASS_SPELLS = {
               "shillelagh",
               "moonbeam", "call lightning", "flaming sphere", "insect plague", "incendiary cloud", "sleet storm",
               "wall of fire", "wall of thorns", "spike growth", "sunbeam", "heat metal", "flame blade",
-              "confusion"],
+              "confusion",
+              "flesh to stone", "dominate beast", "charm monster"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1234,7 +1317,8 @@ CLASS_SPELLS = {
                "barkskin", "stoneskin", "protection from energy", "protection from poison", "freedom of movement",
                "enhance ability",
                "magic weapon",
-               "spike growth"],
+               "spike growth",
+               "dominate beast"],
 }
 
 
