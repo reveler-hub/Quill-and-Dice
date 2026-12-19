@@ -481,7 +481,9 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
                         "PC's turn: dying at 0 HP (one death save a turn). Before the next, someone in the scene "
                         "could stabilize_player or heal_player them; the player presses /end to go on")]
             else:
-                events += _begin_player_turn(state) + _auras(state, dice)
+                events += _begin_player_turn(state) + _auras(state, dice) + _hound(state, dice)
+                if not state.encounter:  # (the hound finished the last one)
+                    return events
                 over = _check_end(state)  # (a banished foe sent home for good)
                 if over:
                     return events + over
@@ -699,7 +701,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         if ok:
             del m.flags["seared"]
             events.append(Event("combat", f"   {m.name} smothers the flames.", f"{m.name} is no longer burning"))
-    zone = _hero_zone(state, dice, m, "start")
+    zone = _hero_zone(state, dice, m, "start") + _spirit_grip(state, dice, m)
     events += zone
     if not m.active:
         return events + _check_end(state)
@@ -5740,6 +5742,10 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
     if ch.marked == t.id and ch.concentration in MARKS:
         die = "1d10" if ch.cls == "ranger" and ch.level >= 20 else "1d6"
         parts.append({"expr": die, "type": MARKS[ch.concentration], "label": ch.concentration})
+    if ch.concentration == "conjure minor elementals" and t.range == "close":  # (within its 15 feet)
+        parts.append({"expr": f"{2 + max(0, ch.concentration_slot - 4)}d8",
+                      "type": _best_type(t, ["acid", "cold", "fire", "lightning"], "fire"),
+                      "label": "minor elementals"})
     if not weapon:
         return parts
     if "divine favor" in ch.effects:
@@ -6147,7 +6153,9 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
     if not enc:
         return [error("That only matters in combat.")]
     cunning = ch.cls == "rogue" and ch.level >= 2 and not enc.bonus_used  # Cunning Action
-    retreat = kind == "dash" and ch.concentration == "expeditious retreat" and not enc.bonus_used and not cunning
+    retreat = ((kind == "dash" and ch.concentration == "expeditious retreat")
+               or (kind == "disengage" and ch.concentration == "conjure woodland beings")) and not enc.bonus_used \
+        and not cunning
     focus = (ch.cls == "monk" and ch.level >= 2 and ch.martial_arts and not enc.bonus_used
              and kind in ("dash", "disengage"))  # Step of the Wind and Patient Defense, without a Focus Point
 
@@ -6155,8 +6163,8 @@ def take_action(state: GameState, dice: Dice, kind: str, gm: bool = False) -> li
         err = _spend(state, "bonus" if cunning or focus or retreat else "action")
         if err:
             return [error(err)]
-        how = " as a bonus action (Cunning Action)" if cunning else " as a bonus action (Expeditious Retreat)" if \
-            retreat else (
+        how = " as a bonus action (Cunning Action)" if cunning else f" as a bonus action ({titled(ch.concentration)})" \
+            if retreat else (
             f" as a bonus action ({'Step of the Wind' if kind == 'dash' else 'Patient Defense'})" if focus else "")
         if kind == "dash":
             enc.moves_left += 1
@@ -7023,6 +7031,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if sp.get("shatter"):  # (Ice Knife: hit or miss, the shard explodes)
                 events += _shatter(state, dice, t, sp["shatter"], extra_levels, spell_dc)
     elif kind == "save":
+        if sp.get("types") and chosen:  # (Conjure Elemental: the element that hurts it most)
+            sp["type"] = ch.choices[key] = _best_type(chosen[0], sp["types"], sp["type"])
         if sp.get("zone") and enc:  # a lingering area: whoever it's moved onto or placed on is in it
             if again or not sp.get("concentration"):
                 for e in enc.enemies():
@@ -7111,6 +7121,12 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                 t.flags["resisted"] = ["spell", key]
             if ok and sp.get("ends_on_save") and len(chosen) == 1 and ch.concentration == key:
                 events += actions.drop_concentration(state)  # (Phantasmal Killer: a success ends it)
+            if not ok and t.active and sp.get("grip") and _add_condition(t, "restrained"):  # (Conjure Elemental)
+                t.flags["gripped"] = ["spell", key]
+                t.flags["cond:restrained"] = ["spell", key]
+                events.append(Event("combat", f"   [#e0af68]The spirit engulfs {t.name}: Restrained.[/] [dim](At the "
+                                              "start of each of its turns it saves again: 4d8 more on a failure, "
+                                              "free on a success.)[/dim]", f"{t.name} restrained by the spirit"))
             if not ok and t.active and sp.get("control"):
                 events += _control(state, t, key, sp)
             if not ok and dmg and sp.get("sap_max") and t.status in ("active", "dead"):  # (Harm: max HP down too)
@@ -7319,7 +7335,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             if key == "greater invisibility" and "invisible" not in ch.conditions:
                 ch.conditions.append("invisible")
                 ch.hide_invisible = False
-        if key == "spirit guardians" and enc:  # it washes over everyone already in reach
+        if key == "guardian of faith":
+            ch.choices[key] = 60  # (the damage it has left to deal)
+        if (sp.get("aura") or key == "guardian of faith") and enc:  # it washes over everyone already in reach
             for t in enc.close_enemies():
                 events += _spirit_guardians(state, dice, t)
     elif kind == "strike":  # True Strike: one attack with your weapon, guided by your spellcasting ability
@@ -7694,21 +7712,71 @@ def _hero_zone(state: GameState, dice: Dice, m: Combatant, when: str) -> list[Ev
 
 
 def _spirit_guardians(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
-    """Spirit Guardians: an enemy in reach makes a WIS save, once per turn (3d8 radiant, half on a success)."""
+    """The hero's aura, on an enemy in reach, once per turn: Spirit Guardians (WIS, 3d8 radiant, half on a
+    success), Conjure Animals' spirit pack, Conjure Woodland Beings, or a Guardian of Faith (until it has dealt
+    60 damage)."""
     ch, enc = state.character, state.encounter
-    if ch.concentration != "spirit guardians" or not enc or m.ally or not m.active or m.range != "close":
+    key = ch.concentration if S.SPELLS.get(ch.concentration or "", {}).get("aura") else (
+        "guardian of faith" if "guardian of faith" in ch.effects else None)
+    if not key or not enc or m.ally or not m.active or m.range != "close":
         return []
     now = f"{enc.round}.{enc.turn}"
     if m.flags.get("guarded", [None, None])[1] == now:
         return []
     m.flags["guarded"] = ["turn", now]
-    sp = S.SPELLS["spirit guardians"]
-    dmg = dice.roll(_hurt(state, _scaled(sp, ch.level, max(0, ch.concentration_slot - sp["level"]))))
-    ev, ok = _monster_save(dice, m, "WIS", ch.spell_dc, magic=True)
-    amount = dmg.total // 2 if ok else dmg.total
-    return [Event("combat", f"   👻 The guardian spirits strike {m.name}."), ev,
-            Event("roll", f"   🎲 Radiant · {dmg.detail()}" + (" (halved)" if ok else ""))] + \
-        damage_monster(state, dice, m, {"radiant": amount})
+    sp = S.SPELLS[key]
+    expr = sp["damage"] if sp["damage"].isdigit() else _scaled(sp, ch.level, max(0, (ch.concentration_slot or
+                                                                                   sp["level"]) - sp["level"]))
+    dmg = dice.roll(_hurt(state, expr))
+    ev, ok = _monster_save(dice, m, sp["save"], ch.spell_dc, magic=True)
+    amount = _saved_damage(m, sp["save"], ok, dmg.total, sp.get("half", False))
+    events = [Event("combat", f"   {sp.get('aura_text', '👻 The guardian spirits strike')} {m.name}."), ev,
+              Event("roll", f"   🎲 {sp['type'].title()} · {dmg.detail()}" + (" (halved)" if ok and amount else
+                                                                             " (no damage)" if ok else ""))]
+    events += damage_monster(state, dice, m, {sp["type"]: amount})
+    if key == "guardian of faith":  # (it vanishes once it has dealt 60 damage)
+        ch.choices[key] = ch.choices.get(key, 60) - amount
+        if ch.choices[key] <= 0:
+            ch.effects.remove(key)
+            ch.effect_until.pop(key, None)
+            ch.choices.pop(key)
+            events.append(Event("combat", "   [dim]Its work done, the Guardian of Faith fades away.[/dim]",
+                                "Guardian of Faith vanishes (60 damage dealt)"))
+    return events
+
+
+def _hound(state: GameState, dice: Dice) -> list[Event]:
+    """Faithful Hound, at the start of the hero's turn: it bites one enemy beside them (a DEX save or 4d8 force)."""
+    ch, enc = state.character, state.encounter
+    t = next((e for e in enc.close_enemies() if e.active), None) if "faithful hound" in ch.effects else None
+    if not t:
+        return []
+    ev, ok = _monster_save(dice, t, "DEX", ch.spell_dc, magic=True)
+    events = [Event("combat", f"🐕 Your phantom hound snaps at {t.name}."), ev]
+    if not ok:
+        r = dice.roll(_hurt(state, "4d8"))
+        events.append(Event("roll", f"   🎲 Force · {r.detail()}"))
+        events += damage_monster(state, dice, t, {"force": r.total})
+    return events + _check_end(state)
+
+
+def _spirit_grip(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """Conjure Elemental, at the start of the creature's turn: held by the spirit, it saves again. A failure: 4d8
+    more (+1d8 a slot level above 5); a success: it breaks free."""
+    ch = state.character
+    if "gripped" not in m.flags or "restrained" not in m.conditions or ch.concentration != m.flags["gripped"][1]:
+        return []
+    kind = ch.choices.get("conjure elemental", "fire")
+    ev, ok = _monster_save(dice, m, "DEX", ch.spell_dc, magic=True)
+    events = [Event("combat", f"🌀 The elemental spirit grinds at {m.name}."), ev]
+    if ok:
+        for f in ("gripped", "cond:restrained"):
+            m.flags.pop(f, None)
+        _clear_condition(m, "restrained")
+        return events + [Event("combat", f"   {m.name} tears free of the spirit.", f"{m.name} breaks free")]
+    r = dice.roll(_hurt(state, f"{4 + max(0, ch.concentration_slot - 5)}d8"))
+    events.append(Event("roll", f"   🎲 {kind.title()} · {r.detail()}"))
+    return events + damage_monster(state, dice, m, {kind: r.total})
 
 
 def _initiate_spell(ch) -> str | None:

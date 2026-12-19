@@ -305,6 +305,7 @@ SPELLS: dict[str, dict] = {
                               "fire, half on a success. Too big to set off next to yourself: it hits enemies at "
                               "range."},
     "spirit guardians": {"level": 3, "kind": "buff", "time": "action", "concentration": True, "minutes": 10,
+                         "aura": True,
                          "save": "WIS", "damage": "3d8", "upcast": "1d8", "type": "radiant",
                          "school": "conjuration",
                          "desc": "Spirits circle you for 10 minutes. An enemy that starts its turn within reach, or "
@@ -1212,6 +1213,71 @@ SPELLS: dict[str, dict] = {
                         "desc": "A ranged spell attack: 1d8 damage of whichever kind hurts it most (acid, cold, "
                                 "fire, lightning, poison, psychic or thunder). Each 8 rolled adds another d8, up to "
                                 "your spellcasting modifier in extra dice. More dice at levels 5, 11 and 17."},
+    # Conjured spirits, guardians and the arcane hand (batch 12)
+    "conjure animals": {"level": 3, "kind": "buff", "time": "action", "concentration": True, "minutes": 10,
+                        "school": "conjuration", "aura": True, "save": "DEX", "damage": "3d10", "upcast": "1d10",
+                        "type": "slashing", "aura_text": "🐺 The spirit pack tears at",
+                        "desc": "A pack of spectral animals runs with you: an enemy that starts its turn in reach, "
+                                "or moves in, makes a DEX save or takes 3d10 slashing (once a turn). +1d10 for each "
+                                "slot level above 3. Concentration, up to 10 minutes."},
+    "conjure woodland beings": {"level": 4, "kind": "buff", "time": "action", "concentration": True, "minutes": 10,
+                                "school": "conjuration", "aura": True, "save": "WIS", "damage": "5d8",
+                                "upcast": "1d8", "type": "force", "half": True,
+                                "aura_text": "🍃 The woodland spirits lash",
+                                "desc": "Nature spirits flit around you: an enemy that starts its turn in reach, or "
+                                        "moves in, makes a WIS save, 5d8 force (half on a success), once a turn. "
+                                        "You can Disengage as a bonus action (/disengage). +1d8 for each slot level "
+                                        "above 4. Concentration, up to 10 minutes."},
+    "conjure minor elementals": {"level": 4, "kind": "buff", "time": "action", "concentration": True, "minutes": 10,
+                                 "school": "conjuration",
+                                 "desc": "Elemental spirits swirl around you: your attacks deal 2d8 more damage to "
+                                         "an enemy within reach (acid, cold, fire or lightning, whichever hurts it "
+                                         "most). +1d8 for each slot level above 4. Concentration, up to 10 minutes."},
+    "conjure elemental": {"level": 5, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                          "school": "conjuration", "save": "DEX", "damage": "8d8", "upcast": "1d8", "type": "fire",
+                          "types": ["lightning", "thunder", "fire", "cold"], "grip": True, "burst": 1, "again": True,
+                          "again_note": "the spirit moves on",
+                          "desc": "A Large elemental spirit by a creature within 60 feet: it makes a DEX save or "
+                                  "takes 8d8 and is Restrained (the element that hurts it most: lightning, thunder, "
+                                  "fire or cold). At the start of each of its turns it saves again: 4d8 more on a "
+                                  "failure, free on a success. Cast it again to send the spirit at another creature "
+                                  "(an action, no slot). +1d8 for each slot level above 5. Concentration, up to 10 "
+                                  "minutes."},
+    "conjure fey": {"level": 6, "kind": "attack", "time": "action", "concentration": True, "minutes": 10,
+                    "school": "conjuration", "damage": "3d12", "upcast": "1d12", "type": "psychic", "ranged": "any",
+                    "add_mod": True, "condition": "frightened", "rounds": 1, "again": True, "again_time": "bonus",
+                    "again_note": "the fey spirit leaps and strikes",
+                    "desc": "A fey spirit appears by a creature within 60 feet and makes a melee spell attack: 3d12 "
+                            "+ your spellcasting modifier psychic, and it's Frightened until your next turn. Cast "
+                            "it again to have the spirit leap and strike again (a bonus action, no slot). +1d12 for "
+                            "each slot level above 6. Concentration, up to 10 minutes."},
+    "conjure celestial": {"level": 7, "kind": "save", "time": "action", "concentration": True, "minutes": 10,
+                          "school": "conjuration", "save": "DEX", "damage": "6d12", "upcast": "1d12",
+                          "type": "radiant", "half": True, "burst": 4, "zone": "end", "again": True,
+                          "again_note": "the light shines again", "zone_text": "The searing light burns",
+                          "modes": {"searing": {}, "healing": {"kind": "heal", "heal": "4d12"}},
+                          "desc": "A pillar of heavenly light within 90 feet. Searing: creatures in it make a DEX "
+                                  "save, 6d12 radiant (half on a success), and again when they end their turns "
+                                  "there. Healing: you regain 4d12 + your spellcasting modifier HP. Cast it again "
+                                  "for more light (an action, no slot). /cast conjure celestial searing at "
+                                  "<target>, or healing. +1d12 for each slot level above 7. Concentration, up to 10 "
+                                  "minutes."},
+    "guardian of faith": {"level": 4, "kind": "buff", "time": "action", "minutes": 480, "school": "conjuration",
+                          "save": "DEX", "damage": "20", "type": "radiant", "half": True,
+                          "aura_text": "✨ The Guardian of Faith strikes",
+                          "desc": "A spectral guardian stands by you for 8 hours: an enemy that starts its turn in "
+                                  "reach, or moves in, makes a DEX save, 20 radiant (half on a success). It "
+                                  "vanishes once it has dealt 60 damage."},
+    "faithful hound": {"level": 4, "kind": "buff", "time": "action", "minutes": 480, "school": "conjuration",
+                       "desc": "An invisible phantom watchdog guards you for 8 hours, barking at anyone who comes "
+                               "near without the password. At the start of each of your turns in a fight it bites "
+                               "an enemy beside you: a DEX save or 4d8 force."},
+    "arcane hand": {"level": 5, "kind": "attack", "time": "action", "concentration": True, "minutes": 1,
+                    "school": "evocation", "damage": "5d8", "upcast": "2d8", "type": "force", "ranged": "any",
+                    "again": True, "again_time": "bonus", "again_note": "the hand strikes again",
+                    "desc": "A Large hand of force within 120 feet strikes as a clenched fist: a melee spell "
+                            "attack, 5d8 force. Cast it again to strike again (a bonus action, no slot). +2d8 for "
+                            "each slot level above 5. Concentration, up to a minute."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1248,7 +1314,8 @@ CLASS_SPELLS = {
                "power word stun", "power word kill", "flesh to stone", "eyebite", "phantasmal killer",
                "dominate person", "dominate monster", "charm monster", "irresistible dance",
                "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
-               "ice knife"],
+               "ice knife",
+               "conjure minor elementals", "conjure elemental", "faithful hound", "arcane hand"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1270,7 +1337,8 @@ CLASS_SPELLS = {
                "insect plague",
                "blade barrier", "sunbeam",
                "bane", "banishment",
-               "holy aura", "resistance", "beacon of hope", "greater restoration", "harm"],
+               "holy aura", "resistance", "beacon of hope", "greater restoration", "harm",
+               "conjure celestial", "guardian of faith"],
     "sorcerer": ["fire bolt", "ray of frost", "shocking grasp", "minor illusion", "poison spray", "chill touch",
                  "prestidigitation", "dancing lights", "mending",
                  "magic missile", "shield", "chromatic orb", "burning hands", "thunderwave", "mage armor",
@@ -1296,7 +1364,8 @@ CLASS_SPELLS = {
                  "power word stun", "power word kill", "flesh to stone", "eyebite", "dominate person",
                  "dominate beast", "dominate monster", "charm monster",
                  "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
-                 "ice knife", "sorcerous burst"],
+                 "ice knife", "sorcerous burst",
+                 "arcane hand"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1363,7 +1432,9 @@ CLASS_SPELLS = {
               "wall of fire", "wall of thorns", "spike growth", "sunbeam", "heat metal", "flame blade",
               "confusion",
               "flesh to stone", "dominate beast", "charm monster",
-              "fire shield", "resistance", "greater restoration", "ice knife"],
+              "fire shield", "resistance", "greater restoration", "ice knife",
+              "conjure animals", "conjure woodland beings", "conjure minor elementals", "conjure elemental",
+              "conjure fey"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",
@@ -1391,7 +1462,8 @@ CLASS_SPELLS = {
                "magic weapon",
                "spike growth",
                "dominate beast",
-               "greater restoration"],
+               "greater restoration",
+               "conjure animals", "conjure woodland beings"],
 }
 
 

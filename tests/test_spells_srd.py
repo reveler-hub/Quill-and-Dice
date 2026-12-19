@@ -787,3 +787,113 @@ def test_sorcerous_burst_explodes_on_an_8():
     ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
     events = commands.handle(s, d, "/cast sorcerous burst at ogre").events
     assert "explodes" in texts(events) and ogre.hp == ogre.hp_max - 11
+
+
+def test_conjure_animals_tears_at_an_enemy_in_reach():
+    from quill import combat
+    s, d = caster("druid", 5, 20, 1, 2, 2, 2, 1)  # initiative, then 3d10 and its failed save as you cast
+    ogre, = fight(s, d, {"kind": "ogre"})
+    events = commands.handle(s, d, "/cast conjure animals").events
+    assert "spirit pack tears" in texts(events) and ogre.hp == ogre.hp_max - 6
+    d.rng.faces[:] = [5, 5, 5, 20]  # next turn: 3d10, and it saves (no damage)
+    ogre.flags.pop("guarded")
+    combat._spirit_guardians(s, d, ogre)
+    assert ogre.hp == ogre.hp_max - 6
+
+
+def test_spirit_guardians_still_works():
+    s, d = caster("cleric", 5, 20, 1, 2, 2, 2, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    events = commands.handle(s, d, "/cast spirit guardians").events
+    assert "guardian spirits strike" in texts(events) and ogre.hp == ogre.hp_max - 6
+
+
+def test_conjure_woodland_beings_lets_you_disengage_as_a_bonus_action():
+    s, d = caster("druid", 7, 20, 1, 1, 1, 1, 1, 1, 20)
+    fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast conjure woodland beings")
+    events = commands.handle(s, d, "/disengage").events
+    assert "Conjure Woodland Beings" in texts(events) and s.encounter.bonus_used
+
+
+def test_conjure_minor_elementals_adds_2d8_to_your_hits_in_reach():
+    s, d = caster("druid", 7, 20, 1)
+    fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast conjure minor elementals")
+    s.encounter.action_used = False
+    d.rng.faces[:] = [19, 1, 1, 1]  # your hit, your weapon die, then 2d8
+    events = commands.handle(s, d, "/attack ogre").events
+    assert "minor elementals" in texts(events)
+
+
+def test_conjure_elemental_engulfs_and_grinds_each_turn():
+    from quill import combat
+    s, d = caster("wizard", 9, 20, 1, *([1] * 8), 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast conjure elemental at ogre")
+    assert "restrained" in ogre.conditions and ogre.hp == ogre.hp_max - 8
+    d.rng.faces[:] = [1] + [1] * 4 + [1] * 10  # its save at the start of its turn fails: 4d8
+    combat.monster_turn(s, d, ogre)
+    assert ogre.hp == ogre.hp_max - 12
+
+
+def test_conjure_fey_strikes_and_frightens():
+    s, d = caster("druid", 11, 20, 1, 19, 1, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast conjure fey at ogre")
+    assert "frightened" in ogre.conditions and ogre.hp == ogre.hp_max - 3 - s.character.mod("WIS")
+
+
+def test_conjure_celestial_sears_or_heals():
+    s, d = caster("cleric", 13, 20, 1, *([1] * 6), 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    assert "Pick an effect" in texts(commands.handle(s, d, "/cast conjure celestial at ogre").events)
+    commands.handle(s, d, "/cast conjure celestial searing at ogre")
+    assert ogre.hp == ogre.hp_max - 6 and ogre.flags["zoned"] == ["spell", "conjure celestial"]
+    s, d = caster("cleric", 13)
+    s.character.hp = 1
+    d.rng.faces[:] = [1] * 4
+    commands.handle(s, d, "/cast conjure celestial healing")
+    assert s.character.hp > 1
+
+
+def test_a_heal_word_isnt_taken_for_a_mode():
+    s, d = caster("cleric", 5)
+    s.character.hp = 1
+    d.rng.faces[:] = [1, 1]
+    events = commands.handle(s, d, "/cast healing word").events
+    assert "Healing Word" in texts(events) and s.character.hp > 1
+
+
+def test_guardian_of_faith_vanishes_after_60_damage():
+    from quill import combat
+    s, d = caster("cleric", 7, 20, 1, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast guardian of faith")
+    assert ogre.hp == ogre.hp_max - 20 and s.character.choices["guardian of faith"] == 40
+    for _ in range(2):
+        ogre.flags.pop("guarded")
+        ogre.hp = ogre.hp_max
+        d.rng.faces[:] = [1]
+        combat._spirit_guardians(s, d, ogre)
+    assert "guardian of faith" not in s.character.effects
+
+
+def test_faithful_hound_bites_at_the_start_of_your_turn():
+    from quill import combat
+    s, d = caster("wizard", 7, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast faithful hound")
+    d.rng.faces[:] = [1, 2, 2, 2, 2]
+    events = combat._hound(s, d)
+    assert "phantom hound" in texts(events) and ogre.hp == ogre.hp_max - 8
+
+
+def test_arcane_hand_strikes_again_as_a_bonus_action():
+    s, d = caster("wizard", 9, 20, 1, 19, *([1] * 5))
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    commands.handle(s, d, "/cast arcane hand at ogre")
+    assert ogre.hp == ogre.hp_max - 5
+    d.rng.faces[:] = [19] + [1] * 5
+    events = commands.handle(s, d, "/cast arcane hand at ogre").events
+    assert "hand strikes again" in texts(events) and s.encounter.bonus_used and ogre.hp == ogre.hp_max - 10

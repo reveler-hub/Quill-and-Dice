@@ -625,11 +625,12 @@ def c_cast(state, dice, arg):
                                                     == state.character.concentration):
         return Outcome(combat.end_concentration(state))  # "/cast end", "/cast banishment end"
     mode = None  # "/cast eyebite asleep at ogre": the effect, for a spell with several
-    for word in ("asleep", "panicked", "sickened"):
+    for word in sorted({w for sp in S.SPELLS.values() for w in sp.get("modes", {})}):
         m = re.search(rf"\b{word}\b", arg, re.IGNORECASE)
-        if m:
-            mode = word
-            arg = " ".join((arg[:m.start()] + arg[m.end():]).split())
+        rest = " ".join((arg[:m.start()] + arg[m.end():]).split()) if m else ""
+        key = S.find(re.split(r"\s+(?:at|on|for)\s+", rest, maxsplit=1)[0]) if m else None
+        if key and word in S.SPELLS[key].get("modes", {}):  # ("healing" only for a spell with that mode)
+            mode, arg = word, rest
     slot = None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", arg)
     if m:
