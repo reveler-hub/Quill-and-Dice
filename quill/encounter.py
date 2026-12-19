@@ -53,6 +53,7 @@ class Combatant:
     legendary_left: int = 0
     resist_left: int = 0  # Legendary Resistance: fails it can turn into successes this fight
     ally: bool = False  # a companion fighting on the player's side; the app runs its turns
+    true_form: dict = field(default_factory=dict)  # Polymorph: its own stats, while it's a beast ("form": which)
 
     @property
     def aloft(self) -> bool:

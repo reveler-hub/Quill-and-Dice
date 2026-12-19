@@ -8,7 +8,7 @@ from tests.test_tactics import texts
 
 def test_every_spell_has_a_known_kind_time_and_school_and_is_on_a_class_list():
     kinds = {"attack", "save", "auto", "heal", "buff", "reaction", "utility", "teleport", "aid", "cure",
-             "goodberry", "temphp", "smite", "strike", "word", "summon"}
+             "goodberry", "temphp", "smite", "strike", "word", "summon", "shape"}
     listed = {s for spells in S.CLASS_SPELLS.values() for s in spells}
     for key, sp in S.SPELLS.items():
         assert sp["kind"] in kinds and sp["time"] in ("action", "bonus", "reaction", "long") and sp["school"], key
@@ -984,3 +984,97 @@ def test_the_gm_is_told_about_summoned_creatures():
     s, d = caster("wizard", 5)
     commands.handle(s, d, "/cast animate dead skeleton")
     assert "Summoned, obeying the PC: Skeleton (animate dead" in s.summary_for_gm()
+
+
+def test_polymorph_turns_an_enemy_into_a_frog_until_its_hp_run_out():
+    s, d = caster("wizard", 7, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]  # the ogre fails its WIS save
+    events = commands.handle(s, d, "/cast polymorph at ogre").events
+    assert "becomes a frog" in texts(events)
+    assert ogre.ac == 11 and ogre.temp_hp == 1 and ogre.attacks[0]["damage"] == "1" and ogre.hp == ogre.hp_max
+    from quill import combat
+    combat.damage_monster(s, d, ogre, {"fire": 5})
+    assert ogre.attacks[0]["name"] == "Greatclub" and not ogre.true_form and ogre.hp == ogre.hp_max - 4
+    assert s.character.concentration is None
+
+
+def test_polymorph_is_resisted_on_a_save_and_picks_a_named_beast():
+    s, d = caster("wizard", 7, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [20]
+    commands.handle(s, d, "/cast polymorph at ogre into rat")
+    assert not ogre.true_form
+    s.character.slots_used = [0] * 9
+    s.encounter.action_used = False
+    s.encounter.slot_spell_cast = False
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast polymorph at ogre into rat")
+    assert ogre.true_form["form"] == "rat" and ogre.ac == 10
+
+
+def test_polymorph_ends_when_you_stop_concentrating():
+    from quill import actions
+    s, d = caster("wizard", 7, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    commands.handle(s, d, "/cast polymorph at ogre")
+    actions.drop_concentration(s)
+    assert ogre.attacks[0]["name"] == "Greatclub" and not ogre.temp_hp and "polymorphed" not in ogre.flags
+
+
+def test_polymorph_on_yourself_gives_a_beasts_body_and_no_spells():
+    s, d = caster("wizard", 7)
+    events = commands.handle(s, d, "/cast polymorph me into brown bear").events
+    ch = s.character
+    assert ch.form == "brown bear" and ch.temp_hp == 22 and ch.ac == 11 and "No spells" in texts(events)
+    assert "can't cast spells" in texts(commands.handle(s, d, "/cast fire bolt").events)
+    commands.handle(s, d, "/cast end")
+    assert not ch.form and ch.temp_hp == 0
+
+
+def test_polymorph_on_yourself_ends_when_the_beasts_hp_are_gone():
+    from quill import actions
+    s, d = caster("wizard", 7)
+    commands.handle(s, d, "/cast polymorph me into brown bear")
+    actions.damage_player(s, d, 30, "slashing")
+    assert not s.character.form and s.character.concentration is None
+
+
+def test_shapechange_keeps_your_spells():
+    s, d = caster("wizard", 17)
+    commands.handle(s, d, "/cast shapechange into hill giant")
+    assert s.character.form == "hill giant" and not s.character.form_mute
+
+
+def test_shapechange_refuses_undead_and_too_strong_forms():
+    s, d = caster("wizard", 17)
+    assert "can't become" in texts(commands.handle(s, d, "/cast shapechange into zombie").events)
+    assert not s.character.form
+
+
+def test_animal_shapes_lasts_a_day_and_ends_as_a_bonus_action():
+    s, d = caster("druid", 15)
+    assert "can't become" in texts(commands.handle(s, d, "/cast animal shapes into giant elk").events)  # (Huge)
+    commands.handle(s, d, "/cast animal shapes into brown bear")
+    ch = s.character
+    assert ch.form == "brown bear" and ch.concentration is None
+    commands.handle(s, d, "/cast animal shapes end")
+    assert not ch.form
+
+
+def test_true_polymorph_turns_an_object_into_an_ally():
+    s, d = caster("wizard", 17, 20, 1)
+    fight(s, d, {"kind": "goblin warrior"})
+    commands.handle(s, d, "/cast true polymorph object into an ogre")
+    assert any(a.name == "Ogre" and "summoned" in a.flags for a in s.encounter.allies())
+
+
+def test_a_form_attacks_with_the_monsters_bite_and_its_extra_damage():
+    s, d = caster("druid", 15, 20, 1)
+    fight(s, d, {"kind": "goblin warrior"})
+    commands.handle(s, d, "/cast animal shapes into giant spider")
+    s.encounter.action_used = False
+    d.rng.faces[:] = [19, 4, 4, 4]
+    events = commands.handle(s, d, "/attack goblin").events
+    assert "Bite" in texts(events) and "poison" in texts(events)

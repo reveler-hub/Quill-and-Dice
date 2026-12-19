@@ -624,6 +624,8 @@ def c_cast(state, dice, arg):
     if words and words[-1] in ("end", "stop") and (len(words) == 1 or S.find(" ".join(words[:-1]))
                                                     == state.character.concentration):
         return Outcome(combat.end_concentration(state))  # "/cast end", "/cast banishment end"
+    if words and words[-1] in ("end", "stop") and S.find(" ".join(words[:-1])) == state.character.shape_spell:
+        return Outcome(combat.end_shape_spell(state))  # "/cast animal shapes end": a bonus action
     mode = None  # "/cast eyebite asleep at ogre": the effect, for a spell with several
     for word in sorted({w for sp in S.SPELLS.values() for w in sp.get("modes", {})}):
         m = re.search(rf"\b{word}\b", arg, re.IGNORECASE)

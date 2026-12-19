@@ -8,7 +8,8 @@ kind: attack (spell attack roll), save (targets save), auto (always hits),
       heal, buff, reaction (offered by the app at the right moment), utility (the GM narrates it),
       teleport, aid, cure, goodberry, temphp, strike (True Strike: an attack with your weapon), word (a Power
       Word: no save, works if it has `max_hp` or fewer; `kills`, or the `condition`), summon (creatures that
-      fight on your side: combat.summon_stats). `flag` marks a
+      fight on your side: combat.summon_stats), shape (Polymorph and the like: an enemy into a beast, the hero
+      into a creature: character.SHAPE_SPELLS). `flag` marks a
       creature that fails the save ("outlined" by
       Faerie Fire, "enfeebled" by Ray of Enfeeblement) while you concentrate. `upcast` is extra dice per slot level
       above the spell's level. `minutes` is how long it lasts; `ranged: False` is a melee spell attack and
@@ -1317,6 +1318,30 @@ SPELLS: dict[str, dict] = {
                    "desc": "An otherworldly steed (a horse, elk, dire wolf...) appears to serve you, loyal and "
                            "clever. The GM plays it; mounted combat isn't modelled, so in a fight it keeps you "
                            "company."},
+    # Shape-changing (batch 14)
+    "polymorph": {"level": 4, "kind": "shape", "time": "action", "concentration": True, "minutes": 60,
+                  "school": "transmutation",
+                  "desc": "A creature fails a WIS save and becomes a beast of your choice, no stronger than it (a "
+                          "frog if you don't say): it fights with the beast's body, with the beast's HP as "
+                          "temporary HP, and is itself again when they're gone. /cast polymorph at the ogre, or at "
+                          "the ogre into a rat. On yourself, any beast up to your level: /cast polymorph me into "
+                          "brown bear (no spells in that form). Concentration, up to an hour."},
+    "true polymorph": {"level": 9, "kind": "shape", "time": "action", "concentration": True, "minutes": 60,
+                       "school": "transmutation",
+                       "desc": "Turn a creature into another (a WIS save if unwilling): an enemy into a frog, "
+                               "yourself into any creature up to your level, or an object into a creature of "
+                               "Challenge Rating 9 or less that fights for you. /cast true polymorph at the dragon, "
+                               "/cast true polymorph me into hill giant, /cast true polymorph object into an ogre. "
+                               "Concentration, up to an hour."},
+    "shapechange": {"level": 9, "kind": "shape", "time": "action", "concentration": True, "minutes": 60,
+                    "school": "transmutation",
+                    "desc": "You take the shape of a creature up to your level (not a Construct or Undead), with "
+                            "its body, attacks and its HP as temporary HP, and you keep your spells. /cast "
+                            "shapechange into hill giant. Concentration, up to an hour."},
+    "animal shapes": {"level": 8, "kind": "shape", "time": "action", "minutes": 1440, "school": "transmutation",
+                      "desc": "You become a Large or smaller beast of Challenge Rating 4 or less for 24 hours, with "
+                              "its HP as temporary HP; no spells in that form. /cast animal shapes into giant elk; "
+                              "/cast animal shapes end (a bonus action) to change back."},
 }
 
 # Every spell each class can learn (the class spell lists, as far as this app has them).
@@ -1355,7 +1380,8 @@ CLASS_SPELLS = {
                "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
                "ice knife",
                "conjure minor elementals", "conjure elemental", "faithful hound", "arcane hand",
-               "summon dragon", "animate objects", "animate dead", "create undead", "find familiar"],
+               "summon dragon", "animate objects", "animate dead", "create undead", "find familiar",
+               "polymorph", "true polymorph", "shapechange"],
     "cleric": ["guidance", "sacred flame",
                "guiding bolt", "cure wounds", "healing word", "bless", "shield of faith", "inflict wounds",
                "detect magic", "sanctuary",
@@ -1407,7 +1433,8 @@ CLASS_SPELLS = {
                  "haste", "mirror image", "blink", "fire shield", "expeditious retreat", "finger of death",
                  "ice knife", "sorcerous burst",
                  "arcane hand",
-                 "animate objects"],
+                 "animate objects",
+                 "polymorph"],
     "warlock": ["eldritch blast", "prestidigitation", "minor illusion", "chill touch", "poison spray",
                 "hex", "charm person", "hellish rebuke", "hideous laughter", "protection from evil and good",
                 "detect magic", "speak with animals",
@@ -1425,7 +1452,8 @@ CLASS_SPELLS = {
                 "hypnotic pattern", "fear", "bane", "banishment",
                 "power word stun", "power word kill", "eyebite", "dominate monster", "charm monster",
                 "mirror image", "expeditious retreat", "finger of death",
-                "create undead"],
+                "create undead",
+                "true polymorph"],
     "bard": ["vicious mockery", "starry wisp", "dancing lights", "minor illusion", "mending", "prestidigitation",
              "dissonant whispers", "healing word", "hideous laughter", "faerie fire", "charm person", "command",
              "cure wounds", "detect magic", "heroism", "longstrider", "speak with animals", "thunderwave",
@@ -1452,7 +1480,8 @@ CLASS_SPELLS = {
              "power word stun", "power word kill", "eyebite", "phantasmal killer", "dominate person",
              "dominate monster", "charm monster", "irresistible dance",
              "mirror image", "greater restoration",
-             "animate objects"],
+             "animate objects",
+             "polymorph", "true polymorph"],
     "druid": ["druidcraft", "produce flame", "starry wisp", "guidance", "poison spray", "mending",
               "cure wounds", "faerie fire", "thunderwave", "healing word", "entangle", "goodberry", "fog cloud",
               "speak with animals", "detect magic", "longstrider", "charm person", "protection from evil and good",
@@ -1479,7 +1508,8 @@ CLASS_SPELLS = {
               "fire shield", "resistance", "greater restoration", "ice knife",
               "conjure animals", "conjure woodland beings", "conjure minor elementals", "conjure elemental",
               "conjure fey",
-              "giant insect"],
+              "giant insect",
+              "polymorph", "shapechange", "animal shapes"],
     "paladin": ["divine smite", "searing smite", "divine favor", "bless", "cure wounds", "heroism", "shield of faith", "protection from evil and good",
                 "command", "detect magic",
                 "aid", "lesser restoration", "zone of truth",

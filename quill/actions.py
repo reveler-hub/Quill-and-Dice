@@ -332,6 +332,8 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
     total -= absorbed
     if absorbed:
         events.append(info(f"[dim]{absorbed} absorbed by temporary HP.[/dim]"))
+        if not ch.temp_hp and ch.concentration == "polymorph" and ch.shape_spell == "polymorph":
+            events += drop_concentration(state)  # (its beast body's HP are gone: the spell ends)
     if total <= 0:
         return events
 
@@ -362,6 +364,8 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                     if c not in ch.conditions:
                         ch.conditions.append(c)
                 events += end_rage(state, "as you fall") + end_wild_shape(state, "as you fall")
+                if ch.shape_spell and ch.shape_spell != ch.concentration:  # (Animal Shapes)
+                    events += end_shape(state, "as you fall")
                 events.append(Event("combat", "[b #f7768e]💀 You drop to 0 HP and fall unconscious![/]",
                                     "PC drops to 0 HP, unconscious, making death saves" if state.encounter else
                                     "PC drops to 0 HP outside a fight, unconscious and dying: a companion can "
@@ -440,6 +444,20 @@ def end_wild_shape(state: GameState, why: str = "") -> list[Event]:
                  f"PC's Wild Shape ({beast}) ends{' ' + why if why else ''}")]
 
 
+def end_shape(state: GameState, why: str = "") -> list[Event]:
+    """A spell's shape ends (Polymorph, Shapechange, Animal Shapes...): back to your own, and its temporary HP
+    are gone."""
+    ch = state.character
+    spell = ch.shape_spell
+    if not spell:
+        return []
+    ch.effects.remove(spell)
+    ch.effect_until.pop(spell, None)
+    ch.shape, ch.temp_hp = "", 0
+    return [info(f"[#9ece6a]🐾 You return to your own form{' ' + why if why else ''}.[/]",
+                 f"PC's {spell} ends: back in their own form{' ' + why if why else ''}, its temp HP gone")]
+
+
 BANISHED_HOME = ("aberration", "celestial", "elemental", "fey", "fiend")  # (Banishment sends these home for good)
 
 
@@ -479,6 +497,11 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                         m.conditions.remove(cond)
                     if cond == "petrified" and m.status == "petrified":
                         m.status = "active"
+                if flag == "polymorphed" and m.true_form:  # (it takes back its own shape)
+                    from .combat import revert_form
+                    revert_form(m)
+                    back_events.append(info(f"{m.name} takes back its own shape.", f"{m.name} no longer polymorphed"))
+                    continue
                 if flag == "dominated" and m.ally:
                     from .combat import free_dominated
                     back_events.extend(free_dominated(m))
@@ -492,6 +515,8 @@ def drop_concentration(state: GameState, expired: bool = False) -> list[Event]:
                     continue
                 if m.name not in released:
                     released.append(m.name)
+    if spell == ch.shape_spell:
+        back_events.extend(end_shape(state))
     if spell in ch.effects:
         ch.effects.remove(spell)
     if spell == "hunter's mark":

@@ -7,12 +7,14 @@ in and attacks; one slowed below 30 feet has to Dash, so it arrives without atta
 
 from __future__ import annotations
 
+import copy
 import re
 
 from rich.markup import escape as escape_markup
 
 from . import actions, rules
 from .actions import d20_test, gm_notes, with_notes
+from .character import cr_number, monster_form, shape_forms
 from .data import classes as C
 from .data import equipment as E
 from .data import monsters as M
@@ -1302,7 +1304,7 @@ def _monster_heal(state: GameState, dice: Dice, m: Combatant, sp: dict, who: Com
 def hero_swims(ch) -> bool:
     """The hero has a swimming speed: a ranger's Roving (level 6), or Alter Self's gills and webbed hands."""
     return ((ch.cls == "ranger" and ch.level >= 6) or ch.concentration == "alter self"
-            or bool(C.WILD_SHAPES.get(ch.form or "", {}).get("swim")))  # (a black bear swims)
+            or bool((ch.form_data or {}).get("swim")))  # (a black bear swims)
 
 
 SLOWING = ("slowed", "sluggish", "hobbled", "chilled")  # (conditions that cut the hero's speed; "numbed" takes 10
@@ -2678,6 +2680,8 @@ def summon_stats(state: GameState, key: str, slot: int, choice: str | None) -> l
         n = 1 + 2 * max(0, slot - 3)
         return [(f"{kind.title()}{SUMMON_COUNT_NAMES[min(9, i + 1)] if n > 1 else ''}", kind, None)
                 for i in range(min(n, 9))]
+    if key == "true polymorph" and choice in M.MONSTERS:  # (an object made a creature)
+        return [(M.MONSTERS[choice]["name"], choice, None)]
     if key == "create undead":
         n = 3 + max(0, slot - 6)
         return [(f"Ghoul{SUMMON_COUNT_NAMES[i + 1]}", "ghoul", None) for i in range(n)]
@@ -2713,6 +2717,145 @@ def summon(state: GameState, key: str, slot: int, choice: str | None) -> list[Ev
                        f"{'its turn' if len(made) == 1 else 'their turns'} right after yours.",
                        f"PC summons {who} ({key}): allies that fight for the PC, acting right after them"))
     return events
+
+
+SELF_WORDS = ("", "me", "myself", "self", "yourself", "you")
+FORM_FIELDS = ("ac", "mods", "attacks", "multiattack", "resist", "immune", "vulnerable", "size", "speed", "saves",
+               "traits", "specials", "sequence", "fly", "hover", "condition_immune", "regen", "legendary",
+               "legendary_uses", "legendary_left", "resist_left", "swim", "prefers")
+
+
+def _cr_of(m: Combatant) -> float:
+    if m.kind in M.MONSTERS:
+        return cr_number(M.MONSTERS[m.kind]["cr"])
+    return max((cr_number(c) for c, xp in rules.CR_XP.items() if xp <= max(m.xp, 10)), default=0)
+
+
+def _find_form(q: str, options: list[str]) -> str | None:
+    q = " ".join(q.lower().split())
+    q = q.removeprefix("an ").removeprefix("a ")
+    for test in (lambda k: k == q or M.MONSTERS[k]["name"].lower() == q, lambda k: k.startswith(q),
+                 lambda k: q in k):
+        hit = next((k for k in options if test(k)), None)
+        if q and hit:
+            return hit
+    return None
+
+
+def _forms_hint(options: list[str], n: int = 8) -> str:
+    best = sorted(options, key=lambda k: (-cr_number(M.MONSTERS[k]["cr"]), k))[:n]
+    return ", ".join(titled(k) for k in best) + (" and more" if len(options) > n else "")
+
+
+def _shape_plan(state: GameState, key: str, targets: list[str] | None) -> tuple | Event:
+    """Who a shape spell changes ("self", "object", or an enemy) and into what, or why it can't."""
+    ch, enc = state.character, state.encounter
+    q = " ".join(" ".join(targets or []).lower().split())
+    left, into, right = (("", " into ", q[5:]) if q.startswith("into ") else q.partition(" into "))
+    example = {"polymorph": "/cast polymorph at the ogre (into a frog), or /cast polymorph me into brown bear",
+               "true polymorph": "/cast true polymorph at the ogre, /cast true polymorph me into hill giant, or "
+                                 "/cast true polymorph object into an ogre (it fights for you)",
+               "shapechange": "/cast shapechange into hill giant",
+               "animal shapes": "/cast animal shapes into giant elk"}[key]
+    who = "self"
+    if key in ("polymorph", "true polymorph") and left not in SELF_WORDS:
+        if key == "true polymorph" and left in ("object", "an object", "a thing", "thing", "item"):
+            who = "object"
+        else:
+            t = enc.find(left) if enc else None
+            if t and t.ally:
+                return error(f"{titled(key)} here works on an enemy or on you, not on {t.name}.")
+            if t:
+                who = t
+            elif into:
+                return error(f"There's no one called '{left}' here." if enc else
+                             f"There's no fight on: outside one, {titled(key)} on someone else is told by the GM.")
+            else:
+                right = left  # ("/cast polymorph brown bear": you)
+    elif key in ("shapechange", "animal shapes") and not into:
+        right = left
+    if isinstance(who, Combatant):
+        top = _cr_of(who)
+        options = [k for k, v in M.MONSTERS.items() if (key == "true polymorph" or v.get("type") == "beast")
+                   and cr_number(v["cr"]) <= top]
+        if not right:
+            right = "frog"
+        form = _find_form(right, options)
+        if not form:
+            return error(f"{who.name} can only become a {'creature' if key == 'true polymorph' else 'beast'} of "
+                         f"Challenge Rating {top:g} or less: {_forms_hint(options)}.")
+        return who, form
+    if who == "object":
+        options = [k for k, v in M.MONSTERS.items() if cr_number(v["cr"]) <= 9]
+        form = _find_form(right, options)
+        if not form:
+            return error(f"Turn the object into what? A creature of Challenge Rating 9 or less: "
+                         f"{_forms_hint(options)}. For example: {example}.")
+        return who, form
+    options = shape_forms(key, ch.level)
+    form = _find_form(right, options)
+    if not form:
+        ask = "Become what?" if not right else f"You can't become a {right} with this spell."
+        return error(f"{ask} You can "
+                     f"take the shape of: {_forms_hint(options)}. For example: {example}.")
+    return who, form
+
+
+def _shape(state: GameState, dice: Dice, key: str, slot: int, plan: tuple, dc: int) -> list[Event]:
+    ch = state.character
+    who, form = plan
+    if who == "object":
+        return summon(state, key, slot, form)
+    if isinstance(who, Combatant):
+        ev, ok = _monster_save(dice, who, "WIS", dc, magic=True)
+        if ok:
+            return [ev, info(f"   {who.name} keeps its own shape.", f"{who.name} resists {key}")]
+        turn_into(who, form, key)
+        what = M.MONSTERS[form]["name"].lower()
+        return [ev, info(f"   🐸 [b #9ece6a]{who.name} becomes a {what}[/] (AC {who.ac}, {who.temp_hp} temporary HP"
+                         + (": when they're gone, it's itself again" if key == "polymorph" else "") + ").",
+                         f"{who.name} is polymorphed into a {what} ({key}): its stats are the {what}'s, with "
+                         f"{who.temp_hp} temp HP on top of its own HP; it can't speak or cast spells")]
+    events = actions.end_wild_shape(state) + actions.end_shape(state)
+    ch.shape = form
+    ch.effects.append(key)
+    if not S.SPELLS[key].get("concentration"):
+        ch.effect_until[key] = state.clock + 24 * 60
+    v = monster_form(form)
+    name = M.MONSTERS[form]["name"].lower()
+    attacks = " and ".join(dict.fromkeys(f"{a['name'].lower()} {a['damage']}" for a in v["attacks"]))
+    events.append(info(f"🐾 [b #9ece6a]You become a {name}[/]: AC {ch.ac}, speed {ch.speed} ft., "
+                       f"{len(v['attacks'])} attack{'s' if len(v['attacks']) > 1 else ''} ({attacks}). "
+                       + ("[dim](You keep your spells.)[/dim]" if key == "shapechange" else
+                          "[dim](No spells in this form.)[/dim]"),
+                       f"PC becomes a {name} ({key}): AC {ch.ac}, STR {v['abilities'][0]}, DEX {v['abilities'][1]}, "
+                       f"CON {v['abilities'][2]}; they keep their own HP, INT, WIS and CHA"
+                       + ("" if key == "shapechange" else ", and can't cast spells")))
+    events += actions.gain_temp_hp(state, v["hp"], titled(key))
+    return events
+
+
+def turn_into(m: Combatant, form: str, key: str) -> None:
+    """Polymorph: an enemy takes a beast's stats (its own kept to come back to), and its HP as temporary HP."""
+    if not m.true_form:
+        m.true_form = {f: copy.deepcopy(getattr(m, f)) for f in FORM_FIELDS}
+    beast = make_monster(form, m.name, m.id)
+    for f in FORM_FIELDS:
+        setattr(m, f, getattr(beast, f))
+    m.true_form["form"] = M.MONSTERS[form]["name"].lower()
+    m.temp_hp = beast.hp
+    m.concentrating = ""
+    m.flags["polymorphed"] = ["spell", key]
+
+
+def revert_form(m: Combatant) -> None:
+    """The spell ends: it takes back its own stats, and the beast's temporary HP are gone."""
+    for f, v in m.true_form.items():
+        if f in FORM_FIELDS and type(v) is type(getattr(m, f)):
+            setattr(m, f, v)
+    m.true_form = {}
+    m.temp_hp = 0
+    m.flags.pop("polymorphed", None)
 
 
 def summoned_allies(state: GameState, key: str | None = None) -> list[Combatant]:
@@ -3246,6 +3389,15 @@ def end_concentration(state: GameState) -> list[Event]:
     events[0] = Event("info", f"[#bb9af7]You stop concentrating on {titled(spell)}.[/]",
                       f"PC ends their {spell} on purpose")
     return events
+
+
+def end_shape_spell(state: GameState) -> list[Event]:
+    """Animal Shapes: end it on yourself, a bonus action."""
+    if state.encounter:
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+    return actions.end_shape(state)
 
 
 def _confused(state: GameState, dice: Dice, m: Combatant) -> tuple[list[Event], bool]:
@@ -4383,6 +4535,14 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         m.temp_hp -= soak
         notes.append(f"{soak} taken off its temporary HP")
     m.hp = max(0, m.hp - total + soak)
+    turned = []  # (Polymorph: its beast's temporary HP gone, it's itself again, and the spell ends)
+    if soak and not m.temp_hp and m.flags.get("polymorphed") == ["spell", "polymorph"] and m.true_form:
+        beast = m.true_form.get("form", "beast")
+        revert_form(m)
+        turned.append(Event("combat", f"   [#e0af68]{m.name}'s {beast} body gives out: it's itself again![/]",
+                            f"{m.name} is no longer polymorphed (its beast form's HP ran out)"))
+        if state.character.concentration == "polymorph":
+            turned += actions.drop_concentration(state)
     heads = _behead(m, total, parts) if "multiple heads" in m.traits and m.hp else []
     if soaked and (m.hp or total < m.hp_max):  # (a flesh golem, a shambling mound: lightning heals it)
         m.hp = min(m.hp_max, m.hp + soaked)
@@ -4393,7 +4553,7 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         events.append(Event("combat", f"   You take as much, wrapped up in {m.name}.",
                             f"PC takes {shared} too ({m.name}'s damage transfer)"))
         events += actions.damage_player(state, dice, shared, next((k for k in parts if parts[k]), "bludgeoning"))
-    events += heads
+    events += heads + turned
     if ("split" in m.traits and m.hp >= 10 and m.size in ("large", "medium") and not m.reaction_used and enc
             and not rules.cannot_act(m.conditions)
             and ((m.bloodied and not was_bloodied) or "lightning" in parts or "slashing" in parts)):
@@ -4878,7 +5038,7 @@ def _castable(state: GameState, time: str) -> list[str]:
     """Spells with this casting time you could cast right now (a slot left, or a free use)."""
     ch, enc = state.character, state.encounter
     out = []
-    if ch.form and ch.level < 18:  # (no spells in Wild Shape)
+    if ch.form_mute:  # (no spells in Wild Shape)
         return out
     for key in ch.spells:
         sp = S.SPELLS.get(key)
@@ -5786,6 +5946,7 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     parts = [{"expr": atk["damage"], "type": atk["type"]}]
     if atk.get("poison"):
         parts.append({"expr": atk["poison"], "type": "poison"})
+    parts += [{"expr": x[0], "type": x[1]} for x in atk.get("extra", [])]  # (a form from a spell: a monster's bite)
     parts += _on_hit_extras(state, t, {}, r, weapon=False)
     totals, detail = _roll_parts(dice, parts, crit)
     events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}"))
@@ -5807,7 +5968,7 @@ def lands_aid(state: GameState, dice: Dice, targets: list[str] | None = None, he
         return [error("There's nothing to strike. (Outside a fight, the GM can narrate it.)")]
     if not ch.uses_left("wild shape"):
         return [error("Land's Aid takes a use of Wild Shape, and you have none left. A short rest brings one back.")]
-    if ch.form and ch.level < 18:
+    if ch.form_mute:
         return [error("Land's Aid is magic: return to your own form first.")]
     chosen = []
     for q in targets or []:
@@ -6914,9 +7075,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     if _voiceless(ch):  # (an invisible stalker's Vortex)
         return [error(f"You can't cast spells while caught in {ch.grappled_by['name']}'s vortex: the wind tears the "
                       "words from your mouth. Break free first: /escape.")]
-    if ch.form and ch.level < 18:
+    if ch.form_mute and not (ch.shape_spell and key == ch.shape_spell):
+        back = ("/cast end" if ch.concentration == ch.shape_spell else f"/cast {ch.shape_spell} end") \
+            if ch.shape_spell else "/features wild shape end, a bonus action"
         return [error(f"You can't cast spells as a {ch.form} (a spell you're concentrating on keeps going). Return "
-                      "to your own form first: /features wild shape end, a bonus action.")]
+                      f"to your own form first: {back}.")]
     if sp["kind"] == "reaction":
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if sp["kind"] == "smite":  # cast right after a hit: say so now, and the next melee hit smites
@@ -7097,6 +7260,13 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if isinstance(leap, Event):
             return [leap]
 
+    shape_plan = None
+    if kind == "shape":  # Polymorph, True Polymorph, Shapechange, Animal Shapes: who becomes what
+        shape_plan = _shape_plan(state, key, targets)
+        if isinstance(shape_plan, Event):
+            return [shape_plan]
+        if isinstance(shape_plan[0], Combatant):
+            chosen = [shape_plan[0]]
     if sp.get("once_per_rest") and ch.prayed and all(c.prayed for c in state.companions):
         return [error(f"{titled(key)} has already helped " + ("everyone" if state.companions else "you")
                       + " since your last long rest. It works on each creature once until then.")]
@@ -7336,6 +7506,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                                     f"{t.name} {'flees' if sp.get('flee') else 'pushed'} away"))
         if sp.get("flag") == "banished":  # (the last one there was: the fight waits for it)
             events += _banished_wait(state)
+    elif kind == "shape":
+        events += _shape(state, dice, key, slot or sp["level"], shape_plan, spell_dc)
     elif kind == "summon":  # Giant Insect, Summon Dragon, Animate Objects, Animate Dead, Create Undead
         if choice:
             ch.choices[key] = choice.lower()  # (Summon Dragon: you share the resistance)

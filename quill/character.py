@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from . import rules
 from .data import classes as C
 from .data import equipment as E
+from .data import monsters as M
 from .data import origins as O
 from .data import spells as S
 from .dice import signed
@@ -38,6 +39,56 @@ class DeathSaves:
     def reset(self) -> None:
         self.successes = self.failures = 0
         self.stable = self.dead = False
+
+
+
+# The spells that turn the hero into another creature, and what each allows: (creature types, or None for any;
+# the most Challenge Rating, or None for the hero's level; the biggest size; types it can't be)
+SHAPE_SPELLS = {"polymorph": (("beast",), None, "gargantuan", ()),
+                "true polymorph": (None, None, "gargantuan", ()),
+                "shapechange": (None, None, "gargantuan", ("construct", "undead")),
+                "animal shapes": (("beast",), 4, "large", ())}
+SIZES = ("tiny", "small", "medium", "large", "huge", "gargantuan")
+
+
+def cr_number(cr) -> float:
+    s = str(cr)
+    if "/" in s:
+        a, b = s.split("/")
+        return int(a) / int(b)
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def shape_forms(spell: str, level: int) -> list[str]:
+    """The monsters a shape spell can make the hero: ones that can fight in melee (a beast's body)."""
+    types, top, biggest, never = SHAPE_SPELLS[spell]
+    top = level if top is None else top
+    return [k for k, v in M.MONSTERS.items() if (types is None or v.get("type") in types) and v.get("type") not in never
+            and cr_number(v.get("cr", 0)) <= top and SIZES.index(v.get("size", "medium")) <= SIZES.index(biggest)
+            and any(not a.get("ranged") and not a.get("instead") for a in v["attacks"])]
+
+
+_FORMS: dict[str, dict] = {}
+
+
+def monster_form(kind: str) -> dict:
+    """A monster's stat block as a Wild Shape form: its AC, speed, STR/DEX/CON, size and melee attacks (its
+    Multiattack spelled out)."""
+    if kind not in _FORMS:
+        v = M.MONSTERS[kind]
+        melee = [a for a in v["attacks"] if not a.get("ranged") and not a.get("instead")]
+        seq = [next((a for a in melee if a["name"] == n), None) for n in v.get("sequence", [])]
+        seq = [a for a in seq if a] or [melee[0]] * max(1, v.get("multiattack", 1))
+        _FORMS[kind] = {
+            "cr": cr_number(v.get("cr", 0)), "ac": v["ac"], "hp": v["hp"], "speed": v.get("speed", 30),
+            "swim": v.get("swim", 0), "fly": v.get("fly", 0), "size": v.get("size", "medium"),
+            "abilities": tuple(v["abilities"].get(ab, 10) for ab in ("STR", "DEX", "CON")),
+            "resist": list(v.get("resist", [])) + list(v.get("immune", [])), "traits": list(v.get("traits", [])),
+            "attacks": [{k: a[k] for k in ("name", "bonus", "damage", "type", "extra") if k in a} for a in seq]}
+    return _FORMS[kind]
 
 
 @dataclass
@@ -128,12 +179,33 @@ class Character:
 
     @property
     def form(self) -> str:
-        """The beast this druid has become with Wild Shape, or ''."""
-        return self.shape if self.shape in C.WILD_SHAPES and "wild shape" in self.effects else ""
+        """The beast this druid has become with Wild Shape, or the creature a spell made the hero (Polymorph,
+        Shapechange...), or ''."""
+        if "wild shape" in self.effects:
+            return self.shape if self.shape in C.WILD_SHAPES else ""
+        spell = self.shape_spell
+        return self.shape if spell and self.shape in shape_forms(spell, self.level) else ""
+
+    @property
+    def shape_spell(self) -> str:
+        """The spell holding the hero in another shape, or ''."""
+        return next((s for s in SHAPE_SPELLS if s in self.effects), "")
 
     @property
     def form_data(self) -> dict | None:
-        return C.WILD_SHAPES.get(self.form) if self.form else None
+        if not self.form:
+            return None
+        return C.WILD_SHAPES[self.form] if "wild shape" in self.effects else monster_form(self.form)
+
+    @property
+    def form_mute(self) -> bool:
+        """In a shape that can't cast spells: a beast's (a druid of level 18 can: Beast Spells), or any but
+        Shapechange's (you keep your Spellcasting)."""
+        if not self.form:
+            return False
+        if "wild shape" in self.effects:
+            return self.level < 18
+        return self.shape_spell != "shapechange"
 
     @property
     def size(self) -> str:
@@ -692,7 +764,7 @@ class Character:
              "choice": e.get("choice") if isinstance(e.get("choice"), str) else None, "hp": max(0, e["hp"]),
              "until": e.get("until") if isinstance(e.get("until"), (int, float)) else None}
             for e in (self.summons if isinstance(self.summons, list) else [])
-            if isinstance(e, dict) and S.SPELLS.get(str(e.get("spell")), {}).get("kind") == "summon"
+            if isinstance(e, dict) and S.SPELLS.get(str(e.get("spell")), {}).get("kind") in ("summon", "shape")
             and isinstance(e.get("name"), str) and isinstance(e.get("slot"), int) and isinstance(e.get("hp"), int)
             and not isinstance(e.get("hp"), bool)][:12]
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20
@@ -728,7 +800,8 @@ class Character:
         self.metamagic = [m for m in dict.fromkeys(self.metamagic) if m in C.METAMAGIC][:self.metamagic_count]
         self.invocations = [i for i in dict.fromkeys(self.invocations) if i in C.INVOCATIONS
                             and self.cls == "warlock" and C.INVOCATIONS[i][0] <= self.level][:self.invocation_count]
-        self.shape = self.shape if self.shape in C.WILD_SHAPES and self.cls == "druid" else ""
+        self.shape = self.shape if ((self.shape in C.WILD_SHAPES and self.cls == "druid")
+                                    or any(self.shape in shape_forms(s, self.level) for s in SHAPE_SPELLS)) else ""
         self.land = self.land if self.land in C.LAND_SPELLS else "arid"
         self.land_free = bool(self.land_free)
         self.used = {k: max(0, int(v)) for k, v in self.used.items()}
