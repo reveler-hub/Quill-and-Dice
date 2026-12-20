@@ -371,7 +371,7 @@ def quick_bar(in_combat: bool) -> str:
 def low_hp_tip(c) -> str:
     """Ways to heal right now, then the safe option: asking the GM for somewhere to rest."""
     ways = []
-    potion = next((i for i in c.inventory if E.kind_of(i.name) == "consumable"), None)
+    potion = next((i for i in c.inventory if E.potion(i.name) and "potion" in i.name), None)
     if potion:
         ways.append(f"drink your {potion.name} (/use potion)")
     if any(c.slots_left(lvl) for lvl in range(1, 10)):

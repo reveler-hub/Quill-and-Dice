@@ -569,7 +569,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.disengaged = enc.reaction_used = enc.attack_action = enc.tactical_shift = False
     enc.main_weapon = None
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
-    enc.haste_action = state.character.concentration == "haste"
+    enc.haste_action = state.character.concentration == "haste" or "haste" in state.character.potions
     if "ethereal" in state.character.effects:  # (Blink: back at the start of your turn)
         state.character.effects.remove("ethereal")
     enc.extra_actions = 0
@@ -2687,7 +2687,7 @@ def condition_source(ch, condition: str) -> str | None:
 
 def hero_flies(ch) -> bool:
     """The hero can fly (the Fly spell), so a flyer in the air isn't out of their reach."""
-    return ch.concentration == "fly" or "fly" in ch.effects
+    return ch.concentration == "fly" or "fly" in ch.effects or "fly" in ch.potions
 
 
 # ── Companions ──────────────────────────────────────────────────────────────
@@ -4629,7 +4629,8 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         total += amount
     enc = state.encounter
     if (parts.get("piercing") and "blessed bane" in m.traits and enc and enc.is_player_turn
-            and "bless" in state.character.effects):  # (a rakshasa: piercing from someone under Bless)
+            and ("bless" in state.character.effects or "bless" in state.character.potions)):  # (a rakshasa:
+        # piercing from someone under Bless)
         total += parts["piercing"] // (2 if "piercing" in m.resist else 1)
         notes.append("Bless: piercing hurts it double")
     if parts.get("fire") and enc and enc.underwater and "fire" not in m.immune + m.resist:  # (water dampens it)
@@ -4843,6 +4844,16 @@ def _weaken(state: GameState, dice: Dice, totals: dict[str, int]) -> str:
     kind = max(totals, key=lambda k: totals[k])
     totals[kind] = max(0, totals[kind] - r.total)
     return f" − {r.total} [dim](weakened: {die} off)[/dim]"
+
+
+def _shrunk(state: GameState, dice: Dice, totals: dict[str, int]) -> str:
+    """A Potion of Diminution: the hero's shrunken weapon does 1d4 less (never under 1), off its biggest part."""
+    if "reduce" not in state.character.potions or not totals:
+        return ""
+    r = dice.roll("1d4")
+    kind = max(totals, key=lambda k: totals[k])
+    totals[kind] = max(1, totals[kind] - r.total)
+    return f" − {r.detail()} [dim](reduced)[/dim]"
 
 
 def _weaken_roll(state: GameState, dice: Dice, roll) -> str:
@@ -5125,7 +5136,7 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
         bonus += [_scroll_hint(item, key, name, hurt) for item, key in _readable_scrolls(ch, "bonus")]
         if offhand and not offhand[1]:
             bonus.append(offhand[0])
-        if any(E.kind_of(i.name) == "consumable" for i in ch.inventory):
+        if any(E.potion(i.name) and "potion" in i.name for i in ch.inventory):  # (healing)
             bonus.append("/use potion")
         if ch.uses_left("second wind"):
             bonus.append("/features second wind")
@@ -5461,7 +5472,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         parts.append(smite)
     hp_before = t.hp
     totals, detail = _roll_parts(dice, parts, crit)
-    events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}"))
+    events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}{_shrunk(state, dice, totals)}"))
     if (ranged or "ranged" in props) and w["type"] in ("bludgeoning", "piercing", "slashing"):
         events += _deflect_missile(state, dice, t, totals)  # (a stone giant bats the shot aside)
     events += damage_monster(state, dice, t, totals, crit=crit, melee=not ranged and "ranged" not in props)
@@ -6215,7 +6226,7 @@ def _on_hit_extras(state: GameState, t: Combatant, w: dict, r, weapon: bool) -> 
     """Extra damage that rides on a hit: Hunter's Mark, Colossus Slayer, Sneak Attack, Giant Ancestry."""
     ch, enc = state.character, state.encounter
     parts = []
-    if weapon and ch.concentration == "enlarge/reduce" and "enlarge/reduce" in ch.effects:  # (Enlarge: +1d4)
+    if weapon and (ch.under("enlarge/reduce") or "enlarge" in ch.potions):  # (Enlarge: +1d4)
         parts.append({"expr": "1d4", "type": w.get("type", "bludgeoning"), "label": "enlarged"})
     if "curse:wither" in t.flags:  # (Bestow Curse)
         parts.append({"expr": "1d8", "type": "necrotic", "label": "your curse"})
@@ -6293,6 +6304,12 @@ def _reveal(state: GameState) -> list[Event]:
     if "invisibility" in ch.effects:
         actions.drop_concentration(state)
         events.append(info("[#bb9af7]You flicker back into sight: Invisibility ends.[/]", "PC's Invisibility ends"))
+    if ch.potions.pop("invisibility", None) is not None:  # (a Potion of Invisibility)
+        if "invisible" in ch.conditions and not ch.hide_invisible and ch.concentration != "greater invisibility":
+            ch.conditions.remove("invisible")
+            ch.condition_timers.pop("invisible", None)
+        events.append(info("[#bb9af7]You flicker back into sight: your Potion of Invisibility ends.[/]",
+                           "PC's Potion of Invisibility ends"))
     if "sanctuary" in ch.effects:
         ch.effects.remove("sanctuary")
         ch.effect_until.pop("sanctuary", None)

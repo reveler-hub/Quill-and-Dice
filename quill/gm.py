@@ -119,7 +119,9 @@ beast's attacks through player_attack and can't cast spells. A level 7+ monk or 
 save would halve damage, they take none on a success and half on a failure. \
 For potions (a bonus action) and gear use use_item and equip_item, not heal_player or change_inventory. \
 Magic items (SRD names: cloak of protection, ring of resistance (fire), mithral half plate) work by the app's \
-rules; ones marked "needs attunement" in Gear do nothing until attune_item. \
+rules; ones marked "needs attunement" in Gear do nothing until attune_item. SRD potions and oils (potion of \
+speed, potion of giant strength (hill), oil of sharpness) do their effect through use_item; what they leave on \
+the player is under "From potions" with the time left. \
 Hiding (2024) needs heavy obscurement or solid cover and being out of sight: say cover: true in set_scene or \
 start_combat when a place has darkness, thick brush or things to duck behind, so the player's /hide works there.
 - When an NPC agrees to travel or fight with the player, call companion (join) with a stat block that fits them. \

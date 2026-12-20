@@ -174,6 +174,11 @@ def potion(name: str) -> dict | None:
     return CONSUMABLES.get(POTION_ALIASES.get(n, n))
 
 
+def _magic_potion(name: str) -> bool:
+    from . import items as I
+    return I.find_potion(name) is not None
+
+
 def throwable(name: str) -> dict | None:
     n = name.lower().strip()
     return THROWABLES.get(THROWABLE_ALIASES.get(n, n))
@@ -200,7 +205,7 @@ def kind_of(name: str) -> str:
         return "armor"
     if n == "shield":
         return "shield"
-    if potion(n):
+    if potion(n) or _magic_potion(n):
         return "consumable"
     if throwable(n):
         return "throwable"
@@ -277,6 +282,9 @@ def describe(name: str) -> str:
         if p.get("eat"):
             return f"Eat one for {p['heal']} HP (a bonus action); it withers after a day"
         return f"Drink for {p['heal']} HP (a bonus action, /use it)"
+    if _magic_potion(name):
+        from . import items as I
+        return I.describe_potion(name) + " (/use it)"
     t = throwable(name)
     if t:
         if t.get("oiled"):

@@ -66,7 +66,8 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
     parts = bonus if isinstance(bonus, list) else None
     if parts is not None:
         bonus = sum(v for _, v in parts)
-    expr = f"1d20{signed(bonus - 2 * ch.exhaustion)}" + ("+1d4" if bless and "bless" in ch.effects else "")
+    blessed = bless and ("bless" in ch.effects or "bless" in ch.potions)  # (a Potion of Heroism too)
+    expr = f"1d20{signed(bonus - 2 * ch.exhaustion)}" + ("+1d4" if blessed else "")
     notes: list[str] = [breakdown(parts)] if parts else []
     if bonus_die:  # e.g. ("1d4", "Guidance")
         expr += f"+{bonus_die[0]}"
@@ -168,7 +169,9 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         sources.append(1)  # (the spell: Advantage on checks with one ability)
     if bonus[0][0] == "STR":
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
-        sources.append(1 if "enlarge/reduce" in ch.effects else 0)  # (Enlarge: Advantage on Strength checks)
+        sources.append(1 if "enlarge/reduce" in ch.effects or "enlarge" in ch.potions else 0)  # (Enlarge:
+        # Advantage on Strength checks)
+        sources.append(-1 if "reduce" in ch.potions else 0)  # (a Potion of Diminution: Disadvantage)
     label = rules.stat_label(kind, key)
     guided = kind == "skill" and ch.guidance == key and ch.concentration == "guidance"
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
@@ -233,10 +236,13 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(1)  # Rage: Advantage on Strength saves
     if ab == "STR":
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
-        sources.append(1 if "enlarge/reduce" in ch.effects else 0)  # (Enlarge: Advantage on Strength saves)
+        sources.append(1 if "enlarge/reduce" in ch.effects or "enlarge" in ch.potions else 0)  # (Enlarge:
+        # Advantage on Strength saves)
+        sources.append(-1 if "reduce" in ch.potions else 0)  # (a Potion of Diminution: Disadvantage)
     if ab in sp.get("save_adv", []):
         sources.append(1)  # Gnomish Cunning
-    if (ab == "DEX" and ch.concentration == "haste") or (ab == "WIS" and ch.concentration == "beacon of hope"):
+    if (ab == "DEX" and (ch.concentration == "haste" or "haste" in ch.potions)) or (
+            ab == "WIS" and ch.concentration == "beacon of hope"):
         sources.append(1)  # (the spells)
     if vs_condition == "poisoned" and "protection from poison" in ch.effects:
         sources.append(1)
@@ -684,6 +690,8 @@ def expire_spells(state: GameState) -> list[Event]:
                 ch.effects.remove(name)
                 events.append(Event("info", f"[#bb9af7]{titled(name)} ends: its duration is up.[/]",
                                     f"PC's {name} has expired"))
+    from .potions import expire_potions
+    events += expire_potions(state)
     lapsed = [e for e in ch.summons if e.get("until") is not None and state.clock >= e["until"]]
     if lapsed:  # (Animate Dead, Create Undead: 24 hours, then they stop obeying)
         ch.summons = [e for e in ch.summons if e not in lapsed]
@@ -886,12 +894,17 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
     """Drink a potion (a bonus action) or use another item (the Utilize action)."""
     ch = state.character
     item = ch.find_item(name)
+    if name.lower().strip() in ("potion", "a potion", "healing potion"):  # (a healing one, not a Potion of Poison)
+        item = next((i for i in ch.inventory if E.potion(i.name) and "potion" in i.name), item)
     if not item:
         return [error(f"You don't have '{name}'.")]
     data = E.potion(item.name)
     unable = cant_act(state)
     if unable:
         return [error(unable)]
+    if I.find_potion(item.name):  # (a magic potion or oil: potions.drink)
+        from .potions import drink
+        return drink(state, dice, item.name)
     if state.encounter:
         fast_hands = ch.subclass == "thief" and ch.level >= 3
         err = spend(state, "bonus" if data or fast_hands else "action")
@@ -1088,7 +1101,8 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
     for _ in range(spend_dice):
         if ch.hp >= ch.hp_max:
             break
-        r = dice.roll(f"1d{ch.hit_die}{signed(ch.mod('CON'))}")
+        r = dice.roll(f"{ch.hit_die if 'vitality' in ch.potions else '1d' + str(ch.hit_die)}"
+                      f"{signed(ch.mod('CON'))}")  # (a Potion of Vitality: each die heals its most)
         ch.hit_dice -= 1
         events.append(Event("roll", f"🎲 Hit die · {r.detail()}"))
         events += heal_player(state, max(1, r.total))
@@ -1557,7 +1571,8 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
     if active and ch.aura_wards(c):
         aura = "Aura of Devotion" if c == "charmed" else "Aura of Courage"
         return [info(f"[dim]Your {aura} keeps you from being {c}.[/dim]", f"PC can't be {c} ({aura})")]
-    if active and c in ("paralyzed", "restrained") and "freedom of movement" in ch.effects:
+    if active and c in ("paralyzed", "restrained") and ("freedom of movement" in ch.effects
+                                                         or "freedom of movement" in ch.potions):
         return [info(f"[dim]Freedom of Movement keeps you from being {c}.[/dim]",
                      f"PC can't be {c} (Freedom of Movement)")]
     if active and c == "charmed" and "mind blank" in ch.effects:

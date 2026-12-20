@@ -15,6 +15,12 @@ from .data import items as I
 from .encounter import Encounter
 
 
+def _minutes_left(left: int) -> str:
+    """'1h 05m left' or '3 minutes left'."""
+    h, m = divmod(max(0, left), 60)
+    return f"{h}h {m:02d}m left" if h else f"{m} minute{'s' if m != 1 else ''} left"
+
+
 def _data_dir() -> Path:
     """The player's own folder for the game's files: ~/.local/share/quill-and-dice on Linux, Application Support
     on a Mac, AppData on Windows. Not next to the code: an installed game's folder can be replaced by an update."""
@@ -288,6 +294,10 @@ class GameState:
         active = [e for e in c.effects if e != "hidden" and e != c.concentration]
         if active:
             lines.append(f"Active effects: {', '.join(active)}")
+        if c.potions:
+            lines.append("From potions: " + "; ".join(f"{e} ({I.potion_effect_text(e)}; "
+                                                      f"{_minutes_left(until - self.clock)})"
+                                                      for e, until in c.potions.items()))
         if not self.encounter:
             (low, moderate, high), who = self.fight_budget()
             lines.append(f"Fight XP budget ({who}): Low {low}, Moderate {moderate}, High {high}; "
@@ -460,6 +470,8 @@ class GameState:
                     del c.effect_until[e]
                 else:
                     c.effect_until[e] = min(int(until), self.clock + most)
+            for e, until in list(c.potions.items()):
+                c.potions[e] = min(int(until), self.clock + I.potion_most(e))
             if c.concentration and c.concentration_until is not None:
                 most = S.SPELLS.get(c.concentration, {}).get("minutes") or 1
                 c.concentration_until = min(int(c.concentration_until), self.clock + most)

@@ -144,11 +144,21 @@ def armor_of(name: str) -> tuple[str, int] | None:
 def rarity(name: str) -> str | None:
     found = find(name)
     if not found:
-        return None
+        return potion_rarity(name)
     key, choice = found
     if key == "belt of giant strength" and choice:
         return GIANT_BELTS[choice][1]
     return ITEMS[key]["rarity"]
+
+
+def unrolled_kinds(name: str) -> list[str]:
+    """The kinds a magic item or potion comes in, if it's named without one ('ring of resistance'): one is
+    rolled when it's given. [] otherwise."""
+    found = find(name)
+    if found and not found[1]:
+        return list(ITEMS[found[0]].get("choices", []))
+    found = find_potion(name)
+    return list(POTIONS[found[0]].get("choices", [])) if found and not found[1] else []
 
 
 def describe(name: str) -> str | None:
@@ -180,3 +190,162 @@ def score(key: str, choice: str | None) -> tuple[str, int] | None:
         return ("STR", GIANT_BELTS[choice][0]) if choice else None
     s = ITEMS[key].get("score")
     return (s[0], s[1]) if s else None
+
+
+# Potions and oils: used up when drunk or rubbed on (/use). `effect`: what it does to you for `minutes` (a dice
+# expression for hours of it: "1d4*60"); `oil`: minutes it takes to rub on (not in a fight); `choices`: kinds, as
+# above. The rest of what each does is in potions.drink.
+GIANT_POTIONS = {"hill": (21, "uncommon"), "frost": (23, "rare"), "stone": (23, "rare"), "fire": (25, "rare"),
+                 "cloud": (27, "very rare"), "storm": (29, "legendary")}
+HEALING_RARITY = {"potion of healing": "common", "potion of healing (greater)": "uncommon",
+                  "potion of healing (superior)": "rare", "potion of healing (supreme)": "very rare"}
+POTIONS = {
+    "elixir of health": {"rarity": "rare",
+                         "desc": "Drink it to end Blinded, Deafened, Paralyzed and Poisoned, and any magical "
+                                 "sickness."},
+    "oil of etherealness": {"rarity": "rare", "oil": 10, "effect": "etherealness", "minutes": 60,
+                            "desc": "Rub it on (10 minutes) and you step into the Ethereal Plane for an hour, as the "
+                                    "Etherealness spell: through walls, unseen and untouchable."},
+    "oil of sharpness": {"rarity": "very rare", "oil": 1,
+                         "desc": "Coat a plain slashing or piercing melee weapon with it (a minute) and it becomes "
+                                 "a +3 weapon for good."},
+    "oil of slipperiness": {"rarity": "uncommon", "oil": 10, "effect": "freedom of movement", "minutes": 480,
+                            "desc": "Rub it on (10 minutes) and nothing can Paralyze or Restrain you for 8 hours, as "
+                                    "Freedom of Movement. Or pour it out as a patch of Grease (tell the GM)."},
+    "philter of love": {"rarity": "uncommon",
+                        "desc": "Drink it and the next creature you see within 10 minutes charms you, for an hour."},
+    "potion of animal friendship": {"rarity": "uncommon",
+                                    "desc": "Drink it to cast Animal Friendship on up to three beasts (DC 13): each "
+                                            "that fails is charmed by you for 24 hours."},
+    "potion of clairvoyance": {"rarity": "rare", "effect": "clairvoyance", "minutes": 10,
+                               "desc": "Drink it to see or hear through an invisible sensor up to a mile away for "
+                                       "10 minutes, as Clairvoyance."},
+    "potion of climbing": {"rarity": "common", "effect": "climbing", "minutes": 60,
+                           "desc": "Drink it to climb at your full speed for an hour, with Advantage on Athletics "
+                                   "checks to climb."},
+    "potion of diminution": {"rarity": "rare", "effect": "reduce", "minutes": "1d4*60",
+                             "desc": "Drink it to shrink a size for 1d4 hours, as Reduce: Disadvantage on Strength "
+                                     "checks and saves, and your weapons do 1d4 less damage."},
+    "potion of flying": {"rarity": "very rare", "effect": "fly", "minutes": 60,
+                         "desc": "Drink it to fly at your speed for an hour (you can hover). If you're in the air "
+                                 "when it wears off, you fall."},
+    "potion of gaseous form": {"rarity": "rare", "effect": "gaseous form", "minutes": 60,
+                               "desc": "Drink it to become a misty cloud for an hour, as Gaseous Form."},
+    "potion of giant strength": {"rarity": "uncommon", "effect": "giant strength", "minutes": 60,
+                                 "choices": list(GIANT_POTIONS),
+                                 "kind_desc": "Drink it and your Strength is {score} for an hour, unless it's higher "
+                                              "already.",
+                                 "desc": "Drink it and your Strength is a giant's for an hour (hill 21, frost or "
+                                         "stone 23, fire 25, cloud 27, storm 29), unless it's higher already."},
+    "potion of growth": {"rarity": "uncommon", "effect": "enlarge", "minutes": 10,
+                         "desc": "Drink it to grow a size for 10 minutes, as Enlarge: Advantage on Strength checks "
+                                 "and saves, and your weapons do 1d4 more damage."},
+    "potion of heroism": {"rarity": "rare", "effect": "bless", "minutes": 60,
+                          "desc": "Drink it for 10 temporary HP and Bless (+1d4 to attacks and saves) for an hour."},
+    "potion of invisibility": {"rarity": "rare", "effect": "invisibility", "minutes": 60,
+                               "desc": "Drink it to turn invisible for an hour, until you attack, deal damage or "
+                                       "cast a spell."},
+    "potion of invulnerability": {"rarity": "rare", "effect": "invulnerability", "minutes": 1,
+                                  "desc": "Drink it to resist all damage for a minute."},
+    "potion of longevity": {"rarity": "very rare",
+                            "desc": "Drink it to grow 1d6 + 6 years younger (never under 13). Each one after the "
+                                    "first has a growing chance to age you instead."},
+    "potion of mind reading": {"rarity": "rare", "effect": "detect thoughts", "minutes": 10,
+                               "desc": "Drink it to read surface thoughts for 10 minutes, as Detect Thoughts (DC "
+                                       "13)."},
+    "potion of poison": {"rarity": "uncommon",
+                         "desc": "Poison made to look like a helpful potion: 4d6 poison damage, and a DC 13 "
+                                 "Constitution save or you're Poisoned for an hour."},
+    "potion of resistance": {"rarity": "uncommon", "effect": "resistance", "minutes": 60, "choices": DAMAGE_TYPES,
+                             "kind_desc": "Drink it to resist {choice} damage for an hour.",
+                             "desc": "Drink it to resist one kind of damage for an hour."},
+    "potion of speed": {"rarity": "very rare", "effect": "haste", "minutes": 1,
+                        "desc": "Drink it for a minute of Haste: +2 AC, Advantage on Dexterity saves and an extra "
+                                "action each turn, with no weariness after."},
+    "potion of vitality": {"rarity": "very rare", "effect": "vitality", "minutes": 1440,
+                           "desc": "Drink it to end your exhaustion and Poisoned, and for 24 hours every Hit Die you "
+                                   "spend heals its most."},
+    "potion of water breathing": {"rarity": "uncommon", "effect": "water breathing", "minutes": 1440,
+                                  "desc": "Drink it to breathe underwater for 24 hours."},
+}
+# What each potion effect does while it lasts, for the GM.
+POTION_EFFECTS = {
+    "etherealness": "on the Ethereal Plane: passes through walls, unseen, can't touch or be touched by the world",
+    "freedom of movement": "can't be Paralyzed or Restrained; difficult terrain doesn't slow them",
+    "clairvoyance": "sees or hears through a sensor up to a mile away",
+    "climbing": "climbs at full speed, Advantage on Athletics checks to climb",
+    "reduce": "one size smaller: Disadvantage on Strength checks and saves, weapons do 1d4 less",
+    "fly": "flies at their speed and can hover (falls if aloft when it ends)",
+    "gaseous form": "a misty cloud: flies 10 feet, slips through cracks, can't attack, cast or talk",
+    "giant strength": "Strength {score}",
+    "enlarge": "one size bigger: Advantage on Strength checks and saves, weapons do 1d4 more",
+    "bless": "+1d4 to attack rolls and saving throws",
+    "invisibility": "invisible until they attack, deal damage or cast a spell",
+    "invulnerability": "resists all damage",
+    "detect thoughts": "reads surface thoughts (DC 13)",
+    "resistance": "resists {choice} damage",
+    "haste": "+2 AC, Advantage on DEX saves, an extra action each turn (no lethargy after)",
+    "vitality": "each Hit Die spent heals its most",
+    "water breathing": "breathes underwater",
+}
+_HEALING = re.compile(r"potion of (greater|superior|supreme) healing")
+
+
+def find_potion(name: str) -> tuple[str, str | None] | None:
+    """A magic potion's key and kind: 'potion of giant strength (hill)' -> ('potion of giant strength', 'hill');
+    'potion of hill giant strength' too. Potions of Healing aren't here (equipment.CONSUMABLES heals)."""
+    n = _clean(name)
+    if n in POTIONS:
+        return n, None
+    m = re.fullmatch(r"potion of (\w+) giant strength", n)
+    if m and m.group(1) in GIANT_POTIONS:
+        return "potion of giant strength", m.group(1)
+    m = re.fullmatch(r"potion of (\w+) resistance", n)
+    if m and m.group(1) in DAMAGE_TYPES:
+        return "potion of resistance", m.group(1)
+    m = re.fullmatch(r"(.+?) \(([a-z ]+)\)", n)
+    if m and m.group(1) in POTIONS and m.group(2) in POTIONS[m.group(1)].get("choices", ()):
+        return m.group(1), m.group(2)
+    return None
+
+
+def potion_rarity(name: str) -> str | None:
+    """How rare a potion is, the healing ones too."""
+    n = _clean(name)
+    m = _HEALING.fullmatch(n)
+    n = f"potion of healing ({m.group(1)})" if m else n
+    if n in HEALING_RARITY:
+        return HEALING_RARITY[n]
+    found = find_potion(n)
+    if not found:
+        return None
+    key, choice = found
+    if key == "potion of giant strength" and choice:
+        return GIANT_POTIONS[choice][1]
+    return POTIONS[key]["rarity"]
+
+
+def describe_potion(name: str) -> str | None:
+    found = find_potion(name)
+    if not found:
+        return None
+    key, choice = found
+    data = POTIONS[key]
+    if choice and data.get("kind_desc"):
+        return data["kind_desc"].format(choice=choice, score=GIANT_POTIONS.get(choice, ("",))[0])
+    return data["desc"]
+
+
+def potion_effect_text(effect: str) -> str:
+    """'giant strength (hill)' -> 'Strength 21', for the GM's list of what's on the hero."""
+    m = re.fullmatch(r"(.+?) \((\w+)\)", effect)
+    base, choice = (m.group(1), m.group(2)) if m else (effect, "")
+    return POTION_EFFECTS.get(base, base).format(choice=choice, score=GIANT_POTIONS.get(choice, ("",))[0])
+
+
+def potion_most(effect: str) -> int:
+    """The longest a potion effect can last, in minutes (a Potion of Diminution: 4 hours)."""
+    base = re.sub(r" \(\w+\)$", "", effect)
+    most = [d["minutes"] if isinstance(d["minutes"], int) else 240 for d in POTIONS.values()
+            if d.get("effect") == base]
+    return max(most, default=0)

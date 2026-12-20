@@ -168,6 +168,8 @@ class Character:
     condition_timers: dict[str, dict] = field(default_factory=dict)
     attuned: list[str] = field(default_factory=list)  # magic items attuned to (at most 3), by inventory name
     item_hp: int = 0  # max HP an item's Constitution gives (an Amulet of Health), taken off again without it
+    potions: dict[str, int] = field(default_factory=dict)  # potion effects on you -> game clock minute they end
+    # ("haste", "giant strength (hill)", "resistance (fire)": see items.POTION_EFFECTS)
 
     # ── Derived stats ───────────────────────────────────────────────────────
     def mod(self, ability: str) -> int:
@@ -179,7 +181,17 @@ class Character:
         if form and ability in ("STR", "DEX", "CON"):
             return form["abilities"][("STR", "DEX", "CON").index(ability)]
         sets = [v for ab, v in (I.score(k, c) or ("", 0) for k, _, c in self.magic_items()) if ab == ability]
+        if ability == "STR":  # (a Potion of Giant Strength)
+            sets += [I.GIANT_POTIONS[k][0] for k in self.potion_kinds("giant strength")]
         return max([self.abilities[ability]] + sets)  # (a Belt of Giant Strength, unless yours is higher)
+
+    def potion_kinds(self, effect: str) -> list[str]:
+        """The kinds of a potion effect on you: ['fire'] for a Potion of Resistance (fire)."""
+        return [k[len(effect) + 2:-1] for k in self.potions if k.startswith(effect + " (")]
+
+    def under(self, spell: str) -> bool:
+        """Whether a spell's effect is on you: one you're concentrating on, or from a potion (Haste, Enlarge)."""
+        return (self.concentration == spell and spell in self.effects) or spell in self.potions
 
     def magic_items(self) -> list[tuple[str, dict, str | None]]:
         """The magic items working for you: (key, data, kind). Armor only while worn; ones that need attuning
@@ -254,8 +266,10 @@ class Character:
         Large, so a wolf can't knock it down)."""
         form = self.form_data
         size = (form or {}).get("size") or O.species(self.species).get("size", "medium")
-        if self.concentration == "enlarge/reduce" and "enlarge/reduce" in self.effects and size in SIZES[:-1]:
+        if (self.under("enlarge/reduce") or "enlarge" in self.potions) and size in SIZES[:-1]:
             size = SIZES[SIZES.index(size) + 1]  # (Enlarge: one size bigger)
+        if "reduce" in self.potions and size in SIZES[1:]:  # (a Potion of Diminution: one smaller)
+            size = SIZES[SIZES.index(size) - 1]
         return size
 
     @property
@@ -277,7 +291,7 @@ class Character:
     def ac(self) -> int:
         slow = (2 if "sluggish" in self.conditions else 0) + (2 if "choking" in self.conditions else 0)  # (a Slow
         # spell, a green dragon's Noxious Miasma: −2 AC)
-        slow -= 2 if self.concentration == "haste" else 0  # (Haste: +2)
+        slow -= 2 if self.concentration == "haste" or "haste" in self.potions else 0  # (Haste: +2)
         if self.form_data:  # Wild Shape: the beast's AC (spells like Shield of Faith still help)
             ac = self.form_data["ac"] + (2 if "shield of faith" in self.effects else 0) + (
                 5 if "shield spell" in self.effects else 0)
@@ -496,6 +510,9 @@ class Character:
         if "fire shield" in self.effects:  # (a warm shield resists cold, a chill one fire)
             out.append("cold" if self.choices.get("fire shield") == "warm" else "fire")
         out += [t for k, _, c in self.magic_items() for t in I.resists(k, c)]  # (a Ring of Resistance)
+        out += self.potion_kinds("resistance")
+        if "invulnerability" in self.potions:  # (a Potion of Invulnerability: all damage)
+            out += ["bludgeoning", "piercing", "slashing"] + I.DAMAGE_TYPES
         return list(dict.fromkeys(r for r in out if r))
 
     # ── Sorcerer ────────────────────────────────────────────────────────────
@@ -879,6 +896,13 @@ class Character:
                                           E.split_magic(held)[0]), None))
         self.death.successes = clamp(self.death.successes, 0, 3)
         self.death.failures = clamp(self.death.failures, 0, 3)
+        # Only potion effects the game knows, each with a kind it comes in (the state clamps how long they last)
+        kinds = {"giant strength": I.GIANT_POTIONS, "resistance": I.DAMAGE_TYPES}
+        self.potions = {str(k): int(v) for k, v in (self.potions if isinstance(self.potions, dict) else {}).items()
+                        if isinstance(v, int) and not isinstance(v, bool) and (
+                            k in I.POTION_EFFECTS and k not in kinds or any(
+                                k[len(b) + 2:-1] in ks for b, ks in kinds.items() if k.startswith(b + " (")
+                                and k.endswith(")")))}
 
     def feat_source(self, feat: str) -> str:
         """Where a feat came from, for the player: the background ("acolyte"), the species ("human") or the class

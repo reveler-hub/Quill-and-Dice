@@ -856,9 +856,10 @@ def _change_inventory(state, dice, a):
         if E.split_magic(item)[1] > MAGIC_BONUS_CAP:
             return [error(f"+{MAGIC_BONUS_CAP} is the best magic bonus there is: '{item}' can't be given.")]
         found_item = I.find(item)
-        if found_item and not found_item[1] and I.ITEMS[found_item[0]].get("choices"):  # (one comes in kinds:
-            kinds = I.ITEMS[found_item[0]]["choices"]  # roll which, as the rules' tables do)
-            item = f"{item} ({kinds[dice.roll(f'1d{len(kinds)}').total - 1]})"
+        kinds = I.unrolled_kinds(item)
+        kinds = [k for k in kinds if I.RARITY_LEVEL[I.rarity(f"{item} ({k})")] <= ch.level] or kinds
+        if kinds:  # (one comes in kinds: roll which, as the rules' tables do, of those rare enough for the hero)
+            item = f"{item} ({kinds[dice.roll(f'1d{len(kinds)}').total - 1] if len(kinds) > 1 else kinds[0]})"
         if found_item and I.ITEMS[found_item[0]].get("armor") and not (E.armor(item) and E.split_magic(item)[0]
                                                                          in E.ARMOR):
             return [error("Name the armor it is, e.g. 'chain mail of resistance (fire)' or 'mithral half plate'.")]
