@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from . import rules
 from .data import classes as C
 from .data import equipment as E
+from .data import items as I
 from .data import monsters as M
 from .data import origins as O
 from .data import spells as S
@@ -165,6 +166,8 @@ class Character:
     grappled_by: dict | None = None  # {"id": monster id, "dc": escape DC} or {"web": hp left, "ac": 10}
     # How conditions end: {"poisoned": {"until": clock minute, "rounds": n, "save": "CON", "dc": 13}}
     condition_timers: dict[str, dict] = field(default_factory=dict)
+    attuned: list[str] = field(default_factory=list)  # magic items attuned to (at most 3), by inventory name
+    item_hp: int = 0  # max HP an item's Constitution gives (an Amulet of Health), taken off again without it
 
     # ── Derived stats ───────────────────────────────────────────────────────
     def mod(self, ability: str) -> int:
@@ -175,7 +178,45 @@ class Character:
         form = self.form_data
         if form and ability in ("STR", "DEX", "CON"):
             return form["abilities"][("STR", "DEX", "CON").index(ability)]
-        return self.abilities[ability]
+        sets = [v for ab, v in (I.score(k, c) or ("", 0) for k, _, c in self.magic_items()) if ab == ability]
+        return max([self.abilities[ability]] + sets)  # (a Belt of Giant Strength, unless yours is higher)
+
+    def magic_items(self) -> list[tuple[str, dict, str | None]]:
+        """The magic items working for you: (key, data, kind). Armor only while worn; ones that need attuning
+        only once you're attuned."""
+        out = []
+        for it in self.inventory:
+            found = I.find(it.name)
+            if not found:
+                continue
+            data = I.ITEMS[found[0]]
+            if (data.get("armor") and it.name != self.armor) or (data.get("attune") and it.name not in self.attuned):
+                continue
+            out.append((found[0], data, found[1]))
+        return out
+
+    def item_parts(self, what: str) -> list[tuple[str, int]]:
+        """Bonuses from magic items ("ac", "saves", "checks"), named for the roll's breakdown."""
+        unarmored = not self.armor and not self.shield
+        return [(rules.titled(k), d[what]) for k, d, _ in self.magic_items()
+                if d.get(what) and (unarmored or not d.get("unarmored") or what != "ac")]
+
+    def item_immune(self) -> list[str]:
+        """Damage types magic items make you immune to (a Periapt of Proof against Poison)."""
+        return [t for _, d, _ in self.magic_items() for t in d.get("immune", [])]
+
+    def item_cond_immune(self, condition: str) -> str | None:
+        """The magic item keeping a condition off you, or None."""
+        return next((k for k, d, _ in self.magic_items() if condition in d.get("cond_immune", [])), None)
+
+    def refresh_item_hp(self) -> int:
+        """Max HP follows Constitution an item gives: +1 a level for each point of modifier it adds (and taken
+        off again when it stops). Returns the change."""
+        target = self.level * max(0, self.mod("CON") - rules.modifier(self.abilities["CON"]))
+        change, self.item_hp = target - self.item_hp, target
+        self.hp_max += change
+        self.hp = max(0, min(self.hp_max, self.hp + max(0, change)))
+        return change
 
     @property
     def form(self) -> str:
@@ -263,6 +304,7 @@ class Character:
             ac += 2 + self.shield_bonus
         if "shield of faith" in self.effects:
             ac += 2
+        ac += sum(v for _, v in self.item_parts("ac"))  # (a Cloak of Protection, Bracers of Defense)
         if "barkskin" in self.effects:  # (the spell: your AC can't be less than 17)
             ac = max(ac, 17)
         return ac - slow
@@ -280,7 +322,8 @@ class Character:
         if E.kind_of(item) == "shield":
             return "shield" in self.armor_training
         worn = E.armor(item)
-        return not worn or worn[1] in self.armor_training
+        found = I.find(item)
+        return not worn or worn[1] in self.armor_training or bool(found and found[0] == "elven chain")
 
     def armor_penalty(self, ability: str) -> int:
         """-1 (disadvantage) on STR and DEX d20 tests while wearing armor you aren't trained with."""
@@ -294,7 +337,7 @@ class Character:
                          "Strength and Dexterity rolls and can't cast spells")
         if self.shield and not self.trained_for("shield"):
             notes.append("you're not trained with shields, so it gives you no AC")
-        need = E.STRENGTH_NEEDED.get(E.split_magic(self.armor)[0]) if self.armor else None
+        need = E.strength_needed(self.armor)
         if need and self.abilities["STR"] < need:
             notes.append(f"{self.armor} needs STR {need}, so your speed drops by 10 feet")
         return "; ".join(notes) or None
@@ -316,7 +359,7 @@ class Character:
         parts = [(ability, self.mod(ability))] + ([("proficiency", self.prof)] if ability in self.save_profs else [])
         if self.aura:  # Aura of Protection
             parts.append(("Aura of Protection", max(1, self.mod("CHA"))))
-        return parts
+        return parts + self.item_parts("saves")
 
     @property
     def aura(self) -> bool:
@@ -343,13 +386,14 @@ class Character:
             parts.append(("jack of all trades", self.prof // 2))
         if skill in ("arcana", "nature") and self.cls == "druid" and C.CLASSES["druid"].get("primal_order") == "magician":
             parts.append(("Magician", max(1, self.mod("WIS"))))
-        return parts
+        return parts + self.item_parts("checks")  # (a Luckstone)
 
     def skill_bonus(self, skill: str) -> int:
         return sum(v for _, v in self.skill_parts(skill))
 
     def initiative_parts(self) -> list[tuple[str, int]]:
-        return [("DEX", self.mod("DEX"))] + ([("Alert", self.prof)] if self.has_feat("alert") else [])
+        return [("DEX", self.mod("DEX"))] + ([("Alert", self.prof)] if self.has_feat("alert") else []) + \
+            self.item_parts("checks")  # (initiative is a Dexterity check: a Luckstone helps)
 
     def spell_attack_parts(self) -> list[tuple[str, int]]:
         if not self.spell_ability:
@@ -451,6 +495,7 @@ class Character:
             out.append(self.choices["summon dragon"])
         if "fire shield" in self.effects:  # (a warm shield resists cold, a chill one fire)
             out.append("cold" if self.choices.get("fire shield") == "warm" else "fire")
+        out += [t for k, _, c in self.magic_items() for t in I.resists(k, c)]  # (a Ring of Resistance)
         return list(dict.fromkeys(r for r in out if r))
 
     # ── Sorcerer ────────────────────────────────────────────────────────────
@@ -590,6 +635,9 @@ class Character:
                 self.weapon = None
             if self.armor == item.name:
                 self.armor = None
+            if item.name in self.attuned:  # (given away or lost: the attunement ends)
+                self.attuned.remove(item.name)
+                self.refresh_item_hp()
             if E.kind_of(item.name) == "shield" and not any(E.kind_of(i.name) == "shield" for i in self.inventory):
                 self.shield = False
         return True
@@ -626,7 +674,7 @@ class Character:
     def speed(self) -> int:
         sp = self.species_data
         base = sp.get("lineages", {}).get(self.lineage or "", {}).get("speed", sp.get("speed", 30))
-        need = E.STRENGTH_NEEDED.get(E.split_magic(self.armor)[0]) if self.armor else None
+        need = E.strength_needed(self.armor)
         heavy = bool(self.armor) and (E.armor(self.armor) or (0, ""))[1] == "heavy"
         if self.form_data:
             return self.form_data["speed"]

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import settings
 from .character import Character, clean_pronouns
+from .data import items as I
 from .encounter import Encounter
 
 
@@ -333,8 +334,11 @@ class GameState:
             lines.append("People (their pronouns, and attitude toward the player): " + "; ".join(
                 f"{n.name}" + (f" ({n.pronouns})" if n.pronouns else "") + f": {n.standing}"
                 + (f" ({n.why})" if n.why else "") for n in self.npcs))
-        gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") + (f" ({i.note})" if i.note else "")
-                         for i in c.inventory)
+        def tag(i):  # (a magic item: attuned, or still waiting to be)
+            needs = (I.find(i.name) or ("", ""))[0] in I.ITEMS and I.ITEMS[I.find(i.name)[0]].get("attune")
+            return " (attuned)" if i.name in c.attuned else " (needs attunement)" if needs else ""
+        gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") + tag(i) + (f" ({i.note})" if i.note
+                                                                                    else "") for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")
         slots = ", ".join(f"L{i + 1} {c.slots_left(i + 1)}/{m}" for i, m in enumerate(c.slots_max) if m)
         if slots:

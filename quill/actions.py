@@ -9,6 +9,7 @@ from . import journal, rules
 from .data import classes as C
 from .data import origins as O
 from .data import equipment as E
+from .data import items as I
 from .data import spells as S
 from .dice import Dice, DiceError, Roll, signed
 from .rules import titled
@@ -152,9 +153,9 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         kind, key = rules.resolve_stat(stat)
     except ValueError as e:
         return [error(str(e))], None
-    bonus = ch.skill_parts(key) if kind == "skill" else [(key, ch.mod(key))]
+    bonus = ch.skill_parts(key) if kind == "skill" else [(key, ch.mod(key))] + ch.item_parts("checks")
     sources = [adv, rules.condition_effect(ch.conditions, "check")]
-    if key == "stealth" and ch.armor and E.split_magic(ch.armor)[0] in E.STEALTH_DISADVANTAGE:
+    if key == "stealth" and E.stealth_disadvantage(ch.armor):
         sources.append(-1)
     sources.append(ch.armor_penalty(rules.SKILLS[key] if kind == "skill" else key))
     if key == "stealth" and ch.concentration == "pass without trace":
@@ -308,6 +309,9 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
     for amt, kind in parts:
         if kind == "psychic" and "mind blank" in ch.effects:  # (the spell: Immunity to Psychic damage)
             resisted.append("psychic (immune)")
+            continue
+        if kind and kind in ch.item_immune():  # (a Periapt of Proof against Poison)
+            resisted.append(f"{kind} (immune)")
             continue
         if (kind and kind in ch.resist) or "petrified" in ch.conditions:  # (stone resists everything)
             amt //= 2
@@ -909,6 +913,49 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
         heal_player(state, r.total)
 
 
+ATTUNE_MAX = 3
+
+
+def attune(state: GameState, name: str, end: bool = False) -> list[Event]:
+    """Attune to a magic item (an hour spent with it, as in a short rest: not in a fight), or end it (end)."""
+    ch = state.character
+    item = next((i for i in ch.inventory if i.name in ch.attuned and name.lower() in i.name), None) if end else None
+    item = item or ch.find_item(name)
+    if not item:
+        return [error(f"You don't have '{name}'.")]
+    found = I.find(item.name)
+    data = I.ITEMS[found[0]] if found else {}
+    if end:
+        if item.name not in ch.attuned:
+            return [error(f"You aren't attuned to the {item.name}.")]
+        ch.attuned.remove(item.name)
+        change = ch.refresh_item_hp()
+        hp = f" Max HP {ch.hp_max} ({change:+})." if change else ""
+        return [info(f"You end your attunement to the {titled(item.name)} ({len(ch.attuned)}/{ATTUNE_MAX} "
+                     f"attuned).{hp}", f"PC ends attunement to {item.name}")]
+    if not data.get("attune"):
+        return [error(f"The {item.name} needs no attuning: it works while you carry it"
+                      + (" (armor: while you wear it)." if data.get("armor") else ".") if found else
+                      f"The {item.name} isn't a magic item that needs attuning.")]
+    if item.name in ch.attuned:
+        return [error(f"You're already attuned to the {item.name}.")]
+    if state.encounter:
+        return [error("Attuning takes an hour with the item, as in a short rest: not in the middle of a fight.")]
+    who = data["attune"] if isinstance(data["attune"], str) else None
+    if who and not (ch.cls == who or (who == "spellcaster" and ch.spell_ability)):
+        return [error(f"Only a {who} can attune to the {item.name}.")]
+    if len(ch.attuned) >= ATTUNE_MAX:
+        return [error(f"You can be attuned to at most {ATTUNE_MAX} magic items, and you are: "
+                      f"{', '.join(titled(n) for n in ch.attuned)}. /unattune one of them first.")]
+    ch.attuned.append(item.name)
+    state.advance(60)
+    change = ch.refresh_item_hp()
+    hp = f" Max HP {ch.hp_max} (+{change})." if change > 0 else ""
+    return [info(f"🔗 You spend an hour with the {titled(item.name)} and attune to it ({len(ch.attuned)}/"
+                 f"{ATTUNE_MAX}): {I.describe(item.name).split(' Needs attuning')[0]}{hp}",
+                 f"PC attunes to {item.name} (an hour passes)")]
+
+
 SLOTS = {"armor": "armor", "armour": "armor", "shield": "shield", "weapon": "weapon"}
 
 
@@ -1312,7 +1359,7 @@ def level_up(state: GameState) -> list[Event]:
     ch.level += 1
     notes = []
     if ch.level in C.asi_levels(ch.cls):  # Ability Score Improvement, or a feat: the player picks (main +2 by default)
-        con_before = ch.mod("CON")
+        con_before = rules.modifier(ch.abilities["CON"])  # (your own: an Amulet of Health's comes below)
         feat, raised = _asi_or_feat(ch, data["primary"])
         if feat:
             ch.feats.append(feat)
@@ -1326,18 +1373,20 @@ def level_up(state: GameState) -> list[Event]:
             before = ch.abilities[ab]
             ch.abilities[ab] = min(20, before + n)
             notes.append(f"{ab} {before}→{ch.abilities[ab]}")
-        if ch.mod("CON") > con_before:  # a higher CON modifier adds 1 HP for every earlier level too
-            back = (ch.mod("CON") - con_before) * (ch.level - 1)
+        con_after = rules.modifier(ch.abilities["CON"])
+        if con_after > con_before:  # a higher CON modifier adds 1 HP for every earlier level too
+            back = (con_after - con_before) * (ch.level - 1)
             ch.hp_max += back
             ch.hp += back
             notes.append(f"+{back} HP from your higher CON")
-    gain = max(1, data["hp_per_level"] + ch.mod("CON") + ch.species_data.get("hp_per_level", 0)
+    gain = max(1, data["hp_per_level"] + rules.modifier(ch.abilities["CON"]) + ch.species_data.get("hp_per_level", 0)
                + (2 if ch.has_feat("tough") else 0))
     if ch.cls == "sorcerer" and ch.level >= 3:  # Draconic Resilience: 3 at level 3, then 1 a level
         gain += 3 if ch.level == 3 else 1
     ch.hp_max += gain
     ch.hp += gain
     ch.hit_dice += 1
+    ch.refresh_item_hp()  # (an Amulet of Health: its Constitution counts for the new level too)
     notes.insert(0, f"+{gain} max HP")
     if ch.level == 3 and data.get("subclass"):
         ch.subclass = data["subclass"]
@@ -1513,6 +1562,9 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                      f"PC can't be {c} (Freedom of Movement)")]
     if active and c == "charmed" and "mind blank" in ch.effects:
         return [info("[dim]Mind Blank keeps you from being charmed.[/dim]", "PC can't be charmed (Mind Blank)")]
+    if active and ch.item_cond_immune(c):
+        return [info(f"[dim]Your {titled(ch.item_cond_immune(c))} keeps you from being {c}.[/dim]",
+                     f"PC can't be {c} ({ch.item_cond_immune(c)})")]
     if active and c in ("frightened", "poisoned") and "heroes' feast" in ch.effects:
         return [info(f"[dim]Your Heroes' Feast keeps you from being {c}.[/dim]", f"PC can't be {c} (Heroes' Feast)")]
     if active and c in ("charmed", "frightened") and "calm emotions" in ch.effects:

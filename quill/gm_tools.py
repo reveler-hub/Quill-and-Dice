@@ -16,6 +16,7 @@ from rich.markup import escape
 from . import actions, combat, journal, rules
 from .data import equipment as E
 from .data import monsters as M
+from .data import items as I
 from .data import spells as S
 from .dice import Dice, DiceError
 from .dice import parse as parse_dice
@@ -292,6 +293,15 @@ TOOLS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "item": {"type": "string", "description": "Item name, or armor/shield/weapon with unequip."},
             "unequip": {"type": "boolean"},
+        }, "required": ["item"]},
+    },
+    {
+        "name": "attune_item",
+        "description": "The player attunes to a magic item they carry (an hour with it, not in a fight: the app "
+                       "moves the clock), or ends an attunement (end). At most 3 at once. Many magic items only "
+                       "work once attuned.",
+        "input_schema": {"type": "object", "properties": {
+            "item": {"type": "string"}, "end": {"type": "boolean"},
         }, "required": ["item"]},
     },
     {
@@ -845,7 +855,18 @@ def _change_inventory(state, dice, a):
     if item and qty > 0:
         if E.split_magic(item)[1] > MAGIC_BONUS_CAP:
             return [error(f"+{MAGIC_BONUS_CAP} is the best magic bonus there is: '{item}' can't be given.")]
-        magic = E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1]
+        found_item = I.find(item)
+        if found_item and not found_item[1] and I.ITEMS[found_item[0]].get("choices"):  # (one comes in kinds:
+            kinds = I.ITEMS[found_item[0]]["choices"]  # roll which, as the rules' tables do)
+            item = f"{item} ({kinds[dice.roll(f'1d{len(kinds)}').total - 1]})"
+        if found_item and I.ITEMS[found_item[0]].get("armor") and not (E.armor(item) and E.split_magic(item)[0]
+                                                                         in E.ARMOR):
+            return [error("Name the armor it is, e.g. 'chain mail of resistance (fire)' or 'mithral half plate'.")]
+        rar = I.rarity(item)
+        if rar and I.RARITY_LEVEL[rar] > ch.level:
+            return [error(f"'{item}' is a {rar} magic item: too rare for a level {ch.level} hero (rare ones from "
+                          "level 5, very rare from 11, legendary from 17). Give something humbler.")]
+        magic = E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1] or bool(found_item)
         cap = MAGIC_ITEM_CAP if magic else ITEM_CAP
         had = state.gm_reply.get("items", {}).get(item, 0)  # already given in this reply
         if had + qty > cap:
@@ -885,7 +906,8 @@ def _change_inventory(state, dice, a):
         if ch.copper + round(gold * 100) < 0:
             return [error(f"Player only has {ch.gold_str}: nothing was changed.")]
 
-    magic_now = bool(item and qty > 0 and (E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1])) * qty
+    magic_now = bool(item and qty > 0 and (E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1]
+                                           or I.find(item))) * qty
     bought_now = gold < 0 and -gold >= MAGIC_PRICE_MIN * max(qty, 1)
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
@@ -1316,6 +1338,10 @@ def _equip_item(state, dice, a):
     return actions.equip(state, a["item"], unequip=bool(a.get("unequip")))
 
 
+def _attune_item(state, dice, a):
+    return actions.attune(state, a["item"], end=bool(a.get("end")))
+
+
 def _player_cast(state, dice, a):
     spell, wish = a["spell"], bool(a.get("wish"))
     copied = re.match(r"wish\s+(.+)", spell, re.IGNORECASE)  # ("wish hold monster": Wish copies it)
@@ -1347,5 +1373,5 @@ _HANDLERS = {
     "grant_inspiration": _grant_inspiration, "companion": _companion, "damage_player": _damage_player, "heal_player": _heal_player,
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
     "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude, "suggest_ideas": _suggest_ideas, "meet_person": _meet_person, "set_cover": _set_cover,
-    "teach_spell": _teach_spell,
+    "teach_spell": _teach_spell, "attune_item": _attune_item,
 }

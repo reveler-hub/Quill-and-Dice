@@ -131,7 +131,24 @@ def split_magic(name: str) -> tuple[str, int]:
     base, bonus = (m.group(1), int(m.group(2))) if m else (name, 0)
     if base.endswith(" armor") and base[:-6] in ARMOR:
         base = base[:-6]
+    if base not in ARMOR and base not in WEAPONS:  # (magic armor: "elven chain" is a chain shirt +1)
+        from . import items as I
+        special = I.armor_of(base)
+        if special and special[0]:
+            base, bonus = special[0], bonus + special[1]
     return base, bonus
+
+
+def stealth_disadvantage(armor: str | None) -> bool:
+    """Whether this armor gives Disadvantage on Stealth (mithral never does)."""
+    return bool(armor) and split_magic(armor)[0] in STEALTH_DISADVANTAGE and not clean_name(armor).startswith("mithral")
+
+
+def strength_needed(armor: str | None) -> int | None:
+    """The Strength this armor needs (mithral needs none)."""
+    if not armor or clean_name(armor).startswith("mithral"):
+        return None
+    return STRENGTH_NEEDED.get(split_magic(armor)[0])
 
 
 def weapon(name: str) -> dict | None:
@@ -228,6 +245,9 @@ _PROPS = {"light": "light (one in each hand)", "finesse": "uses STR or DEX", "th
 
 def describe(name: str) -> str:
     """A short note on what an item is or does, for /inventory. "" when there's nothing to say about it."""
+    from . import items as I
+    if I.find(name) and not I.armor_of(name):
+        return I.describe(name)
     base, bonus = split_magic(name)
     magic = f"+{bonus} magic " if bonus else ""
     w = weapon(name)
@@ -243,10 +263,13 @@ def describe(name: str) -> str:
     if a:
         ac, kind = a
         dex = {"light": " + DEX", "medium": " + DEX (up to +2)", "heavy": ""}[kind]
-        extra = "; noisy (Disadvantage on Stealth)" if base in STEALTH_DISADVANTAGE else ""
-        if base in STRENGTH_NEEDED:
-            extra += f"; slows you without STR {STRENGTH_NEEDED[base]}"
-        return f"{magic.capitalize() or ''}{kind if magic else kind.capitalize()} armor: AC {ac}{dex}{extra}"
+        extra = "; noisy (Disadvantage on Stealth)" if stealth_disadvantage(name) else ""
+        if strength_needed(name):
+            extra += f"; slows you without STR {strength_needed(name)}"
+        from . import items as I
+        special = I.describe(name)
+        return f"{magic.capitalize() or ''}{kind if magic else kind.capitalize()} armor: AC {ac}{dex}{extra}" + (
+            f". {special}" if special else "")
     if base == "shield":
         return f"+{2 + bonus} AC while you carry it"
     p = potion(name)

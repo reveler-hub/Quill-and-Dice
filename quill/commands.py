@@ -11,6 +11,7 @@ from rich.markup import escape
 from . import actions, combat, journal, rules, settings, spellbook
 from .data import classes as C
 from .data import equipment as E
+from .data import items as I
 from .data import spells as S
 from .rules import titled
 from .events import Event, error, info
@@ -41,6 +42,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/ideas[/]                 Stuck? The GM suggests a few things you could do now
   [b #7aa2f7]/spells[/]                Your spells and slots
   [b #7aa2f7]/inventory[/]             What you carry and what each thing is for, and your money
+  [b #7aa2f7]/attune[/]                Magic items that only work once you've spent an hour with them
   [b #7aa2f7]/abilities[/]             Your six abilities, what each is for, and how the numbers work
   [b #7aa2f7]/skills[/]                Your skills and their bonuses
   [b #7aa2f7]/quests[/]                Your quests, with a short diary of what's happened on each
@@ -732,6 +734,28 @@ def c_unequip(state, dice, arg):
     return Outcome(actions.equip(state, arg, unequip=True))
 
 
+def c_attune(state, dice, arg):
+    """/attune: the magic items you're attuned to; /attune cloak of protection: attune to one (an hour)."""
+    ch = state.character
+    if not arg.strip():
+        waiting = [i.name for i in ch.inventory if (I.find(i.name) and I.ITEMS[I.find(i.name)[0]].get("attune")
+                                                    and i.name not in ch.attuned)]
+        lines = [f"🔗 [b]Attuned[/b] ({len(ch.attuned)}/{actions.ATTUNE_MAX}): "
+                 + (", ".join(titled(n) for n in ch.attuned) or "nothing yet")]
+        if waiting:
+            lines.append(f"  Not yet attuned: {', '.join(titled(n) for n in waiting)}")
+        lines.append("[dim]Some magic items only work once you're attuned to them: an hour with the item, outside "
+                     "a fight. You can be attuned to three at most; /unattune frees a place.[/dim]")
+        return Outcome([Event("system", "\n".join(lines))])
+    return Outcome(actions.attune(state, arg.strip()))
+
+
+def c_unattune(state, dice, arg):
+    if not arg.strip():
+        return Outcome([error("End your attunement to what? e.g. /unattune cloak of protection")])
+    return Outcome(actions.attune(state, arg.strip(), end=True))
+
+
 def c_end(state, dice, arg):
     events = combat.end_turn(state, dice)
     return Outcome(events, narrate=not _failed(events))
@@ -845,7 +869,8 @@ def c_inventory(state, dice, arg):
     for item in ch.inventory:
         worn = item.name in (ch.weapon, ch.armor) or (item.name == "shield" and ch.shield)
         name = titled(item.name) + (f" ×{item.qty}" if item.qty > 1 else "")
-        rows.append((name, " (equipped)" if worn else "", E.describe(item.name) or item.note))
+        marks = [m for m, on in (("equipped", worn), ("attuned", item.name in ch.attuned)) if on]
+        rows.append((name, f" ({', '.join(marks)})" if marks else "", E.describe(item.name) or item.note))
     width = max((len(n) + len(w) for n, w, _ in rows), default=0)
     for name, worn, note in rows:
         pad = " " * (width - len(name) - len(worn))
@@ -1119,7 +1144,7 @@ COMMANDS = {
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "features": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
     "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
-    "abilities": c_abilities, "quests": c_quests,
+    "abilities": c_abilities, "quests": c_quests, "attune": c_attune, "unattune": c_unattune,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
 WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "inventory",

@@ -3688,6 +3688,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if cut_on == "attack":
         hit = r.total - cut >= ch.ac + cover
     crit = hit and (r.natural == 20 or rules.auto_crit(ch.conditions, near))
+    if crit and any(d.get("no_crits") for _, d, _ in ch.magic_items()):  # (Adamantine Armor)
+        crit = False
+        why.append("your adamantine armor turns the critical hit into a normal one")
     verdict = CRIT if crit else (HIT if hit else MISS)
     note = f" [dim]({', '.join(why)})[/dim]" if why else ""
     shown = f"{ac} → {ch.ac + cover} with Shield" if shield else f"{ac}"
@@ -4397,8 +4400,11 @@ def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
                     f"{sp['name']}: " + " + ".join(f"{r.total} {t}" for r, t in parts))]
     fear = next((c for c in (sp.get("condition"), sp.get("with")) if c in ("charmed", "frightened")),
                 sp.get("condition"))  # (a halfling's Brave against a tarrasque's Bellow)
+    scales = (m.kind in M.MONSTERS and M.MONSTERS[m.kind].get("type") == "dragon" and "breath" in sp["name"].lower()
+              and any(d.get("dragon_breath") for _, d, _ in ch.magic_items()))  # (Dragon Scale Mail)
     save_events, ok = actions.saving_throw(
-        state, dice, sp["save"], sp["dc"], vs_condition=fear, why=f"against {m.name}'s {sp['name']}",
+        state, dice, sp["save"], sp["dc"], adv=1 if scales else 0, vs_condition=fear,
+        why=f"against {m.name}'s {sp['name']}" + (" (Advantage: your dragon scale mail)" if scales else ""),
         stakes=f"{total} {kind} damage, half if you succeed." if sp.get("half") else f"{total} {kind} damage if you "
                                                                                   "fail.",
         cover=player_cover(state, m) if sp["save"] == "DEX" else "")
