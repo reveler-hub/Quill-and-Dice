@@ -185,6 +185,13 @@ def test_spirit_guardians_hurt_enemies_in_reach():
     assert gob.hp == hp
 
 
+def test_spirit_guardians_do_half_damage_on_a_save():
+    s, d = caster("cleric", 5, 20, 1, 8, 8, 8, 20)  # 24 radiant, and the ogre passes its WIS save
+    ogre, = fight(s, d, {"kind": "ogre"})
+    commands.handle(s, d, "/cast spirit guardians")
+    assert ogre.hp == ogre.hp_max - 12
+
+
 def test_group_healing_lesser_restoration_and_goodberries():
     s, d = caster("cleric", 5)
     s.character.hp = 5

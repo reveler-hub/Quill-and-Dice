@@ -327,7 +327,7 @@ SPELLS: dict[str, dict] = {
                               "range."},
     "spirit guardians": {"level": 3, "kind": "buff", "time": "action", "concentration": True, "minutes": 10,
                          "aura": True,
-                         "save": "WIS", "damage": "3d8", "upcast": "1d8", "type": "radiant",
+                         "save": "WIS", "damage": "3d8", "upcast": "1d8", "type": "radiant", "half": True,
                          "school": "conjuration",
                          "desc": "Spirits circle you for 10 minutes. An enemy that starts its turn within reach, or "
                                  "moves in, makes a WIS save: 3d8 radiant, half on a success. Concentration."},
