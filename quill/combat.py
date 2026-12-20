@@ -7537,7 +7537,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         events += _reveal(state)
     if chosen:
         enc.last_target = chosen[0].id
-        events += _time_starts(state)
+        if not sp.get("bead"):  # (a Delayed Blast Fireball's bead touches no one until it explodes)
+            events += _time_starts(state)
 
     extra_levels = max(0, slot - sp["level"]) if slot else 0
     potent = ch.subclass == "evoker" and ch.level >= 3 and sp["level"] == 0

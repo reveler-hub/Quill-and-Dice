@@ -1544,6 +1544,20 @@ def test_time_stop_gives_turns_in_a_row_until_you_touch_someone():
     assert "time stop" not in ch.choices
 
 
+def test_a_delayed_blast_fireball_bead_doesnt_end_time_stop_until_it_explodes():
+    from quill import combat
+    s, d = caster("wizard", 17, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre", "range": "far"})
+    d.rng.faces[:] = [3]
+    commands.handle(s, d, "/cast time stop")
+    combat.end_turn(s, d)
+    commands.handle(s, d, "/cast delayed blast fireball at ogre")
+    assert s.character.choices.get("time stop") and ogre.hp == ogre.hp_max
+    d.rng.faces[:] = [6] * 12 + [1]
+    commands.handle(s, d, "/cast end")
+    assert ogre.hp < ogre.hp_max and "time stop" not in s.character.choices
+
+
 def test_maze_takes_it_out_until_it_finds_the_way():
     from quill import combat
     s, d = caster("wizard", 15, 20, 1, 1)
