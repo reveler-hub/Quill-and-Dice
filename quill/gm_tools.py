@@ -16,6 +16,7 @@ from rich.markup import escape
 from . import actions, combat, journal, rules
 from .data import equipment as E
 from .data import monsters as M
+from .data import spells as S
 from .dice import Dice, DiceError
 from .dice import parse as parse_dice
 from .events import Event, error, info, unbracketed
@@ -156,6 +157,13 @@ TOOLS: list[dict] = [
             "spell": {"type": "string"},
             "targets": {"type": "array", "items": {"type": "string"}, "description": "Enemy names. For a heal: who (a companion, or anyone in the story); omit to heal the player. For guidance, the skill."},
             "slot_level": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Only to upcast."},
+            "mode": {"type": "string", "description": "For a spell with several effects, the one the player picks: "
+                     "Eyebite asleep/panicked/sickened, Bestow Curse str/dex/con/int/wis/cha (that ability's "
+                     "saves)/dread/dodge/wither, Contagion str/dex/con/int/wis/cha, Calm Emotions calm/soothe, "
+                     "Dispel Evil and Good ward/dismiss/break, Conjure Celestial searing/healing, Enlarge/Reduce "
+                     "enlarge/reduce."},
+            "wish": {"type": "boolean", "description": "The player casts Wish to copy this spell (level 8 or lower): "
+                     "spell is the copied one, and the app spends the level 9 slot."},
             "metamagic": {"type": "array", "items": {"type": "string", "enum": [
                 "quickened", "empowered", "heightened", "distant", "subtle", "careful"]},
                 "description": "Sorcerer only, when the player asks for it (the app spends the sorcery points)."},
@@ -1309,8 +1317,18 @@ def _equip_item(state, dice, a):
 
 
 def _player_cast(state, dice, a):
-    return combat.cast_spell(state, dice, a["spell"], a.get("targets"), a.get("slot_level"),
-                             metamagic=a.get("metamagic"))
+    spell, wish = a["spell"], bool(a.get("wish"))
+    copied = re.match(r"wish\s+(.+)", spell, re.IGNORECASE)  # ("wish hold monster": Wish copies it)
+    if copied and S.find(copied.group(1)) not in (None, "wish"):
+        spell, wish = copied.group(1), True
+    mode = (a.get("mode") or "").strip().lower() or None
+    modes = S.SPELLS.get(S.find(spell) or "", {}).get("modes", {})
+    if mode and mode not in modes and mode[:3] in modes:  # ("wisdom" for Bestow Curse's wis)
+        mode = mode[:3]
+    if S.find(spell) == "enlarge/reduce" and not mode:
+        mode = "reduce" if a.get("targets") else "enlarge"
+    return combat.cast_spell(state, dice, spell, a.get("targets"), a.get("slot_level"),
+                             metamagic=a.get("metamagic"), mode=mode, wish=wish)
 
 
 def _end_player_turn(state, dice, a):

@@ -1607,3 +1607,17 @@ def test_glibness_counts_a_low_charisma_roll_as_15():
     commands.handle(s, d, "/cast glibness")
     events, _ = actions.ability_check(s, d, "persuasion")
     assert "Glibness" in texts(events) and "[15]" in texts(events)
+
+
+def test_the_gm_can_cast_through_wish_and_pick_a_spells_effect():
+    from quill import gm_tools
+    s, d = caster("wizard", 17, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    gm_tools.dispatch(s, d, "player_cast", {"spell": "hold monster", "targets": ["ogre"], "wish": True})
+    assert "paralyzed" in ogre.conditions and s.character.slots_left(9) == 0
+    s, d = caster("wizard", 17, 20, 1)
+    ogre, = fight(s, d, {"kind": "ogre"})
+    d.rng.faces[:] = [1]
+    gm_tools.dispatch(s, d, "player_cast", {"spell": "bestow curse", "targets": ["ogre"], "mode": "wisdom"})
+    assert "curse:wis" in ogre.flags
