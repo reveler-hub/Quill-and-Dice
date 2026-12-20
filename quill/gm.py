@@ -121,7 +121,8 @@ For potions (a bonus action) and gear use use_item and equip_item, not heal_play
 Magic items (SRD names: cloak of protection, ring of resistance (fire), mithral half plate) work by the app's \
 rules; ones marked "needs attunement" in Gear do nothing until attune_item. SRD potions and oils (potion of \
 speed, potion of giant strength (hill), oil of sharpness) do their effect through use_item; what they leave on \
-the player is under "From potions" with the time left. \
+the player is under "From potions" with the time left. Wands, staffs, rods and other items that cast \
+spells do so through player_cast with item (their charges, shown in Gear, pay instead of a slot). \
 Hiding (2024) needs heavy obscurement or solid cover and being out of sight: say cover: true in set_scene or \
 start_combat when a place has darkness, thick brush or things to duck behind, so the player's /hide works there.
 - When an NPC agrees to travel or fight with the player, call companion (join) with a stat block that fits them. \

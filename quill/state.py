@@ -345,8 +345,10 @@ class GameState:
                 f"{n.name}" + (f" ({n.pronouns})" if n.pronouns else "") + f": {n.standing}"
                 + (f" ({n.why})" if n.why else "") for n in self.npcs))
         def tag(i):  # (a magic item: attuned, or still waiting to be)
-            needs = (I.find(i.name) or ("", ""))[0] in I.ITEMS and I.ITEMS[I.find(i.name)[0]].get("attune")
-            return " (attuned)" if i.name in c.attuned else " (needs attunement)" if needs else ""
+            data = I.ITEMS.get((I.find(i.name) or ("", ""))[0], {})
+            most = f", {c.charges_left(i.name)}/{data['charges']} charges" if data.get("charges") else ""
+            return f" (attuned{most})" if i.name in c.attuned else f" (needs attunement{most})" if data.get(
+                "attune") else f" ({most[2:]})" if most else ""
         gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") + tag(i) + (f" ({i.note})" if i.note
                                                                                     else "") for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")

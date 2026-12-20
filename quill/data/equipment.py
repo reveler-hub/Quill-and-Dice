@@ -133,7 +133,7 @@ def split_magic(name: str) -> tuple[str, int]:
         base = base[:-6]
     if base not in ARMOR and base not in WEAPONS:  # (magic armor: "elven chain" is a chain shirt +1)
         from . import items as I
-        special = I.armor_of(base)
+        special = I.armor_of(base) or I.weapon_of(base)  # (a Staff of the Woodlands is a quarterstaff +2)
         if special and special[0]:
             base, bonus = special[0], bonus + special[1]
     return base, bonus

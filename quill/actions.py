@@ -159,6 +159,8 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
     if key == "stealth" and E.stealth_disadvantage(ch.armor):
         sources.append(-1)
     sources.append(ch.armor_penalty(rules.SKILLS[key] if kind == "skill" else key))
+    if kind == "skill" and ch.item_adv(key):  # (a Rod of Alertness: Perception)
+        sources.append(1)
     if key == "stealth" and ch.concentration == "pass without trace":
         bonus = bonus + [("Pass without Trace", 10)]
     if key == "athletics" and ch.subclass == "champion" and ch.level >= 3:
@@ -954,9 +956,8 @@ def attune(state: GameState, name: str, end: bool = False) -> list[Event]:
         return [error(f"You're already attuned to the {item.name}.")]
     if state.encounter:
         return [error("Attuning takes an hour with the item, as in a short rest: not in the middle of a fight.")]
-    who = data["attune"] if isinstance(data["attune"], str) else None
-    if who and not (ch.cls == who or (who == "spellcaster" and ch.spell_ability)):
-        return [error(f"Only a {who} can attune to the {item.name}.")]
+    if not I.may_attune(found[0], ch.cls, bool(ch.spell_ability)):
+        return [error(f"Only a {I.attuners(found[0])} can attune to the {item.name}.")]
     if len(ch.attuned) >= ATTUNE_MAX:
         return [error(f"You can be attuned to at most {ATTUNE_MAX} magic items, and you are: "
                       f"{', '.join(titled(n) for n in ch.attuned)}. /unattune one of them first.")]
@@ -1336,6 +1337,8 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
             ch.conditions.remove("exhaustion")
     _refresh(ch, short=False)
     ch.prayed = False
+    from .combat import regain_charges
+    notes += regain_charges(ch, dice or Dice())  # (each dawn: wands, staffs and the like)
     notes += _companions_long_rest(state)
     if ch.spell_swaps:
         notes.append("you can change your prepared spells now (/swap old for new), before you move on")

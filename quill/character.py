@@ -169,6 +169,8 @@ class Character:
     attuned: list[str] = field(default_factory=list)  # magic items attuned to (at most 3), by inventory name
     item_hp: int = 0  # max HP an item's Constitution gives (an Amulet of Health), taken off again without it
     potions: dict[str, int] = field(default_factory=dict)  # potion effects on you -> game clock minute they end
+    charges: dict[str, int] = field(default_factory=dict)  # charges left in a magic item, by inventory name (full
+    # if missing); "item: spell" for a spell it casts once a day; "wind fan" counts uses since dawn
     # ("haste", "giant strength (hill)", "resistance (fire)": see items.POTION_EFFECTS)
 
     # ── Derived stats ───────────────────────────────────────────────────────
@@ -212,6 +214,16 @@ class Character:
         unarmored = not self.armor and not self.shield
         return [(rules.titled(k), d[what]) for k, d, _ in self.magic_items()
                 if d.get(what) and (unarmored or not d.get("unarmored") or what != "ac")]
+
+    def item_adv(self, what: str) -> str | None:
+        """The magic item giving Advantage on this roll ("perception", "initiative"), or None."""
+        return next((rules.titled(k) for k, d, _ in self.magic_items() if what in d.get("adv", [])), None)
+
+    def charges_left(self, item: str, pool: str = "") -> int:
+        """Charges left in a magic item (pool: a spell it casts once a day, with its own use)."""
+        found = I.find(item)
+        full = 1 if pool else I.ITEMS[found[0]].get("charges", 0) if found else 0
+        return self.charges.get(f"{item}: {pool}" if pool else item, full)
 
     def item_immune(self) -> list[str]:
         """Damage types magic items make you immune to (a Periapt of Proof against Poison)."""
@@ -412,7 +424,9 @@ class Character:
     def spell_attack_parts(self) -> list[tuple[str, int]]:
         if not self.spell_ability:
             return [("no spellcasting", 0)]
-        return [(self.spell_ability, self.mod(self.spell_ability)), ("proficiency", self.prof)]
+        held = [(rules.titled(k), I.spell_attack(k, c)) for k, _, c in self.magic_items() if I.spell_attack(k, c)]
+        return [(self.spell_ability, self.mod(self.spell_ability)), ("proficiency", self.prof)] + held  # (a Wand of
+        # the War Mage)
 
     @property
     def spell_ability(self) -> str | None:
@@ -655,6 +669,8 @@ class Character:
             if item.name in self.attuned:  # (given away or lost: the attunement ends)
                 self.attuned.remove(item.name)
                 self.refresh_item_hp()
+            self.charges = {k: v for k, v in self.charges.items() if k != item.name
+                            and not k.startswith(item.name + ": ")}
             if E.kind_of(item.name) == "shield" and not any(E.kind_of(i.name) == "shield" for i in self.inventory):
                 self.shield = False
         return True
@@ -896,6 +912,11 @@ class Character:
                                           E.split_magic(held)[0]), None))
         self.death.successes = clamp(self.death.successes, 0, 3)
         self.death.failures = clamp(self.death.failures, 0, 3)
+        # Charges: no more than the item holds (1 for a once-a-day spell; a Wind Fan counts its uses since dawn)
+        self.charges = {str(k): max(0, min(v, I.charge_cap(k))) for k, v in (
+            self.charges if isinstance(self.charges, dict) else {}).items()
+            if isinstance(v, int) and not isinstance(v, bool) and any(i.name == k.split(": ")[0]
+                                                                     for i in self.inventory)}
         # Only potion effects the game knows, each with a kind it comes in (the state clamps how long they last)
         kinds = {"giant strength": I.GIANT_POTIONS, "resistance": I.DAMAGE_TYPES}
         self.potions = {str(k): int(v) for k, v in (self.potions if isinstance(self.potions, dict) else {}).items()

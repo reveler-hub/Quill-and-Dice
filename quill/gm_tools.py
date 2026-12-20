@@ -163,6 +163,9 @@ TOOLS: list[dict] = [
                      "saves)/dread/dodge/wither, Contagion str/dex/con/int/wis/cha, Calm Emotions calm/soothe, "
                      "Dispel Evil and Good ward/dismiss/break, Conjure Celestial searing/healing, Enlarge/Reduce "
                      "enlarge/reduce."},
+            "item": {"type": "string", "description": "A magic item it's cast with (wand of fireballs, staff of "
+                     "fire): its charges pay, not a slot. slot_level then sets the level, for items that allow more "
+                     "charges for more."},
             "wish": {"type": "boolean", "description": "The player casts Wish to copy this spell (level 8 or lower): "
                      "spell is the copied one, and the app spends the level 9 slot."},
             "metamagic": {"type": "array", "items": {"type": "string", "enum": [
@@ -1355,7 +1358,7 @@ def _player_cast(state, dice, a):
     if S.find(spell) == "enlarge/reduce" and not mode:
         mode = "reduce" if a.get("targets") else "enlarge"
     return combat.cast_spell(state, dice, spell, a.get("targets"), a.get("slot_level"),
-                             metamagic=a.get("metamagic"), mode=mode, wish=wish)
+                             metamagic=a.get("metamagic"), mode=mode, wish=wish, device=a.get("item") or None)
 
 
 def _end_player_turn(state, dice, a):

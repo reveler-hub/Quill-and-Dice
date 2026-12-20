@@ -17,6 +17,7 @@ from .actions import d20_test, gm_notes, with_notes
 from .character import cr_number, monster_form, shape_forms
 from .data import classes as C
 from .data import equipment as E
+from .data import items as I
 from .data import monsters as M
 from .data import spells as S
 from .dice import Dice, DiceError, has_minus, signed
@@ -194,6 +195,7 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
                    -1 if rules.cannot_act(ch.conditions) else 0,
                    1 if ch.subclass == "champion" and ch.level >= 3 else 0,  # Remarkable Athlete
                    1 if ch.cls == "barbarian" and ch.level >= 7 else 0,  # Feral Instinct
+                   1 if ch.item_adv("initiative") else 0,  # (a Rod of Alertness)
                    ch.armor_penalty("DEX")]
         r, notes = d20_test(state, dice, ch.initiative_parts(), rules.combine(*sources), bless=False)
         enc.combatants.append(Combatant(id="player", name=ch.name, initiative=r.total,
@@ -7079,11 +7081,29 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
 
 def use_item(state: GameState, dice: Dice, name: str, target: str | None = None) -> list[Event]:
     """Use any item: throwables go at a target, potions and the rest go through actions.use_item."""
-    item = state.character.find_item(name)
+    ch = state.character
+    item = ch.find_item(name)
+    spell, level = None, None
+    m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", name)  # ("wand of fireballs level 5")
+    if m:
+        level, name = int(m.group(1)), name[:m.start()]
+        item = ch.find_item(name)
+    if not item:  # ("staff of fire fireball": an item, then one of its spells)
+        held = sorted((i for i in ch.inventory if name.lower().startswith(i.name + " ")), key=lambda i: -len(i.name))
+        if held:
+            item, spell = held[0], name[len(held[0].name):].strip()
     if item and E.throwable(item.name):
         return throw_item(state, dice, item.name, target)
     if item and E.scroll_spell(item.name):
         return cast_spell(state, dice, E.scroll_spell(item.name), [target] if target else None, scroll=item.name)
+    spells = I.casts(I.find(item.name)[0]) if item and I.find(item.name) else {}
+    if spells:  # (a wand, a staff, a ring that casts spells)
+        if not spell and len(spells) > 1:
+            costs = ", ".join(f"{titled(sp)}" + (f" ({c['cost']})" if c["cost"] else "") for sp, c in spells.items())
+            return [error(f"Which spell? The {item.name} casts {costs}. For example: /cast {next(iter(spells))} from "
+                          f"{item.name}" + (" at <target>." if target is None else f" at {target}."))]
+        return cast_spell(state, dice, spell or next(iter(spells)), [target] if target else None, level,
+                          device=item.name)
     return actions.use_item(state, dice, name)
 
 
@@ -7235,8 +7255,10 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
 
 def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | None = None,
                slot: int | None = None, scroll: str | None = None, metamagic: list[str] | None = None,
-               mode: str | None = None, wish: bool = False) -> list[Event]:
-    """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll. mode: the effect picked
+               mode: str | None = None, wish: bool = False, device: str | None = None) -> list[Event]:
+    """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll, or (device: the item's
+    name) cast it from a magic item, a wand or a staff (also when you don't know the spell and carry an item that
+    casts it; slot is then the level, for an item that can spend more charges for more). mode: the effect picked
     for a spell with several (Eyebite: asleep, panicked or sickened). metamagic: a sorcerer's
     options for this casting ("quickened spell"...)."""
     ch = state.character
@@ -7244,6 +7266,9 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     key = S.find(spell)
     if not key:
         return [error(f"Unknown spell '{spell}'.")]
+    dev = _device_for(ch, key, device) if device or (not scroll and not wish and key not in ch.spells) else None
+    if isinstance(dev, Event):
+        return [dev]
     if scroll:
         if key not in S.CLASS_SPELLS.get(ch.cls, []) and key not in ch.spells:
             return [error(f"The scroll's writing means nothing to you: {titled(key)} isn't on the {ch.cls} spell "
@@ -7259,6 +7284,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if enc and _slot_spent_this_turn(enc):
             return [error("You've already spent a spell slot this turn. 2024 rules: one slotted spell per turn "
                           "(cantrips are fine).")]
+    elif dev:
+        pass
     elif key not in ch.spells:
         return [error(f"You don't know {titled(key)}. Your spells: {', '.join(titled(s) for s in ch.spells) or 'none'}.")]
     if ch.armor and not ch.trained_for(ch.armor):
@@ -7279,7 +7306,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error(f"{titled(key)} is a reaction. The app offers it when {sp.get('when', 'an attack would hit you')}.")]
     if sp["kind"] == "smite":  # cast right after a hit: say so now, and the next melee hit smites
         return arm_smite(state, slot) if key == "divine smite" else arm_smite_spell(state, key, slot)
-    mm = _metamagic(state, key, sp, metamagic, bool(scroll))
+    mm = _metamagic(state, key, sp, metamagic, bool(scroll or dev))
     if isinstance(mm, Event):
         return [mm]
     mm_cost = sum(C.METAMAGIC[m][0] for m in mm if m != "empowered spell")  # (Empowered: paid when used)
@@ -7360,10 +7387,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         took = sp.get("cast_minutes", 10)
         return [error(f"{titled(key)} takes {took} minute{'s' if took > 1 else ''} to cast, so it can't be done "
                       "in a fight.")]
-    ritual = sp.get("ritual") and not enc and not scroll  # outside a fight, a ritual needs no slot
+    ritual = sp.get("ritual") and not enc and not scroll and not dev  # outside a fight, a ritual needs no slot
     free = None  # a feature (or a scroll) that casts it without a slot
     spell_dc, attack_parts = ch.spell_dc, ch.spell_attack_parts()
-    lineage = key in ch.species_spells and not scroll  # from the hero's species: their own ability, a free use
+    lineage = key in ch.species_spells and not scroll and not dev  # from the hero's species: their own ability
     if lineage:
         spell_dc, attack_parts = ch.species_spell_stats()
     if wish:  # (no slot of its own, at its own level: Wish's level 9 slot pays for it)
@@ -7373,6 +7400,18 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         slot, free = 0, "scroll"
         spell_dc, bonus = E.SCROLL_STATS[sp["level"]]
         attack_parts = [("scroll", bonus)]
+    elif dev:  # no slot: the item's charges pay, at its level, with its DC and attack bonus if it has them
+        item, spec = dev
+        plan = _device_plan(state, item, key, spec, slot)
+        if isinstance(plan, Event):
+            return [plan]
+        slot, cost = plan
+        free = "device"
+        spell_dc = spec.get("dc", spell_dc)
+        if spec.get("attack"):
+            attack_parts = [(titled(item), spec["attack"])]
+        if spec.get("beasts"):
+            sp["ctype"] = "beast"
     elif sp["level"] == 0 or moving_mark or ritual:
         slot = 0
     elif again:
@@ -7393,7 +7432,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"{titled(key)} needs at least a level {sp['level']} slot.")]
         if slot > 9 or ch.slots_left(slot) <= 0:
             return [error(f"You have no level {slot} spell slots left. A long rest restores them.")]
-    spends_slot = bool(slot) and not again
+    spends_slot = bool(slot) and not again and free != "device"
     if sp.get("more_targets") and slot:  # (Chain Lightning, Hold Monster...: one more target per slot level up)
         sp["burst"] = sp.get("burst", 1) + max(0, slot - sp["level"])
 
@@ -7516,6 +7555,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         ch.slots_used[8] += 1
         if enc:
             enc.slot_spell_cast = True
+    elif free == "device":
+        spent = _spend_charges(state, dice, dev[0], key, dev[1], cost)
+        if isinstance(spent, list):  # (a Wind Fan tearing, an Amulet of the Planes misfiring)
+            return spent
     elif free:
         ch.spend_use(free)
     events: list[Event] = []
@@ -7538,7 +7581,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         actions.start_spell_timer(state, sp.get("minutes"))
     if ritual or sp["time"] == "long":
         state.advance(10 if ritual else sp.get("cast_minutes", 10))
-    slot_note = (" from a scroll, which crumbles to dust" if free == "scroll" else
+    slot_note = (f" with your {dev[0]}{spent[0]}" if free == "device" else
+                 " from a scroll, which crumbles to dust" if free == "scroll" else
                  " through Wish (level 9 slot)" if free == "wish" else
                  " as a ritual (10 minutes, no slot)" if ritual else
                  f" ({sp.get('again_note', 'the weapon strikes again')})" if again else
@@ -7555,7 +7599,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                               + ("; Subtle Spell: no one can tell they cast it" if "subtle spell" in mm else "")
                               + ("; Careful Spell: allies in it succeed on the save and take no damage"
                                  if "careful spell" in mm else "")))
-    events[lead + 1:lead + 1] = countered  # (a Counterspell it pushed through)
+    events[lead + 1:lead + 1] = countered + (spent[1] if free == "device" else [])  # (a Counterspell it pushed
+    # through; the item crumbling with its last charge)
     if kind != "teleport" and "subtle spell" not in mm:
         events += _reveal(state)
     if chosen:
@@ -8207,6 +8252,137 @@ def _best_type(t: Combatant, types: list[str], prefer: str) -> str:
     def hurt(kind: str) -> int:
         return 3 if kind in t.vulnerable else 0 if kind in t.immune else 1 if kind in t.resist else 2
     return max([prefer] + [k for k in types if k != prefer], key=hurt)
+
+
+def _device_for(ch, key: str, name: str | None) -> tuple[str, dict] | Event | None:
+    """The magic item to cast a spell with: the one named, or (None named) any carried that casts it. (item name,
+    how it casts it), an error, or None if nothing carried casts it."""
+    if name:
+        it = ch.find_item(name)
+        if not it:
+            return error(f"You don't have '{name}'.")
+        found = I.find(it.name)
+        spells = I.casts(found[0]) if found else {}
+        if key not in spells:
+            return error(f"The {it.name} can't cast {titled(key)}." + (
+                f" It casts {', '.join(titled(sp) for sp in spells)}." if spells else ""))
+    else:
+        it = next((i for i in ch.inventory if I.find(i.name) and key in I.casts(I.find(i.name)[0])), None)
+        if not it:
+            return None
+    key_item = I.find(it.name)[0]
+    if I.ITEMS[key_item].get("attune") and it.name not in ch.attuned:
+        return error(f"Your {it.name} only works once you're attuned to it (/attune {it.name}: an hour, not in a "
+                     "fight).")
+    return it.name, I.casts(key_item)[key]
+
+
+def _device_plan(state: GameState, item: str, key: str, spec: dict, level: int | None) -> tuple[int, int] | Event:
+    """The level a magic item casts a spell at and the charges it costs: more charges for a higher level, if
+    the item allows it (a Wand of Fireballs: up to 3, level 3 to 5)."""
+    ch = state.character
+    base, cost = spec.get("level", S.SPELLS[key]["level"]), spec["cost"]
+    if level and level != base:
+        most = spec.get("most")
+        if not most:
+            return error(f"The {item} casts {titled(key)} at level {base} only.")
+        if level < base or cost + level - base > most:
+            return error(f"The {item} can spend {cost} to {most} charges on {titled(key)}: level {base} to "
+                         f"{base + most - cost}.")
+        cost += level - base
+    if spec.get("daily") and ch.charges_left(item, key) < 1:
+        return error(f"The {item} has cast {titled(key)} today already: it can again after the next dawn (a long "
+                     "rest).")
+    left = ch.charges_left(item)
+    if cost and left < cost:
+        data = I.ITEMS[I.find(item)[0]]
+        when = "It won't get any back." if data.get("used_up") or not data.get("regain") else \
+            "It regains charges each dawn (a long rest)."
+        return error(f"The {item} has {left} charge{'' if left == 1 else 's'} left, and {titled(key)} needs "
+                     f"{cost}. {when}")
+    return level or base, cost
+
+
+def _spend_charges(state: GameState, dice: Dice, item: str, key: str, spec: dict, cost: int) \
+        -> tuple[str, list[Event]] | list[Event]:
+    """Spend a magic item's charges on a spell: (a note on what's left, events such as a wand crumbling with its
+    last charge), or the events of the spell failing (a Wind Fan tearing, an Amulet of the Planes misfiring)."""
+    ch = state.character
+    data = I.ITEMS[I.find(item)[0]]
+    events: list[Event] = []
+    if spec.get("check"):  # (an Amulet of the Planes: an Arcana check to land where you meant)
+        check, ok = actions.ability_check(state, dice, "arcana", spec["check"], why=f"steering the {item}",
+                                          stakes="you land somewhere random")
+        if not ok:
+            return check + [info(f"   The {item}'s magic slips: you, and everyone and everything within 15 feet, "
+                                 "are flung somewhere random (the GM rolls where).",
+                                 f"{item} misfired: PC and all within 15 ft go somewhere random (1d100: 01-60 a "
+                                 "random spot on the plane they named, 61-70 a random Inner Plane (1d6: Air, Earth, "
+                                 "Fire, Water, the Feywild, the Shadowfell), 71-80 a random good Outer Plane, 81-90 a "
+                                 "random evil Outer Plane, 91-00 the Astral Plane)")]
+        events += check
+    if data.get("fan"):  # (a Wind Fan: 20% more chance of tearing each use after the first before dawn)
+        uses = ch.charges.get(f"{item}: uses", 0)
+        if uses:
+            r = dice.roll("1d100")
+            if r.total <= 20 * uses:
+                ch.remove_item(item)
+                return [Event("roll", f"   🎲 {r.detail()} (tears on {20 * uses} or less) · [#f7768e]The {item} "
+                                      "rips into useless tatters before it stirs a breath.[/]",
+                              f"PC's {item} tore apart (used too often since dawn): no spell")]
+            events.append(Event("roll", f"   🎲 {r.detail()} (tears on {20 * uses} or less) · the fan holds."))
+        ch.charges[f"{item}: uses"] = uses + 1
+        return "", events
+    if spec.get("daily"):
+        ch.charges[f"{item}: {key}"] = 0
+    if not cost:
+        return (" (once a day)" if spec.get("daily") else ""), events
+    left = ch.charges_left(item) - cost
+    ch.charges[item] = left
+    note = f" ({cost} charge{'s' if cost > 1 else ''}, {left} left)"
+    if left:
+        return note, events
+    if data.get("used_up"):
+        ch.remove_item(item)
+        events.append(info(f"   That was the {item}'s last charge: its magic is gone.", f"PC's {item} is used up"))
+    elif data.get("crumble"):
+        r = dice.roll("1d20")
+        if r.total > 1:
+            events.append(Event("roll", f"   🎲 Last charge: {r.detail()} · the {item} holds together (on a 1 it would "
+                                        "be destroyed)."))
+        else:
+            held = ch.weapon == item
+            ch.remove_item(item)
+            plain = (data.get("weapon") or [None])[0]  # (a Staff of the Woodlands: a plain quarterstaff now)
+            if plain:
+                ch.add_item(plain)
+                if held:
+                    ch.weapon = plain
+            events.append(Event("roll", f"   🎲 Last charge: {r.detail()} · [#f7768e]the {item} "
+                                + (f"loses its magic: it's a plain {plain} now.[/]" if plain else
+                                   "is destroyed.[/]"), f"PC's {item} was destroyed (its last charge)"))
+    return note, events
+
+
+def regain_charges(ch, dice: Dice) -> list[str]:
+    """Each dawn (a long rest here), magic items get charges back: what came back, for the rest's summary."""
+    out = []
+    for entry in list(ch.charges):
+        item, _, pool = entry.partition(": ")
+        found = I.find(item)
+        data = I.ITEMS[found[0]] if found else {}
+        if pool:  # (a once-a-day spell, a Wind Fan's uses since dawn)
+            del ch.charges[entry]
+            continue
+        regain, most = data.get("regain"), data.get("charges", 0)
+        if not regain or ch.charges[entry] >= most:
+            continue
+        got = most if regain == "all" else dice.roll(regain).total
+        ch.charges[entry] = min(most, ch.charges[entry] + got)
+        out.append(f"your {item} has {ch.charges[entry]}/{most} charges")
+        if ch.charges[entry] >= most:
+            del ch.charges[entry]
+    return out
 
 
 def _metamagic(state: GameState, key: str, sp: dict, wanted: list[str] | None, scroll: bool) -> list[str] | Event:

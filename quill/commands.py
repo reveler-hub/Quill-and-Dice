@@ -640,6 +640,12 @@ def c_cast(state, dice, arg):
         if key and word in S.SPELLS[key].get("modes", {}):  # ("healing" only for a spell with that mode)
             mode, arg = word, rest
     mode = mode or forced
+    device = None  # "/cast fireball from my wand of fireballs at the goblins": cast it with a magic item
+    m = re.search(r"\s+(?:from|with|using)\s+(?:my\s+|the\s+|your\s+)?(.+?)(?=\s+(?:at|on|for)\s+|\s+(?:at\s+)?"
+                  r"(?:level|lvl)\s+\d|$)", arg, re.IGNORECASE)
+    held = state.character.find_item(m.group(1)) if m else None
+    if held and I.find(held.name) and I.casts(I.find(held.name)[0]):
+        device, arg = held.name, arg[:m.start()] + arg[m.end():]
     slot = None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", arg)
     if m:
@@ -659,7 +665,7 @@ def c_cast(state, dice, arg):
         if cut:
             spell, targets = " ".join(words[:cut]), [" ".join(words[cut:])]
     events = combat.cast_spell(state, dice, spell, [t for t in targets or [] if t] or None, slot,
-                               metamagic=metamagic or None, mode=mode, wish=bool(wish))
+                               metamagic=metamagic or None, mode=mode, wish=bool(wish), device=device)
     return Outcome(events, narrate=not _failed(events), batch=state.encounter is not None)
 
 
@@ -869,7 +875,10 @@ def c_inventory(state, dice, arg):
     for item in ch.inventory:
         worn = item.name in (ch.weapon, ch.armor) or (item.name == "shield" and ch.shield)
         name = titled(item.name) + (f" ×{item.qty}" if item.qty > 1 else "")
-        marks = [m for m, on in (("equipped", worn), ("attuned", item.name in ch.attuned)) if on]
+        found = I.find(item.name)
+        most = I.ITEMS[found[0]].get("charges", 0) if found else 0
+        marks = [m for m, on in (("equipped", worn), ("attuned", item.name in ch.attuned),
+                                 (f"{ch.charges_left(item.name)}/{most} charges", most)) if on]
         rows.append((name, f" ({', '.join(marks)})" if marks else "", E.describe(item.name) or item.note))
     width = max((len(n) + len(w) for n, w, _ in rows), default=0)
     for name, worn, note in rows:
