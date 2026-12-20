@@ -91,6 +91,17 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
         r = dice.roll(expr, adv)
         ch.heroic_inspiration = ch.inspiration_armed = False
         notes.append(f"{INSPIRED} (was {old})")
+    blade = next((k for k, d, _ in ch.magic_items() if d.get("luck")), None)
+    if (target is not None and blade and not _passes(r, target, attack) and ch.charges_left(blade, "luck")
+            and not rules.cannot_act(ch.conditions)
+            and choose("🍀 Luck Blade", f"{label}\nRolled {r.detail()} vs {'AC' if attack else 'DC'} {target}\n"
+                       f"{stakes or ('If it stands, you miss.' if attack else 'If it stands, you fail.')}\n"
+                       "Call on the Luck Blade's luck to reroll? (once a day)", ["Reroll", "Let it stand"],
+                       default=1) == 0):
+        ch.charges[f"{blade}: luck"] = 0
+        old = r.total
+        r = dice.roll(expr, adv)
+        notes.append(f"🍀 Luck Blade: rerolled (was {old})")
     luck_left = ch.uses_left(LUCK)  # Fiend Patron (level 6): add 1d10 to a failed check or save
     if (target is not None and not attack and not _passes(r, target, attack) and luck_left
             and choose("😈 Dark One's Own Luck", f"{label}\nRolled {r.detail()} vs DC {target}\n"
@@ -995,7 +1006,7 @@ def _read_book(state: GameState, name: str, ability: str) -> list[Event]:
 ATTUNE_MAX = 3
 
 
-def attune(state: GameState, name: str, end: bool = False) -> list[Event]:
+def attune(state: GameState, name: str, end: bool = False, lifted: bool = False) -> list[Event]:
     """Attune to a magic item (an hour spent with it, as in a short rest: not in a fight), or end it (end)."""
     ch = state.character
     item = next((i for i in ch.inventory if i.name in ch.attuned and name.lower() in i.name), None) if end else None
@@ -1007,6 +1018,9 @@ def attune(state: GameState, name: str, end: bool = False) -> list[Event]:
     if end:
         if item.name not in ch.attuned:
             return [error(f"You aren't attuned to the {item.name}.")]
+        if data.get("curse") and not lifted:
+            return [error(f"The {titled(item.name)} is cursed: you can't bring yourself to let it go. Only Remove "
+                          "Curse cast on you lets you end the attunement (the GM will do it).")]
         ch.attuned.remove(item.name)
         change = ch.refresh_item_hp()
         hp = f" Max HP {ch.hp_max} ({change:+})." if change else ""
@@ -1020,7 +1034,8 @@ def attune(state: GameState, name: str, end: bool = False) -> list[Event]:
         return [error(f"You're already attuned to the {item.name}.")]
     if state.encounter:
         return [error("Attuning takes an hour with the item, as in a short rest: not in the middle of a fight.")]
-    if not I.may_attune(found[0], ch.cls, bool(ch.spell_ability)):
+    dwarvish = found[0] == "dwarven thrower" and any(d.get("dwarvenkind") for _, d, _ in ch.magic_items())
+    if not I.may_attune(found[0], ch.cls, bool(ch.spell_ability), ch.species) and not dwarvish:
         return [error(f"Only a {I.attuners(found[0])} can attune to the {item.name}.")]
     if len(ch.attuned) >= ATTUNE_MAX:
         return [error(f"You can be attuned to at most {ATTUNE_MAX} magic items, and you are: "
@@ -1083,6 +1098,8 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
         if target and ch.shield and "two-handed" in (E.weapon(target) or {}).get("props", []):
             ended.append(info(f"[#e0af68]⚠ Your {target} needs both hands: you can't attack with it while you hold "
                               "a shield (/unequip shield).[/]", f"PC readies two-handed {target} but has a shield"))
+    if ch.choices.get("ablaze") and ch.choices["ablaze"] != ch.weapon:  # (a Flame Tongue put away goes out)
+        ch.choices.pop("ablaze")
     what = item.name if item else kind
     verb = "Took off" if unequip and kind != "weapon" else ("Put away" if unequip else
                                                              ("Readied" if kind == "weapon" else "Equipped"))
@@ -1174,6 +1191,8 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
                                                                     else "")))
         events += heal_player(state, max(1, r.total) * (2 if double else 1))
     regained = _refresh(ch, short=True) + _companions_short_rest(state)
+    for pool in [k for k in ch.charges if k.endswith(": deflect")]:  # (a Quarterstaff of the Acrobat's twirl)
+        del ch.charges[pool]
     if ch.cls == "wizard":
         events += _arcane_recovery(ch)
     if ch.cls == "warlock" and any(ch.slots_used):  # Pact Magic: every slot back on a short rest

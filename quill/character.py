@@ -186,6 +186,10 @@ class Character:
         items = self.magic_items()
         base = min(30, self.abilities[ability] + self.book_bonus(ability))  # (a Manual of Gainful Exercise)
         sets = [v for ab, v in (I.score(k, c) or ("", 0) for k, _, c in items) if ab == ability]
+        if any(k == "hammer of thunderbolts" for k, _, _ in items):  # (Might of Giants: a belt or gauntlets +4)
+            sets += [min(30, v + 4) for ab, v in (I.score(k, c) or ("", 0) for k, _, c in items
+                                                   if k in ("belt of giant strength", "gauntlets of ogre power"))
+                     if ab == ability]
         up = sum(d["score_up"][1] for _, d, _ in items if (d.get("score_up") or [""])[0] == ability)
         if up and base < 20:  # (a Belt of Dwarvenkind, an Ioun Stone: +2, up to 20)
             sets.append(min(20, base + up))
@@ -219,6 +223,8 @@ class Character:
             if (data.get("armor") and it.name != self.armor) or (data.get("attune") and it.name not in self.attuned):
                 continue
             if data.get("shield") and not self.shield:  # (a magic shield works while you hold one)
+                continue
+            if data.get("held") and it.name != self.weapon:  # (a Frost Brand: while you hold it)
                 continue
             out.append((found[0], data, found[1]))
         return out
@@ -262,6 +268,7 @@ class Character:
         """Max HP follows Constitution an item gives: +1 a level for each point of modifier it adds (and taken
         off again when it stops). Returns the change."""
         target = self.level * max(0, self.mod("CON") - rules.modifier(self.abilities["CON"]))
+        target += self.level * sum(d.get("hp_per_level", 0) for _, d, _ in self.magic_items())  # (a Berserker Axe)
         change, self.item_hp = target - self.item_hp, target
         self.hp_max += change
         self.hp = max(0, min(self.hp_max, self.hp + max(0, change)))
@@ -520,6 +527,8 @@ class Character:
         if data["base"] in self.weapon_profs or data["cat"] in self.weapon_profs:
             return True
         if any(data["base"] in d.get("weapon_profs", []) for _, d, _ in self.magic_items()):  # (Bracers of Archery)
+            return True
+        if (I.find(weapon) or ("",))[0] == "sun blade" and self.proficient_with("shortsword"):
             return True
         return data["cat"] == "martial" and (
             "martial-finesse-or-light" in self.weapon_profs and bool({"finesse", "light"} & set(data["props"]))

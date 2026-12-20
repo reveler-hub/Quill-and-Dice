@@ -13,6 +13,7 @@ import re
 from rich.markup import escape as escape_markup
 
 from . import actions, rules
+from . import weapons as W
 from .actions import d20_test, gm_notes, with_notes
 from .character import cr_number, monster_form, shape_forms
 from .data import classes as C
@@ -570,6 +571,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.stepped = False
     enc.disengaged = enc.reaction_used = enc.attack_action = enc.tactical_shift = False
     enc.hurt_since_turn = False  # (a Cloak of Displacement works again)
+    enc.defender_ac = 0  # (a Defender's AC lasts until now)
     enc.main_weapon = None
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
     enc.haste_action = state.character.concentration == "haste" or "haste" in state.character.potions
@@ -664,6 +666,11 @@ def _keep_rage(state: GameState) -> list[Event]:
     return actions.end_rage(state, "(you didn't attack this turn)")
 
 
+def _tired(m: Combatant) -> int:
+    """What Exhaustion takes off a monster's d20 rolls (a Sword of Sharpness): 2 a level."""
+    return 2 * m.flags.get("exhausted", ["", 0])[1]
+
+
 def _flag(state: GameState, m: Combatant, name: str, until: str) -> None:
     """until: 'start' (until the start of the player's next turn) or 'end' (before the end of it)."""
     enc = state.encounter
@@ -703,7 +710,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         la.pop("spent", None)
     events += _focus_check(state)
     stopped = m.flags.pop("no_regen", None)  # (acid or fire: only this turn's regrowth)
-    if m.regen and m.hp < m.hp_max and stopped:  # (burned: no regrowing this turn)
+    if m.regen and m.hp < m.hp_max and "unhealing" in m.flags:  # (a Sword of Wounding)
+        events.append(Event("combat", f"   [dim]{m.name}'s wound won't let it regenerate.[/dim]",
+                            f"{m.name} doesn't regenerate (Sword of Wounding)"))
+    elif m.regen and m.hp < m.hp_max and stopped:  # (burned: no regrowing this turn)
         if m.hp == 0:  # (it can't come back now)
             m.status = "dead"
             _clear_condition(m, "unconscious")
@@ -3158,7 +3168,7 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         sources.append(1)
     if "roused" in m.flags:  # (a frost giant's War Cry)
         sources.append(1)
-    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}" + ("-1d4" if "baned" in m.flags else ""),
+    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m) - _tired(m))}" + ("-1d4" if "baned" in m.flags else ""),
                   rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     ch = state.character
@@ -3694,7 +3704,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
             and not ({"grappled", "restrained"} & set(ch.conditions)):  # (a Cloak of Displacement, until you're hurt)
         sources.append(-1)
         why.append(cloak[0].lower())
-    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}" + ("-1d4" if "baned" in m.flags else ""),
+    r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m) - _tired(m))}" + ("-1d4" if "baned" in m.flags else ""),
                   rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
     shelter = "" if atk.get("beside") else player_cover(state, m)
@@ -3705,6 +3715,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if catcher:  # (an Arrow-Catching Shield: +2 AC against ranged attacks)
         cover += catcher[1]
         why.append(f"{catcher[0].lower()}: +{catcher[1]} AC")
+    if W.defender_ac(state):
+        cover += W.defender_ac(state)
+        why.append(f"Defender: +{W.defender_ac(state)} AC")
     ac = ch.ac + cover
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
     shield = _shield_spell(state, m, atk, r, cover) if hit else []
@@ -3712,6 +3725,11 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     cut_on, cut, cutting = _cutting_words(state, dice, m, atk, r, ch.ac + cover) if hit else ("", 0, [])
     if cut_on == "attack":
         hit = r.total - cut >= ch.ac + cover
+    twirl = W.deflect(state, r.total, ch.ac + cover, r.natural == 20) if hit and not shield else 0
+    if twirl:  # (a Quarterstaff of the Acrobat)
+        cover += twirl
+        hit = False
+        why.append(f"your quarterstaff twirls: +{twirl} AC, your reaction")
     crit = hit and (r.natural == 20 or rules.auto_crit(ch.conditions, near))
     if crit and any(d.get("no_crits") for _, d, _ in ch.magic_items()):  # (Adamantine Armor)
         crit = False
@@ -4978,7 +4996,26 @@ def _threatened(state: GameState) -> bool:
 
 
 def _weapon_stats(name: str) -> dict:
-    return E.weapon(name) or {**E.UNARMED, "base": "unarmed strike", "magic": 0}
+    w = E.weapon(name)
+    if not w:
+        return {**E.UNARMED, "base": "unarmed strike", "magic": 0}
+    magic = I.magic_weapon(name)
+    data = magic[1] if magic else {}
+    if data.get("thrown") or data.get("finesse") or data.get("dtype") or data.get("no_ammo"):
+        w = {**w, "props": list(w["props"])}  # (a Dwarven Thrower flies back; a Sun Blade is finesse, radiant)
+        if data.get("thrown") and "thrown" not in w["props"]:
+            w["props"].append("thrown")
+        if data.get("thrown"):
+            w["returns"] = True
+        if data.get("finesse") and "finesse" not in w["props"]:
+            w["props"].append("finesse")
+        if data.get("dtype"):
+            w["type"] = data["dtype"]
+        if data.get("no_ammo"):  # (an Energy Bow makes its own arrows)
+            w.pop("ammo", None)
+    if data.get("throw_cost"):
+        w["throw_cost"] = data["throw_cost"]
+    return w
 
 
 def _hands_free(ch, name: str) -> bool:
@@ -4996,11 +5033,13 @@ def _default_weapon(ch, melee_only: bool = False) -> str:
 
 def _reaches_far(ch, name: str) -> bool:
     """Can this weapon hit a far enemy: a ranged weapon with ammunition left, or a thrown one?"""
-    props = _weapon_stats(name)["props"]
+    w = _weapon_stats(name)
+    props = w["props"]
     if "thrown" in props:
-        return True
-    ammo = _weapon_stats(name).get("ammo")
-    return "ranged" in props and (not ammo or bool(ch.find_item(ammo)))
+        found = W.powers(ch, name) if w.get("throw_cost") else True
+        return bool(found) and (not w.get("throw_cost") or ch.charges_left(name) >= w["throw_cost"])
+    ammo = w.get("ammo")
+    return "ranged" in props and (not ammo or W.ammo_left(ch, ammo))
 
 
 def _redirect(state: GameState, t: Combatant) -> tuple[Combatant, list[Event]]:
@@ -5057,22 +5096,25 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
     if not _hands_free(ch, wname):
         return [error(f"Your {wname} needs both hands, and you're holding a shield. Take the shield off first "
                       "(/unequip shield), or use a one-handed weapon.")]
-    thrown = "thrown" in props and t.range == "far"
+    thrown = "thrown" in props and t.range == "far" and _reaches_far(ch, wname)
     ranged = "ranged" in props or thrown
     if not ranged and t.range == "far":
-        return [error(f"{t.name} is too far away for your {wname}. Move in first (/move {t.name}) "
-                      f"or use a ranged weapon.")]
+        return [error(f"{t.name} is too far away for your {wname}" + (" (throwing it takes a charge, and it has none "
+                      "left)" if w.get("throw_cost") else "") + f". Move in first (/move {t.name}) or use a ranged "
+                      "weapon.")]
     ammo = w.get("ammo")
-    if ammo and not ch.find_item(ammo):
+    if ammo and not W.ammo_left(ch, ammo):
         return [error(f"You're out of {ammo}!")]
 
     err = _spend(state, "attack")
     if err:
         return [error(err)]
-    if ammo:
-        ch.remove_item(ammo)
-        enc.ammo_used[ammo] = enc.ammo_used.get(ammo, 0) + 1
-    if thrown:
+    shot = W.pick_ammo(ch, ammo, t) if ammo else ""
+    if shot:
+        ch.remove_item(shot)
+    if thrown and w.get("throw_cost"):  # (a Hammer of Thunderbolts: a charge to hurl it)
+        ch.charges[wname] = ch.charges_left(wname) - w["throw_cost"]
+    if thrown and not w.get("returns"):
         ch.remove_item(wname)
         enc.thrown.append(wname)
     enc.main_weapon = wname
@@ -5080,14 +5122,14 @@ def player_attack(state: GameState, dice: Dice, target: str | None = None, weapo
         enc.light_attacked = True
     t, events = _redirect(state, t)
     enc.last_target = t.id
-    events += _resolve_player_attack(state, dice, t, wname, ranged)
+    events += _resolve_player_attack(state, dice, t, wname, ranged, shot=shot)
     return events + _check_end(state)
 
 
 def _has_ammo(ch, name: str) -> bool:
     """A weapon that needs no ammunition, or one whose ammunition you still carry."""
     ammo = _weapon_stats(name).get("ammo")
-    return not ammo or bool(ch.find_item(ammo))
+    return not ammo or W.ammo_left(ch, ammo)
 
 
 def _offhand_weapon(ch, main: str | None) -> str | None:
@@ -5319,7 +5361,7 @@ def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str 
     if t.range == "far" and not ranged:
         return [error(f"{t.name} is too far away for your {wname}.")]
     ammo = w.get("ammo")
-    if ammo and not ch.find_item(ammo):
+    if ammo and not W.ammo_left(ch, ammo):
         return [error(f"You're out of {ammo}!")]
     nick = ch.has_mastery(wname) and w["mastery"] == "nick" and enc.attack_action
     if nick and "sluggish" in ch.conditions:  # (Nick's attack is part of the Attack action: Slow allows one)
@@ -5329,17 +5371,17 @@ def _light_extra_attack(state: GameState, dice: Dice, t: Combatant, weapon: str 
         if err:
             return [error(err)]
     enc.extra_attack_used = True
-    if ammo:
-        ch.remove_item(ammo)
-        enc.ammo_used[ammo] = enc.ammo_used.get(ammo, 0) + 1
-    if thrown:
+    shot = W.pick_ammo(ch, ammo, t) if ammo else ""
+    if shot:
+        ch.remove_item(shot)
+    if thrown and not w.get("returns"):
         ch.remove_item(wname)
         enc.thrown.append(wname)
     t, events = _redirect(state, t)
     enc.last_target = t.id
     tag = "extra attack, Nick: no bonus action" if nick else "extra attack, bonus action"
     events += _resolve_player_attack(state, dice, t, wname, ranged, add_mod=ch.has_feat("two-weapon fighting"),
-                                     tag=tag)
+                                     tag=tag, shot=shot)
     return events + _check_end(state)
 
 
@@ -5361,9 +5403,10 @@ def _weapon_parts(ch, wname: str, w: dict, ab: str) -> list[tuple[str, int]]:
 
 def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: str, ranged: bool,
                            add_mod: bool = True, tag: str = "", cleave: bool = True,
-                           true_strike: bool = False) -> list[Event]:
+                           true_strike: bool = False, shot: str = "") -> list[Event]:
     """Roll one weapon attack and its damage. Spending the action is up to the caller. true_strike: the cantrip's
-    attack (your spellcasting ability, and radiant damage if that's better, with more at levels 5, 11 and 17)."""
+    attack (your spellcasting ability, and radiant damage if that's better, with more at levels 5, 11 and 17).
+    shot: the ammunition fired (already taken from the pack), magic or not."""
     ch, enc = state.character, state.encounter
     w = dict(_weapon_stats(wname))
     props = w["props"]
@@ -5388,14 +5431,19 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if ranged and _blown_aside(state, not near, wname):
         return [Event("roll", f"💨 Your {wname} is caught by your own {titled(ch.concentration)} and torn away: a "
                               "miss.", f"PC's {wname} deflected by their {ch.concentration} (miss)")]
+    if shot and (I.ammo_of(shot) or ("", 0))[1]:  # (arrows +1)
+        w["magic"] += I.ammo_of(shot)[1]
+    why = []
+    sources = []
+    W.before_roll(state, t, wname, w, ranged, sources, why)
     bonus = _weapon_parts(ch, wname, w, ab)
-    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t)]
+    sources += [rules.condition_effect(ch.conditions, "attack"), _off_balance(state),
+                rules.attacked_effect(t.conditions, near), _outlined(t)]
     if ab == "STR":
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     if "reeling" in t.flags:  # (a Stunning Strike it shrugged off: the next attack has Advantage)
         del t.flags["reeling"]
         sources.append(1)
-    why = []
     if ch.armor_penalty(ab):
         sources.append(-1)
         why.append(f"untrained in {ch.armor}")
@@ -5428,6 +5476,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         why.append("reckless")
     enc.rage_fed = True  # (any attack on an enemy keeps a Rage going)
     ac, covered = _ac_against(t)
+    if covered and enemy_cover(t) in ("half", "three-quarters") and W.ignores_cover(state, t, wname):
+        ac -= rules.COVER[enemy_cover(t)]  # (an Oathbow's sworn enemy)
+        covered = covered.replace(f" ({rules.cover_label(enemy_cover(t))})", " (cover ignored: sworn enemy)")
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=ac, attack=True,
                         label=f"Your {wname} attack on {t.name}" + (f" ({tag})" if tag else ""))
     crit = r.natural is not None and r.natural >= ch.crit_on
@@ -5456,6 +5507,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
                     gm_notes(f"PC attacks {t.name} with {wname}{f' ({tag})' if tag else ''}: "
                              f"{'crit' if crit else 'hit' if hit else 'miss'}", notes))]
     events += shielded + _reveal(state)
+    if shot:  # (half is found after the fight; magic ammunition that hit is ordinary now)
+        kept = (I.ammo_of(shot) or (shot,))[0] if hit else shot
+        enc.ammo_used[kept] = enc.ammo_used.get(kept, 0) + 1
     mastery = w["mastery"] if ch.has_mastery(wname) else None
     mod = ch.mod(ab)
     if not hit:
@@ -5494,6 +5548,9 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
                 and enc.once_per_turn("frenzy")):  # Frenzy: the first Strength hit after Reckless Attack
             parts.append({"expr": f"{ch.rage_damage}d6", "type": w["type"], "label": "frenzy"})
     parts += _on_hit_extras(state, t, w, r, weapon=True)
+    more, spent = W.extra_damage(state, dice, t, wname, w, r, ranged)
+    parts += more
+    events += spent
     if "sacred weapon" in ch.effects and not ranged and "ranged" not in props:  # radiant, if that hurts it more
         for p in parts:
             if p["type"] == w["type"] and w["type"] in t.resist + t.immune and "radiant" not in t.resist + t.immune:
@@ -5509,8 +5566,17 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     events.append(Event("roll", f"   🎲 Damage · {detail}{_weaken(state, dice, totals)}{_shrunk(state, dice, totals)}"))
     if (ranged or "ranged" in props) and w["type"] in ("bludgeoning", "piercing", "slashing"):
         events += _deflect_missile(state, dice, t, totals)  # (a stone giant bats the shot aside)
-    events += damage_monster(state, dice, t, totals, crit=crit, melee=not ranged and "ranged" not in props)
+    pierce = (W.powers(ch, wname) or ("", {}))[1].get("pierces")
+    resisted = pierce in t.resist and pierce not in t.immune
+    if resisted:  # (a Vorpal Sword cuts through resistance to slashing)
+        t.resist.remove(pierce)
+    try:
+        events += damage_monster(state, dice, t, totals, crit=crit, melee=not ranged and "ranged" not in props)
+    finally:
+        if resisted:
+            t.resist.append(pierce)
     dealt = t.hp < hp_before
+    events += W.after_hit(state, dice, t, wname, r, ranged, parts, totals, dealt, shot)
     cunning = next((p["cunning"] for p in parts if p.get("cunning")), None)
     if cunning:
         events += _apply_cunning_strike(state, dice, t, cunning)
@@ -7053,6 +7119,7 @@ def _roll_monster_save(dice: Dice, t: Combatant, ability: str, dc: int, cover: b
                         -1 if f"curse:{ab.lower()}" in t.flags else 0)  # (Bestow Curse, Contagion)
     shelter = enemy_cover(t) if cover and ab == "DEX" else ""
     slow = 2 if ab == "DEX" and "slow" in t.flags else 0  # (Slow: -2; Bane: -1d4)
+    slow += _tired(t)
     r = dice.roll(f"1d20{signed(t.save_bonus(ab) + rules.COVER.get(shelter, 0) - slow)}"
                   + ("-1d4" if "baned" in t.flags else ""), adv)
     ok = r.total >= dc
@@ -7128,6 +7195,10 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
         return throw_item(state, dice, item.name, target)
     if item and E.scroll_spell(item.name):
         return cast_spell(state, dice, E.scroll_spell(item.name), [target] if target else None, scroll=item.name)
+    if item and I.magic_weapon(item.name):  # (a Flame Tongue, a Dancing Sword, a Rod of Lordly Might's buttons)
+        used = W.weapon_power(state, dice, item.name, spell or "", target)
+        if used is not None:
+            return used
     spells = I.casts(I.find(item.name)[0]) if item and I.find(item.name) else {}
     if spells:  # (a wand, a staff, a ring that casts spells)
         if not spell and len(spells) > 1:

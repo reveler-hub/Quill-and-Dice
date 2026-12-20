@@ -302,9 +302,10 @@ TOOLS: list[dict] = [
         "name": "attune_item",
         "description": "The player attunes to a magic item they carry (an hour with it, not in a fight: the app "
                        "moves the clock), or ends an attunement (end). At most 3 at once. Many magic items only "
-                       "work once attuned.",
+                       "work once attuned. curse_lifted: with end, Remove Curse was cast on the player, so they "
+                       "can let go of a cursed item.",
         "input_schema": {"type": "object", "properties": {
-            "item": {"type": "string"}, "end": {"type": "boolean"},
+            "item": {"type": "string"}, "end": {"type": "boolean"}, "curse_lifted": {"type": "boolean"},
         }, "required": ["item"]},
     },
     {
@@ -871,7 +872,8 @@ def _change_inventory(state, dice, a):
             return [error(f"'{item}' is a {rar} magic item: too rare for a level {ch.level} hero (rare ones from "
                           "level 5, very rare from 11, legendary from 17). Give something humbler.")]
         magic = E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1] or bool(found_item)
-        cap = MAGIC_ITEM_CAP if magic else ITEM_CAP
+        ammo = I.ammo_of(item)  # (magic arrows come by the 10 or 20, and count as one magic item)
+        cap = ITEM_CAP if ammo else MAGIC_ITEM_CAP if magic else ITEM_CAP
         had = state.gm_reply.get("items", {}).get(item, 0)  # already given in this reply
         if had + qty > cap:
             return [error(f"At most {cap} × {item} in one reply" + (f" ({had} given already)" if had else "")
@@ -880,12 +882,12 @@ def _change_inventory(state, dice, a):
         if worth > _tier_cap(GOLD_CAP, ch.level):
             return [error(f"'{item}' ×{qty} is worth {worth:,g} gp, more than one treasure can be for a level "
                           f"{ch.level} hero (at most {_tier_cap(GOLD_CAP, ch.level):,} gp).")]
-        if magic and state.gm_reply.get("magic", 0) + qty > 2 * MAGIC_ITEM_CAP:
+        if magic and state.gm_reply.get("magic", 0) + (1 if ammo else qty) > 2 * MAGIC_ITEM_CAP:
             return [error(f"At most {2 * MAGIC_ITEM_CAP} potions, scrolls and magic items in one reply. Save the "
                           "rest for later treasure.")]
         bought = gold < 0 and -gold >= MAGIC_PRICE_MIN * qty
         found_gp, found_magic = _found_lately(state)
-        if magic and not bought and found_magic + qty > 2 * MAGIC_ITEM_CAP:
+        if magic and not bought and found_magic + (1 if ammo else qty) > 2 * MAGIC_ITEM_CAP:
             return [error(f"At most {2 * MAGIC_ITEM_CAP} potions, scrolls and magic items found in any "
                           f"{REPLY_WINDOW} replies ({found_magic} found lately). Save the rest for later treasure; "
                           "buying them in a shop (with the gold paid in the same call) is fine.")]
@@ -911,7 +913,7 @@ def _change_inventory(state, dice, a):
             return [error(f"Player only has {ch.gold_str}: nothing was changed.")]
 
     magic_now = bool(item and qty > 0 and (E.kind_of(item) in ("consumable", "scroll") or E.split_magic(item)[1]
-                                           or I.find(item))) * qty
+                                           or I.find(item))) * (1 if I.ammo_of(item or "") else qty)
     bought_now = gold < 0 and -gold >= MAGIC_PRICE_MIN * max(qty, 1)
     before, worn_before = ch.ac, ch.armor
     if item and qty > 0:
@@ -921,7 +923,10 @@ def _change_inventory(state, dice, a):
         given = state.gm_reply.setdefault("items", {})
         given[item] = given.get(item, 0) + qty
         if magic:
-            state.gm_reply["magic"] = state.gm_reply.get("magic", 0) + qty
+            state.gm_reply["magic"] = state.gm_reply.get("magic", 0) + (1 if ammo else qty)
+        roll = (I.ITEMS[found_item[0]].get("charges_roll") if found_item else None)
+        if roll and added.name not in ch.charges:  # (a Luck Blade's 1d3 Wishes)
+            ch.charges[added.name] = min(I.ITEMS[found_item[0]]["charges"], dice.roll(roll).total)
         events.append(info(f"🎒 Gained: {item}" + (f" ×{qty}" if qty > 1 else ""), f"PC gains {item} x{qty}"))
         kind = E.kind_of(added.name)
         if kind == "armor" and not ch.armor and not state.encounter and ch.trained_for(added.name):
@@ -1343,7 +1348,7 @@ def _equip_item(state, dice, a):
 
 
 def _attune_item(state, dice, a):
-    return actions.attune(state, a["item"], end=bool(a.get("end")))
+    return actions.attune(state, a["item"], end=bool(a.get("end")), lifted=bool(a.get("curse_lifted")))
 
 
 def _player_cast(state, dice, a):

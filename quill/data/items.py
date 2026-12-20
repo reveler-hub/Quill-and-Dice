@@ -22,6 +22,17 @@ DRAGONS = {"black": "acid", "blue": "lightning", "brass": "fire", "bronze": "lig
 GIANT_BELTS = {"hill": (21, "rare"), "frost": (23, "very rare"), "stone": (23, "very rare"),
                "fire": (25, "very rare"), "cloud": (27, "legendary"), "storm": (29, "legendary")}
 WAR_MAGE = {"+1": "uncommon", "+2": "rare", "+3": "very rare"}
+ALL_WEAPONS = ("club dagger greatclub handaxe javelin light-hammer mace quarterstaff sickle spear dart light-crossbow "
+               "shortbow sling battleaxe flail glaive greataxe greatsword halberd lance longsword maul morningstar "
+               "pike rapier scimitar shortsword trident warhammer war-pick whip blowgun hand-crossbow heavy-crossbow "
+               "longbow musket pistol").replace("-", "_").split()
+ALL_WEAPONS = [w.replace("_", " ") for w in ALL_WEAPONS]
+RANGED_WEAPONS = ["light crossbow", "shortbow", "sling", "blowgun", "hand crossbow", "heavy crossbow", "longbow",
+                  "musket", "pistol"]
+MELEE_WEAPONS = [w for w in ALL_WEAPONS if w not in RANGED_WEAPONS]
+CREATURE_TYPES = ["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant",
+                  "humanoid", "monstrosity", "ooze", "plant", "undead"]
+AMMO = ["arrows", "bolts", "sling bullets", "needles", "bullets"]
 # Ioun Stones: kind -> (rarity, what it does, and the item keys for it)
 IOUN = {
     "absorption": ("very rare", ("With your reaction it can cancel a spell of level 4 or lower cast near you (tell "
@@ -386,10 +397,196 @@ ITEMS = {
     "tome of understanding": {"type": "wondrous item", "rarity": "very rare", "book": "WIS",
                               "desc": "Study it for 48 hours over 6 days and your Wisdom goes up 2 for good (up to "
                                       "30). Its magic is then gone for a century."},
+    # Magic weapons: `bases`: the weapons it can be, named in brackets after it ("flame tongue (longsword)"; one
+    # is rolled if none is given); `bonus`: to attack and damage rolls; `extra`: [dice, damage type ("weapon": the
+    # weapon's own), the creature types it's for (or None), label] on a hit; `crit`/`hit`: what a 20 or a hit
+    # does besides (combat._weapon_crit, _weapon_hit); `dtype`: the damage type it deals instead; `thrown`: [range,
+    # long range], and it flies back; `power`: what /use does with it (combat.weapon_power); `held`: its other
+    # properties work only while it's your readied weapon; `charges_roll`: its charges when found.
+    "berserker axe": {"type": "weapon", "rarity": "rare", "attune": True, "bases": ["battleaxe", "greataxe", "halberd"],
+                      "bonus": 1, "hp_per_level": 1, "curse": "berserker",
+                      "desc": "+1, and +1 max HP per level while you're attuned. Cursed: once attuned you can't let "
+                              "it go (only Remove Curse ends it), other weapons attack with Disadvantage, and when "
+                              "something hurts you, a DC 15 Wisdom save or you go berserk at the nearest creature."},
+    "dagger of venom": {"type": "weapon", "rarity": "rare", "bases": ["dagger"], "bonus": 1, "power": "venom",
+                        "hit": "venom",
+                        "desc": "+1. Once a day, coat it in poison (/use it, a bonus action): the next creature it "
+                                "hits in the next minute makes a DC 15 Constitution save or takes 2d10 poison damage "
+                                "and is poisoned for a minute."},
+    "dancing sword": {"type": "weapon", "rarity": "very rare", "attune": True, "power": "dance",
+                      "bases": ["greatsword", "longsword", "rapier", "scimitar", "shortsword"],
+                      "desc": "Toss it in the air (/use it, a bonus action) and it flies at an enemy on its own, "
+                              "with your attack roll: one attack each bonus action, four in all, then it comes back "
+                              "to your hand."},
+    "defender": {"type": "weapon", "rarity": "legendary", "attune": True, "bases": MELEE_WEAPONS, "bonus": 3,
+                 "defender": True,
+                 "desc": "+3. The first time you attack with it on your turn, you can move some of that bonus to your "
+                         "AC until your next turn (you're asked)."},
+    "dragon slayer": {"type": "weapon", "rarity": "rare", "bases": ALL_WEAPONS, "bonus": 1,
+                      "extra": [["3d6", "weapon", ["dragon"], "dragon slayer"]],
+                      "desc": "+1, and 3d6 more damage to dragons."},
+    "dwarven thrower": {"type": "weapon", "rarity": "very rare", "attune": "dwarf", "bases": ["warhammer"],
+                        "bonus": 3, "thrown": [20, 60],
+                        "desc": "+3. You can throw it (20/60 feet) and it flies back to your hand; a thrown hit does "
+                                "1d8 more force damage (2d8 to a giant). Only a dwarf, or someone attuned to a Belt "
+                                "of Dwarvenkind, can attune to it."},
+    "energy bow": {"type": "weapon", "rarity": "very rare", "attune": True, "bases": ["longbow", "shortbow"],
+                   "bonus": 1, "dtype": "force", "no_ammo": True,
+                   "desc": "+1. It makes its own glowing arrows (no ammunition needed), which do force damage. It can "
+                           "also pin a creature (DC 15 Strength save), fetch a creature or object to you, or shoot a "
+                           "60-foot ladder of light up a wall: tell the GM."},
+    "flame tongue": {"type": "weapon", "rarity": "rare", "attune": True, "bases": MELEE_WEAPONS, "power": "ignite",
+                     "desc": "Speak its command word (/use it, a bonus action) and flames wrap it: 2d6 more fire "
+                             "damage on a hit, and light 40 feet around, until you put them out (/use it again)."},
+    "frost brand": {"type": "weapon", "rarity": "very rare", "attune": True, "held": True, "resist": ["fire"],
+                    "bases": ["glaive", "greatsword", "longsword", "rapier", "scimitar", "shortsword"],
+                    "extra": [["1d6", "cold", None, "frost brand"]],
+                    "desc": "1d6 more cold damage on a hit, and you resist fire damage while you hold it. Drawing it "
+                            "can put out ordinary flames within 30 feet (once an hour)."},
+    "giant slayer": {"type": "weapon", "rarity": "rare", "bases": ALL_WEAPONS, "bonus": 1, "hit": "giant slayer",
+                     "extra": [["2d6", "weapon", ["giant"], "giant slayer"]],
+                     "desc": "+1. A giant it hits takes 2d6 more damage and makes a DC 15 Strength save or falls "
+                             "prone."},
+    "hammer of thunderbolts": {"type": "weapon", "rarity": "legendary", "attune": True, "bases": ["maul", "warhammer"],
+                               "bonus": 1, "charges": 5, "regain": "1d4+1", "thrown": [20, 60], "throw_cost": 1,
+                               "crit": "giants bane",
+                               "desc": "+1. Spend a charge to throw it (20/60 feet; it flies back): a hit thunders, "
+                                       "and the target and every enemy near it make a DC 17 Constitution save or are "
+                                       "stunned until the end of your next turn. 5 charges, 1d4+1 back each dawn. "
+                                       "With a Belt of Giant Strength or Gauntlets of Ogre Power, their Strength is 4 "
+                                       "higher (up to 30), and a giant you hit with a 20 makes a DC 17 Constitution "
+                                       "save or dies."},
+    "holy avenger": {"type": "weapon", "rarity": "legendary", "attune": "paladin", "bases": ALL_WEAPONS, "bonus": 3,
+                     "held": True, "adv": ["spell saves"],
+                     "extra": [["2d10", "radiant", ["fiend", "undead"], "holy avenger"]],
+                     "desc": "+3, and 2d10 more radiant damage to fiends and undead. While you hold it, you and your "
+                             "allies near you have Advantage on saves against spells."},
+    "javelin of lightning": {"type": "weapon", "rarity": "uncommon", "bases": ["javelin"], "lightning": True,
+                             "power": "bolt",
+                             "desc": "Its hits can do lightning damage instead. Once a day, throw it as a bolt of "
+                                     "lightning (/use it): a DC 13 Dexterity save or 4d6 lightning damage (half on a "
+                                     "success), and it's back in your hand."},
+    "luck blade": {"type": "weapon", "rarity": "legendary", "attune": True, "bonus": 1, "saves": 1, "luck": True,
+                   "bases": ["glaive", "greatsword", "longsword", "rapier", "scimitar", "sickle", "shortsword"],
+                   "charges": 3, "charges_roll": "1d3", "casts": {"wish": {"cost": 1, "daily": True}},
+                   "desc": "+1, and +1 to your saving throws. Once a day you can reroll a failed d20 test (you're "
+                           "asked). And it holds 1d3 Wishes: cast one once a day (/cast wish)."},
+    "mace of disruption": {"type": "weapon", "rarity": "rare", "attune": True, "bases": ["mace"],
+                           "hit": "disruption", "extra": [["2d6", "radiant", ["fiend", "undead"], "disruption"]],
+                           "desc": "A fiend or undead it hits takes 2d6 more radiant damage; left with 25 HP or "
+                                   "fewer, it makes a DC 15 Wisdom save or is destroyed (frightened if it saves). It "
+                                   "shines 20 feet around."},
+    "mace of smiting": {"type": "weapon", "rarity": "rare", "bases": ["mace"], "bonus": 1, "crit": "smiting",
+                        "desc": "+1 (+3 against constructs). A 20 does 7 more damage (14 to a construct, which is "
+                                "destroyed if it's left with 25 HP or fewer)."},
+    "mace of terror": {"type": "weapon", "rarity": "rare", "attune": True, "bases": ["mace"], "charges": 3,
+                       "regain": "1d3", "power": "terror",
+                       "desc": "Spend a charge (/use it, your action) and enemies within 30 feet make a DC 15 Wisdom "
+                               "save or are frightened for a minute, running from you. 3 charges, 1d3 back each "
+                               "dawn."},
+    "nine lives stealer": {"type": "weapon", "rarity": "very rare", "attune": True, "bases": ALL_WEAPONS, "bonus": 2,
+                           "charges": 9, "charges_roll": "1d8+1", "crit": "nine lives",
+                           "desc": "+2. A 20 against a creature with fewer than 100 HP: it makes a DC 15 Constitution "
+                                   "save or dies (constructs and undead always save), using a charge. 1d8+1 charges, "
+                                   "and none come back."},
+    "oathbow": {"type": "weapon", "rarity": "very rare", "attune": True, "bases": ["longbow", "shortbow"],
+                "oath": True,
+                "desc": "Name a target your sworn enemy when you shoot it (you're asked). Against it: Advantage, its "
+                        "cover doesn't help, long range doesn't hurt, and 3d6 more piercing damage. While it lives, "
+                        "other weapons attack with Disadvantage."},
+    "quarterstaff of the acrobat": {"type": "weapon", "rarity": "very rare", "attune": True, "bases": ["quarterstaff"],
+                                    "bonus": 2, "held": True, "adv": ["acrobatics"], "thrown": [30, 120],
+                                    "deflect": 5,
+                                    "desc": "+2, and Advantage on Acrobatics while you hold it. Throw it (30/120 feet) "
+                                            "and it flies back. Once a short rest, when you're hit, it twirls to give "
+                                            "you +5 AC against that attack, which might make it miss. It can also "
+                                            "become a 6-inch rod or a 10-foot pole."},
+    "scimitar of speed": {"type": "weapon", "rarity": "very rare", "attune": True, "bases": ["scimitar"], "bonus": 2,
+                          "power": "speed",
+                          "desc": "+2, and one attack with it as a bonus action each turn (/use it)."},
+    "sun blade": {"type": "weapon", "rarity": "rare", "attune": True, "bases": ["longsword"], "bonus": 2,
+                  "dtype": "radiant", "finesse": True, "extra": [["1d8", "radiant", ["undead"], "sun blade"]],
+                  "desc": "A blade of sunlight: +2, finesse, radiant damage, and 1d8 more to undead. Training with "
+                          "longswords or shortswords covers it. It sheds sunlight 15 feet around."},
+    "sword of life stealing": {"type": "weapon", "rarity": "rare", "attune": True, "crit": "life stealing",
+                               "bases": ["glaive", "greatsword", "longsword", "rapier", "scimitar", "shortsword"],
+                               "desc": "A 20 does 15 more necrotic damage (not to constructs or undead), and you gain "
+                                       "that many temporary HP."},
+    "sword of sharpness": {"type": "weapon", "rarity": "very rare", "attune": True, "crit": "sharpness",
+                           "bases": ["glaive", "greatsword", "longsword", "scimitar"],
+                           "desc": "A 20 does 14 more slashing damage and wears the target down (1 Exhaustion level). "
+                                   "Against objects its damage dice are always their highest."},
+    "sword of wounding": {"type": "weapon", "rarity": "rare", "attune": True, "hit": "wounding",
+                          "bases": ["glaive", "greatsword", "longsword", "rapier", "scimitar", "shortsword"],
+                          "extra": [["2d6", "necrotic", None, "wounding"]],
+                          "desc": "2d6 more necrotic damage on a hit, and a DC 15 Constitution save or the target "
+                                  "can't heal until it saves (it tries again each turn)."},
+    "thunderous greatclub": {"type": "weapon", "rarity": "very rare", "attune": True, "bases": ["greatclub"],
+                             "score": ["STR", 20], "power": "thunder",
+                             "extra": [["1d8", "thunder", None, "thunderous greatclub"]],
+                             "desc": "Your Strength is 20 while you're attuned (unless it's higher), and it does 1d8 "
+                                     "more thunder damage. Strike the ground (/use it, your action) for a clap of "
+                                     "thunder: enemies close by make a DC 15 Strength save or fall prone. Once a day, "
+                                     "/use it earthquake: a DC 20 Dexterity save or prone for every enemy, and "
+                                     "concentration breaks on a DC 20 Constitution save."},
+    "trident of fish command": {"type": "weapon", "rarity": "uncommon", "attune": True, "bases": ["trident"],
+                                "charges": 3, "regain": "1d3",
+                                "casts": {"dominate beast": {"cost": 1, "dc": 15, "beasts": True}},
+                                "desc": "Spend a charge to cast Dominate Beast (save DC 15) on a beast that can swim "
+                                        "(/cast dominate beast). 3 charges, 1d3 back each dawn."},
+    "vicious weapon": {"type": "weapon", "rarity": "rare", "bases": ALL_WEAPONS,
+                       "extra": [["2d6", "weapon", None, "vicious"]],
+                       "desc": "2d6 more damage to any creature it hits."},
+    "vorpal sword": {"type": "weapon", "rarity": "legendary", "attune": True, "bonus": 3, "crit": "vorpal",
+                     "bases": ["glaive", "greatsword", "longsword", "scimitar"], "pierces": "slashing",
+                     "desc": "+3, and it cuts through resistance to slashing damage. A 20 cuts off the target's head "
+                             "(30 more damage instead to something with no head, or that's immune to slashing)."},
+    "weapon of warning": {"type": "weapon", "rarity": "uncommon", "attune": True, "bases": ALL_WEAPONS,
+                          "adv": ["initiative"],
+                          "desc": "Advantage on Initiative, and it wakes you and your allies when a fight starts."},
+    "ammunition of slaying": {"type": "weapon", "rarity": "very rare", "choices": CREATURE_TYPES, "slaying": True,
+                              "kind_desc": "If a {choice} takes damage from it, the {choice} makes a DC 17 "
+                                           "Constitution save: 6d10 more force damage, or half on a success. Then "
+                                           "it's ordinary.",
+                              "desc": "Made to slay one kind of creature."},
+    "rod of lordly might": {"type": "rod", "rarity": "legendary", "attune": True, "bonus": 3, "power": "button",
+                            "bases": ["mace", "longsword", "shortsword", "battleaxe", "spear"], "hit": "lordly",
+                            "desc": "A +3 mace. Press a button (/use it longsword, shortsword, battleaxe, spear or "
+                                    "mace; a bonus action) to make it a flaming sword (2d6 more fire damage), an axe "
+                                    "or a spear, all +3. Once a day each, on a hit: Drain Life (DC 17 Constitution "
+                                    "save or 4d6 necrotic, and you heal half) or Paralyze (DC 17 Constitution save or "
+                                    "paralyzed for a minute); and Terrify (/use it terrify, your action: enemies "
+                                    "within 30 feet, DC 17 Wisdom save or frightened). Its other buttons (a ladder, a "
+                                    "battering ram, a compass) are the GM's to play."},
+    "staff of striking": {"type": "staff", "rarity": "very rare", "attune": True, "weapon": ["quarterstaff", 3],
+                          "charges": 10, "regain": "1d6+4", "crumble": True, "hit": "striking",
+                          "desc": "A +3 quarterstaff. On a hit, spend up to 3 charges: 1d6 more force damage each "
+                                  "(you're asked). 10 charges, 1d6+4 back each dawn."},
+    "staff of thunder and lightning": {"type": "staff", "rarity": "very rare", "attune": True,
+                                       "weapon": ["quarterstaff", 2], "hit": "thunder and lightning",
+                                       "power": "storm",
+                                       "desc": "A +2 quarterstaff. Once a day each: on a hit, Lightning (2d6 more "
+                                               "lightning damage) or Thunder (DC 17 Constitution save or stunned), or "
+                                               "both with a bonus action; Lightning Strike (/use it lightning: a DC 17 "
+                                               "Dexterity save or 9d6 lightning damage); Thunderclap (/use it "
+                                               "thunderclap: every enemy, DC 17 Constitution save or 2d6 thunder "
+                                               "damage and deafened)."},
+    "staff of withering": {"type": "staff", "rarity": "rare", "attune": True, "weapon": ["quarterstaff", 0],
+                           "charges": 3, "regain": "1d3", "hit": "withering",
+                           "desc": "A magic quarterstaff. On a hit, spend a charge (you're asked): 2d10 more necrotic "
+                                   "damage, and a DC 15 Constitution save or the target has Disadvantage on Strength "
+                                   "and Constitution saves for an hour. 3 charges, 1d3 back each dawn."},
 }
 
 _ALIASES = {"luckstone": "stone of good luck", "stone of good luck (luckstone)": "stone of good luck"}
 _BELT = re.compile(r"belt of (\w+) giant strength")
+_SLAYING = re.compile(r"(arrows|bolts|sling bullets|needles|bullets|arrow|bolt|ammunition) of slaying(?: \((\w+)\))?")
+
+
+def kinds_of(key: str) -> list[str]:
+    """The kinds an item comes in: its `choices`, or the weapons a magic weapon can be."""
+    data = ITEMS[key]
+    return list(data.get("choices") or data.get("bases") or [])
 _RESISTANCE_ARMOR = re.compile(r"(.+?) (?:armor )?of resistance \((\w+)\)")
 
 
@@ -409,11 +606,14 @@ def find(name: str) -> tuple[str, str | None] | None:
     n = _ALIASES.get(n, n)
     if n in ITEMS:
         return n, None
+    m = _SLAYING.fullmatch(n)
+    if m and (not m.group(2) or m.group(2) in CREATURE_TYPES):
+        return "ammunition of slaying", m.group(2)
     m = _BELT.fullmatch(n)
     if m and m.group(1) in GIANT_BELTS:
         return "belt of giant strength", m.group(1)
     m = re.fullmatch(r"(.+?) \(([a-z ]+)\)", n)
-    if m and m.group(1) in ITEMS and m.group(2) in ITEMS[m.group(1)].get("choices", ()):
+    if m and m.group(1) in ITEMS and m.group(2) in kinds_of(m.group(1)):
         return m.group(1), m.group(2)
     m = _RESISTANCE_ARMOR.fullmatch(n)
     if m and m.group(2) in DAMAGE_TYPES and _base(m.group(1)):
@@ -458,12 +658,37 @@ def weapon_of(name: str) -> tuple[str, int] | None:
     """The plain weapon a magic item can be wielded as, and its bonus: 'staff of the woodlands' -> ('quarterstaff',
     2)."""
     found = find(name)
+    if found and ITEMS[found[0]].get("bases"):  # (a Flame Tongue longsword: a longsword)
+        return found[1] or ITEMS[found[0]]["bases"][0], ITEMS[found[0]].get("bonus", 0)
     w = ITEMS[found[0]].get("weapon") if found else None
     return (w[0], w[1]) if w else None
 
 
+def magic_weapon(name: str) -> tuple[str, dict] | None:
+    """A magic weapon with powers (a Flame Tongue, a Staff of Striking): its key and data. None for a plain one."""
+    found = find(name)
+    data = ITEMS[found[0]] if found else {}
+    return (found[0], data) if data.get("bases") or data.get("weapon") else None
+
+
+def ammo_of(name: str) -> tuple[str, int, str | None] | None:
+    """Magic ammunition: 'arrows +2' -> ('arrows', 2, None), 'arrows of slaying (dragon)' -> ('arrows', 0,
+    'dragon'). None for anything else."""
+    n = _clean(name)
+    m = re.fullmatch(r"(.+?) \+([123])", n)
+    if m and m.group(1) in AMMO:
+        return m.group(1), int(m.group(2)), None
+    m = _SLAYING.fullmatch(n)
+    if m and m.group(2) in CREATURE_TYPES:
+        return {"arrow": "arrows", "bolt": "bolts", "ammunition": "arrows"}.get(m.group(1), m.group(1)), 0, m.group(2)
+    return None
+
+
 def rarity(name: str) -> str | None:
     found = find(name)
+    ammo = ammo_of(name)
+    if ammo and ammo[1]:
+        return WAR_MAGE[f"+{ammo[1]}"]  # (+1 uncommon, +2 rare, +3 very rare, as for the War Mage's wand)
     if not found:
         return potion_rarity(name)
     key, choice = found
@@ -482,8 +707,10 @@ def unrolled_kinds(name: str) -> list[str]:
     found = find(name)
     if found and found[0] == "wand of the war mage":
         return [] if found[1] else list(WAR_MAGE)
+    if found and found[0] == "rod of lordly might":  # (its kinds are the shapes it takes: it starts a mace)
+        return []
     if found and not found[1]:
-        return list(ITEMS[found[0]].get("choices", []))
+        return kinds_of(found[0])
     found = find_potion(name)
     return list(POTIONS[found[0]].get("choices", [])) if found and not found[1] else []
 
@@ -688,13 +915,13 @@ def attuners(key: str) -> str:
     return ", ".join(who[:-1]) + " or " + who[-1] if len(who) > 1 else who[0]
 
 
-def may_attune(key: str, cls: str, caster: bool) -> bool:
+def may_attune(key: str, cls: str, caster: bool, species: str = "") -> bool:
     """Whether a hero of this class can attune to the item ("spellcaster": anyone with spells)."""
     who = ITEMS[key].get("attune")
     if not isinstance(who, (str, list)):
         return True
     who = [who] if isinstance(who, str) else who
-    return cls in who or ("spellcaster" in who and caster)
+    return cls in who or ("spellcaster" in who and caster) or (species in who)
 
 
 def casts(key: str) -> dict:

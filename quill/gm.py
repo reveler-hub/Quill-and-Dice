@@ -123,6 +123,9 @@ rules; ones marked "needs attunement" in Gear do nothing until attune_item. SRD 
 speed, potion of giant strength (hill), oil of sharpness) do their effect through use_item; what they leave on \
 the player is under "From potions" with the time left. Wands, staffs, rods and other items that cast \
 spells do so through player_cast with item (their charges, shown in Gear, pay instead of a slot). \
+Magic weapons are named with the weapon they are (flame tongue (longsword), vorpal sword (greatsword); arrows +1, \
+arrows of slaying (dragon)): their bonuses and extra damage come with player_attack, and powers like a Flame \
+Tongue's flames or a Dancing Sword's flight through use_item. \
 Hiding (2024) needs heavy obscurement or solid cover and being out of sight: say cover: true in set_scene or \
 start_combat when a place has darkness, thick brush or things to duck behind, so the player's /hide works there.
 - When an NPC agrees to travel or fight with the player, call companion (join) with a stat block that fits them. \

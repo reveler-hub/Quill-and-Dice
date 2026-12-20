@@ -128,6 +128,9 @@ class Encounter:
     moved: bool = False
     stepped: bool = False  # moved to another place this turn (not just stood up): out of a Moonbeam
     dodging: bool = False
+    sworn: str = ""  # an Oathbow's sworn enemy (its id)
+    defender_ac: int = 0  # AC moved from a Defender's bonus, until the hero's next turn
+    dancing: int = 0  # a Dancing Sword's attacks left in the air (0: in hand)
     hurt_since_turn: bool = False  # the hero took damage since their turn began (a Cloak of Displacement stops)
     player_cover: str = ""  # "half" or "three-quarters": where the hero stands, until they move
     reckless: bool = False  # Reckless Attack this turn: Advantage on Strength attacks...
