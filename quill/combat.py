@@ -569,6 +569,7 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     enc.moves_left = 1
     enc.stepped = False
     enc.disengaged = enc.reaction_used = enc.attack_action = enc.tactical_shift = False
+    enc.hurt_since_turn = False  # (a Cloak of Displacement works again)
     enc.main_weapon = None
     enc.light_attacked = enc.extra_attack_used = enc.slot_spell_cast = False
     enc.haste_action = state.character.concentration == "haste" or "haste" in state.character.potions
@@ -2102,7 +2103,7 @@ def _spell_rays(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Ev
     attack; then an Ice Knife's shard explodes, hit or miss (a DEX save, or the cold damage)."""
     ch = state.character
     atk = {"name": sp["name"], "bonus": sp["spell_attack"], "damage": sp["damage"], "type": sp["type"],
-           "ranged": True, **{k: sp[k] for k in ("on_hit", "miss_half") if k in sp}}
+           "ranged": True, "spell": True, **{k: sp[k] for k in ("on_hit", "miss_half") if k in sp}}
     events = []
     for _ in range(sp.get("rays", 1)):
         if ch.hp <= 0 or ch.death.dead or not m.active:
@@ -2114,6 +2115,15 @@ def _spell_rays(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Ev
 
 
 def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    """One of those moves (see _swap_move), with saves against it marked as against a spell if it is one."""
+    actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
+    try:
+        return _swap_move(state, dice, m, sp)
+    finally:
+        actions.AGAINST_SPELL[0] = False
+
+
+def _swap_move(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     """One of those moves: a saving throw, then damage (and a drain of max HP), a condition, or a push."""
     ch = state.character
     if sp.get("swallow"):
@@ -3675,6 +3685,15 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         sources.append(drag)
         why.append(drag_why(shot))
     sources += [-1] if "averse" in m.flags else []  # (a flesh golem shrinking from fire)
+    guard = ch.item_flag("spell_attacks_dis") if atk.get("spell") else None
+    if guard:  # (a Spellguard Shield)
+        sources.append(-1)
+        why.append(guard[0].lower())
+    cloak = ch.item_flag("displacement")
+    if cloak and not enc.hurt_since_turn and ch.speed > 0 and not rules.cannot_act(ch.conditions) \
+            and not ({"grappled", "restrained"} & set(ch.conditions)):  # (a Cloak of Displacement, until you're hurt)
+        sources.append(-1)
+        why.append(cloak[0].lower())
     r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m))}" + ("-1d4" if "baned" in m.flags else ""),
                   rules.combine(*sources))
     _seen(m)  # (attacking ends a monster's Invisibility: this attack still had advantage)
@@ -3682,6 +3701,10 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     cover = rules.COVER.get(shelter, 0)
     if shelter:
         why.append(f"you're behind {shelter} cover: +{cover} AC")
+    catcher = ch.item_flag("ranged_ac") if shot else None
+    if catcher:  # (an Arrow-Catching Shield: +2 AC against ranged attacks)
+        cover += catcher[1]
+        why.append(f"{catcher[0].lower()}: +{catcher[1]} AC")
     ac = ch.ac + cover
     hit = r.natural == 20 or (r.natural != 1 and r.total >= ac)
     shield = _shield_spell(state, m, atk, r, cover) if hit else []
@@ -4367,6 +4390,14 @@ def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]],
 
 
 def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
+    actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
+    try:
+        return _special_move(state, dice, m, sp)
+    finally:
+        actions.AGAINST_SPELL[0] = False
+
+
+def _special_move(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     sp["ready"] = False
     events = [Event("combat", f"[#f7768e]{m.name} uses {sp['name']}![/]", f"{m.name} uses {sp['name']}")]
     if sp.get("damage"):
@@ -5433,7 +5464,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
             events += damage_monster(state, dice, t, {w["type"]: mod})
         return events
 
-    dmg_mod = (mod if add_mod or mod < 0 else 0) + w["magic"]
+    dmg_mod = (mod if add_mod or mod < 0 else 0) + w["magic"] + sum(
+        d.get("weapon_damage", {}).get(w["base"], 0) for _, d, _ in ch.magic_items())  # (Bracers of Archery)
     parts = []
     if true_strike and ch.level >= 5:
         parts.append({"expr": f"{(ch.level >= 5) + (ch.level >= 11) + (ch.level >= 17)}d6", "type": "radiant",

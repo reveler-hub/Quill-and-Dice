@@ -169,6 +169,7 @@ class Character:
     attuned: list[str] = field(default_factory=list)  # magic items attuned to (at most 3), by inventory name
     item_hp: int = 0  # max HP an item's Constitution gives (an Amulet of Health), taken off again without it
     potions: dict[str, int] = field(default_factory=dict)  # potion effects on you -> game clock minute they end
+    regen_at: int = -1  # game clock of the last tick of a Ring of Regeneration (-1: none worn)
     charges: dict[str, int] = field(default_factory=dict)  # charges left in a magic item, by inventory name (full
     # if missing); "item: spell" for a spell it casts once a day; "wind fan" counts uses since dawn
     # ("haste", "giant strength (hill)", "resistance (fire)": see items.POTION_EFFECTS)
@@ -182,10 +183,21 @@ class Character:
         form = self.form_data
         if form and ability in ("STR", "DEX", "CON"):
             return form["abilities"][("STR", "DEX", "CON").index(ability)]
-        sets = [v for ab, v in (I.score(k, c) or ("", 0) for k, _, c in self.magic_items()) if ab == ability]
+        items = self.magic_items()
+        base = min(30, self.abilities[ability] + self.book_bonus(ability))  # (a Manual of Gainful Exercise)
+        sets = [v for ab, v in (I.score(k, c) or ("", 0) for k, _, c in items) if ab == ability]
+        up = sum(d["score_up"][1] for _, d, _ in items if (d.get("score_up") or [""])[0] == ability)
+        if up and base < 20:  # (a Belt of Dwarvenkind, an Ioun Stone: +2, up to 20)
+            sets.append(min(20, base + up))
         if ability == "STR":  # (a Potion of Giant Strength)
             sets += [I.GIANT_POTIONS[k][0] for k in self.potion_kinds("giant strength")]
-        return max([self.abilities[ability]] + sets)  # (a Belt of Giant Strength, unless yours is higher)
+        return max([base] + sets)  # (a Belt of Giant Strength, unless yours is higher)
+
+    def book_bonus(self, ability: str) -> int:
+        """What magic books (a Manual of Bodily Health, a Tome of Clear Thought) have added to an ability, for
+        good: +2 each, kept apart so the score can pass 20 (up to 30)."""
+        v = self.choices.get(f"book {ability}", 0)
+        return max(0, min(10, v)) if isinstance(v, int) else 0
 
     def potion_kinds(self, effect: str) -> list[str]:
         """The kinds of a potion effect on you: ['fire'] for a Potion of Resistance (fire)."""
@@ -203,11 +215,21 @@ class Character:
             found = I.find(it.name)
             if not found:
                 continue
-            data = I.ITEMS[found[0]]
+            data = I.data_for(*found)
             if (data.get("armor") and it.name != self.armor) or (data.get("attune") and it.name not in self.attuned):
+                continue
+            if data.get("shield") and not self.shield:  # (a magic shield works while you hold one)
                 continue
             out.append((found[0], data, found[1]))
         return out
+
+    def item_flag(self, what: str):
+        """The first magic item working for you with this property, as (titled name, its value), or None."""
+        return next(((rules.titled(k), d[what]) for k, d, _ in self.magic_items() if d.get(what)), None)
+
+    def not_dwarf_belt(self) -> bool:
+        """A Belt of Dwarvenkind's extras for someone who isn't a dwarf (darkvision, resisting poison)."""
+        return self.species != "dwarf" and any(d.get("dwarvenkind") for _, d, _ in self.magic_items())
 
     def item_parts(self, what: str) -> list[tuple[str, int]]:
         """Bonuses from magic items ("ac", "saves", "checks"), named for the roll's breakdown."""
@@ -216,7 +238,10 @@ class Character:
                 if d.get(what) and (unarmored or not d.get("unarmored") or what != "ac")]
 
     def item_adv(self, what: str) -> str | None:
-        """The magic item giving Advantage on this roll ("perception", "initiative"), or None."""
+        """The magic item giving Advantage on this roll ("perception", "initiative", "spell saves", "poison
+        saves"), or None."""
+        if what == "poison saves" and self.not_dwarf_belt():
+            return "Belt of Dwarvenkind"
         return next((rules.titled(k) for k, d, _ in self.magic_items() if what in d.get("adv", [])), None)
 
     def charges_left(self, item: str, pool: str = "") -> int:
@@ -286,7 +311,8 @@ class Character:
 
     @property
     def prof(self) -> int:
-        return rules.proficiency_bonus(self.level)
+        return rules.proficiency_bonus(self.level) + sum(d.get("prof", 0) for _, d, _ in self.magic_items())  # (an
+        # Ioun Stone of Mastery)
 
     @property
     def hit_die(self) -> int:
@@ -318,6 +344,9 @@ class Character:
                 ac += 1
         else:
             ac = (13 if "mage armor" in self.effects else 10) + dex
+            robe = self.item_flag("unarmored_ac")  # (a Robe of the Archmagi: 15 + DEX)
+            if robe:
+                ac = max(ac, robe[1] + dex)
             if self.cls == "barbarian":  # Unarmored Defense (a shield still counts)
                 ac = max(ac, 10 + dex + self.mod("CON"))
             if self.cls == "monk" and not self.shield:  # Unarmored Defense
@@ -412,7 +441,9 @@ class Character:
             parts.append(("jack of all trades", self.prof // 2))
         if skill in ("arcana", "nature") and self.cls == "druid" and C.CLASSES["druid"].get("primal_order") == "magician":
             parts.append(("Magician", max(1, self.mod("WIS"))))
-        return parts + self.item_parts("checks")  # (a Luckstone)
+        extra = [(rules.titled(k), d["skill_bonus"][skill]) for k, d, _ in self.magic_items()
+                 if skill in d.get("skill_bonus", {})]  # (Gloves of Thievery)
+        return parts + self.item_parts("checks") + extra  # (a Luckstone)
 
     def skill_bonus(self, skill: str) -> int:
         return sum(v for _, v in self.skill_parts(skill))
@@ -454,7 +485,8 @@ class Character:
     def spell_dc(self) -> int:
         if not self.spell_ability:
             return 0
-        return 8 + self.prof + self.mod(self.spell_ability) + (1 if "innate sorcery" in self.effects else 0)
+        return 8 + self.prof + self.mod(self.spell_ability) + (1 if "innate sorcery" in self.effects else 0) + sum(
+            d.get("spell_dc", 0) for _, d, _ in self.magic_items())  # (a Robe of the Archmagi)
 
     @property
     def spell_attack(self) -> int:
@@ -486,6 +518,8 @@ class Character:
         if not data:
             return weapon in self.weapon_profs
         if data["base"] in self.weapon_profs or data["cat"] in self.weapon_profs:
+            return True
+        if any(data["base"] in d.get("weapon_profs", []) for _, d, _ in self.magic_items()):  # (Bracers of Archery)
             return True
         return data["cat"] == "martial" and (
             "martial-finesse-or-light" in self.weapon_profs and bool({"finesse", "light"} & set(data["props"]))
@@ -525,6 +559,8 @@ class Character:
             out.append("cold" if self.choices.get("fire shield") == "warm" else "fire")
         out += [t for k, _, c in self.magic_items() for t in I.resists(k, c)]  # (a Ring of Resistance)
         out += self.potion_kinds("resistance")
+        if self.not_dwarf_belt():
+            out.append("poison")
         if "invulnerability" in self.potions:  # (a Potion of Invulnerability: all damage)
             out += ["bludgeoning", "piercing", "slashing"] + I.DAMAGE_TYPES
         return list(dict.fromkeys(r for r in out if r))
@@ -716,13 +752,20 @@ class Character:
         if self.martial_arts and self.level >= 2:  # Unarmored Movement
             base += 10 if self.level < 6 else 15 if self.level < 10 else 20 if self.level < 14 else 25 \
                 if self.level < 18 else 30
+        boots = self.item_flag("min_speed")  # (Boots of Striding and Springing: 30 at least, armor or not)
+        if boots:
+            return max(base, boots[1])
         return base - 10 if need and self.abilities["STR"] < need else base
 
     @property
     def darkvision(self) -> int:
         sp = self.species_data
         seen = sp.get("lineages", {}).get(self.lineage or "", {}).get("darkvision", sp.get("darkvision", 0))
-        return max(seen, 120) if "devil's sight" in self.invocations else seen
+        seen = max(seen, 120) if "devil's sight" in self.invocations else seen
+        for _, d, _ in self.magic_items():  # (Goggles of Night, a Robe of Eyes)
+            seen = max(seen, d.get("darkvision", 0), seen + d.get("darkvision_plus", 0) if seen else
+                       d.get("darkvision_plus", 0))
+        return max(seen, 60) if self.not_dwarf_belt() else seen
 
     def passive(self, skill: str) -> int:
         return 10 + self.skill_bonus(skill)

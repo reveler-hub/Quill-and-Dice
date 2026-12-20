@@ -276,7 +276,9 @@ def describe(name: str) -> str:
         return f"{magic.capitalize() or ''}{kind if magic else kind.capitalize()} armor: AC {ac}{dex}{extra}" + (
             f". {special}" if special else "")
     if base == "shield":
-        return f"+{2 + bonus} AC while you carry it"
+        from . import items as I
+        special = I.describe(name) if I.find(name) else None  # (a Sentinel Shield)
+        return f"+{2 + bonus} AC while you carry it" + (f". {special}" if special else "")
     p = potion(name)
     if p:
         if p.get("eat"):

@@ -22,6 +22,25 @@ DRAGONS = {"black": "acid", "blue": "lightning", "brass": "fire", "bronze": "lig
 GIANT_BELTS = {"hill": (21, "rare"), "frost": (23, "very rare"), "stone": (23, "very rare"),
                "fire": (25, "very rare"), "cloud": (27, "legendary"), "storm": (29, "legendary")}
 WAR_MAGE = {"+1": "uncommon", "+2": "rare", "+3": "very rare"}
+# Ioun Stones: kind -> (rarity, what it does, and the item keys for it)
+IOUN = {
+    "absorption": ("very rare", ("With your reaction it can cancel a spell of level 4 or lower cast near you (tell "
+                                 "the GM), until it has cancelled 20 levels."), {}),
+    "agility": ("very rare", "+2 Dexterity (up to 20).", {"score_up": ["DEX", 2]}),
+    "awareness": ("rare", "Advantage on Initiative and Perception checks.", {"adv": ["initiative", "perception"]}),
+    "fortitude": ("very rare", "+2 Constitution (up to 20).", {"score_up": ["CON", 2]}),
+    "greater absorption": ("legendary", ("With your reaction it can cancel a spell of level 8 or lower cast near "
+                                         "you (tell the GM), until it has cancelled 20 levels."), {}),
+    "insight": ("very rare", "+2 Wisdom (up to 20).", {"score_up": ["WIS", 2]}),
+    "intellect": ("very rare", "+2 Intelligence (up to 20).", {"score_up": ["INT", 2]}),
+    "leadership": ("very rare", "+2 Charisma (up to 20).", {"score_up": ["CHA", 2]}),
+    "mastery": ("legendary", "+1 to your proficiency bonus.", {"prof": 1}),
+    "protection": ("rare", "+1 AC.", {"ac": 1}),
+    "regeneration": ("legendary", "You regain 15 HP each hour while you have at least 1.", {"regen": ["15", 60]}),
+    "reserve": ("rare", "Holds up to 4 levels of spells cast into it, for you to cast later (tell the GM).", {}),
+    "strength": ("very rare", "+2 Strength (up to 20).", {"score_up": ["STR", 2]}),
+    "sustenance": ("rare", "You don't need to eat or drink.", {}),
+}
 # The lowest level a hero should find each rarity at (as the rules' treasure tables have them).
 RARITY_LEVEL = {"common": 1, "uncommon": 1, "rare": 5, "very rare": 11, "legendary": 17, "artifact": 99}
 
@@ -239,6 +258,134 @@ ITEMS = {
                                                                                                     "dc": 13}},
                  "desc": "Casts Gust of Wind (DC 13). Each more use before the next dawn has a growing chance (20% "
                          "more each time) of tearing it to tatters."},
+    # Always on, with more of what an item can do: `adv` (Advantage on: a skill, "initiative", "spell saves",
+    # "poison saves"), `score_up` ([ability, +n]: up to 20), `skill_bonus`, `darkvision` (at least this) or
+    # `darkvision_plus` (this much further), `min_speed`, `heavy_ok` (heavy armor doesn't slow you), `shield` (works
+    # while you hold a shield; it is one, bonus from armor_of), `ranged_ac`, `spell_attacks_dis` (spell attacks
+    # against you have Disadvantage), `displacement` (attacks against you have Disadvantage until you're hurt),
+    # `weapon_profs`/`weapon_damage`, `death_save_10` (a death save of 9 or lower counts as 10), `double_hit_dice`,
+    # `regen` ([dice, every so many minutes], with at least 1 HP), `cold_cut` (dice off cold damage), `unarmored_ac`
+    # (your base AC with no armor), `spell_dc`, `prof` (proficiency bonus), `book` (read it: +2 to an ability).
+    "amulet of proof against detection and location": {
+        "type": "wondrous item", "rarity": "uncommon", "attune": True,
+        "desc": "Divination magic can't target you, and scrying sensors can't see you, unless you allow it."},
+    "arrow-catching shield": {"type": "armor", "rarity": "rare", "attune": True, "shield": True, "ranged_ac": 2,
+                              "desc": "A shield: +2 more AC against ranged attacks. With your reaction you can take "
+                                      "an arrow meant for someone next to you (tell the GM)."},
+    "belt of dwarvenkind": {"type": "wondrous item", "rarity": "rare", "attune": True, "score_up": ["CON", 2],
+                            "dwarvenkind": True,
+                            "desc": "+2 Constitution (up to 20), you speak Dwarvish and have Advantage on Persuasion "
+                                    "with dwarves. If you aren't a dwarf: darkvision 60 feet, and you resist poison "
+                                    "with Advantage on saves against being Poisoned."},
+    "boots of elvenkind": {"type": "wondrous item", "rarity": "uncommon", "adv": ["stealth"],
+                           "desc": "Silent steps: Advantage on Stealth checks."},
+    "boots of striding and springing": {"type": "wondrous item", "rarity": "uncommon", "attune": True,
+                                        "min_speed": 30, "heavy_ok": True,
+                                        "desc": "Your speed is at least 30 feet, and heavy armor or a heavy load "
+                                                "doesn't slow you. Once a turn you can jump 30 feet for 10 feet of "
+                                                "movement."},
+    "boots of the winterlands": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "resist": ["cold"],
+                                 "desc": "You resist cold damage, bitter cold doesn't hurt you, and ice and snow "
+                                         "don't slow you."},
+    "bracers of archery": {"type": "wondrous item", "rarity": "uncommon", "attune": True,
+                           "weapon_profs": ["longbow", "shortbow"], "weapon_damage": {"longbow": 2, "shortbow": 2},
+                           "desc": "You can use longbows and shortbows well, and they do 2 more damage."},
+    "brooch of shielding": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "resist": ["force"],
+                            "desc": "You resist force damage, and Magic Missile can't hurt you."},
+    "cloak of displacement": {"type": "wondrous item", "rarity": "rare", "attune": True, "displacement": True,
+                              "desc": "You seem to stand a little to one side: attacks against you have "
+                                      "Disadvantage. Once you're hurt it stops until the start of your next turn."},
+    "cloak of elvenkind": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "adv": ["stealth"],
+                           "desc": "Advantage on Stealth checks, and Disadvantage on Perception checks to spot you."},
+    "cloak of the manta ray": {"type": "wondrous item", "rarity": "uncommon", "attune": True,
+                               "desc": "You breathe underwater and swim 60 feet a turn."},
+    "eyes of minute seeing": {"type": "wondrous item", "rarity": "uncommon",
+                              "desc": "You see tiny things up close (darkvision within a foot): Advantage on "
+                                      "Investigation to examine something right in front of you."},
+    "eyes of the eagle": {"type": "wondrous item", "rarity": "uncommon", "adv": ["perception"],
+                          "desc": "Advantage on Perception checks that rely on sight, and you see small details far "
+                                  "away."},
+    "gloves of swimming and climbing": {"type": "wondrous item", "rarity": "uncommon", "attune": True,
+                                        "desc": "You climb and swim at your full speed, with +5 to Athletics checks "
+                                                "to climb or swim."},
+    "gloves of thievery": {"type": "wondrous item", "rarity": "uncommon", "skill_bonus": {"sleight of hand": 5},
+                           "desc": "Invisible on your hands: +5 to Sleight of Hand checks."},
+    "goggles of night": {"type": "wondrous item", "rarity": "uncommon", "darkvision_plus": 60,
+                         "desc": "Darkvision 60 feet, or 60 feet further if you have it already."},
+    "mantle of spell resistance": {"type": "wondrous item", "rarity": "rare", "attune": True, "adv": ["spell saves"],
+                                   "desc": "Advantage on saving throws against spells."},
+    "necklace of adaptation": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "adv": ["poison saves"],
+                               "desc": "You can breathe in any air or none, and have Advantage on saves against "
+                                       "being Poisoned."},
+    "periapt of wound closure": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "death_save_10": True,
+                                 "double_hit_dice": True,
+                                 "desc": "A death save of 9 or lower counts as a 10 (a success), and Hit Dice you "
+                                         "spend heal double."},
+    "ring of feather falling": {"type": "ring", "rarity": "rare", "attune": True,
+                                "desc": "If you fall, you drift down 60 feet a turn and take no damage."},
+    "ring of free action": {"type": "ring", "rarity": "rare", "attune": True,
+                            "cond_immune": ["paralyzed", "restrained"],
+                            "desc": "Nothing can Paralyze or Restrain you, magic can't slow you, and difficult "
+                                    "terrain doesn't."},
+    "ring of mind shielding": {"type": "ring", "rarity": "uncommon", "attune": True,
+                               "desc": "No magic can read your thoughts or tell if you lie, and no one speaks into "
+                                       "your mind unless you let them. It can turn invisible on your finger."},
+    "ring of regeneration": {"type": "ring", "rarity": "very rare", "attune": True, "regen": ["1d6", 10],
+                             "desc": "You regain 1d6 HP every 10 minutes while you have at least 1, and lost limbs "
+                                     "grow back in a week."},
+    "ring of swimming": {"type": "ring", "rarity": "uncommon", "desc": "You swim 40 feet a turn."},
+    "ring of warmth": {"type": "ring", "rarity": "uncommon", "attune": True, "cold_cut": "2d8",
+                       "desc": "Cold damage to you is 2d8 less, and freezing weather can't harm you."},
+    "robe of eyes": {"type": "wondrous item", "rarity": "rare", "attune": True, "adv": ["perception"],
+                     "darkvision": 120,
+                     "desc": "Eyes all round: Advantage on Perception by sight, and darkvision and truesight 120 "
+                             "feet. A Light or Daylight spell on it blinds you for a while."},
+    "robe of the archmagi": {"type": "wondrous item", "rarity": "legendary", "attune": ["sorcerer", "warlock",
+                                                                                      "wizard"],
+                             "unarmored_ac": 15, "adv": ["spell saves"], "spell_dc": 2, "spell_attack": 2,
+                             "desc": "With no armor your AC is 15 + Dexterity, you have Advantage on saves against "
+                                     "spells, and your spell save DC and spell attacks are 2 higher."},
+    "scarab of protection": {"type": "wondrous item", "rarity": "legendary", "attune": True, "ac": 1,
+                             "adv": ["spell saves"],
+                             "desc": "+1 AC and Advantage on saves against spells. It can turn 12 failed saves "
+                                     "against necromancy or the undead into successes (tell the GM), then crumbles."},
+    "sentinel shield": {"type": "armor", "rarity": "uncommon", "shield": True, "adv": ["initiative", "perception"],
+                        "desc": "A shield with an eye on it: Advantage on Initiative and Perception while you hold "
+                                "it."},
+    "shield of the cavalier": {"type": "armor", "rarity": "very rare", "attune": True, "shield": True,
+                               "desc": "A shield with +2 more AC. It can also bash for 2d6 + 2 force or wall you "
+                                       "off from a blast for a minute (tell the GM)."},
+    "slippers of spider climbing": {"type": "wondrous item", "rarity": "uncommon", "attune": True,
+                                    "desc": "You walk up walls and across ceilings at your speed, hands free (not on "
+                                            "ice or oil)."},
+    "spellguard shield": {"type": "armor", "rarity": "very rare", "attune": True, "shield": True,
+                          "adv": ["spell saves"], "spell_attacks_dis": True,
+                          "desc": "A shield: Advantage on saves against spells, and spell attacks against you have "
+                                  "Disadvantage."},
+    "talisman of the sphere": {"type": "wondrous item", "rarity": "legendary", "attune": True,
+                               "desc": "Helps you steer a Sphere of Annihilation (Advantage on the Arcana checks, "
+                                       "and it moves further)."},
+    "ioun stone": {"type": "wondrous item", "rarity": "rare", "attune": True, "choices": list(IOUN),
+                   "kind_desc": "{ioun}",
+                   "desc": "A stone that circles your head. Each kind does something different."},
+    "manual of bodily health": {"type": "wondrous item", "rarity": "very rare", "book": "CON",
+                                "desc": "Study it for 48 hours over 6 days and your Constitution goes up 2 for good "
+                                        "(up to 30). Its magic is then gone for a century."},
+    "manual of gainful exercise": {"type": "wondrous item", "rarity": "very rare", "book": "STR",
+                                   "desc": "Study it for 48 hours over 6 days and your Strength goes up 2 for good "
+                                           "(up to 30). Its magic is then gone for a century."},
+    "manual of quickness of action": {"type": "wondrous item", "rarity": "very rare", "book": "DEX",
+                                      "desc": "Study it for 48 hours over 6 days and your Dexterity goes up 2 for good "
+                                              "(up to 30). Its magic is then gone for a century."},
+    "tome of clear thought": {"type": "wondrous item", "rarity": "very rare", "book": "INT",
+                              "desc": "Study it for 48 hours over 6 days and your Intelligence goes up 2 for good (up "
+                                      "to 30). Its magic is then gone for a century."},
+    "tome of leadership and influence": {"type": "wondrous item", "rarity": "very rare", "book": "CHA",
+                                         "desc": "Study it for 48 hours over 6 days and your Charisma goes up 2 for "
+                                                 "good (up to 30). Its magic is then gone for a century."},
+    "tome of understanding": {"type": "wondrous item", "rarity": "very rare", "book": "WIS",
+                              "desc": "Study it for 48 hours over 6 days and your Wisdom goes up 2 for good (up to "
+                                      "30). Its magic is then gone for a century."},
 }
 
 _ALIASES = {"luckstone": "stone of good luck", "stone of good luck (luckstone)": "stone of good luck"}
@@ -292,6 +439,8 @@ def armor_of(name: str) -> tuple[str, int] | None:
     """The plain armor a magic armor is, and its bonus to AC: 'elven chain' -> ('chain shirt', 1)."""
     n = _clean(name)
     found = find(n)
+    if found and ITEMS[found[0]].get("shield"):  # (a magic shield: a shield, the Cavalier's +2)
+        return "shield", 2 if found[0] == "shield of the cavalier" else 0
     if not found or not ITEMS[found[0]].get("armor"):
         return None
     key, _ = found
@@ -322,6 +471,8 @@ def rarity(name: str) -> str | None:
         return GIANT_BELTS[choice][1]
     if key == "wand of the war mage" and choice:
         return WAR_MAGE[choice]
+    if key == "ioun stone" and choice:
+        return IOUN[choice][0]
     return ITEMS[key]["rarity"]
 
 
@@ -349,7 +500,8 @@ def describe(name: str) -> str | None:
         text = f"While you hold it, {choice} to your spell attack rolls."
     if choice and data.get("kind_desc"):
         text = data["kind_desc"].format(choice=choice, resist=" and ".join(resists(key, choice)),
-                                        score=(score(key, choice) or ("", ""))[1])
+                                        score=(score(key, choice) or ("", ""))[1],
+                                        ioun=IOUN.get(choice, ("", ""))[1])
     return text + (f" Needs attuning{who} (/attune)." if data.get("attune") else "")
 
 
@@ -564,3 +716,9 @@ def charge_cap(entry: str) -> int:
         return 20
     found = find(item)
     return 1 if pool else ITEMS[found[0]].get("charges", 0) if found else 0
+
+
+def data_for(key: str, choice: str | None) -> dict:
+    """An item's data with what its kind adds (an Ioun Stone of Agility: +2 Dexterity)."""
+    data = ITEMS[key]
+    return {**data, **IOUN[choice][2]} if key == "ioun stone" and choice in IOUN else data

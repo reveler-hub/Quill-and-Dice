@@ -250,6 +250,10 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(1)
     if vs_condition and vs_condition in sp.get("save_adv_vs", []):
         sources.append(1)  # Dwarven Resilience, Fey Ancestry, Brave
+    if vs_condition == "poisoned" and ch.item_adv("poison saves"):  # (a Necklace of Adaptation)
+        sources.append(1)
+    if AGAINST_SPELL[0] and ch.item_adv("spell saves"):  # (a Mantle of Spell Resistance)
+        sources.append(1)
     parts = ch.save_parts(ab) + ([(f"{cover} cover", rules.COVER[cover])] if ab == "DEX" and cover in rules.COVER
                                  else []) + ([("Slow", -2)] if ab == "DEX" and "sluggish" in ch.conditions else [])
     r, notes = d20_test(state, dice, parts, rules.combine(*sources), dc,
@@ -303,6 +307,10 @@ def arm_inspiration(state: GameState) -> list[Event]:
     return [info("Heroic Inspiration saved for later.", None)]
 
 
+# A monster's spell is being resolved: saves against it get a Mantle of Spell Resistance's Advantage.
+AGAINST_SPELL = [False]
+
+
 # ── HP ──────────────────────────────────────────────────────────────────────
 
 def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, str]], dtype: str = "",
@@ -321,6 +329,11 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
         if kind and kind in ch.item_immune():  # (a Periapt of Proof against Poison)
             resisted.append(f"{kind} (immune)")
             continue
+        warmth = ch.item_flag("cold_cut") if kind == "cold" else None
+        if warmth:  # (a Ring of Warmth: 2d8 less)
+            r = dice.roll(warmth[1])
+            amt = max(0, amt - r.total)
+            events.append(info(f"[dim]Your {warmth[0]} takes {r.total} off the cold ({r.detail()}).[/dim]"))
         if (kind and kind in ch.resist) or "petrified" in ch.conditions:  # (stone resists everything)
             amt //= 2
             resisted.append(kind or "all")
@@ -345,6 +358,8 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                            f"Resistance: -{r.total} damage"))
     if ch.death.dead or total <= 0:
         return events
+    if state.encounter:  # (a Cloak of Displacement stops until your next turn)
+        state.encounter.hurt_since_turn = True
     absorbed = min(ch.temp_hp, total)
     ch.temp_hp -= absorbed
     total -= absorbed
@@ -668,6 +683,27 @@ def end_feast(state: GameState) -> None:
         del ch.choices[k]
 
 
+def _regenerate(state: GameState) -> list[Event]:
+    """A Ring of Regeneration (1d6 HP every 10 minutes) or an Ioun Stone of Regeneration (15 an hour), as the
+    game clock passes, while the hero has at least 1 HP."""
+    ch = state.character
+    regen = ch.item_flag("regen")
+    if not regen:
+        ch.regen_at = -1
+        return []
+    if ch.regen_at < 0 or ch.regen_at > state.clock:  # (just put on: it counts from now)
+        ch.regen_at = state.clock
+    (name, (heal, every)), start = regen, ch.regen_at
+    ticks = (state.clock - start) // every
+    if ticks <= 0:
+        return []
+    ch.regen_at = start + ticks * every
+    if ch.hp < 1 or ch.hp >= ch.hp_max:
+        return []
+    r = Dice().roll(f"{ticks * int(heal[0])}{heal[1:]}" if "d" in heal else str(ticks * int(heal)))
+    return [Event("roll", f"💚 Your {name} mends you as time passes · {r.detail()}")] + heal_player(state, r.total)
+
+
 def start_spell_timer(state: GameState, minutes: int | None) -> None:
     """Note when a concentration spell just cast runs out."""
     ch, enc = state.character, state.encounter
@@ -693,7 +729,7 @@ def expire_spells(state: GameState) -> list[Event]:
                 events.append(Event("info", f"[#bb9af7]{titled(name)} ends: its duration is up.[/]",
                                     f"PC's {name} has expired"))
     from .potions import expire_potions
-    events += expire_potions(state)
+    events += expire_potions(state) + _regenerate(state)
     lapsed = [e for e in ch.summons if e.get("until") is not None and state.clock >= e["until"]]
     if lapsed:  # (Animate Dead, Create Undead: 24 hours, then they stop obeying)
         ch.summons = [e for e in ch.summons if e not in lapsed]
@@ -798,7 +834,11 @@ def death_save(state: GameState, dice: Dice) -> list[Event]:
         events = [Event("roll", f"🎲 [b]Death save[/b] · [b #e0af68]natural 20![/] You surge back to consciousness.",
                         "Death save nat 20: PC back up with 1 HP")]
         return events + heal_player(state, 1)
-    if n == 1:
+    closure = ch.item_flag("death_save_10") if r.total <= 9 else None  # (a Periapt of Wound Closure: a 10)
+    if closure:
+        notes.append(f"your {closure[0]} makes it a 10")
+        d.successes += 1
+    elif n == 1:
         d.failures += 2
     elif r.total >= 10:
         d.successes += 1
@@ -907,6 +947,9 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
     if I.find_potion(item.name):  # (a magic potion or oil: potions.drink)
         from .potions import drink
         return drink(state, dice, item.name)
+    found = I.find(item.name)
+    if found and I.ITEMS[found[0]].get("book"):
+        return _read_book(state, item.name, I.ITEMS[found[0]]["book"])
     if state.encounter:
         fast_hands = ch.subclass == "thief" and ch.level >= 3
         err = spend(state, "bonus" if data or fast_hands else "action")
@@ -926,6 +969,27 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
     verb = "eats" if data.get("eat") else "drinks"
     return [Event("roll", f"🧪 [b]{titled(item.name)}[/b]{how} · {r.detail()}", f"PC {verb} {item.name}")] + \
         heal_player(state, r.total)
+
+
+def _read_book(state: GameState, name: str, ability: str) -> list[Event]:
+    """Study a Manual or Tome: 48 hours over a few days, then +2 to an ability for good (up to 30), and the book's
+    magic is gone (for a century)."""
+    ch = state.character
+    if state.encounter:
+        return [error(f"The {name} takes 48 hours of study over several days: not in the middle of a fight.")]
+    before = ch.score(ability)
+    if ch.abilities[ability] + ch.book_bonus(ability) >= 30:
+        return [error(f"Your {rules.ABILITY_NAMES[ability]} is already 30, as high as it can go.")]
+    ch.choices[f"book {ability}"] = ch.book_bonus(ability) + 2
+    ch.remove_item(name)
+    ch.add_item(f"{name} (spent)", 1, "Its magic is gone, for a century.")
+    state.advance(48 * 60)
+    change = ch.refresh_item_hp() if ability == "CON" else 0
+    hp = f" Max HP {ch.hp_max} (+{change})." if change > 0 else ""
+    return [info(f"📖 You spend 48 hours over the next days studying the {titled(name)} and practising what it "
+                 f"teaches. Your {rules.ABILITY_NAMES[ability]} rises from {before} to [b]{ch.score(ability)}[/b] "
+                 f"for good.{hp} The book's magic fades.",
+                 f"PC studied the {name} (48 hours passed): {ability} {before} -> {ch.score(ability)} permanently")]
 
 
 ATTUNE_MAX = 3
@@ -1105,8 +1169,10 @@ def short_rest(state: GameState, dice: Dice, spend_dice: int = 1) -> list[Event]
         r = dice.roll(f"{ch.hit_die if 'vitality' in ch.potions else '1d' + str(ch.hit_die)}"
                       f"{signed(ch.mod('CON'))}")  # (a Potion of Vitality: each die heals its most)
         ch.hit_dice -= 1
-        events.append(Event("roll", f"🎲 Hit die · {r.detail()}"))
-        events += heal_player(state, max(1, r.total))
+        double = ch.item_flag("double_hit_dice")  # (a Periapt of Wound Closure)
+        events.append(Event("roll", f"🎲 Hit die · {r.detail()}" + (f" ×2 [dim]({double[0]})[/dim]" if double
+                                                                    else "")))
+        events += heal_player(state, max(1, r.total) * (2 if double else 1))
     regained = _refresh(ch, short=True) + _companions_short_rest(state)
     if ch.cls == "wizard":
         events += _arcane_recovery(ch)

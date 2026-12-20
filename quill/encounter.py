@@ -128,6 +128,7 @@ class Encounter:
     moved: bool = False
     stepped: bool = False  # moved to another place this turn (not just stood up): out of a Moonbeam
     dodging: bool = False
+    hurt_since_turn: bool = False  # the hero took damage since their turn began (a Cloak of Displacement stops)
     player_cover: str = ""  # "half" or "three-quarters": where the hero stands, until they move
     reckless: bool = False  # Reckless Attack this turn: Advantage on Strength attacks...
     exposed: bool = False  # ...and attacks against the hero have Advantage until their next turn
