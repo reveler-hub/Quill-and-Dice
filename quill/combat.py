@@ -2131,9 +2131,12 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
     actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
     actions.SAVE_SOURCE[0] = m.kind
     try:
+        soaked = WI.absorb(state, dice, m, sp)  # (a Rod of Absorption)
+        if soaked:
+            return soaked
         return _swap_move(state, dice, m, sp)
     finally:
-        actions.AGAINST_SPELL[0] = False
+        actions.AGAINST_SPELL[0] = actions.TURNED[0] = False
         actions.SAVE_SOURCE[0] = ""
 
 
@@ -4489,9 +4492,12 @@ def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[E
     actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
     actions.SAVE_SOURCE[0] = m.kind
     try:
+        soaked = WI.absorb(state, dice, m, sp)  # (a Rod of Absorption)
+        if soaked:
+            return soaked
         return _special_move(state, dice, m, sp)
     finally:
-        actions.AGAINST_SPELL[0] = False
+        actions.AGAINST_SPELL[0] = actions.TURNED[0] = False
         actions.SAVE_SOURCE[0] = ""
 
 
@@ -7282,7 +7288,7 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
     if item and E.scroll_spell(item.name):
         return cast_spell(state, dice, E.scroll_spell(item.name), [target] if target else None, scroll=item.name)
     if item and WI.power_of(item.name):  # (Boots of Speed, a Horn of Blasting, a Wand of Paralysis...)
-        used = WI.use(state, dice, item.name, spell or "", target)
+        used = WI.use(state, dice, item.name, (spell or "") + (f" level {level}" if level else ""), target)
         if used is not None:
             return used
     if item and I.magic_weapon(item.name):  # (a Flame Tongue, a Dancing Sword, a Rod of Lordly Might's buttons)
@@ -7448,7 +7454,8 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
 
 def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | None = None,
                slot: int | None = None, scroll: str | None = None, metamagic: list[str] | None = None,
-               mode: str | None = None, wish: bool = False, device: str | None = None) -> list[Event]:
+               mode: str | None = None, wish: bool = False, device: str | None = None,
+               stored: str | None = None) -> list[Event]:
     """Cast a spell you know, or (scroll: the item's name) read it from a Spell Scroll, or (device: the item's
     name) cast it from a magic item, a wand or a staff (also when you don't know the spell and carry an item that
     casts it; slot is then the level, for an item that can spend more charges for more). mode: the effect picked
@@ -7459,7 +7466,11 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     key = S.find(spell)
     if not key:
         return [error(f"Unknown spell '{spell}'.")]
-    dev = _device_for(ch, key, device) if device or (not scroll and not wish and key not in ch.spells) else None
+    kept = WI.stored_cast(state, key, stored, slot) if stored else None  # (a Ring of Spell Storing, a Rod of
+    if isinstance(kept, Event):  # Absorption's energy)
+        return [kept]
+    dev = _device_for(ch, key, device) if device or (not scroll and not wish and not stored and key not in ch.spells) \
+        else None
     if isinstance(dev, Event):
         return [dev]
     if scroll:
@@ -7477,7 +7488,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if enc and _slot_spent_this_turn(enc):
             return [error("You've already spent a spell slot this turn. 2024 rules: one slotted spell per turn "
                           "(cantrips are fine).")]
-    elif dev:
+    elif dev or (kept and kept["ring"]):
         pass
     elif key not in ch.spells:
         return [error(f"You don't know {titled(key)}. Your spells: {', '.join(titled(s) for s in ch.spells) or 'none'}.")]
@@ -7589,6 +7600,10 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     if wish:  # (no slot of its own, at its own level: Wish's level 9 slot pays for it)
         slot, free = 0, "wish"
         sp["time"] = "action"
+    elif kept:  # (stored: the ring's spell at its caster's slot, DC and attack; or the rod's energy as your slot)
+        slot, free = kept["slot"], "stored"
+        if kept["ring"]:
+            spell_dc, attack_parts = kept["dc"], [(titled(stored), kept["attack"])]
     elif scroll:  # no slot: the scroll is used up instead, and its level sets the DC and attack bonus
         slot, free = 0, "scroll"
         spell_dc, bonus = E.SCROLL_STATS[sp["level"]]
@@ -7625,7 +7640,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"{titled(key)} needs at least a level {sp['level']} slot.")]
         if slot > 9 or ch.slots_left(slot) <= 0:
             return [error(f"You have no level {slot} spell slots left. A long rest restores them.")]
-    spends_slot = bool(slot) and not again and free != "device"
+    spends_slot = bool(slot) and not again and free not in ("device", "stored")
     if sp.get("more_targets") and slot:  # (Chain Lightning, Hold Monster...: one more target per slot level up)
         sp["burst"] = sp.get("burst", 1) + max(0, slot - sp["level"])
 
@@ -7744,6 +7759,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         ch.used["sorcery points"] = ch.used.get("sorcery points", 0) + mm_cost
     if free == "scroll":
         ch.remove_item(scroll)
+    elif free == "stored":
+        WI.spend_stored(state, key, stored, slot)
     elif free == "wish":
         ch.slots_used[8] += 1
         if enc:
@@ -7776,6 +7793,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         state.advance(10 if ritual else sp.get("cast_minutes", 10))
     slot_note = (f" with your {dev[0]}{spent[0]}" if free == "device" else
                  " from a scroll, which crumbles to dust" if free == "scroll" else
+                 f" from your {stored} (level {slot})" if free == "stored" else
                  " through Wish (level 9 slot)" if free == "wish" else
                  " as a ritual (10 minutes, no slot)" if ritual else
                  f" ({sp.get('again_note', 'the weapon strikes again')})" if again else
@@ -8464,6 +8482,8 @@ def _device_for(ch, key: str, name: str | None) -> tuple[str, dict] | Event | No
         if not it:
             return None
     key_item = I.find(it.name)[0]
+    if I.casts(key_item)[key].get("wonder") and not WI.WONDER[0]:
+        return error(f"You can't choose what the {it.name} does: /use it, and see what happens.")
     if I.ITEMS[key_item].get("attune") and it.name not in ch.attuned:
         return error(f"Your {it.name} only works once you're attuned to it (/attune {it.name}: an hour, not in a "
                      "fight).")

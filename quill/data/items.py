@@ -835,6 +835,29 @@ ITEMS = {
                    "desc": "Aim it at a creature from another plane (a fiend, celestial, elemental or fey: /use it at "
                            "<target>): DC 17 Wisdom save or it's trapped inside. Unstopper it (/use it) and it "
                            "serves you for an hour."},
+    # Spells in items (quill/wondrous.py)
+    "ring of spell storing": {"type": "ring", "rarity": "rare", "attune": True, "switch": "store",
+                              "desc": "Holds up to 5 levels of spells. Cast one of yours into it (/use it store "
+                                      "<spell> level <N>, your slot), then cast it later from the ring (/use it "
+                                      "<spell> at <target>), with the slot, DC and attack it was stored with."},
+    "ring of spell turning": {"type": "ring", "rarity": "legendary", "attune": True, "adv": ["spell saves"],
+                              "turning": True,
+                              "desc": "Advantage on saves against spells, and a spell of level 7 or lower you save "
+                                      "against does nothing to you. (Turning a spell aimed only at you back on its "
+                                      "caster is the GM's to play.)"},
+    "rod of absorption": {"type": "rod", "rarity": "very rare", "attune": True, "switch": "rod",
+                          "desc": "When a spell is aimed only at you, your reaction can soak it up (you're asked): "
+                                  "it does nothing, and its levels are stored (50 in its life; a found rod holds "
+                                  "1d10). A spellcaster can spend them as a spell slot up to level 5 (/use it <spell> "
+                                  "level <N>)."},
+    "wand of wonder": {"type": "wand", "rarity": "rare", "attune": True, "charges": 7, "regain": "1d6+1",
+                       "crumble": True, "switch": "wonder",
+                       "casts": {s: {"cost": 1, "dc": 15, "wonder": True} for s in
+                                 ("darkness", "faerie fire", "fireball", "slow", "stinking cloud", "gust of wind",
+                                  "lightning bolt", "invisibility")},
+                       "desc": "Spend a charge (/use it at <target>, your action) and something random happens: "
+                               "often a spell (Fireball, Slow, Lightning Bolt...), sometimes butterflies, a "
+                               "rhinoceros, or you stunned. 7 charges, 1d6 + 1 back each dawn."},
     "lantern of revealing": {"type": "wondrous item", "rarity": "uncommon",
                              "desc": "Lit, it burns 6 hours on a pint of oil and lights 30 feet brightly; invisible "
                                      "creatures and things in that light can be seen."},

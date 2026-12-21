@@ -286,6 +286,10 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         more, ok = _resolve_d20(label, r, dc, notes)
         LAST_SAVE["total"] = r.total
         events += more
+    if ok and AGAINST_SPELL[0] and ch.item_flag("turning"):  # (a Ring of Spell Turning)
+        TURNED[0] = True
+        events.append(info("💍 Your ring turns the spell aside: it does nothing to you.",
+                           "Ring of Spell Turning: the saved-against spell has no effect on the PC"))
     if ok is False and ab == "DEX":
         from .wondrous import evasion
         ring = evasion(state)
@@ -331,6 +335,8 @@ def arm_inspiration(state: GameState) -> list[Event]:
 AGAINST_SPELL = [False]
 # The kind of monster whose power the hero is saving against now ("" if none): Demon Armor's curse.
 SAVE_SOURCE = [""]
+# A save against this monster spell succeeded with a Ring of Spell Turning: the spell does nothing to the hero.
+TURNED = [False]
 
 
 # ── HP ──────────────────────────────────────────────────────────────────────
@@ -342,6 +348,8 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
     ch = state.character
     events: list[Event] = []
     parts = amount if isinstance(amount, list) else [(amount, dtype)]
+    if TURNED[0] and AGAINST_SPELL[0]:  # (a Ring of Spell Turning: the spell they saved against does nothing)
+        return events
     total = 0
     resisted = []
     for amt, kind in parts:

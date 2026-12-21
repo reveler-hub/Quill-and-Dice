@@ -815,3 +815,265 @@ def snare(state: GameState, dice: Dice, dealt: list[tuple[int, str]]) -> tuple[l
         ": [b]caught![/b]" if caught else "")
     return out, [Event("roll", text, f"Gloves of Missile Snaring: {off} less damage" + (
         " (PC caught the missile)" if caught else ""))]
+
+
+# ── Spells kept in an item ──────────────────────────────────────────────────
+
+def _ring_spells(ch, ring: str) -> list[list]:
+    """A Ring of Spell Storing's spells: [spell, slot level, DC, attack bonus], oldest first."""
+    out = []
+    for part in str(ch.choices.get(f"stored: {ring}", "")).split(";"):
+        bits = part.split("/")
+        if len(bits) == 4 and all(b.isdigit() for b in bits[1:]):
+            out.append([bits[0], int(bits[1]), int(bits[2]), int(bits[3])])
+    return out
+
+
+def _keep(ch, ring: str, spells: list[list]) -> None:
+    text = ";".join("/".join(str(b) for b in s) for s in spells)
+    if text:
+        ch.choices[f"stored: {ring}"] = text
+    else:
+        ch.choices.pop(f"stored: {ring}", None)
+
+
+def rod_energy(ch, rod: str, dice: Dice | None = None) -> int:
+    """Spell levels stored in a Rod of Absorption (a found one holds 1d10)."""
+    k = f"energy: {rod}"
+    if k not in ch.choices:
+        ch.choices[k] = (dice or Dice()).roll("1d10").total
+    return int(ch.choices[k])
+
+
+def stored_cast(state: GameState, key: str, item_name: str, slot: int | None):
+    """How a spell is cast from a Ring of Spell Storing or with a Rod of Absorption's energy: {ring, slot, dc,
+    attack}, or an error."""
+    from .data import spells as S
+    ch = state.character
+    item = ch.find_item(item_name)
+    k = _key(item.name) if item else ""
+    if k not in ("ring of spell storing", "rod of absorption"):
+        return error(f"You have no '{item_name}' holding spells.")
+    if item.name not in ch.attuned:
+        return error(f"Attune to the {item.name} first (/attune).")
+    if k == "ring of spell storing":
+        held = next((s for s in _ring_spells(ch, item.name) if s[0] == key), None)
+        if not held:
+            kept = ", ".join(f"{titled(s[0])} (level {s[1]})" for s in _ring_spells(ch, item.name)) or "nothing"
+            return error(f"The ring doesn't hold {titled(key)}. It holds: {kept}.")
+        return {"ring": True, "slot": held[1], "dc": held[2], "attack": held[3]}
+    level = slot or S.SPELLS[key]["level"]
+    top = min(5, max((lv for lv, n in enumerate(ch.slots_max, 1) if n), default=0))
+    if not ch.spell_ability or not top:
+        return error("Only a spellcaster can turn the rod's energy into spells.")
+    if not level:
+        return error("A cantrip needs no slot.")
+    if level > top:
+        return error(f"The rod can make a slot up to level {top} for you.")
+    if rod_energy(ch, item.name) < level:
+        return error(f"The rod holds {rod_energy(ch, item.name)} levels of energy: not enough for a level {level} "
+                     "slot.")
+    return {"ring": False, "slot": level, "dc": 0, "attack": 0}
+
+
+def spend_stored(state: GameState, key: str, item_name: str, slot: int) -> None:
+    ch = state.character
+    item = ch.find_item(item_name)
+    if _key(item.name) == "ring of spell storing":
+        spells = _ring_spells(ch, item.name)
+        spells.remove(next(s for s in spells if s[0] == key))
+        _keep(ch, item.name, spells)
+    else:
+        ch.choices[f"energy: {item.name}"] = rod_energy(ch, item.name) - slot
+
+
+def _store(state, dice, name, key, data, what, target):
+    """A Ring of Spell Storing: /use it store <spell> [level N] puts one of your spells in (your slot), or /use it
+    <spell> casts one it holds."""
+    from . import combat as C
+    from .data import spells as S
+    ch = state.character
+    spells = _ring_spells(ch, name)
+    if not what:
+        kept = ", ".join(f"{titled(s[0])} (level {s[1]})" for s in spells) or "nothing yet"
+        return [info(f"💍 The ring holds {kept} ({sum(s[1] for s in spells)} of 5 levels). Store one of yours: /use "
+                     f"{name} store <spell> level <N>. Cast one: /use {name} <spell> at <target>.")]
+    if not what.startswith("store "):
+        spell = S.find(" ".join(w for w in what.split() if not w.isdigit() and w != "level"))
+        if not spell:
+            return [error(f"No spell called '{what}'.")]
+        return C.cast_spell(state, dice, spell, [target] if target else None, stored=name)
+    words = what[6:].split()
+    level = next((int(w) for w in words if w.isdigit()), None)
+    spell = S.find(" ".join(w for w in words if not w.isdigit() and w != "level"))
+    if not spell or spell not in ch.spells:
+        return [error(f"You don't know a spell called '{' '.join(words)}'.")]
+    sp = S.SPELLS[spell]
+    level = level or sp["level"]
+    if not 1 <= sp["level"] <= level <= 5:
+        return [error("The ring holds spells of level 1 to 5 (a cantrip can't go in).")]
+    if ch.slots_left(level) <= 0:
+        return [error(f"You have no level {level} spell slot left.")]
+    if sum(s[1] for s in spells) + level > 5:
+        return [error(f"The ring has room for {5 - sum(s[1] for s in spells)} more levels.")]
+    err = _spend(state, "action")
+    if err:
+        return [error(err)]
+    ch.slots_used[level - 1] += 1
+    _keep(ch, name, spells + [[spell, level, ch.spell_dc, sum(v for _, v in ch.spell_attack_parts())]])
+    return [info(f"💍 You cast {titled(spell)} into the ring (a level {level} slot): it waits there for you.",
+                 f"PC stores {spell} (level {level}) in their ring of spell storing")]
+
+
+def _rod(state, dice, name, key, data, what, target):
+    """A Rod of Absorption: /use it shows its energy; /use it <spell> [level N] casts with that energy as the slot."""
+    from . import combat as C
+    from .data import spells as S
+    ch = state.character
+    if not what:
+        return [info(f"✨ The rod holds {rod_energy(ch, name, dice)} levels of spell energy (it has drunk "
+                     f"{ch.choices.get(f'absorbed: {name}', 0)} of its 50). Cast with it: /use {name} <spell> level "
+                     "<N>.")]
+    level = next((int(w) for w in what.split() if w.isdigit()), None)
+    spell = S.find(" ".join(w for w in what.split() if not w.isdigit() and w != "level"))
+    if not spell:
+        return [error(f"No spell called '{what}'.")]
+    rod_energy(ch, name, dice)
+    return C.cast_spell(state, dice, spell, [target] if target else None, level, stored=name)
+
+
+def absorb(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event] | None:
+    """A Rod of Absorption soaks up a monster's spell aimed only at you (your reaction, if you say so). The events
+    if it did, else None."""
+    from . import rules
+    from .data import spells as S
+    ch, enc = state.character, state.encounter
+    rod = next((n for n in ch.attuned if _key(n) == "rod of absorption"), None)
+    if not rod or not sp.get("spell") or sp.get("area") or enc.reaction_used or rules.cannot_act(ch.conditions):
+        return None
+    if not any(sp.get(k) for k in ("save", "auto", "spell_attack", "condition")) or sp.get("half"):
+        return None  # (not at the hero: Invisibility, Misty Step; or an area)
+    found = S.find(sp["name"])
+    level = S.SPELLS[found]["level"] if found else 1
+    drunk = int(ch.choices.get(f"absorbed: {rod}", 0))
+    if drunk + level > 50:
+        return None
+    if actions.choose("✨ Rod of Absorption", f"{m.name} casts {sp['name']} at you. Use your reaction to absorb "
+                      "it into the rod?", ["Absorb it", "Let it come"], 0) != 0:
+        return None
+    enc.reaction_used = True
+    sp["ready"] = False  # (the casting is spent: it counts as used)
+    m.used.append(sp["name"])
+    ch.choices[f"absorbed: {rod}"] = drunk + level
+    ch.choices[f"energy: {rod}"] = rod_energy(ch, rod, dice) + level
+    return [Event("combat", f"[#e0af68]{m.name} casts {sp['name']}...[/] ✨ your rod drinks it in! ({level} "
+                            f"level{'s' if level != 1 else ''} stored, {ch.choices[f'energy: {rod}']} in all)",
+                  f"PC's rod of absorption absorbs {m.name}'s {sp['name']} (reaction): no effect")]
+
+
+# ── A Wand of Wonder ────────────────────────────────────────────────────────
+
+WONDER = [False]  # (casting one of its spells: the wand's own roll chose it)
+_WONDER_SPELLS = ["darkness", "darkness", "faerie fire", "faerie fire", "fireball", "fireball", "slow", "slow",
+                  "stinking cloud", "stinking cloud"]
+
+
+def _wonder(state, dice, name, key, data, what, target):
+    """A Wand of Wonder: a charge, and the d100 decides what happens."""
+    from . import combat as C
+    enc = state.encounter
+    err = _no_charges(state, name)
+    if err:
+        return [error(err)]
+    r = dice.roll("1d100")
+    n = r.total
+    roll = Event("roll", f"🎲 Wand of Wonder · {r.detail()}")
+    spell = None
+    if n <= 20:
+        pick = dice.roll("1d10")
+        spell = _WONDER_SPELLS[pick.total - 1]
+    elif 26 <= n <= 30:
+        spell = "gust of wind"
+    elif 46 <= n <= 50:
+        spell = "lightning bolt"
+    elif 83 <= n <= 87:
+        spell = "invisibility"
+    if spell:
+        WONDER[0] = True
+        try:
+            out = C.cast_spell(state, dice, spell, [target] if target and spell != "invisibility" else
+                               (["me"] if spell == "invisibility" else None), device=name)
+        finally:
+            WONDER[0] = False
+        if out and out[0].kind == "error":  # (nothing in its way, or no fight: the charge still goes)
+            err2 = _spend(state, "action")
+            if err2:
+                return [error(err2)]
+            return [roll, info(f"✨ The wand casts {titled(spell)}, at the spot you chose.",
+                               f"Wand of Wonder casts {spell} (DC 15) at the chosen point: the GM plays out what "
+                               "it does there")] + _charge(state, dice, name)
+        return [roll] + out
+    err = _spend(state, "action")
+    if err:
+        return [error(err)]
+    events = [roll]
+    foes = enc.active_enemies() if enc else []
+    t = _foe(state, target) if enc else None
+    t = t if isinstance(t, Combatant) else (foes[0] if foes else None)
+    if 21 <= n <= 25:
+        events.append(info("😮 Nothing happens... and you're stunned, sure something awesome just happened.",
+                           "Wand of Wonder: PC is stunned until the start of their next turn"))
+        events += actions.set_condition(state, "stunned", True, rounds=1)
+    elif 31 <= n <= 35:
+        hurt = dice.roll("1d6")
+        events.append(Event("roll", f"   Nothing happens out there... the magic bites you instead · {hurt.detail()} "
+                                    "psychic"))
+        events += actions.damage_player(state, dice, hurt.total, "psychic")
+    elif 51 <= n <= 55:
+        events.append(info("✨ The creature nearest the spot swells to twice its size (Enlarge).",
+                           "Wand of Wonder: the creature closest to the point is Enlarged (Enlarge/Reduce); if it "
+                           "can't be, the PC is"))
+    elif 56 <= n <= 60:
+        beast = ["rhinoceros", "elephant", "rat", "rat"][dice.roll("1d4").total - 1]
+        events.append(info(f"✨ A {beast} pops into being, and it's nobody's friend.",
+                           f"Wand of Wonder: a {beast} appears near the point for an hour, NOT under the PC's "
+                           "control: it acts as it normally would"))
+    elif 69 <= n <= 72:
+        _put_on(state, "reduce", 1, name)
+        events.append(info("✨ Nothing happens out there... and you shrink a size, for a minute.",
+                           "Wand of Wonder: PC is Reduced for 1 minute"))
+    elif 78 <= n <= 82 and enc:
+        events.append(Event("combat", "🌈 A burst of shimmering light bursts out from you!", "Wand of Wonder: "
+                                                                                           "blinding burst"))
+        events += _save_or(state, dice, foes, "CON", 15, "blinded", 10, key)
+    elif 88 <= n <= 92 and t:
+        gems = dice.roll("1d4").total * 10
+        events.append(Event("combat", f"💎 {gems} tiny gems shoot from the wand at {t.name}!",
+                            f"Wand of Wonder: {gems} 1 gp gems (PC keeps none)"))
+        events += C.damage_monster(state, dice, t, {"bludgeoning": gems})
+    elif 93 <= n <= 97 and t:
+        form = ["black bear", "giant wasp", "frog", "frog"][dice.roll("1d4").total - 1]
+        ev, ok = C._monster_save(dice, t, "WIS", 15, magic=True)
+        events.append(ev)
+        if not ok:
+            C.turn_into(t, form, "polymorph")
+            events.append(Event("combat", f"   🐸 {t.name} becomes a {form}!", f"{t.name} polymorphed into a {form}"))
+    elif n >= 98 and t:
+        ev, ok = C._monster_save(dice, t, "CON", 15, magic=True)
+        events.append(ev)
+        if not ok and C._add_condition(t, "restrained"):
+            t.save_ends["restrained"] = ["CON", 15, key]
+            events.append(Event("combat", f"   [#e0af68]{t.name} begins to turn to stone: restrained.[/]",
+                                f"{t.name} restrained, turning to stone (CON 15 at the end of its next turn: a "
+                                "failure petrifies it)"))
+    else:
+        what_ = {36: "heavy rain falls around the spot for a minute", 41: "600 huge butterflies fill the air there "
+                 "for 10 minutes, hiding everything", 61: "grass shoots up ten times its height around the spot",
+                 65: "an object near the spot vanishes into the Ethereal Plane", 73: "leaves sprout from the "
+                 "creature nearest the spot"}
+        text = next(v for k, v in sorted(what_.items(), reverse=True) if n >= k) if n >= 36 else "nothing much"
+        events.append(info(f"✨ The wand sputters: {text}.", f"Wand of Wonder ({n}): {text}"))
+    return events + _charge(state, dice, name) + (C._check_end(state) if enc else [])
+
+
+_POWERS.update({"store": _store, "rod": _rod, "wonder": _wonder})
