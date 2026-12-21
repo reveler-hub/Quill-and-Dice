@@ -591,6 +591,51 @@ ITEMS = {
                            "desc": "A magic quarterstaff. On a hit, spend a charge (you're asked): 2d10 more necrotic "
                                    "damage, and a DC 15 Constitution save or the target has Disadvantage on Strength "
                                    "and Constitution saves for an hour. 3 charges, 1d3 back each dawn."},
+    "staff of power": {"type": "staff", "rarity": "very rare", "attune": ["sorcerer", "warlock", "wizard"],
+                       "weapon": ["quarterstaff", 2], "held": True, "ac": 2, "saves": 2, "spell_attack": 2,
+                       "charges": 20, "regain": "2d8+4", "last_roll": {"20": "1d8+2", "1": "quarterstaff +2"},
+                       "switch": "break", "blast": 4,
+                       "casts": {"cone of cold": {"cost": 5}, "fireball": {"cost": 5, "level": 5},
+                                 "globe of invulnerability": {"cost": 6}, "hold monster": {"cost": 5},
+                                 "levitate": {"cost": 2}, "lightning bolt": {"cost": 5, "level": 5},
+                                 "magic missile": {"cost": 1}, "ray of enfeeblement": {"cost": 1},
+                                 "wall of force": {"cost": 5}},
+                       "desc": "A +2 quarterstaff; while you hold it, +2 to AC, saving throws and spell attacks. 20 "
+                               "charges (2d8 + 4 back each dawn), with your spell save DC: Magic Missile or Ray of "
+                               "Enfeeblement (1), Levitate (2), Cone of Cold, Fireball or Lightning Bolt (level 5), "
+                               "Hold Monster or Wall of Force (5), Globe of Invulnerability (6). The last charge: a "
+                               "d20, and on a 1 it's just a +2 quarterstaff; on a 20, 1d8 + 2 come back. Break it "
+                               "(/use it break): a huge blast, 4 force damage per charge to everyone within 30 feet "
+                               "(DC 17 Dexterity for half) and 16 per charge to you, unless you vanish to another "
+                               "plane (50%)."},
+    "staff of the magi": {"type": "staff", "rarity": "legendary", "attune": ["sorcerer", "warlock", "wizard"],
+                          "weapon": ["quarterstaff", 2], "held": True, "spell_attack": 2, "adv": ["spell saves"],
+                          "charges": 50, "regain": "4d6+2", "last_roll": {"20": "1d12+1"}, "switch": "break",
+                          "blast": 6,
+                          "casts": {"arcane lock": {"cost": 0}, "conjure elemental": {"cost": 7},
+                                    "detect magic": {"cost": 0}, "dispel magic": {"cost": 3},
+                                    "enlarge/reduce": {"cost": 0}, "fireball": {"cost": 7, "level": 7},
+                                    "flaming sphere": {"cost": 2}, "ice storm": {"cost": 4},
+                                    "invisibility": {"cost": 2}, "knock": {"cost": 2}, "light": {"cost": 0},
+                                    "lightning bolt": {"cost": 7, "level": 7}, "mage hand": {"cost": 0},
+                                    "passwall": {"cost": 5}, "plane shift": {"cost": 7},
+                                    "protection from evil and good": {"cost": 0}, "telekinesis": {"cost": 5},
+                                    "wall of fire": {"cost": 4}, "web": {"cost": 2}},
+                          "desc": "A +2 quarterstaff; while you hold it, +2 to spell attacks and Advantage on saves "
+                                  "against spells. When a spell is aimed only at you, your reaction can soak it up "
+                                  "(you're asked): it does nothing, and the staff gains its level in charges (past "
+                                  "50, it explodes). 50 charges (4d6 + 2 back each dawn), with your spell save DC: "
+                                  "free ones (Light, Mage Hand, Detect Magic, Enlarge/Reduce...), Web or Flaming "
+                                  "Sphere (2), Dispel Magic (3), Ice Storm or Wall of Fire (4), Passwall or "
+                                  "Telekinesis (5), level 7 Fireball or Lightning Bolt, Conjure Elemental or Plane "
+                                  "Shift (7). The last charge: a d20, and on a 20, 1d12 + 1 come back. Break it (/use "
+                                  "it break): 6 force damage per charge to everyone within 30 feet (DC 17 Dexterity "
+                                  "for half) and 16 per charge to you, unless you vanish to another plane (50%)."},
+    "staff of the python": {"type": "staff", "rarity": "uncommon", "attune": True, "switch": "python",
+                            "summon": ["giant constrictor snake", 1, 10 ** 7],
+                            "desc": "Throw it (/use it, your action) and it becomes a Giant Constrictor Snake that "
+                                    "obeys you, acting right after you. Call it back (/use it again, a bonus action): "
+                                    "it heals fully, but rests an hour. If the snake dies, the staff shatters."},
     # ── Switched on with /use (quill/wondrous.py) ──
     "boots of speed": {"type": "wondrous item", "rarity": "rare", "attune": True, "switch": "speed",
                        "desc": "Click your heels (/use them, a bonus action): your Speed doubles, and opportunity "

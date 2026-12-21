@@ -949,10 +949,12 @@ def absorb(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event] 
     from .data import spells as S
     ch, enc = state.character, state.encounter
     rod = next((n for n in ch.attuned if _key(n) == "rod of absorption"), None)
-    if not rod or not sp.get("spell") or sp.get("area") or enc.reaction_used or rules.cannot_act(ch.conditions):
+    if not sp.get("spell") or sp.get("area") or enc.reaction_used or rules.cannot_act(ch.conditions):
         return None
     if not any(sp.get(k) for k in ("save", "auto", "spell_attack", "condition")) or sp.get("half"):
         return None  # (not at the hero: Invisibility, Misty Step; or an area)
+    if not rod:  # (a Staff of the Magi does it too)
+        return staffs.magi_absorb(state, dice, m, sp)
     found = S.find(sp["name"])
     level = S.SPELLS[found]["level"] if found else 1
     drunk = int(ch.choices.get(f"absorbed: {rod}", 0))
@@ -1079,6 +1081,7 @@ def _wonder(state, dice, name, key, data, what, target):
 _POWERS.update({"store": _store, "rod": _rod, "wonder": _wonder})
 
 
-from . import oddities  # (last: it uses the helpers above)
+from . import oddities, staffs  # (last: they use the helpers above)
 
 _POWERS.update(oddities.POWERS)
+_POWERS.update(staffs.POWERS)

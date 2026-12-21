@@ -3269,6 +3269,7 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         ch = state.character
         ch.summons = [e for e in ch.summons if e["name"] != a.name]
         events.append(Event("combat", f"[b #f7768e]{a.name} is destroyed![/]", f"{a.name} (summoned) destroyed"))
+        events += WI.staffs.fallen(state, a.flags["summoned"][1])  # (a Staff of the Python shatters)
     elif a.hp == 0:
         a.status = "down"
         events.append(Event("combat", f"[b #f7768e]{a.name} falls![/] [dim](down, not dead: heal them to get them "
@@ -8564,6 +8565,8 @@ def _spend_charges(state: GameState, dice: Dice, item: str, key: str, spec: dict
     if data.get("used_up"):
         ch.remove_item(item)
         events.append(info(f"   That was the {item}'s last charge: its magic is gone.", f"PC's {item} is used up"))
+    elif data.get("last_roll"):  # (a Staff of Power or of the Magi: a 20 brings some back; a Power's 1, plain)
+        events += _last_roll(state, dice, item, data["last_roll"])
     elif data.get("crumble"):
         r = dice.roll("1d20")
         if r.total > 1:
@@ -8581,6 +8584,30 @@ def _spend_charges(state: GameState, dice: Dice, item: str, key: str, spec: dict
                                 + (f"loses its magic: it's a plain {plain} now.[/]" if plain else
                                    "is destroyed.[/]"), f"PC's {item} was destroyed (its last charge)"))
     return note, events
+
+
+def _last_roll(state: GameState, dice: Dice, item: str, rolls: dict) -> list[Event]:
+    """A d20 on a staff's last charge: on a 20 some come back; on a 1 (a Staff of Power) it's a plain magic
+    weapon."""
+    ch = state.character
+    r = dice.roll("1d20")
+    if r.total == 20 and "20" in rolls:
+        back = dice.roll(rolls["20"])
+        ch.charges[item] = back.total
+        return [Event("roll", f"   🎲 Last charge: {r.detail()} · the {item} hums with power: {back.detail()} "
+                              "charges come back!", f"PC's {item} regains {back.total} charges")]
+    if r.total == 1 and "1" in rolls:
+        plain = rolls["1"]
+        held = ch.weapon == item
+        ch.remove_item(item)
+        ch.charges.pop(item, None)
+        ch.attuned = [a for a in ch.attuned if a != item]
+        ch.add_item(plain)
+        if held:
+            ch.weapon = plain
+        return [Event("roll", f"   🎲 Last charge: {r.detail()} · [#f7768e]the {item}'s magic drains away: it's a "
+                              f"{plain} now.[/]", f"PC's {item} lost its powers: now a {plain}")]
+    return [Event("roll", f"   🎲 Last charge: {r.detail()} · nothing more happens. No charges until dawn.")]
 
 
 def regain_charges(ch, dice: Dice) -> list[str]:
