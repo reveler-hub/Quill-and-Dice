@@ -4600,6 +4600,25 @@ def _breath(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]
             events += actions.set_condition(state, c, True, rounds=sp.get("rounds"), hold=False)  # next turn)
             if c in ch.condition_timers:
                 ch.condition_timers[c]["by"] = m.id  # (frightened of it: you can't come closer)
+    if sp.get("area"):  # (a dragon's breath, a Fireball: allies standing with the hero are caught too)
+        events += _area_allies(state, dice, m, sp, parts)
+    return events
+
+
+def _area_allies(state: GameState, dice: Dice, m: Combatant, sp: dict, parts: list) -> list[Event]:
+    """A monster's area blast reaches the hero's allies (they stand together): each saves, for half or none."""
+    enc = state.encounter
+    events: list[Event] = []
+    for a in [x for x in enc.active_allies() if x is not m] if enc else []:
+        ev, ok = _monster_save(dice, a, sp["save"], sp["dc"])
+        events.append(ev)
+        for r, kind in parts:
+            n = (r.total // 2 if sp.get("half") else 0) if ok else r.total
+            if n and a.active:
+                events += damage_ally(state, dice, a, n, "fire" if sp.get("steam") else kind)
+        for c in [sp.get("condition"), sp.get("with")] if not ok else []:
+            if c and a.active and _add_condition(a, c, sp.get("rounds")):
+                events.append(Event("combat", f"   [#e0af68]{a.name} is {c}.[/]", f"{a.name} {c} ({sp['name']})"))
     return events
 
 

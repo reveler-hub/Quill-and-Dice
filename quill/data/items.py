@@ -704,7 +704,8 @@ ITEMS = {
                                      "regain": "1d3", "switch": "dazzle",
                                      "desc": "Spend a charge (/use it, your action): dazzling colors until the end "
                                              "of your next turn. Attacks against you have Disadvantage, and each "
-                                             "enemy makes a DC 15 Wisdom save or is stunned. 3 charges, 1d3 back "
+                                             "creature that sees it (allies too) makes a DC 15 Wisdom save or is "
+                                             "stunned. 3 charges, 1d3 back "
                                              "each dawn."},
     "dust of disappearance": {"type": "wondrous item", "rarity": "uncommon", "switch": "vanish dust",
                               "desc": "Throw it in the air (/use it, your action): you and everyone within 10 feet "

@@ -341,8 +341,8 @@ def _pearl(state, dice, name, key, data, what, target):
 
 
 def _dazzle(state, dice, name, key, data, what, target):
-    """A Robe of Scintillating Colors: attacks on you have Disadvantage until the end of your next turn, and enemies
-    that see it save or are stunned."""
+    """A Robe of Scintillating Colors: attacks on you have Disadvantage until the end of your next turn, and every
+    creature that sees it, allies too, saves or is stunned."""
     from . import combat as C
     enc = state.encounter
     err = _no_charges(state, name) or _spend(state, "action")
@@ -353,7 +353,7 @@ def _dazzle(state, dice, name, key, data, what, target):
                                                                                "attacks on PC have Disadvantage")]
     if enc:
         enc.scintillating = 2
-        for m in enc.active_enemies():
+        for m in enc.active_enemies() + enc.active_allies():  # (allies who see it too)
             if "blinded" in m.conditions:
                 continue
             ev, ok = C._monster_save(dice, m, "WIS", 15, magic=True)
@@ -719,7 +719,7 @@ def _sneeze(state, dice, name, key, data, what, target):
     events = [Event("combat", "🤧 You toss the dust into the air... and it's not what you thought!",
                     "PC throws Dust of Sneezing and Choking: everyone within 30 ft, PC included, DC 15 CON")]
     if enc:
-        for m in enc.active_enemies():
+        for m in enc.active_enemies() + enc.active_allies():  # (everyone within 30 feet: allies too)
             if m.ctype in _IMMUNE_DUST:
                 continue
             ev, ok = C._monster_save(dice, m, "CON", 15, magic=True)
