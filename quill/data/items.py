@@ -87,6 +87,21 @@ ITEMS = {
     "armor of resistance": {"type": "armor", "rarity": "rare", "attune": True, "armor": True, "resist": "choice",
                             "choices": DAMAGE_TYPES, "kind_desc": "You resist {resist} damage while you wear it.",
                             "desc": "Armor that makes you resist one kind of damage while you wear it."},
+    "armor of vulnerability": {"type": "armor", "rarity": "rare", "attune": True, "armor": True, "resist": "choice",
+                               "choices": ["bludgeoning", "piercing", "slashing"], "curse": True,
+                               "kind_desc": "You resist {resist} damage while you wear it. Cursed: once you attune, "
+                                            "the other two of bludgeoning, piercing and slashing hurt you double, "
+                                            "worn or not, until Remove Curse.",
+                               "desc": "Armor that makes you resist bludgeoning, piercing or slashing damage. Cursed: "
+                                       "once you attune, the other two hurt you double, worn or not, until Remove "
+                                       "Curse."},
+    "demon armor": {"type": "armor", "rarity": "very rare", "attune": True, "armor": True, "claws": True,
+                    "curse_worn": True, "bases": ["padded", "leather", "studded leather", "hide", "chain shirt",
+                                                  "scale mail", "breastplate", "half plate", "ring mail",
+                                                  "chain mail", "splint", "plate"],
+                    "desc": "+1 AC, you speak Abyssal, and its clawed gauntlets make your unarmed strikes +1, 1d8 "
+                            "slashing. Cursed: once on, it won't come off until Remove Curse, and you have "
+                            "Disadvantage on attacks against demons and on saves against their powers."},
     "adamantine armor": {"type": "armor", "rarity": "uncommon", "armor": True, "no_crits": True,
                          "desc": "Armor so hard that a critical hit against you is just a normal hit."},
     "mithral armor": {"type": "armor", "rarity": "uncommon", "armor": True,
@@ -727,6 +742,11 @@ ITEMS = {
                                     "desc": "Once a day, step into the Ethereal Plane, as Etherealness (/cast "
                                             "etherealness from plate armor of etherealness), until you take it off "
                                             "or speak the word again."},
+    "shield of missile attraction": {"type": "armor", "rarity": "rare", "attune": True, "shield": True,
+                                     "curse": True, "ranged_resist": True, "missile_curse": True,
+                                     "desc": "While you hold it, you resist damage from ranged weapon attacks. "
+                                             "Cursed: once you attune, until Remove Curse, ranged weapon attacks at "
+                                             "anyone within 10 feet of you come at you instead, held or not."},
     "animated shield": {"type": "armor", "rarity": "very rare", "attune": True, "shield": True, "switch": "animate",
                         "desc": "Set it hovering (/use it, a bonus action): it guards you as if you held it for a "
                                 "minute, leaving your hands free (a two-handed weapon is fine)."},
@@ -775,6 +795,8 @@ def kinds_of(key: str) -> list[str]:
     data = ITEMS[key]
     return list(data.get("choices") or data.get("bases") or [])
 _RESISTANCE_ARMOR = re.compile(r"(.+?) (?:armor )?of resistance \((\w+)\)")
+_VULNERABLE_ARMOR = re.compile(r"(.+?) (?:armor )?of vulnerability \((\w+)\)")
+DEMONS = ("balor", "dretch", "glabrezu", "hezrou", "marilith", "nalfeshnee", "quasit", "vrock")
 
 
 def _clean(name: str) -> str:
@@ -805,6 +827,9 @@ def find(name: str) -> tuple[str, str | None] | None:
     m = _RESISTANCE_ARMOR.fullmatch(n)
     if m and m.group(2) in DAMAGE_TYPES and _base(m.group(1)):
         return "armor of resistance", m.group(2)
+    m = _VULNERABLE_ARMOR.fullmatch(n)
+    if m and m.group(2) in kinds_of("armor of vulnerability") and _base(m.group(1)):
+        return "armor of vulnerability", m.group(2)
     for metal in ("mithral", "adamantine"):
         if n.startswith(metal + " ") and _base(n[len(metal) + 1:]) not in (None, "hide", "padded", "leather",
                                                                          "studded leather"):
@@ -837,6 +862,11 @@ def armor_of(name: str) -> tuple[str, int] | None:
         return _base(n.split(" ", 1)[1]), 0
     if key == "armor of resistance":
         return _base(_RESISTANCE_ARMOR.fullmatch(n).group(1)), 0
+    if key == "armor of vulnerability":
+        m = _VULNERABLE_ARMOR.fullmatch(n)
+        return (_base(m.group(1)) if m else None), 0
+    if key == "demon armor":
+        return (found[1] or "plate"), 1
     return {"elven chain": ("chain mail" if n == "elven chain mail" else "chain shirt", 1),
             "dwarven plate": ("half plate" if n == "dwarven half plate" else "plate", 2),
             "glamoured studded leather": ("studded leather", 1), "dragon scale mail": ("scale mail", 1),

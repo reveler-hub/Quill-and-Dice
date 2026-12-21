@@ -2129,10 +2129,12 @@ def _spell_rays(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Ev
 def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     """One of those moves (see _swap_move), with saves against it marked as against a spell if it is one."""
     actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
+    actions.SAVE_SOURCE[0] = m.kind
     try:
         return _swap_move(state, dice, m, sp)
     finally:
         actions.AGAINST_SPELL[0] = False
+        actions.SAVE_SOURCE[0] = ""
 
 
 def _swap_move(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
@@ -3157,6 +3159,14 @@ def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None
 
 def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, adv: int, a: Combatant) -> list[Event]:
     near = m.range == "close"
+    ch = state.character
+    shield = ch.cursed_by("missile_curse")
+    if shield and (atk.get("ranged") or (atk.get("thrown") and not near)) and not atk.get("spell") and ch.hp > 0 \
+            and not ch.death.dead:  # (a Shield of Missile Attraction's curse: the shot swerves to the hero)
+        return [Event("combat", f"[#f7768e]🧲 {m.name}'s {atk['name']} swerves from {a.name} toward you: your "
+                                f"cursed {shield} pulls it in![/]", f"{m.name}'s ranged attack at {a.name} targets "
+                                                                    "PC instead (Shield of Missile Attraction)")] \
+            + _monster_attack(state, dice, m, atk, adv)
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(a.conditions, near), adv,
                _water_drag(state.encounter, bool(m.swim), bool(atk.get("ranged") or (atk.get("thrown") and not near)),
                            atk["type"]),
@@ -3615,6 +3625,16 @@ def _choose_attack(state: GameState, m: Combatant, near: bool, want: str = "",
 
 def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra_adv: int = 0,
                     charged: bool = False) -> list[Event]:
+    """A monster's attack on the hero (saves its hit forces are against that monster: Demon Armor's curse)."""
+    actions.SAVE_SOURCE[0] = m.kind
+    try:
+        return _monster_attack_roll(state, dice, m, atk, extra_adv, charged)
+    finally:
+        actions.SAVE_SOURCE[0] = ""
+
+
+def _monster_attack_roll(state: GameState, dice: Dice, m: Combatant, atk: dict, extra_adv: int = 0,
+                         charged: bool = False) -> list[Event]:
     ch, enc = state.character, state.encounter
     near = m.range == "close" or atk.get("beside", False)  # (a Spiritual Weapon strikes from beside you)
     if _blown_aside(state, m.range == "far", atk["name"],
@@ -3805,6 +3825,10 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if shot and not atk.get("spell"):  # (Gloves of Missile Snaring)
         dealt, snared = WI.snare(state, dice, dealt)
         events += snared
+    if shot and not atk.get("spell") and ch.item_flag("ranged_resist"):  # (a Shield of Missile Attraction)
+        dealt = [(a // 2, kind) for a, kind in dealt]
+        events.append(info("   [dim]Your shield takes the brunt: the damage is halved.[/dim]",
+                           "Shield of Missile Attraction: ranged weapon damage halved"))
     events += _deflect_attacks(state, dice, m, atk, dealt)
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
@@ -4417,10 +4441,12 @@ def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]],
 
 def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
+    actions.SAVE_SOURCE[0] = m.kind
     try:
         return _special_move(state, dice, m, sp)
     finally:
         actions.AGAINST_SPELL[0] = False
+        actions.SAVE_SOURCE[0] = ""
 
 
 def _special_move(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
@@ -5420,6 +5446,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     shot: the ammunition fired (already taken from the pack), magic or not."""
     ch, enc = state.character, state.encounter
     w = dict(_weapon_stats(wname))
+    if wname == "unarmed strike" and ch.item_flag("claws"):  # (Demon Armor's clawed gauntlets: +1, 1d8 slashing)
+        w.update(damage="1d8", type="slashing", magic=1)
     props = w["props"]
     near = t.range == "close"
     martial = ch.martial_arts and ch.monk_weapon(wname)  # Martial Arts: DEX if better, and the Martial Arts die

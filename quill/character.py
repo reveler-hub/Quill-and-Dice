@@ -517,6 +517,25 @@ class Character:
         return math.ceil(self.level / 2) if self.cls == "rogue" else 0
 
     @property
+    def vulnerable(self) -> list[str]:
+        """Damage that hurts the hero double: an Armor of Vulnerability's curse, while attuned (worn or not)."""
+        out = []
+        for name in self.attuned:
+            found = I.find(name)
+            if found and found[0] == "armor of vulnerability" and found[1]:
+                out += [t for t in ("bludgeoning", "piercing", "slashing") if t != found[1]]
+        return out
+
+    def cursed_by(self, flag: str) -> str | None:
+        """The attuned item whose curse has this flag ("missile_curse": a Shield of Missile Attraction), held or
+        not; or (demon armor's "curse_worn") the one worn."""
+        for name in self.attuned:
+            found = I.find(name)
+            if found and I.ITEMS[found[0]].get(flag) and (flag != "curse_worn" or name == self.armor):
+                return name
+        return None
+
+    @property
     def shield_in_hand(self) -> bool:
         """A shield taking up a hand (not an Animated Shield hovering by itself)."""
         return bool(self.shield) and "animated shield" not in self.potions

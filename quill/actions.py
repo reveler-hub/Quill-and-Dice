@@ -265,6 +265,8 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         sources.append(1)
     if AGAINST_SPELL[0] and ch.item_adv("spell saves"):  # (a Mantle of Spell Resistance)
         sources.append(1)
+    if SAVE_SOURCE[0] in I.DEMONS and ch.cursed_by("curse_worn"):  # (Demon Armor: against demons' powers)
+        sources.append(-1)
     parts = ch.save_parts(ab) + ([(f"{cover} cover", rules.COVER[cover])] if ab == "DEX" and cover in rules.COVER
                                  else []) + ([("Slow", -2)] if ab == "DEX" and "sluggish" in ch.conditions else [])
     r, notes = d20_test(state, dice, parts, rules.combine(*sources), dc,
@@ -327,6 +329,8 @@ def arm_inspiration(state: GameState) -> list[Event]:
 
 # A monster's spell is being resolved: saves against it get a Mantle of Spell Resistance's Advantage.
 AGAINST_SPELL = [False]
+# The kind of monster whose power the hero is saving against now ("" if none): Demon Armor's curse.
+SAVE_SOURCE = [""]
 
 
 # ── HP ──────────────────────────────────────────────────────────────────────
@@ -363,6 +367,10 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
         elif kind == "fire" and state.encounter and state.encounter.underwater:  # (the water dampens it)
             amt //= 2
             resisted.append("fire (underwater)")
+        if kind and kind in ch.vulnerable:  # (an Armor of Vulnerability's curse)
+            amt *= 2
+            events.append(info(f"[#f7768e]The curse bites: {kind} damage hurts you double.[/]",
+                               f"PC is vulnerable to {kind} (cursed armor): double"))
         total += max(0, amt)
     if resisted:
         events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage"
@@ -1025,7 +1033,7 @@ def attune(state: GameState, name: str, end: bool = False, lifted: bool = False)
     if end:
         if item.name not in ch.attuned:
             return [error(f"You aren't attuned to the {item.name}.")]
-        if data.get("curse") and not lifted:
+        if (data.get("curse") or (data.get("curse_worn") and item.name == ch.armor)) and not lifted:
             return [error(f"The {titled(item.name)} is cursed: you can't bring yourself to let it go. Only Remove "
                           "Curse cast on you lets you end the attunement (the GM will do it).")]
         ch.attuned.remove(item.name)
@@ -1084,6 +1092,10 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
         if err:
             return [error(err)]
     target = None if unequip else item.name
+    demon = ch.cursed_by("curse_worn")
+    if kind == "armor" and demon and target != demon:
+        return [error(f"The {titled(demon)} is cursed: it won't come off. Only Remove Curse can free you (the GM "
+                      "will cast it and end the attunement).")]
     ended = []
     if kind == "armor":
         ch.armor = target

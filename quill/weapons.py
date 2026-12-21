@@ -50,6 +50,9 @@ def before_roll(state: GameState, t: Combatant, wname: str, w: dict, ranged: boo
     if sworn and sworn.active and not (found and found[1].get("oath")):
         sources.append(-1)
         why.append("your sworn enemy lives")
+    if t.kind in I.DEMONS and ch.cursed_by("curse_worn"):  # (Demon Armor's curse)
+        sources.append(-1)
+        why.append("your demon armor's curse")
     if not found:
         return
     key, data = found
