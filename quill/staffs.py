@@ -60,14 +60,12 @@ def explode(state: GameState, dice: Dice, name: str, data: dict) -> list[Event]:
         events += actions.damage_player(state, dice, hurt, "force")
     if enc:
         full = data.get("blast", 4) * charges
-        for m in enc.close_enemies():
+        for m in enc.close_enemies() + [a for a in enc.allies() if a.active and a.range == "close"]:
             ev, ok = C._monster_save(dice, m, "DEX", 17, magic=True)
             events.append(ev)
-            events += C.damage_monster(state, dice, m, {"force": full // 2 if ok else full})
-        friends = [a.name for a in enc.allies() if a.active and a.range == "close"]
-        if friends:
-            events.append(info("", f"The blast also reaches {', '.join(friends)}: DC 17 DEX save each, {full} force "
-                                   "(half on a success)"))
+            hurt = full // 2 if ok else full
+            events += C.damage_ally(state, dice, m, hurt, "force") if m.ally else \
+                C.damage_monster(state, dice, m, {"force": hurt})
         events += C._check_end(state)
     else:
         events.append(info("", f"Everyone else within 30 ft: DC 17 DEX save, {data.get('blast', 4) * charges} force "

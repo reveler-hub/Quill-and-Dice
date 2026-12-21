@@ -3257,6 +3257,30 @@ def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     events.append(Event("roll", "   💥 " + " + ".join(f"{rr.detail()} {kind}" for rr, kind in rolled)
                         + (" [dim](resisted: Warding Bond)[/dim]" if bonded else ""),
                         f"{a.name} takes {total} damage ({a.hp}/{a.hp_max} left)"))
+    return events + _ally_hurt(state, dice, a, total, bonded)
+
+
+def damage_ally(state: GameState, dice: Dice, a: Combatant, amount: int, kind: str) -> list[Event]:
+    """An ally takes damage that isn't an attack (a blast, an explosion): its resistance and immunity count, then
+    the same as a hit (a companion goes down, a summoned creature is destroyed, Warding Bond shares it)."""
+    ch = state.character
+    bonded = ("warding bond" in ch.effects and ch.choices.get("warding bond") == a.name
+              and "summoned" not in a.flags and "dominated" not in a.flags)
+    note = ""
+    if kind in a.immune:
+        amount, note = 0, f" [dim](immune to {kind})[/dim]"
+    elif kind in a.resist or bonded:
+        amount, note = amount // 2, f" [dim](resisted{': Warding Bond' if bonded else ''})[/dim]"
+    a.hp = max(0, a.hp - amount)
+    return [Event("roll", f"   💥 [#9ece6a]{a.name}[/] takes {amount} {kind} damage{note}",
+                  f"{a.name} takes {amount} {kind} damage ({a.hp}/{a.hp_max} left)")] + \
+        _ally_hurt(state, dice, a, amount, bonded)
+
+
+def _ally_hurt(state: GameState, dice: Dice, a: Combatant, total: int, bonded: bool) -> list[Event]:
+    """After an ally loses HP: Warding Bond's share, and what 0 HP means for it."""
+    ch = state.character
+    events: list[Event] = []
     if bonded and total and ch.hp > 0:  # (you take the same)
         events.append(Event("combat", f"   🔗 The bond carries the blow to you too: {total} damage.",
                             f"Warding Bond: the PC takes {total} damage too"))

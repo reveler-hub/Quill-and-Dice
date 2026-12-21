@@ -91,3 +91,15 @@ def test_the_staff_of_the_python_shatters_if_the_snake_dies():
     out = texts(combat._monster_attack_ally(s, Dice(Scripted([20, 20, 6, 6, 6])), s.encounter.enemies()[0],
                                             s.encounter.enemies()[0].attacks[0], 0, snake))
     assert "shatters" in out and not ch.find_item("staff of the python")
+
+
+def test_a_staffs_blast_hurts_allies_close_by_too(monkeypatch):
+    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: 0)
+    s, d = held("staff of power", *START, 10, 3, *[1] * 20)
+    s.character.charges["staff of power"] = 10
+    fight(s, d, {"kind": "goblin warrior", "range": "far"})
+    combat.summon_item(s, "robe of useful items", "mastiff", 1, 60)
+    dog = next(a for a in s.encounter.allies() if "summoned" in a.flags)
+    dog.range = "close"
+    out = use(s, d, "staff of power break")
+    assert f"{dog.name}[/] takes 40 force damage" in out and dog.status == "dead"
