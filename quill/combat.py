@@ -3692,6 +3692,8 @@ def _monster_attack_roll(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         return [Event("roll", f"💨 {m.name}'s {atk['name'].lower()} is caught by your {wind} and torn away: a "
                               "miss.", f"{m.name}'s {atk['name']} deflected by {wind} (miss)")]
     sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
+    if m.ctype == "elemental" and ch.item_flag("elemental_bane"):  # (a Ring of Elemental Command)
+        sources.append(-1)
     why = []
     if m.flags.pop("poised", None):  # (a pirate captain's Rapier hit sets up its next attack)
         sources.append(1)
@@ -7295,7 +7297,7 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
         used = W.weapon_power(state, dice, item.name, spell or "", target)
         if used is not None:
             return used
-    spells = I.casts(I.find(item.name)[0]) if item and I.find(item.name) else {}
+    spells = I.casts(*I.find(item.name)) if item and I.find(item.name) else {}
     if spells:  # (a wand, a staff, a ring that casts spells)
         if not spell and len(spells) > 1:
             costs = ", ".join(f"{titled(sp)}" + (f" ({c['cost']})" if c["cost"] else "") for sp, c in spells.items())
@@ -7630,6 +7632,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         slot, free = 0, f"{key} (free)"
     elif lineage and not any(ch.slots_max):
         return [error(f"You've used your free casting of {titled(key)}. It comes back after a long rest.")]
+    elif sp["level"] == 1 and slot in (None, 1) and ch.cls in ("cleric", "druid") and "candle" in ch.potions:
+        slot, free = 1, "candle"  # (a lit Candle of Invocation: level 1 spells without slots)
     elif not slot and ch.uses_left("magic initiate") and _initiate_spell(ch) == key:
         slot, free = 0, "magic initiate"
     elif not slot and any(C.INVOCATION_SPELLS.get(i) == key for i in ch.invocations):
@@ -7640,7 +7644,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             return [error(f"{titled(key)} needs at least a level {sp['level']} slot.")]
         if slot > 9 or ch.slots_left(slot) <= 0:
             return [error(f"You have no level {slot} spell slots left. A long rest restores them.")]
-    spends_slot = bool(slot) and not again and free not in ("device", "stored")
+    spends_slot = bool(slot) and not again and free not in ("device", "stored", "candle")
     if sp.get("more_targets") and slot:  # (Chain Lightning, Hold Monster...: one more target per slot level up)
         sp["burst"] = sp.get("burst", 1) + max(0, slot - sp["level"])
 
@@ -7769,7 +7773,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         spent = _spend_charges(state, dice, dev[0], key, dev[1], cost)
         if isinstance(spent, list):  # (a Wind Fan tearing, an Amulet of the Planes misfiring)
             return spent
-    elif free:
+    elif free and free != "candle":
         ch.spend_use(free)
     events: list[Event] = []
     highest = max((lvl for lvl, n in enumerate(ch.slots_max, 1) if n), default=0)
@@ -7795,6 +7799,7 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
                  " from a scroll, which crumbles to dust" if free == "scroll" else
                  f" from your {stored} (level {slot})" if free == "stored" else
                  " through Wish (level 9 slot)" if free == "wish" else
+                 " in the candle's light (no slot)" if free == "candle" else
                  " as a ritual (10 minutes, no slot)" if ritual else
                  f" ({sp.get('again_note', 'the weapon strikes again')})" if again else
                  f" (level {slot} slot)" if slot else
@@ -8473,21 +8478,22 @@ def _device_for(ch, key: str, name: str | None) -> tuple[str, dict] | Event | No
         if not it:
             return error(f"You don't have '{name}'.")
         found = I.find(it.name)
-        spells = I.casts(found[0]) if found else {}
+        spells = I.casts(*found) if found else {}
         if key not in spells:
             return error(f"The {it.name} can't cast {titled(key)}." + (
                 f" It casts {', '.join(titled(sp) for sp in spells)}." if spells else ""))
     else:
-        it = next((i for i in ch.inventory if I.find(i.name) and key in I.casts(I.find(i.name)[0])), None)
+        it = next((i for i in ch.inventory if I.find(i.name) and key in I.casts(*I.find(i.name))), None)
         if not it:
             return None
-    key_item = I.find(it.name)[0]
-    if I.casts(key_item)[key].get("wonder") and not WI.WONDER[0]:
+    key_item, kind = I.find(it.name)
+    spec = I.casts(key_item, kind)[key]
+    if spec.get("wonder") and not WI.WONDER[0]:
         return error(f"You can't choose what the {it.name} does: /use it, and see what happens.")
     if I.ITEMS[key_item].get("attune") and it.name not in ch.attuned:
         return error(f"Your {it.name} only works once you're attuned to it (/attune {it.name}: an hour, not in a "
                      "fight).")
-    return it.name, I.casts(key_item)[key]
+    return it.name, spec
 
 
 def _device_plan(state: GameState, item: str, key: str, spec: dict, level: int | None) -> tuple[int, int] | Event:

@@ -53,6 +53,10 @@ def before_roll(state: GameState, t: Combatant, wname: str, w: dict, ranged: boo
     if t.kind in I.DEMONS and ch.cursed_by("curse_worn"):  # (Demon Armor's curse)
         sources.append(-1)
         why.append("your demon armor's curse")
+    bane = ch.item_flag("elemental_bane")
+    if bane and t.ctype == "elemental":  # (a Ring of Elemental Command)
+        sources.append(1)
+        why.append(f"your {bane[0]}")
     if not found:
         return
     key, data = found

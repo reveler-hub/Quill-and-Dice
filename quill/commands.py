@@ -644,7 +644,7 @@ def c_cast(state, dice, arg):
     m = re.search(r"\s+(?:from|with|using)\s+(?:my\s+|the\s+|your\s+)?(.+?)(?=\s+(?:at|on|for)\s+|\s+(?:at\s+)?"
                   r"(?:level|lvl)\s+\d|$)", arg, re.IGNORECASE)
     held = state.character.find_item(m.group(1)) if m else None
-    if held and I.find(held.name) and I.casts(I.find(held.name)[0]):
+    if held and I.find(held.name) and I.casts(*I.find(held.name)):
         device, arg = held.name, arg[:m.start()] + arg[m.end():]
     slot = None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", arg)

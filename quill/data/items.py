@@ -891,6 +891,108 @@ ITEMS = {
                              "desc": "Put them on an incapacitated creature (Small to Large): it can't teleport or "
                                      "travel to another plane. Breaking them takes a DC 30 Strength check, once a "
                                      "month."},
+    # Storage and odd items (quill/oddities.py)
+    "bag of holding": {"type": "wondrous item", "rarity": "uncommon",
+                       "desc": "Bigger inside than out: holds up to 500 pounds (64 cubic feet) and always weighs 5. "
+                               "Getting something out takes an action. Air for 10 minutes inside. Never put it in a "
+                               "Portable Hole or Handy Haversack (or them in it): both are destroyed and a rift "
+                               "pulls everyone within 10 feet to the Astral Plane."},
+    "handy haversack": {"type": "wondrous item", "rarity": "rare",
+                        "desc": "A backpack whose pouches are bigger inside: two side pouches of 200 pounds and a "
+                                "middle one of 500; it always weighs 5. Whatever you reach for is on top (an action "
+                                "or a bonus action). Never put it in a Bag of Holding or Portable Hole (or them in "
+                                "it): both are destroyed and a rift opens to the Astral Plane."},
+    "portable hole": {"type": "wondrous item", "rarity": "rare",
+                      "desc": "A black cloth that unfolds (an action) into a hole 6 feet across and 10 deep, on "
+                              "another plane: things put in stay there when it's folded up again. Someone trapped "
+                              "inside a folded hole can force their way out (DC 10 Strength (Athletics)). Air for an "
+                              "hour. Never put it in a Bag of Holding or Handy Haversack (or them in it): both are "
+                              "destroyed and a rift opens to the Astral Plane."},
+    "bag of devouring": {"type": "wondrous item", "rarity": "very rare",
+                         "desc": "It looks like a Bag of Holding, but it's the mouth of something huge. Food or "
+                                 "plants put in are eaten. Reach in and there's an even chance you're pulled inside "
+                                 "(escape: DC 15 Strength (Athletics); pulling someone out: DC 20); anyone inside at "
+                                 "the start of their turn is devoured. Objects go elsewhere once a day."},
+    "sovereign glue": {"type": "wondrous item", "rarity": "legendary",
+                       "desc": "1d6 + 1 ounces of glue that bonds any two things for good (an ounce covers a foot "
+                               "square, sets in a minute). Only Universal Solvent, Oil of Etherealness or Wish "
+                               "undoes it."},
+    "universal solvent": {"type": "wondrous item", "rarity": "legendary",
+                          "desc": "1d6 + 1 ounces. Each ounce poured out dissolves a square foot of any glue, even "
+                                  "Sovereign Glue."},
+    "marvelous pigments": {"type": "wondrous item", "rarity": "very rare",
+                           "desc": "1d4 pots of paint. Paint things inside a 20-foot cube for 10 minutes "
+                                   "(concentrating) and they become real: a door, a pit, a tree... No object worth "
+                                   "over 25 gp, 500 gp in all per pot; painted fire or lightning does no harm."},
+    "feather token": {"type": "wondrous item", "rarity": "uncommon", "switch": "feather", "used_up": True,
+                      "choices": ["anchor", "bird", "fan", "swan boat", "tree", "whip"],
+                      "kind_rarity": {"bird": "rare", "swan boat": "rare", "whip": "rare"},
+                      "kind_desc": "One use (/use it, your action): {feather}",
+                      "desc": "A feather with one magic use (/use it, your action): an anchor, a giant bird, a "
+                              "wind fan, a swan boat, a tree or a fighting whip, depending on the kind."},
+    "candle of invocation": {"type": "wondrous item", "rarity": "very rare", "attune": True, "switch": "candle",
+                             "desc": "Light it (/use it, your action): while it burns you have Advantage on D20 "
+                                     "Tests, and a Cleric or Druid casts level 1 spells without slots. It burns 4 "
+                                     "hours in all (/use it out to snuff it). Or, the first time, light it to cast "
+                                     "Gate (/use it gate): that burns it up."},
+    "ring of elemental command": {"type": "ring", "rarity": "legendary", "attune": True, "switch": "compel",
+                                  "elemental_bane": True, "charges": 5, "regain": "1d4+1",
+                                  "choices": ["air", "earth", "fire", "water"],
+                                  "kind_data": {
+                                      "air": {"resist": ["lightning"], "casts": {
+                                          "chain lightning": {"cost": 3, "dc": 18},
+                                          "feather fall": {"cost": 0, "dc": 18},
+                                          "gust of wind": {"cost": 2, "dc": 18},
+                                          "wind wall": {"cost": 1, "dc": 18}}},
+                                      "earth": {"resist": ["acid"], "casts": {
+                                          "earthquake": {"cost": 5, "dc": 18},
+                                          "stone shape": {"cost": 2, "dc": 18},
+                                          "stoneskin": {"cost": 3, "dc": 18},
+                                          "wall of stone": {"cost": 3, "dc": 18}}},
+                                      "fire": {"immune": ["fire"], "casts": {
+                                          "burning hands": {"cost": 1, "dc": 18},
+                                          "fireball": {"cost": 2, "dc": 18},
+                                          "fire storm": {"cost": 4, "dc": 18},
+                                          "wall of fire": {"cost": 3, "dc": 18}}},
+                                      "water": {"casts": {
+                                          "create or destroy water": {"cost": 1, "dc": 18},
+                                          "ice storm": {"cost": 2, "dc": 18},
+                                          "tsunami": {"cost": 5, "dc": 18},
+                                          "wall of ice": {"cost": 3, "dc": 18},
+                                          "water walk": {"cost": 2, "dc": 18}}}},
+                                  "kind_desc": "Linked to the Elemental Plane of {choice}: {focus} Advantage on "
+                                               "attacks against elementals, and they have Disadvantage against "
+                                               "you. Compel one (/use it at <target>, your action: DC 18 Wisdom "
+                                               "save or it's charmed and does what you say on its next turn). 5 "
+                                               "charges (1d4 + 1 back each dawn) cast {spells} (DC 18).",
+                                  "desc": "Linked to one elemental plane (air, earth, fire or water): Advantage on "
+                                          "attacks against elementals, which have Disadvantage against you; compel "
+                                          "one (/use it at <target>); the plane's gifts; and 5 charges of its "
+                                          "spells (DC 18)."},
+    "hat of many spells": {"type": "wondrous item", "rarity": "very rare", "attune": "wizard", "switch": "hat",
+                           "casts": {s: {"cost": 0, "wonder": True} for s in
+                                     ("enlarge/reduce", "faerie fire", "fireball", "gust of wind", "invisibility",
+                                      "lightning bolt", "phantasmal force", "polymorph", "stinking cloud")},
+                           "desc": "Try a Wizard spell you don't know (/use it <spell> level <N> at <target>): you "
+                                   "spend the slot and make an Intelligence (Arcana) check, DC 10 + the spell's "
+                                   "level. Succeed and you cast it (then not again until a short or long rest); "
+                                   "fail and something random happens instead."},
+    "robe of useful items": {"type": "wondrous item", "rarity": "uncommon", "switch": "robe",
+                             "desc": "Covered in patches. Wearing it, pull one off (/use it <patch>, your action) and "
+                                     "it becomes real: two each of a lit lantern, dagger, mirror, pole, rope and "
+                                     "sack, plus 4d4 random ones (gold, gems, a ladder, a horse, potions, a door, a "
+                                     "pit...). /use it to see what's left."},
+    "deck of illusions": {"type": "wondrous item", "rarity": "uncommon", "switch": "illusions",
+                          "desc": "Draw a card and throw it (/use it, your action): an illusion of a creature (a "
+                                  "dragon, an ogre, a lich... or you) forms over it, looking real but doing no "
+                                  "harm, until the card is moved. Touching it shows it's false; a DC 15 "
+                                  "Intelligence (Investigation) check spots it. A found deck is missing 1d20 - 1 "
+                                  "of its 34 cards."},
+    "mysterious deck": {"type": "wondrous item", "rarity": "legendary", "switch": "deck",
+                        "desc": "Say how many cards you'll draw, then draw them (/use it draw <N>, then /use it for "
+                                "each). Each card's magic happens at once, good or terrible: riches, wishes, a "
+                                "knight to serve you... or a curse, a devil's hatred, losing everything, your soul "
+                                "taken. Most decks have 13 cards, some 22."},
 }
 
 _ALIASES = {"luckstone": "stone of good luck", "stone of good luck (luckstone)": "stone of good luck"}
@@ -1070,15 +1172,32 @@ def summon_words(key: str, choice: str) -> dict:
     kind = ITEMS[key].get("kind_summon", {}).get(choice)
     kind = kind[0] if isinstance(kind, list) and key != "bag of tricks" else kind if isinstance(kind, str) else ""
     count, need, _ = VALHALLA.get(choice, (0, "", ""))
-    return {"summon": kind.title(), "count": count, "need": need}
+    spells = [" ".join(w if w in ("of", "or", "and") else w.capitalize() for w in sp.split())
+              for sp in data_for(key, choice).get("casts", {})]
+    return {"summon": kind.title(), "count": count, "need": need, "feather": FEATHERS.get(choice, ""),
+            "focus": ELEMENTAL_FOCUS.get(choice, "") if key == "ring of elemental command" else "",
+            "spells": ", ".join(spells[:-1]) + " and " + spells[-1] if spells else ""}
+
+
+FEATHERS = {"anchor": "touched to a boat or ship, it can't be moved for 24 hours.",
+            "bird": "a huge, many-colored bird (a Roc that can't attack) carries you and up to 500 pounds, 16 miles "
+                    "an hour, up to 144 miles in a day.",
+            "fan": "on a ship, a floating fan fills its sails: 5 miles an hour faster for 8 hours.",
+            "swan boat": "on water, a 50-foot swan-shaped boat that moves itself (6 miles an hour) for 24 hours.",
+            "tree": "outdoors, a 60-foot oak tree springs up.",
+            "whip": "a floating whip for an hour: each bonus action, it lashes a creature (/use it at <target>), +9 "
+                    "to hit, 1d6 + 5 force damage."}
+ELEMENTAL_FOCUS = {"air": "you resist lightning, fly at your speed, and know Auran.",
+                   "earth": "you resist acid, rubble isn't hard going, you can move through stone, and know Terran.",
+                   "fire": "you're immune to fire, and know Ignan.",
+                   "water": "you swim 60 feet, breathe underwater, and know Aquan."}
 
 
 def resists(key: str, choice: str | None) -> list[str]:
     """The damage types an item makes you resist."""
-    data = ITEMS[key]
     if key == "dragon scale mail":
         return [DRAGONS[choice]] if choice else []
-    r = data.get("resist", [])
+    r = data_for(key, choice).get("resist", [])
     return ([choice] if choice else []) if r == "choice" else list(r)
 
 
@@ -1192,6 +1311,11 @@ POTION_EFFECTS = {
     "x-ray vision": "sees through solid things within 30 ft (1 ft of stone, 3 ft of wood, not lead)",
     "enemy sense": "knows the direction (not distance) of the nearest hostile creature within 60 ft, even hidden",
     "animated shield": "their shield hovers and guards them, hands free",
+    "candle": "in a Candle of Invocation's light: Advantage on D20 Tests (a Cleric or Druid casts level 1 spells "
+              "without slots)",
+    "feather whip": "a floating whip lashes at their word (a bonus action): +9, 1d6 + 5 force",
+    "jester": "Advantage on D20 Tests (the Jester card)",
+    "fool": "Disadvantage on D20 Tests (the Fool card)",
 }
 _HEALING = re.compile(r"potion of (greater|superior|supreme) healing")
 
@@ -1253,7 +1377,7 @@ def potion_most(effect: str) -> int:
     base = re.sub(r" \(\w+\)$", "", effect)
     most = [d["minutes"] if isinstance(d["minutes"], int) else 240 for d in POTIONS.values()
             if d.get("effect") == base]
-    return max(most, default=0)
+    return max(most, default=10 ** 7 if base in POTION_EFFECTS else 0)  # (a magic item's: until switched off)
 
 
 def attuners(key: str) -> str:
@@ -1272,9 +1396,10 @@ def may_attune(key: str, cls: str, caster: bool, species: str = "") -> bool:
     return cls in who or ("spellcaster" in who and caster) or (species in who)
 
 
-def casts(key: str) -> dict:
-    """The spells an item casts: spell -> {cost, most, level, dc, attack, daily, beasts, check}."""
-    return ITEMS.get(key, {}).get("casts", {})
+def casts(key: str, choice: str | None = None) -> dict:
+    """The spells an item casts: spell -> {cost, most, level, dc, attack, daily, beasts, check}. (choice: its kind,
+    for one whose spells depend on it: a Ring of Elemental Command.)"""
+    return data_for(key, choice).get("casts", {}) if key in ITEMS else {}
 
 
 def spell_attack(key: str, choice: str | None) -> int:
@@ -1296,4 +1421,6 @@ def charge_cap(entry: str) -> int:
 def data_for(key: str, choice: str | None) -> dict:
     """An item's data with what its kind adds (an Ioun Stone of Agility: +2 Dexterity)."""
     data = ITEMS[key]
+    if choice and choice in data.get("kind_data", {}):  # (a Ring of Elemental Command (fire): immune to fire)
+        return {**data, **data["kind_data"][choice]}
     return {**data, **IOUN[choice][2]} if key == "ioun stone" and choice in IOUN else data

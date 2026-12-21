@@ -66,6 +66,8 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
     parts = bonus if isinstance(bonus, list) else None
     if parts is not None:
         bonus = sum(v for _, v in parts)
+    cursed = save and ch.choices.get("euryale")  # (a Mysterious Deck's Euryale: -2 to saves, for good)
+    bonus -= 2 if cursed else 0
     blessed = bless and ("bless" in ch.effects or "bless" in ch.potions)  # (a Potion of Heroism too)
     expr = f"1d20{signed(bonus - 2 * ch.exhaustion)}" + ("+1d4" if blessed else "")
     notes: list[str] = [breakdown(parts)] if parts else []
@@ -76,6 +78,13 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
         die = (ch.condition_timers.get("giggling") or {}).get("die", "1d6")  # (an ancient one's: 1d8)
         expr += f"-{die}"
         notes.append(f"giggling −{die}")
+    if cursed:
+        notes.append("Euryale's curse −2")
+    lucky = [n for e, n in (("candle", "the candle's light"), ("jester", "the Jester")) if e in ch.potions]
+    fool = "fool" in ch.potions  # (a Candle of Invocation, a Mysterious Deck's Jester: Advantage on D20 Tests;
+    if lucky or fool:  # the Fool: Disadvantage)
+        adv = rules.combine(adv, 1 if lucky else 0, -1 if fool else 0)
+        notes += lucky[:1] + (["the Fool"] if fool else [])
     if "foresight" in ch.effects or (save and ch.concentration == "holy aura"):
         adv = rules.combine(adv, 1)
         notes.append("Foresight" if "foresight" in ch.effects else "Holy Aura")
@@ -1308,6 +1317,8 @@ def _refresh(ch, short: bool) -> list[str]:
     if ch.used.get("bardic inspiration") and (not short or ch.level >= 5):  # (Font of Inspiration: short rests too)
         ch.used["bardic inspiration"] = 0
         back.append("bardic inspiration")
+    if ch.choices.pop("hat of many spells used", None):  # (its Unknown Spell: once a short or long rest)
+        back.append("hat of many spells")
     for name in ("adrenaline rush",):
         if ch.used.get(name):
             ch.used[name] = 0
@@ -1456,6 +1467,8 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
     _refresh(ch, short=False)
     ch.prayed = False
     ch.choices.pop("boots of speed used", None)  # (Boots of Speed: their 10 minutes come back)
+    if ch.choices.get("sun"):  # (a Mysterious Deck's Sun: 10 temporary HP each dawn)
+        ch.temp_hp = max(ch.temp_hp, 10)
     from .combat import regain_charges
     notes += regain_charges(ch, dice or Dice())  # (each dawn: wands, staffs and the like)
     notes += _companions_long_rest(state)

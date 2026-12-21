@@ -103,7 +103,7 @@ def use(state: GameState, dice: Dice, name: str, what: str = "", target: str | N
     data = I.ITEMS.get(key, {})
     power = data.get("switch")
     what = what.strip().lower()
-    if not power or (what and what in I.casts(key)):
+    if not power or (what and what in I.casts(*I.find(item.name)) and power != "hat"):
         return None
     name = item.name
     err = _ready(state, name, data)
@@ -1077,3 +1077,8 @@ def _wonder(state, dice, name, key, data, what, target):
 
 
 _POWERS.update({"store": _store, "rod": _rod, "wonder": _wonder})
+
+
+from . import oddities  # (last: it uses the helpers above)
+
+_POWERS.update(oddities.POWERS)

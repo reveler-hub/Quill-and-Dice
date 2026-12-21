@@ -186,6 +186,15 @@ def expire_potions(state: GameState) -> list[Event]:
             ch.choices.pop("boots of speed on", None)
         if base == "fly" and item and I.find(item) and I.find(item)[0] == "wings of flying":
             ch.choices.pop("wings rest", None)
+        if base in ("candle", "feather whip") and item:  # (burned down; the whip gone with its token)
+            ch.remove_item(item)
+            ch.attuned = [a for a in ch.attuned if a != item]
+            if base == "candle":
+                ch.choices.pop("candle minutes", None)
+            events.append(info(f"[#bb9af7]Your {item} " + ("burns down to nothing." if base == "candle" else
+                                                            "whip fades away, and the token with it.") + "[/]",
+                               f"PC's {item} is used up"))
+            continue
         if item:
             soft = base == "fly" and I.find(item) and I.find(item)[0] == "winged boots"
             events.append(info(f"[#bb9af7]Your {item}'s magic fades" + (
