@@ -1002,11 +1002,12 @@ ITEMS = {
                                      "fireball": {"cost": 0, "dc": 18, "gem": "fire opal"},
                                      "prismatic spray": {"cost": 0, "dc": 18, "gem": "diamond"},
                                      "wall of fire": {"cost": 0, "dc": 18, "gem": "ruby"}},
-                           "desc": "Set with diamonds, rubies, fire opals and opals. While it has a ruby you resist "
-                                   "fire; while it has a fire opal, set your weapon ablaze (/use it flames, your "
-                                   "action; again to put it out): 1d6 more fire damage on a hit. Spend a gem to cast "
-                                   "(DC 18): Daylight (opal), Fireball (fire opal), Prismatic Spray (diamond), Wall "
-                                   "of Fire (ruby). With no gems left it's just a helm. /use it to count them."},
+                           "desc": "Set with diamonds, rubies, fire opals and opals. While it has a diamond, undead "
+                                   "starting their turn near you take 1d6 radiant damage; while it has a ruby you "
+                                   "resist fire; while it has a fire opal, set your weapon ablaze (/use it flames, "
+                                   "your action; again to put it out): 1d6 more fire damage on a hit. Spend a gem to "
+                                   "cast (DC 18): Daylight (opal), Fireball (fire opal), Prismatic Spray (diamond), "
+                                   "Wall of Fire (ruby). With no gems left it's just a helm. /use it to count them."},
     "pipes of the sewers": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "switch": "rats",
                             "charges": 3, "regain": "1d3",
                             "desc": "Rats won't attack you unless you threaten them. Play the pipes (/use them 1 to "

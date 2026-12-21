@@ -692,6 +692,9 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     m.flags.pop("shield", None)  # (a Shield lasts until the start of its next turn)
     m.flags.pop("dodging", None)  # (so does a Dodge: Bestow Curse)
     m.legendary_left = m.legendary_uses  # (its legendary actions come back)
+    events += WI.finale.diamond_light(state, dice, m)  # (a Helm of Brilliance burns undead near the hero)
+    if not m.active:
+        return events + _check_end(state)
     m.flags.pop("poised", None)  # (a pirate's Riposte hit set up nothing for its own turn)
     m.flags.pop("snaps", None)  # (a hydra's Reactive Heads are back)
     m.flags.pop("hasted", None)  # (a clay golem's Hasten is for one turn)

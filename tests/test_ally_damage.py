@@ -44,3 +44,22 @@ def test_a_robe_of_scintillating_colors_can_stun_allies():
     ch.attuned.append("robe of scintillating colors")
     texts(commands.handle(s, d, "/use robe of scintillating colors").events)
     assert "stunned" in dog.conditions
+
+
+def test_a_bead_of_force_traps_allies_close_by_too():
+    s, d, _, dog = with_dog(*[1] * 30)
+    s.character.add_item("bead of force")
+    texts(commands.handle(s, d, "/use bead of force").events)
+    assert dog.hp < 100 and "sphered" in dog.flags
+
+
+def test_the_helms_diamond_light_burns_undead_near_you():
+    s, d = caster("wizard", 5, *START, *[4] * 30)
+    ch = s.character
+    ch.add_item("helm of brilliance")
+    ch.attuned.append("helm of brilliance")
+    ch.choices["helm of brilliance: gems"] = "1,1,1,1"
+    zombie, = fight(s, d, {"kind": "zombie"})
+    hp = zombie.hp
+    out = texts(combat.monster_turn(s, d, zombie))
+    assert "diamond light sears" in out and zombie.hp <= hp - 4

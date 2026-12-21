@@ -272,6 +272,22 @@ def helm_burst(state: GameState, dice: Dice) -> list[Event]:
     return events + C._check_end(state)
 
 
+def diamond_light(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """The helm's Diamond Light: an undead starting its turn within 30 feet takes 1d6 radiant (while a diamond
+    lasts)."""
+    from . import combat as C
+    ch = state.character
+    if m.ally or m.ctype != "undead" or m.range != "close":
+        return []
+    helm = next((n for n in ch.attuned if (I.find(n) or ("",))[0] == "helm of brilliance" and ch.find_item(n)), None)
+    if not helm or not gems(ch, helm)["diamond"]:
+        return []
+    r = dice.roll("1d6")
+    return [Event("roll", f"💎 Your helm's diamond light sears {m.name} · {r.detail()} radiant",
+                  f"Helm of Brilliance: {r.total} radiant to {m.name} (undead within 30 ft)")] + \
+        C.damage_monster(state, dice, m, {"radiant": r.total})
+
+
 def flames(ch) -> bool:
     """A Helm of Brilliance's fire on the weapon in hand."""
     return "helm flames" in ch.potions and bool(ch.weapon)

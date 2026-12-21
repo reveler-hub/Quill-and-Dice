@@ -446,7 +446,8 @@ def _bead(state, dice, name, key, data, what, target):
     if err:
         return [error(err)]
     ch.remove_item(name)
-    near = [m for m in enc.active_enemies() if m is t or (m.range == t.range and m.range == "close")]
+    near = [m for m in enc.active_enemies() + enc.active_allies()  # (allies in the sphere too)
+            if m is t or (m.range == t.range and m.range == "close")]
     hurt = dice.roll("5d4")
     events = [Event("combat", f"⚫ You hurl the bead at {t.name}: it bursts into a sphere of force!",
                     f"PC throws a bead of force at {t.name}"),
@@ -457,7 +458,8 @@ def _bead(state, dice, name, key, data, what, target):
         if ok:
             events.append(Event("combat", f"   {m.name} is shoved clear of the sphere.", f"{m.name} pushed clear"))
             continue
-        events += C.damage_monster(state, dice, m, {"force": hurt.total})
+        events += C.damage_ally(state, dice, m, hurt.total, "force") if m.ally else \
+            C.damage_monster(state, dice, m, {"force": hurt.total})
         if m.active:
             m.flags["sphered"] = ["rounds", enc.round + 10]
             C._add_condition(m, "incapacitated", 10)
@@ -541,11 +543,14 @@ def _stars(state, dice, name, key, data, what, target):
     events = [Event("combat", f"🌠 {n} glowing mote{'s' if n > 1 else ''} streak{'' if n > 1 else 's'} from the ring!",
                     f"PC's ring of shooting stars: {n} motes")]
     foes = [t] + [m for m in enc.active_enemies() if m is not t and m.range == t.range]
-    for m in foes[:n]:  # (one mote at each, the target first: a 15-foot cube of sparks)
+    near = [a for a in enc.active_allies() if a.range == t.range == "close"]  # (allies in the sparks too)
+    for m in foes[:n] + (near if n else []):  # (one mote at each, the target first: a 15-foot cube of sparks)
         hurt = dice.roll("5d4")
         ev, ok = C._monster_save(dice, m, "DEX", 15, cover=True, magic=True)
         events += [Event("roll", f"   🎲 Radiant at {m.name} · {hurt.detail()}"), ev]
-        events += C.damage_monster(state, dice, m, {"radiant": hurt.total // 2 if ok else hurt.total})
+        dealt = hurt.total // 2 if ok else hurt.total
+        events += C.damage_ally(state, dice, m, dealt, "radiant") if m.ally else \
+            C.damage_monster(state, dice, m, {"radiant": dealt})
     return events + _charge(state, dice, name, n) + C._check_end(state)
 
 
