@@ -134,6 +134,7 @@ def drink(state: GameState, dice: Dice, name: str) -> list[Event]:
         events.append(Event("roll", f"   🎲 {hours.detail()} hour{'s' if hours.total > 1 else ''}"))
     named = f"{effect} ({choice})" if choice else effect
     ch.potions[named] = state.clock + minutes
+    ch.choices.pop(f"effect from: {named}", None)  # (a potion's now, not an item's)
     if effect == "invisibility":
         if "invisible" not in ch.conditions:
             ch.conditions.append("invisible")
@@ -173,7 +174,25 @@ def expire_potions(state: GameState) -> list[Event]:
             continue
         del ch.potions[effect]
         base = effect.split(" (")[0]
-        gm = f"PC's {effect} (from a potion) has worn off"
+        item = ch.choices.pop(f"effect from: {effect}", None)  # (switched on with a magic item)
+        gm = f"PC's {effect} (from {'the ' + item if item else 'a potion'}) has worn off"
+        unseen = base in ("cloak of invisibility", "ring of invisibility") or (base == "invisibility" and item)
+        if unseen and "invisible" in ch.conditions and not ch.hide_invisible and "invisibility" not in ch.potions \
+                and ch.concentration not in ("invisibility", "greater invisibility"):
+            ch.conditions.remove("invisible")
+            ch.condition_timers.pop("invisible", None)
+        if base == "boots of speed":
+            ch.choices["boots of speed used"] = 10
+            ch.choices.pop("boots of speed on", None)
+        if base == "fly" and item and I.find(item) and I.find(item)[0] == "wings of flying":
+            ch.choices.pop("wings rest", None)
+        if item:
+            soft = base == "fly" and I.find(item) and I.find(item)[0] == "winged boots"
+            events.append(info(f"[#bb9af7]Your {item}'s magic fades" + (
+                ": you float gently down." if soft else ".") + "[/]",
+                gm + ("; they float down 30 ft a round" if soft else "; if they're in the air, they fall"
+                      if base == "fly" else "")))
+            continue
         if base == "invisibility" and "invisible" in ch.conditions and not ch.hide_invisible \
                 and ch.concentration not in ("invisibility", "greater invisibility"):
             ch.conditions.remove("invisible")

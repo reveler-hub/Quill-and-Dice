@@ -284,6 +284,13 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         more, ok = _resolve_d20(label, r, dc, notes)
         LAST_SAVE["total"] = r.total
         events += more
+    if ok is False and ab == "DEX":
+        from .wondrous import evasion
+        ring = evasion(state)
+        if ring:
+            ok = True
+            events.append(info(f"💍 Your {ring} flashes: you twist aside, and the save succeeds (your reaction).",
+                               f"PC's {ring} turns the failed DEX save into a success"))
     return events, ok
 
 
@@ -1086,7 +1093,7 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
             ended.append(info("[dim]Your Mage Armor fades as you put real armor on.[/dim]", "PC's mage armor ends"))
     elif kind == "shield":
         ch.shield = not unequip
-        if ch.shield and ch.weapon and "two-handed" in (E.weapon(ch.weapon) or {}).get("props", []):
+        if ch.shield_in_hand and ch.weapon and "two-handed" in (E.weapon(ch.weapon) or {}).get("props", []):
             stowed = ch.weapon  # a shield takes a hand: a two-handed weapon goes on your back
             one_hand = [w for w in ch.weapons() if "two-handed" not in E.weapon(w)["props"]]
             ch.weapon = one_hand[0] if one_hand else None
@@ -1095,7 +1102,7 @@ def equip(state: GameState, name: str, unequip: bool = False) -> list[Event]:
                               f"PC stows the two-handed {stowed}" + (f", readies {ch.weapon}" if ch.weapon else "")))
     else:
         ch.weapon = target
-        if target and ch.shield and "two-handed" in (E.weapon(target) or {}).get("props", []):
+        if target and ch.shield_in_hand and "two-handed" in (E.weapon(target) or {}).get("props", []):
             ended.append(info(f"[#e0af68]⚠ Your {target} needs both hands: you can't attack with it while you hold "
                               "a shield (/unequip shield).[/]", f"PC readies two-handed {target} but has a shield"))
     if ch.choices.get("ablaze") and ch.choices["ablaze"] != ch.weapon:  # (a Flame Tongue put away goes out)
@@ -1422,6 +1429,7 @@ def long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
             ch.conditions.remove("exhaustion")
     _refresh(ch, short=False)
     ch.prayed = False
+    ch.choices.pop("boots of speed used", None)  # (Boots of Speed: their 10 minutes come back)
     from .combat import regain_charges
     notes += regain_charges(ch, dice or Dice())  # (each dawn: wands, staffs and the like)
     notes += _companions_long_rest(state)

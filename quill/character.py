@@ -517,6 +517,11 @@ class Character:
         return math.ceil(self.level / 2) if self.cls == "rogue" else 0
 
     @property
+    def shield_in_hand(self) -> bool:
+        """A shield taking up a hand (not an Animated Shield hovering by itself)."""
+        return bool(self.shield) and "animated shield" not in self.potions
+
+    @property
     def bloodied(self) -> bool:
         return self.hp <= self.hp_max // 2
 

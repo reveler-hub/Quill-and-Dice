@@ -14,6 +14,7 @@ from rich.markup import escape as escape_markup
 
 from . import actions, rules
 from . import weapons as W
+from . import wondrous as WI
 from .actions import d20_test, gm_notes, with_notes
 from .character import cr_number, monster_form, shape_forms
 from .data import classes as C
@@ -631,6 +632,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
                 del m.flags[name]
                 if name == "dazzle":  # (Color Spray's blindness lasts until the end of your next turn)
                     _clear_condition(m, "blinded")
+    enc.scintillating = max(0, enc.scintillating - 1)  # (a robe's colors: until the end of your next turn)
     enc.off_balance = False  # (an ettin's Morningstar: only until the end of the hero's next turn)
     events = _focus_check(state) + _zones_at_turn_end(state, dice) + _lured(state) + _keep_rage(state) + _blink(
         state, dice)
@@ -3699,6 +3701,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
     if guard:  # (a Spellguard Shield)
         sources.append(-1)
         why.append(guard[0].lower())
+    if enc.scintillating:  # (a Robe of Scintillating Colors)
+        sources.append(-1)
+        why.append("your dazzling robe")
     cloak = ch.item_flag("displacement")
     if cloak and not enc.hurt_since_turn and ch.speed > 0 and not rules.cannot_act(ch.conditions) \
             and not ({"grappled", "restrained"} & set(ch.conditions)):  # (a Cloak of Displacement, until you're hurt)
@@ -3797,6 +3802,9 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         enc.reaction_used = True  # Uncanny Dodge
         dealt = [(a // 2, kind) for a, kind in dealt]
         events.append(info("   🌀 Uncanny Dodge! You twist away and halve the damage.", "PC used Uncanny Dodge"))
+    if shot and not atk.get("spell"):  # (Gloves of Missile Snaring)
+        dealt, snared = WI.snare(state, dice, dealt)
+        events += snared
     events += _deflect_attacks(state, dice, m, atk, dealt)
     events += _stone_endurance(state, dice, dealt, m.name)
     before = ch.hp + ch.temp_hp
@@ -4654,7 +4662,8 @@ def _opportunity_attack(state: GameState, dice: Dice, m: Combatant) -> list[Even
     atk, _ = _choose_attack(state, m, True)
     return ev + ([Event("combat", f"[#e0af68]⚡ {m.name} strikes as you pull away (opportunity attack)![/]",
                    f"{m.name} makes an opportunity attack")]
-            + _monster_attack(state, dice, m, atk or m.melee_attack))
+            + _monster_attack(state, dice, m, atk or m.melee_attack,
+                              -1 if "boots of speed" in state.character.potions else 0))
 
 
 # ── Damage to monsters ──────────────────────────────────────────────────────
@@ -4981,6 +4990,8 @@ def _target(state: GameState, query: str | None, hostile: bool = True) -> Combat
             gulp = enc.get(enc.swallowed_by)
             return error(f"You're inside {gulp.name if gulp else 'it'}: the only thing you can reach is "
                          f"{gulp.name if gulp else 'it'}.")
+        if "sphered" in t.flags:  # (a Bead of Force)
+            return error(f"{t.name} is shut inside a sphere of force: nothing gets in or out until it fades.")
         if hostile and condition_source(state.character, "charmed") == t.id:
             return error(f"You're charmed by {t.name}: you can't attack it or aim anything harmful at it until the "
                          "charm wears off.")
@@ -5020,7 +5031,7 @@ def _weapon_stats(name: str) -> dict:
 
 def _hands_free(ch, name: str) -> bool:
     """Can the hero use this weapon now? A two-handed one (a greatsword, a bow) needs the shield off."""
-    return not (ch.shield and "two-handed" in _weapon_stats(name)["props"])
+    return not (ch.shield_in_hand and "two-handed" in _weapon_stats(name)["props"])
 
 
 def _default_weapon(ch, melee_only: bool = False) -> str:
@@ -5531,7 +5542,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         parts.append({"expr": f"1{signed(ch.mod('STR'))}", "type": w["type"]})
     else:
         die = w["damage"]
-        two_handed = "two-handed" in props or (w["base"] in E.VERSATILE and not ch.shield and not enc.light_attacked)
+        two_handed = "two-handed" in props or (w["base"] in E.VERSATILE and not ch.shield_in_hand
+                                               and not enc.light_attacked)
         if w["base"] in E.VERSATILE and two_handed:
             die = E.VERSATILE[w["base"]]
         if martial and die.startswith("1d") and int(die[2:]) < ch.ma_die:  # the Martial Arts die, if bigger
@@ -7195,6 +7207,10 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
         return throw_item(state, dice, item.name, target)
     if item and E.scroll_spell(item.name):
         return cast_spell(state, dice, E.scroll_spell(item.name), [target] if target else None, scroll=item.name)
+    if item and WI.power_of(item.name):  # (Boots of Speed, a Horn of Blasting, a Wand of Paralysis...)
+        used = WI.use(state, dice, item.name, spell or "", target)
+        if used is not None:
+            return used
     if item and I.magic_weapon(item.name):  # (a Flame Tongue, a Dancing Sword, a Rod of Lordly Might's buttons)
         used = W.weapon_power(state, dice, item.name, spell or "", target)
         if used is not None:

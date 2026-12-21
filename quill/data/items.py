@@ -576,6 +576,193 @@ ITEMS = {
                            "desc": "A magic quarterstaff. On a hit, spend a charge (you're asked): 2d10 more necrotic "
                                    "damage, and a DC 15 Constitution save or the target has Disadvantage on Strength "
                                    "and Constitution saves for an hour. 3 charges, 1d3 back each dawn."},
+    # ── Switched on with /use (quill/wondrous.py) ──
+    "boots of speed": {"type": "wondrous item", "rarity": "rare", "attune": True, "switch": "speed",
+                       "desc": "Click your heels (/use them, a bonus action): your Speed doubles, and opportunity "
+                               "attacks against you have Disadvantage. /use them again to stop. 10 minutes in all, "
+                               "then they rest until a long rest."},
+    "cloak of invisibility": {"type": "wondrous item", "rarity": "legendary", "attune": True, "charges": 3,
+                              "regain": "1d3", "switch": "hood",
+                              "desc": "Pull up the hood (/use it, your action, a charge): you're Invisible for an "
+                                      "hour, or until you pull it down (/use it again). 3 charges, 1d3 back each "
+                                      "dawn."},
+    "ring of invisibility": {"type": "ring", "rarity": "legendary", "attune": True, "switch": "vanish",
+                             "desc": "Turn invisible (/use it, your action) for as long as you like; /use it again "
+                                     "(a bonus action) to be seen."},
+    "cloak of the bat": {"type": "wondrous item", "rarity": "rare", "attune": True, "adv": ["stealth"],
+                         "switch": "bat", "casts": {"polymorph": {"cost": 0, "daily": True}},
+                         "desc": "Advantage on Stealth. In dim light or darkness, grip its edges to fly 40 feet a "
+                                 "turn (/use it; again to land), and once a day turn into a bat (/cast polymorph "
+                                 "from cloak of the bat)."},
+    "winged boots": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "charges": 4, "regain": "1d4",
+                     "switch": "wings", "fly": 60,
+                     "desc": "Spend a charge (/use them, your action) to fly 30 feet a turn for an hour; you float "
+                             "down gently when it ends. 4 charges, 1d4 back each dawn."},
+    "wings of flying": {"type": "wondrous item", "rarity": "rare", "attune": True, "switch": "wings", "fly": 60,
+                        "rest": "1d12",
+                        "desc": "The cloak becomes wings (/use it, your action): fly 60 feet a turn for an hour, or "
+                                "until you /use it again. If you're aloft then, you fall. Then 1d12 hours before "
+                                "they work again."},
+    "broom of flying": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "switch": "ride",
+                        "desc": "Stand astride it (/use it, your action) and fly 50 feet a turn (30 carrying over "
+                                "200 pounds), until you land (/use it again). It can fly alone to a place you know "
+                                "within a mile, and come back when you call: tell the GM."},
+    "carpet of flying": {"type": "wondrous item", "rarity": "very rare", "switch": "ride",
+                         "choices": ["small", "medium", "large", "huge"],
+                         "kind_desc": "A {choice} carpet. Speak its command word (/use it, your action) and it flies "
+                                      "you (and anyone else on it) until you land it (/use it again). Small: 3 by 5 "
+                                      "feet, 200 pounds, 80 feet a turn; medium 4 by 6, 400, 60; large 5 by 7, 600, "
+                                      "40; huge 6 by 9, 800, 30. Up to twice the weight at half speed.",
+                         "desc": "Speak its command word (/use it, your action) and it flies, carrying you and "
+                                 "others, until you land it (/use it again). The smaller it is, the faster: 80 feet "
+                                 "a turn for the smallest, 30 for the largest."},
+    "gem of seeing": {"type": "wondrous item", "rarity": "rare", "attune": True, "charges": 3, "regain": "1d3",
+                      "switch": "see", "minutes": 10, "effect": "truesight",
+                      "desc": "Spend a charge (/use it, your action): for 10 minutes, looking through it you see "
+                              "what's really there (Truesight, 120 feet): invisible things, illusions, shapechangers. "
+                              "3 charges, 1d3 back each dawn."},
+    "ring of x-ray vision": {"type": "ring", "rarity": "rare", "attune": True, "switch": "see", "minutes": 1,
+                             "effect": "x-ray vision",
+                             "desc": "See through walls for a minute (/use it, your action): 30 feet, through a foot "
+                                     "of stone or 3 of wood, not lead. Using it again before a long rest takes a DC "
+                                     "15 Constitution save, or a level of exhaustion."},
+    "wand of enemy detection": {"type": "wand", "rarity": "rare", "attune": True, "charges": 7, "regain": "1d6+1",
+                                "crumble": True, "switch": "see", "minutes": 1, "effect": "enemy sense",
+                                "desc": "Spend a charge (/use it, your action): for a minute you know which way the "
+                                        "nearest foe within 60 feet is, even hidden or invisible. 7 charges, 1d6 + 1 "
+                                        "back each dawn."},
+    "wand of secrets": {"type": "wand", "rarity": "uncommon", "charges": 3, "regain": "1d3", "switch": "secrets",
+                        "desc": "Spend a charge (/use it, your action): it points to the nearest secret door or trap "
+                                "within 60 feet. 3 charges, 1d3 back each dawn."},
+    "periapt of health": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "adv": ["poison saves"],
+                          "switch": "heal",
+                          "desc": "Once a day, heal 2d4 + 2 HP (/use it, your action). Advantage on saves against "
+                                  "being poisoned."},
+    "pearl of power": {"type": "wondrous item", "rarity": "uncommon", "attune": "spellcaster", "switch": "pearl",
+                       "desc": "Once a day, get back a spent spell slot of level 3 or lower (/use it, your action)."},
+    "robe of scintillating colors": {"type": "wondrous item", "rarity": "very rare", "attune": True, "charges": 3,
+                                     "regain": "1d3", "switch": "dazzle",
+                                     "desc": "Spend a charge (/use it, your action): dazzling colors until the end "
+                                             "of your next turn. Attacks against you have Disadvantage, and each "
+                                             "enemy makes a DC 15 Wisdom save or is stunned. 3 charges, 1d3 back "
+                                             "each dawn."},
+    "dust of disappearance": {"type": "wondrous item", "rarity": "uncommon", "switch": "vanish dust",
+                              "desc": "Throw it in the air (/use it, your action): you and everyone within 10 feet "
+                                      "turn invisible for 2d4 minutes, each until they attack, deal damage or cast "
+                                      "a spell. One use."},
+    "horn of blasting": {"type": "wondrous item", "rarity": "rare", "switch": "blast",
+                         "desc": "Blow it (/use it, your action): enemies in a 30-foot cone make a DC 15 Constitution "
+                                 "save, 5d8 thunder damage and deafened for a minute, or half on a success. Each blast "
+                                 "has a 1 in 5 chance to burst the horn: 10d6 force damage to you."},
+    "necklace of fireballs": {"type": "wondrous item", "rarity": "rare", "charges": 9, "charges_roll": "1d6+3",
+                              "used_up": True, "casts": {"fireball": {"cost": 1, "most": 5, "dc": 15}},
+                              "desc": "1d6 + 3 beads. Throw one (/use it, your action): a Fireball, DC 15. Throw more "
+                                      "at once for 1d6 more damage each, up to 5 (/use necklace of fireballs "
+                                      "level 7)."},
+    "bead of force": {"type": "wondrous item", "rarity": "rare", "switch": "bead",
+                      "desc": "Throw it (/use it, your action): each creature in a 10-foot sphere makes a DC 15 "
+                              "Dexterity save or takes 5d4 force damage and is trapped in a ball of force for a "
+                              "minute, where nothing gets in or out. One use (they're found 1d4 + 4 together)."},
+    "ring of the ram": {"type": "ring", "rarity": "rare", "attune": True, "charges": 3, "regain": "1d3",
+                        "switch": "ram",
+                        "desc": "Spend 1 to 3 charges (/use it 2 at <target>, your action): a spectral ram's head "
+                                "attacks (+7), 2d10 force damage and a 5-foot shove per charge. Or break an object "
+                                "(tell the GM). 3 charges, 1d3 back each dawn."},
+    "ring of shooting stars": {"type": "ring", "rarity": "very rare", "attune": True, "charges": 6,
+                               "regain": "1d6", "switch": "stars",
+                               "casts": {"faerie fire": {"cost": 1}, "dancing lights": {"cost": 0},
+                                         "light": {"cost": 0}},
+                               "desc": "Light and Dancing Lights at will, Faerie Fire (1 charge), and Shooting Stars: "
+                                       "1 to 3 charges, a mote each at an enemy (/use it stars 2 at <target>), DC 15 "
+                                       "Dexterity save or 5d4 radiant damage, half on a success. Its Lightning "
+                                       "Spheres (2 charges) are the GM's to play. 6 charges, 1d6 back each dawn."},
+    "wand of paralysis": {"type": "wand", "rarity": "rare", "attune": "spellcaster", "charges": 7,
+                          "regain": "1d6+1", "crumble": True, "switch": "ray",
+                          "desc": "Spend a charge (/use it at <target>, your action): a blue ray, DC 15 Constitution "
+                                  "save or paralyzed for a minute (it saves again after each of its turns). 7 charges, "
+                                  "1d6 + 1 back each dawn."},
+    "gem of brightness": {"type": "wondrous item", "rarity": "uncommon", "charges": 50, "used_up": True,
+                          "switch": "gleam",
+                          "desc": "50 charges. Light (/use it light, free); a beam (/use it beam at <target>, 1 "
+                                  "charge): DC 15 Constitution save or blinded for a minute (saving again after each "
+                                  "of its turns); a flare (/use it flare, 5 charges) does the same to every enemy in a "
+                                  "30-foot cone. Then it's a plain 50 gp gem."},
+    "pipes of haunting": {"type": "wondrous item", "rarity": "uncommon", "charges": 3, "regain": "1d3",
+                          "switch": "haunt",
+                          "desc": "Play them (/use them, your action, a charge): enemies within 30 feet make a DC 15 "
+                                  "Wisdom save or are frightened for a minute (saving again after each of their "
+                                  "turns). 3 charges, 1d3 back each dawn."},
+    "rope of entanglement": {"type": "wondrous item", "rarity": "rare", "switch": "entangle",
+                             "desc": "It darts out (/use it at <target>, your action): DC 15 Dexterity save or "
+                                     "restrained until it breaks free (DC 15) or you let go (/use it again, a bonus "
+                                     "action)."},
+    "iron bands": {"type": "wondrous item", "rarity": "rare", "switch": "bands",
+                   "desc": "Throw it (/use it at <target>, your action, once a day): a ranged attack (your "
+                           "Dexterity and proficiency); on a hit, iron bands hold a Huge or smaller creature "
+                           "restrained until you release it (/use it again, a bonus action) or it breaks them (DC 20 "
+                           "Strength)."},
+    "rod of rulership": {"type": "rod", "rarity": "rare", "attune": True, "switch": "rule",
+                         "desc": "Once a day, command obedience (/use it, your action): each enemy you choose within "
+                                 "120 feet makes a DC 15 Wisdom save or is charmed for 8 hours, taking you as its "
+                                 "leader, until you or your allies harm it."},
+    "dust of sneezing and choking": {"type": "wondrous item", "rarity": "uncommon", "switch": "sneeze",
+                                     "desc": "Looks just like Dust of Disappearance. Throw it (/use it, your action) "
+                                             "and you and every creature within 30 feet make a DC 15 Constitution "
+                                             "save, or sneeze helplessly (incapacitated and choking), saving again "
+                                             "at the end of each turn. One use."},
+    "decanter of endless water": {"type": "wondrous item", "rarity": "uncommon", "switch": "pour",
+                                  "desc": "Pour fresh or salt water (/use it splash, fountain or geyser, your action): "
+                                          "1, 5 or 30 gallons. A geyser at a creature (/use it geyser at <target>): DC "
+                                          "13 Strength save or 1d4 bludgeoning damage and knocked prone."},
+    "gloves of missile snaring": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "snare": True,
+                                  "desc": "When a ranged or thrown weapon hits you, your reaction cuts the damage by "
+                                          "1d10 + your Dexterity modifier (used for you when it can help). Cut to 0, "
+                                          "you catch it."},
+    "ring of evasion": {"type": "ring", "rarity": "rare", "attune": True, "charges": 3, "regain": "1d3",
+                        "evasion": True,
+                        "desc": "When you fail a Dexterity save, your reaction and a charge make it a success (you're "
+                                "asked). 3 charges, 1d3 back each dawn."},
+    "plate armor of etherealness": {"type": "armor", "rarity": "legendary", "attune": True, "armor": True,
+                                    "casts": {"etherealness": {"cost": 0, "daily": True}},
+                                    "desc": "Once a day, step into the Ethereal Plane, as Etherealness (/cast "
+                                            "etherealness from plate armor of etherealness), until you take it off "
+                                            "or speak the word again."},
+    "animated shield": {"type": "armor", "rarity": "very rare", "attune": True, "shield": True, "switch": "animate",
+                        "desc": "Set it hovering (/use it, a bonus action): it guards you as if you held it for a "
+                                "minute, leaving your hands free (a two-handed weapon is fine)."},
+    "lantern of revealing": {"type": "wondrous item", "rarity": "uncommon",
+                             "desc": "Lit, it burns 6 hours on a pint of oil and lights 30 feet brightly; invisible "
+                                     "creatures and things in that light can be seen."},
+    "eversmoking bottle": {"type": "wondrous item", "rarity": "uncommon",
+                           "desc": "Open it and thick smoke billows out, 60 feet around and growing to 120 over the "
+                                   "minutes; nothing in it can be seen. Close it and the cloud thins away in 10 "
+                                   "minutes."},
+    "immovable rod": {"type": "rod", "rarity": "uncommon",
+                      "desc": "Press its button and it's fixed in midair, holding up to 8,000 pounds, until it's "
+                              "pressed again. Shifting it takes a DC 30 Strength check."},
+    "rope of climbing": {"type": "wondrous item", "rarity": "uncommon",
+                         "desc": "60 feet of rope that moves where you tell it (10 feet a turn), ties and unties "
+                                 "itself, and knots itself for Advantage on climbing it. AC 20, 20 HP."},
+    "efficient quiver": {"type": "wondrous item", "rarity": "uncommon",
+                         "desc": "Never weighs more than 2 pounds: holds 60 arrows or bolts, 18 javelins, and 6 long "
+                                 "things like bows, staffs or spears."},
+    "bead of nourishment": {"type": "wondrous item", "rarity": "common",
+                            "desc": "Dissolves on your tongue: as filling as a day of rations."},
+    "dust of dryness": {"type": "wondrous item", "rarity": "uncommon",
+                        "desc": "1d6 + 4 pinches. One turns up to a 15-foot cube of water into a pellet (smash it to "
+                                "let the water out), or makes a water elemental within 5 feet save (DC 13 "
+                                "Constitution) or take 10d6 necrotic damage, half on a success."},
+    "horseshoes of speed": {"type": "wondrous item", "rarity": "rare",
+                            "desc": "A set of four. On a horse or similar mount, all four add 30 feet to its "
+                                    "Speed."},
+    "horseshoes of a zephyr": {"type": "wondrous item", "rarity": "very rare",
+                               "desc": "A set of four. A mount wearing all four floats just above the ground: it can "
+                                       "cross water or lava, leaves no tracks, ignores rough ground, and travels 12 "
+                                       "hours a day without tiring."},
+    "dimensional shackles": {"type": "wondrous item", "rarity": "rare",
+                             "desc": "Put them on an incapacitated creature (Small to Large): it can't teleport or "
+                                     "travel to another plane. Breaking them takes a DC 30 Strength check, once a "
+                                     "month."},
 }
 
 _ALIASES = {"luckstone": "stone of good luck", "stone of good luck (luckstone)": "stone of good luck"}
@@ -626,6 +813,8 @@ def find(name: str) -> tuple[str, str | None] | None:
         return "elven chain", None
     if n == "dwarven half plate":
         return "dwarven plate", None
+    if n == "half plate armor of etherealness":
+        return "plate armor of etherealness", None
     return None
 
 
@@ -651,7 +840,8 @@ def armor_of(name: str) -> tuple[str, int] | None:
     return {"elven chain": ("chain mail" if n == "elven chain mail" else "chain shirt", 1),
             "dwarven plate": ("half plate" if n == "dwarven half plate" else "plate", 2),
             "glamoured studded leather": ("studded leather", 1), "dragon scale mail": ("scale mail", 1),
-            "armor of invulnerability": ("plate", 0)}[key]
+            "armor of invulnerability": ("plate", 0),
+            "plate armor of etherealness": ("half plate" if n.startswith("half ") else "plate", 0)}[key]
 
 
 def weapon_of(name: str) -> tuple[str, int] | None:
@@ -844,6 +1034,13 @@ POTION_EFFECTS = {
     "haste": "+2 AC, Advantage on DEX saves, an extra action each turn (no lethargy after)",
     "vitality": "each Hit Die spent heals its most",
     "water breathing": "breathes underwater",
+    "boots of speed": "Speed doubled; opportunity attacks against them have Disadvantage",
+    "cloak of invisibility": "invisible (the hood up)",
+    "ring of invisibility": "invisible, until they end it (a bonus action)",
+    "truesight": "Truesight 120 ft through the gem: sees invisible things, through illusions, true forms",
+    "x-ray vision": "sees through solid things within 30 ft (1 ft of stone, 3 ft of wood, not lead)",
+    "enemy sense": "knows the direction (not distance) of the nearest hostile creature within 60 ft, even hidden",
+    "animated shield": "their shield hovers and guards them, hands free",
 }
 _HEALING = re.compile(r"potion of (greater|superior|supreme) healing")
 
