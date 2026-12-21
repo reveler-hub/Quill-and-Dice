@@ -2137,7 +2137,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             return soaked
         return _swap_move(state, dice, m, sp)
     finally:
-        actions.AGAINST_SPELL[0] = actions.TURNED[0] = False
+        actions.AGAINST_SPELL[0] = actions.TURNED[0] = actions.FAILED_SPELL[0] = False
         actions.SAVE_SOURCE[0] = ""
 
 
@@ -4525,7 +4525,7 @@ def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[E
             return soaked
         return _special_move(state, dice, m, sp)
     finally:
-        actions.AGAINST_SPELL[0] = actions.TURNED[0] = False
+        actions.AGAINST_SPELL[0] = actions.TURNED[0] = actions.FAILED_SPELL[0] = False
         actions.SAVE_SOURCE[0] = ""
 
 

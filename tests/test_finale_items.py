@@ -134,3 +134,17 @@ def test_a_failed_grab_at_the_sphere_draws_it_closer():
     s, d = has("sphere of annihilation", *START, 2, *[10] * 8, cls="wizard")
     gob, = fight(s, d, {"kind": "goblin warrior"})
     assert "drifts 10 feet toward you" in use(s, d, f"sphere of annihilation at {gob.name}")
+
+
+def test_a_helm_of_brilliance_can_burst_in_a_spells_fire():
+    from quill import actions
+    s, d = has("helm of brilliance", *[1] * 12)
+    ch = s.character
+    actions.AGAINST_SPELL[0] = True
+    try:
+        _, ok = actions.saving_throw(s, d, "DEX", 15)
+        out = texts(actions.damage_player(s, d, 20, "fire"))
+    finally:
+        actions.AGAINST_SPELL[0] = actions.FAILED_SPELL[0] = False
+    assert ok is False and "beams of light blaze out from its 10 gems" in out
+    assert not ch.find_item("helm of brilliance")

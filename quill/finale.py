@@ -241,6 +241,37 @@ def _helm(state, dice, name, key, data, what, target):
                  + ".")]
 
 
+def helm_burst(state: GameState, dice: Dice) -> list[Event]:
+    """Fire from a spell the wearer failed to save against: a d20, and on a 1 the helm bursts. Every other creature
+    within 60 feet makes a DC 17 Dexterity save or takes radiant damage equal to its gems left."""
+    from . import combat as C
+    ch, enc = state.character, state.encounter
+    helm = next((n for n in ch.attuned if (I.find(n) or ("",))[0] == "helm of brilliance" and ch.find_item(n)), None)
+    if not helm:
+        return []
+    r = dice.roll("1d20")
+    if r.total != 1:
+        return [Event("roll", f"   [dim]🎲 Your helm flickers in the flames · {r.detail()}: it holds (on a 1 it "
+                              "would burst).[/dim]")]
+    n = sum(gems(ch, helm, dice).values())
+    _gone(state, helm)
+    ch.choices.pop(f"{helm}: gems", None)
+    _flames_out(ch)
+    events = [Event("roll", f"   🎲 {r.detail()} · [#f7768e]💎 The heat cracks your helm: beams of light blaze out "
+                            f"from its {n} gems, and it's gone![/]", f"PC's helm of brilliance bursts: everyone "
+                                                                     f"else within 60 ft, DC 17 DEX or {n} radiant")]
+    if not enc:
+        return events
+    for m in [c for c in enc.combatants if c.active]:
+        ev, ok = C._monster_save(dice, m, "DEX", 17, magic=True)
+        events.append(ev)
+        if ok:
+            continue
+        events += C.damage_ally(state, dice, m, n, "radiant") if m.ally else \
+            C.damage_monster(state, dice, m, {"radiant": n})
+    return events + C._check_end(state)
+
+
 def flames(ch) -> bool:
     """A Helm of Brilliance's fire on the weapon in hand."""
     return "helm flames" in ch.potions and bool(ch.weapon)
@@ -393,10 +424,13 @@ def _beans(state, dice, name, key, data, what, target):
         events += ev + [Event("roll", f"   Force damage · {r.detail()}" + (" (halved)" if ok else ""))]
         events += actions.damage_player(state, dice, r.total // 2 if ok else r.total, "force")
         if state.encounter:
-            for m in state.encounter.close_enemies():
+            enc = state.encounter
+            for m in enc.close_enemies() + [a for a in enc.allies() if a.active and a.range == "close"]:
                 ev2, ok2 = C._monster_save(dice, m, "DEX", 15, magic=True)
                 events.append(ev2)
-                events += C.damage_monster(state, dice, m, {"force": r.total // 2 if ok2 else r.total})
+                hurt = r.total // 2 if ok2 else r.total
+                events += C.damage_ally(state, dice, m, hurt, "force") if m.ally else \
+                    C.damage_monster(state, dice, m, {"force": hurt})
             events += C._check_end(state)
     elif what.split()[:1] == ["plant"]:
         if state.encounter:

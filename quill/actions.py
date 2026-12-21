@@ -295,6 +295,7 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         more, ok = _resolve_d20(label, r, dc, notes)
         LAST_SAVE["total"] = r.total
         events += more
+    FAILED_SPELL[0] = ok is False and AGAINST_SPELL[0]  # (a Helm of Brilliance may burst at its fire)
     if ok and AGAINST_SPELL[0] and ch.item_flag("turning"):  # (a Ring of Spell Turning)
         TURNED[0] = True
         events.append(info("💍 Your ring turns the spell aside: it does nothing to you.",
@@ -345,6 +346,7 @@ AGAINST_SPELL = [False]
 # The kind of monster whose power the hero is saving against now ("" if none): Demon Armor's curse.
 SAVE_SOURCE = [""]
 # A save against this monster spell succeeded with a Ring of Spell Turning: the spell does nothing to the hero.
+FAILED_SPELL = [False]  # (the last save, against a spell, failed)
 TURNED = [False]
 
 
@@ -361,6 +363,7 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
         return events
     total = 0
     resisted = []
+    burned = False
     for amt, kind in parts:
         if kind == "psychic" and "mind blank" in ch.effects:  # (the spell: Immunity to Psychic damage)
             resisted.append("psychic (immune)")
@@ -389,6 +392,10 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
             events.append(info(f"[#f7768e]The curse bites: {kind} damage hurts you double.[/]",
                                f"PC is vulnerable to {kind} (cursed armor): double"))
         total += max(0, amt)
+        burned = burned or (kind == "fire" and amt > 0)
+    if burned and FAILED_SPELL[0] and AGAINST_SPELL[0]:  # (a failed save against a fiery spell)
+        from .finale import helm_burst
+        events += helm_burst(state, dice)
     if resisted:
         events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage"
                            + (" (halved)." if any("immune" not in r for r in resisted) else ".") + "[/dim]"))
