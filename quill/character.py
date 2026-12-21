@@ -924,11 +924,12 @@ class Character:
                         and not isinstance(v, bool)} if isinstance(self.choices, dict) else {}
         self.summons = [
             {"spell": e["spell"], "name": str(e["name"])[:40], "kind": str(e.get("kind", "")),
-             "slot": clamp(e["slot"], S.SPELLS[e["spell"]]["level"], 9),
+             "slot": clamp(e["slot"], S.SPELLS[e["spell"]]["level"] if e["spell"] in S.SPELLS else 0, 9),
              "choice": e.get("choice") if isinstance(e.get("choice"), str) else None, "hp": max(0, e["hp"]),
              "until": e.get("until") if isinstance(e.get("until"), (int, float)) else None}
             for e in (self.summons if isinstance(self.summons, list) else [])
-            if isinstance(e, dict) and S.SPELLS.get(str(e.get("spell")), {}).get("kind") in ("summon", "shape")
+            if isinstance(e, dict) and (S.SPELLS.get(str(e.get("spell")), {}).get("kind") in ("summon", "shape")
+                                        or str(e.get("spell")) in I.ITEMS)
             and isinstance(e.get("name"), str) and isinstance(e.get("slot"), int) and isinstance(e.get("hp"), int)
             and not isinstance(e.get("hp"), bool)][:12]
         # XP up to one level ahead (a level-up cut off mid-popup), so an edited 10,000,000 can't jump you to 20

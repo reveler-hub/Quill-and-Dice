@@ -2768,13 +2768,67 @@ def summon_stats(state: GameState, key: str, slot: int, choice: str | None) -> l
     if key == "create undead":
         n = 3 + max(0, slot - 6)
         return [(f"Ghoul{SUMMON_COUNT_NAMES[i + 1]}", "ghoul", None) for i in range(n)]
+    if key in I.ITEMS and choice:  # (a magic item's creature: slot is its number among the item's)
+        base = GIANT_FLY if choice == "giant fly" else None
+        name = (base or M.MONSTERS.get(choice, {"name": titled(choice)}))["name"]
+        return [(f"{name}{SUMMON_COUNT_NAMES[min(9, slot)]}", choice, base)]
     return []
+
+
+# An Ebony Fly figurine's creature (SRD 5.2.1: its own stat block).
+GIANT_FLY = {"name": "Giant Fly", "ac": 11, "hp": 19, "cr": "0", "xp": 0, "type": "beast", "size": "large",
+             "speed": 30, "fly": 60, "abilities": {"STR": 14, "DEX": 13, "CON": 13, "INT": 2, "WIS": 10, "CHA": 3},
+             "attacks": []}
+
+
+def summon_item(state: GameState, item_key: str, kind: str, count: int, minutes: int) -> list[str]:
+    """A magic item's creatures (an elemental from a bowl, a figurine's griffon): they join the hero, and the fight
+    right after them, for some minutes. Their names."""
+    ch = state.character
+    have = sum(1 for e in ch.summons if e["spell"] == item_key)
+    made = []
+    for i in range(count):
+        slot = have + i + 1
+        name, kind_, base = summon_stats(state, item_key, slot, kind)[0]
+        hp = base["hp"] if base else M.MONSTERS[kind_]["hp"]
+        ch.summons.append({"spell": item_key, "name": name, "kind": kind_, "slot": slot, "choice": kind, "hp": hp,
+                           "until": state.clock + minutes})
+        made.append(name)
+    _join_fight(state, item_key, made)
+    return made
+
+
+def vanish_summoned(state: GameState, entries: list[dict]) -> list[Event]:
+    """A magic item's creatures whose time is up: they go back (to the figurine, the bottle, their plane)."""
+    enc = state.encounter
+    names = [e["name"] for e in entries]
+    for a in enc.allies() if enc else []:
+        if a.name in names and "summoned" in a.flags and a.active:
+            a.status = "gone"
+    return [info(f"[dim]{', '.join(names)} {'is' if len(names) == 1 else 'are'} gone: the magic's time is up.[/dim]",
+                 f"{', '.join(names)} gone (their time from the magic item is up)")]
+
+
+def _join_fight(state: GameState, key: str, names: list[str]) -> None:
+    """New summoned creatures step into the fight (if there is one), acting right after the hero."""
+    enc = state.encounter
+    if not enc:
+        return
+    player = next(c for c in enc.combatants if c.is_player)
+    for ally in summoned_allies(state, key):
+        if ally.name in names:
+            ally.initiative = player.initiative
+            enc.combatants.append(ally)
+    current = enc.current().id
+    enc.combatants.sort(key=lambda c: (-c.initiative, -c.dex_mod, not c.is_player))
+    _after_player(enc)
+    enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current)
 
 
 def summon(state: GameState, key: str, slot: int, choice: str | None) -> list[Event]:
     """A summoning spell: its creatures join the hero (and the fight, right after them), replacing any this spell
     made before."""
-    ch, enc = state.character, state.encounter
+    ch = state.character
     sp = S.SPELLS[key]
     events = dismiss_summons(state, key, quiet=True)
     until = None if sp.get("concentration") else state.clock + sp.get("lasts", 24 * 60)
@@ -2784,15 +2838,7 @@ def summon(state: GameState, key: str, slot: int, choice: str | None) -> list[Ev
         entry = {"spell": key, "name": name, "kind": kind, "slot": slot, "choice": choice, "hp": hp, "until": until}
         ch.summons.append(entry)
         made.append(name)
-    if enc:
-        player = next(c for c in enc.combatants if c.is_player)
-        for ally in summoned_allies(state, key):
-            ally.initiative = player.initiative
-            enc.combatants.append(ally)
-        current = enc.current().id
-        enc.combatants.sort(key=lambda c: (-c.initiative, -c.dex_mod, not c.is_player))
-        _after_player(enc)
-        enc.turn = next(i for i, c in enumerate(enc.combatants) if c.id == current)
+    _join_fight(state, key, made)
     who = ", ".join(made)
     lasts = "while you concentrate" if until is None else "for 24 hours, then it stops obeying you"
     events.append(info(f"   🛡 {who} {'is' if len(made) == 1 else 'are'} at your command {lasts}: "

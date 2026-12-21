@@ -750,6 +750,91 @@ ITEMS = {
     "animated shield": {"type": "armor", "rarity": "very rare", "attune": True, "shield": True, "switch": "animate",
                         "desc": "Set it hovering (/use it, a bonus action): it guards you as if you held it for a "
                                 "minute, leaving your hands free (a two-handed weapon is fine)."},
+    # Summoners (quill/summoning.py): "summon" is [monster, how many, minutes]; "rest" is days before it works again.
+    "bowl of commanding water elementals": {"type": "wondrous item", "rarity": "rare", "switch": "summon",
+                                            "summon": ["water elemental", 1, 60], "daily": True,
+                                            "desc": "Filled with water, it calls a Water Elemental (/use it, your "
+                                                    "action) that obeys you for an hour, acting right after you. "
+                                                    "Once a day."},
+    "brazier of commanding fire elementals": {"type": "wondrous item", "rarity": "rare", "switch": "summon",
+                                              "summon": ["fire elemental", 1, 60], "daily": True,
+                                              "desc": "It calls a Fire Elemental (/use it, your action) that obeys "
+                                                      "you for an hour, acting right after you. Once a day."},
+    "censer of controlling air elementals": {"type": "wondrous item", "rarity": "rare", "switch": "summon",
+                                             "summon": ["air elemental", 1, 60], "daily": True,
+                                             "desc": "Swing it to call an Air Elemental (/use it, your action) that "
+                                                     "obeys you for an hour, acting right after you. Once a day."},
+    "stone of controlling earth elementals": {"type": "wondrous item", "rarity": "rare", "switch": "summon",
+                                              "summon": ["earth elemental", 1, 60], "daily": True,
+                                              "desc": "Touched to the ground, it calls an Earth Elemental (/use it, "
+                                                      "your action) that obeys you for an hour, acting right after "
+                                                      "you. Once a day."},
+    "elemental gem": {"type": "wondrous item", "rarity": "uncommon", "switch": "summon", "used_up": True,
+                      "choices": ["blue sapphire", "emerald", "red corundum", "yellow diamond"],
+                      "kind_summon": {"blue sapphire": "air elemental", "emerald": "water elemental",
+                                      "red corundum": "fire elemental", "yellow diamond": "earth elemental"},
+                      "summon": ["", 1, 60],
+                      "kind_desc": "Break it (/use it, your action) and a {summon} appears, obeying you for an hour, "
+                                   "acting right after you. Then the gem is just a gem.",
+                      "desc": "Break it (/use it, your action) and an elemental appears (which one depends on the "
+                              "gem), obeying you for an hour. Then the gem is just a gem."},
+    "figurine of wondrous power": {"type": "wondrous item", "rarity": "rare", "switch": "summon",
+                                   "choices": ["bronze griffon", "ebony fly", "golden lions", "goat of traveling",
+                                               "goat of travail", "goat of terror", "marble elephant",
+                                               "obsidian steed", "onyx dog", "serpentine owl", "silver raven"],
+                                   "kind_rarity": {"obsidian steed": "very rare", "silver raven": "uncommon"},
+                                   "kind_summon": {"bronze griffon": ["griffon", 1, 360, 5],
+                                                   "ebony fly": ["giant fly", 1, 720, 2],
+                                                   "golden lions": ["lion", 2, 60, 7],
+                                                   "goat of traveling": ["riding horse", 1, 1440, 7],
+                                                   "goat of travail": ["giant goat", 1, 180, 30],
+                                                   "goat of terror": ["giant goat", 1, 180, 15],
+                                                   "marble elephant": ["elephant", 1, 1440, 7],
+                                                   "obsidian steed": ["nightmare", 1, 1440, 5],
+                                                   "onyx dog": ["mastiff", 1, 360, 7],
+                                                   "serpentine owl": ["giant owl", 1, 480, 2],
+                                                   "silver raven": ["raven", 1, 720, 2]},
+                                   "summon": ["", 1, 60],
+                                   "kind_desc": "Throw it (/use it, your action) and it becomes a living {summon} "
+                                                "that obeys you, then turns back. It rests some days after.",
+                                   "desc": "A statuette that becomes a living creature when thrown (/use it, your "
+                                           "action), obeying you for some hours, then resting some days."},
+    "horn of valhalla": {"type": "wondrous item", "rarity": "rare", "switch": "summon", "rest": 7,
+                         "choices": ["silver", "brass", "bronze", "iron"],
+                         "kind_rarity": {"bronze": "very rare", "iron": "legendary"},
+                         "summon": ["berserker", 2, 60],
+                         "kind_desc": "Blow it (/use it, your action): warrior spirits (Berserkers) come to fight "
+                                      "for an hour. A {choice} horn calls {count}, and needs {need}, or they fight "
+                                      "you instead. Then 7 days' rest.",
+                         "desc": "Blow it (/use it, your action): 2 to 5 warrior spirits (Berserkers) fight for you "
+                                 "for an hour, if you meet the horn's need (or they fight you). Then 7 days' rest."},
+    "efreeti bottle": {"type": "wondrous item", "rarity": "very rare", "switch": "summon",
+                       "summon": ["efreeti", 1, 60],
+                       "desc": "Unstopper it (/use it, your action) and an efreeti pours out. The first time decides "
+                               "it: mostly it serves you for an hour, three times; sometimes it grants a Wish; "
+                               "sometimes it attacks."},
+    "ring of djinni summoning": {"type": "ring", "rarity": "legendary", "attune": True, "switch": "summon",
+                                 "summon": ["djinni", 1, 60], "rest_hours": 24,
+                                 "desc": "Call a djinni (/use it, your action): it obeys you for up to an hour (it "
+                                         "fights for you), then not for 24 hours. If it dies, the ring is just a "
+                                         "ring."},
+    "bag of tricks": {"type": "wondrous item", "rarity": "uncommon", "switch": "summon", "charges": 3,
+                      "regain": "all", "choices": ["gray", "rust", "tan"],
+                      "kind_summon": {"gray": ["weasel", "giant rat", "badger", "boar", "panther", "giant badger",
+                                               "dire wolf", "giant elk"],
+                                      "rust": ["rat", "owl", "mastiff", "goat", "giant goat", "giant boar", "lion",
+                                               "brown bear"],
+                                      "tan": ["jackal", "ape", "baboon", "axe beak", "black bear", "giant weasel",
+                                              "giant hyena", "tiger"]},
+                      "summon": ["", 1, 1440],
+                      "kind_desc": "Pull out a fuzzy ball and throw it (/use it, your action): it becomes a random "
+                                   "beast that fights for you until dawn. Three a day.",
+                      "desc": "Pull out a fuzzy ball and throw it (/use it, your action): it becomes a random beast "
+                              "that fights for you until dawn. Three a day."},
+    "iron flask": {"type": "wondrous item", "rarity": "legendary", "switch": "flask",
+                   "desc": "Aim it at a creature from another plane (a fiend, celestial, elemental or fey: /use it at "
+                           "<target>): DC 17 Wisdom save or it's trapped inside. Unstopper it (/use it) and it "
+                           "serves you for an hour."},
     "lantern of revealing": {"type": "wondrous item", "rarity": "uncommon",
                              "desc": "Lit, it burns 6 hours on a pint of oil and lights 30 feet brightly; invisible "
                                      "creatures and things in that light can be seen."},
@@ -918,7 +1003,7 @@ def rarity(name: str) -> str | None:
         return WAR_MAGE[choice]
     if key == "ioun stone" and choice:
         return IOUN[choice][0]
-    return ITEMS[key]["rarity"]
+    return ITEMS[key].get("kind_rarity", {}).get(choice or "", ITEMS[key]["rarity"])
 
 
 def unrolled_kinds(name: str) -> list[str]:
@@ -948,8 +1033,21 @@ def describe(name: str) -> str | None:
     if choice and data.get("kind_desc"):
         text = data["kind_desc"].format(choice=choice, resist=" and ".join(resists(key, choice)),
                                         score=(score(key, choice) or ("", ""))[1],
-                                        ioun=IOUN.get(choice, ("", ""))[1])
+                                        ioun=IOUN.get(choice, ("", ""))[1], **summon_words(key, choice))
     return text + (f" Needs attuning{who} (/attune)." if data.get("attune") else "")
+
+
+VALHALLA = {"silver": (2, "nothing", ""), "brass": (3, "skill with all simple weapons", "simple"),
+            "bronze": (4, "training in medium armor", "medium"), "iron": (5, "skill with all martial weapons",
+                                                                         "martial")}
+
+
+def summon_words(key: str, choice: str) -> dict:
+    """The words a summoner's kind_desc names: the creature, and a Horn of Valhalla's count and need."""
+    kind = ITEMS[key].get("kind_summon", {}).get(choice)
+    kind = kind[0] if isinstance(kind, list) and key != "bag of tricks" else kind if isinstance(kind, str) else ""
+    count, need, _ = VALHALLA.get(choice, (0, "", ""))
+    return {"summon": kind.title(), "count": count, "need": need}
 
 
 def resists(key: str, choice: str | None) -> list[str]:

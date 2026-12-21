@@ -4,7 +4,7 @@ it is kept in ch.choices["effect from: <effect>"]). The items themselves are in 
 
 from __future__ import annotations
 
-from . import actions
+from . import actions, summoning
 from .data import items as I
 from .dice import Dice
 from .encounter import Combatant
@@ -772,7 +772,8 @@ _POWERS = {"speed": _speed, "hood": _hood, "vanish": _ring_vanish, "bat": _bat, 
            "see": _see, "secrets": _secrets, "heal": _heal, "pearl": _pearl, "dazzle": _dazzle,
            "vanish dust": _vanish_dust, "animate": _animate, "blast": _blast, "bead": _bead, "ram": _ram,
            "stars": _stars, "ray": _ray, "gleam": _gleam, "haunt": _haunt, "entangle": _entangle, "bands": _bands,
-           "rule": _rule, "sneeze": _sneeze, "pour": _pour}
+           "rule": _rule, "sneeze": _sneeze, "pour": _pour,
+           "summon": lambda *a: summoning.use(*a), "flask": lambda *a: summoning.flask(*a)}
 
 
 # ── Reactions ───────────────────────────────────────────────────────────────

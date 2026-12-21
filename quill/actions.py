@@ -759,7 +759,13 @@ def expire_spells(state: GameState) -> list[Event]:
     lapsed = [e for e in ch.summons if e.get("until") is not None and state.clock >= e["until"]]
     if lapsed:  # (Animate Dead, Create Undead: 24 hours, then they stop obeying)
         ch.summons = [e for e in ch.summons if e not in lapsed]
+        gone = [e for e in lapsed if e["spell"] in I.ITEMS]  # (a magic item's creatures: back where they came from)
+        lapsed = [e for e in lapsed if e not in gone]
+        if gone:
+            from .combat import vanish_summoned
+            events += vanish_summoned(state, gone)
         names = ", ".join(e["name"] for e in lapsed)
+    if lapsed:
         events.append(info(f"[#e0af68]{names} stop{'s' if len(lapsed) == 1 else ''} obeying you: the 24 hours "
                            "are up.[/]", f"{names} no longer under the PC's control (24 hours passed): they're free "
                                          "undead now, the GM's to play"))

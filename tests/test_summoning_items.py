@@ -1,0 +1,105 @@
+"""Magic items that call creatures (SRD 5.2.1): elemental vessels and gems, figurines, the Horn of Valhalla, the
+Efreeti Bottle, the Ring of Djinni Summoning, the Bag of Tricks and the Iron Flask."""
+
+from quill import actions, commands
+from tests.test_items import hero
+from tests.test_spells import fight
+from tests.test_tactics import texts
+
+START = [20]
+
+
+def has(name, *faces, cls="fighter", level=17):
+    s, d = hero(cls, level, *faces)
+    s.character.add_item(name)
+    s.character.attuned.append(name)
+    return s, d
+
+
+def use(s, d, what):
+    return texts(commands.handle(s, d, f"/use {what}").events)
+
+
+def test_a_brazier_calls_a_fire_elemental_once_a_day_for_an_hour():
+    s, d = has("brazier of commanding fire elementals", *START, *[10] * 20)
+    ch = s.character
+    fight(s, d, {"kind": "goblin warrior"})
+    assert "Fire Elemental" in use(s, d, "brazier of commanding fire elementals")
+    ally = next(a for a in s.encounter.allies() if a.name == "Fire Elemental")
+    assert ally.ally and "summoned" in ally.flags
+    order = [c.id for c in s.encounter.combatants]
+    assert order.index(ally.id) == order.index("player") + 1
+    assert "used today" in use(s, d, "brazier of commanding fire elementals")
+    s.encounter = None
+    s.advance(61)
+    events = texts(actions.expire_spells(s))
+    assert not ch.summons and "gone" in events
+
+
+def test_an_elemental_gem_breaks_into_its_elemental():
+    s, d = has("elemental gem (emerald)")
+    use(s, d, "elemental gem")
+    assert s.character.summons[0]["kind"] == "water elemental"
+    assert not s.character.find_item("elemental gem (emerald)") and s.character.find_item("emerald (gem)")
+
+
+def test_figurines_become_creatures_then_rest():
+    s, d = has("figurine of wondrous power (golden lions)", 5)
+    out = use(s, d, "figurine of wondrous power")
+    assert "Lion, Lion 2" in out and len(s.character.summons) == 2
+    assert "needs to rest" in use(s, d, "figurine of wondrous power")
+    s.advance(60 + 7 * 24 * 60)
+    actions.expire_spells(s)
+    assert "Lion" in use(s, d, "figurine of wondrous power")
+    s, d = has("figurine of wondrous power (ebony fly)", 5)
+    use(s, d, "figurine of wondrous power")
+    assert s.character.summons[0]["name"] == "Giant Fly" and s.character.summons[0]["hp"] == 19
+
+
+def test_a_horn_of_valhalla_calls_warriors_for_those_who_meet_its_need():
+    s, d = has("horn of valhalla (iron)")
+    assert "Berserker 5" in use(s, d, "horn of valhalla")
+    assert len(s.character.summons) == 5
+    assert "rest" in use(s, d, "horn of valhalla")
+    s, d = has("horn of valhalla (iron)", *[10] * 30, cls="wizard")
+    out = use(s, d, "horn of valhalla")
+    assert "turn on you" in out and len(s.encounter.active_enemies()) == 5 and not s.character.summons
+
+
+def test_an_efreeti_bottle_keeps_to_its_first_mood():
+    s, d = has("efreeti bottle", 5)
+    use(s, d, "efreeti bottle")
+    ch = s.character
+    assert ch.summons[0]["kind"] == "efreeti" and ch.choices["efreeti: efreeti bottle"] == "serves 1"
+    s, d = has("efreeti bottle", 10)
+    assert "wish" in use(s, d, "efreeti bottle").lower() and not s.character.find_item("efreeti bottle")
+    s, d = has("efreeti bottle", 1, *[10] * 30)
+    assert "attacks you" in use(s, d, "efreeti bottle") and s.encounter.active_enemies()
+
+
+def test_a_bag_of_tricks_gives_three_beasts_a_day():
+    s, d = has("bag of tricks (gray)", 8, 1, 5)
+    ch = s.character
+    use(s, d, "bag of tricks")
+    use(s, d, "bag of tricks")
+    use(s, d, "bag of tricks")
+    assert [e["kind"] for e in ch.summons] == ["giant elk", "weasel", "panther"]
+    assert "empty" in use(s, d, "bag of tricks")
+
+
+def test_an_iron_flask_traps_a_planar_creature_and_lets_it_out_to_serve():
+    s, d = has("iron flask", *START, 1, *[10] * 20)
+    imp, = fight(s, d, {"kind": "imp"})
+    use(s, d, f"iron flask at {imp.name}")
+    assert imp.status == "banished" and s.character.choices["flask: iron flask"] == "imp"
+    s.encounter = None
+    use(s, d, "iron flask")
+    assert s.character.summons[0]["kind"] == "imp" and "flask: iron flask" not in s.character.choices
+
+
+def test_summoned_item_creatures_survive_a_save():
+    from quill.character import Character
+    s, d = has("ring of djinni summoning")
+    use(s, d, "ring of djinni summoning")
+    ch = Character.from_dict(s.character.to_dict())
+    assert ch.summons and ch.summons[0]["kind"] == "djinni"
