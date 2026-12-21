@@ -592,6 +592,10 @@ class Character:
             out.append("cold" if self.choices.get("fire shield") == "warm" else "fire")
         out += [t for k, _, c in self.magic_items() for t in I.resists(k, c)]  # (a Ring of Resistance)
         out += self.potion_kinds("resistance")
+        helm = next((n for n in self.attuned if (I.find(n) or ("",))[0] == "helm of brilliance"), None)
+        if helm and self.find_item(helm):  # (while it has a ruby)
+            from .finale import gems
+            out += ["fire"] if gems(self, helm)["ruby"] else []
         if self.not_dwarf_belt():
             out.append("poison")
         if "invulnerability" in self.potions:  # (a Potion of Invulnerability: all damage)

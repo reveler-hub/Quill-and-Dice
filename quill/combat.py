@@ -638,6 +638,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
         state, dice)
     events += actions.end_of_turn_conditions(state, dice) + _hold_breath(state) + _ink_near(state)
     events += _regurgitate(state, dice) + _loathsome(state) + _legendary(state, dice, None)
+    events += WI.finale.burning(state, dice)  # (a Talisman of Ultimate Evil)
     ch = state.character
     if ch.concentration == "delayed blast fireball":
         ch.choices["delayed blast fireball"] = int(ch.choices.get("delayed blast fireball", 12)) + 1
@@ -7647,6 +7648,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
             attack_parts = [(titled(item), spec["attack"])]
         if spec.get("beasts"):
             sp["ctype"] = "beast"
+        if spec.get("bead"):  # (a prayer bead's spell: a bonus action)
+            sp["time"] = "bonus"
     elif sp["level"] == 0 or moving_mark or ritual:
         slot = 0
     elif again:
@@ -8515,6 +8518,12 @@ def _device_for(ch, key: str, name: str | None) -> tuple[str, dict] | Event | No
     spec = I.casts(key_item, kind)[key]
     if spec.get("wonder") and not WI.WONDER[0]:
         return error(f"You can't choose what the {it.name} does: /use it, and see what happens.")
+    if spec.get("bead") and not WI.WONDER[0]:  # (a Necklace of Prayer Beads: each bead once a day)
+        return error(f"Cast it from one of the necklace's beads: /use {it.name} {key}.")
+    if I.ITEMS[key_item].get("orb") and not WI.finale.controls(ch, it.name):
+        return error(f"The {it.name} won't obey you until you master it: /use it (a DC 15 Charisma save).")
+    if spec.get("gem") and not WI.finale.gems(ch, it.name)[spec["gem"]]:
+        return error(f"The {it.name} has no {spec['gem']}s left for {titled(key)}.")
     if I.ITEMS[key_item].get("attune") and it.name not in ch.attuned:
         return error(f"Your {it.name} only works once you're attuned to it (/attune {it.name}: an hour, not in a "
                      "fight).")
@@ -8579,6 +8588,8 @@ def _spend_charges(state: GameState, dice: Dice, item: str, key: str, spec: dict
         return "", events
     if spec.get("daily"):
         ch.charges[f"{item}: {key}"] = 0
+    if spec.get("gem"):  # (a Helm of Brilliance: the gem crumbles)
+        return "", WI.finale.spend_gem(state, item, spec["gem"])
     if not cost:
         return (" (once a day)" if spec.get("daily") else ""), events
     left = ch.charges_left(item) - cost

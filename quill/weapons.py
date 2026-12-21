@@ -98,6 +98,9 @@ def extra_damage(state: GameState, dice: Dice, t: Combatant, wname: str, w: dict
     found = powers(ch, wname)
     parts: list[dict] = []
     events: list[Event] = []
+    from .finale import flames
+    if flames(ch) and not ranged and wname == ch.weapon:  # (a Helm of Brilliance's fire opal)
+        parts.append({"expr": "1d6", "type": "fire", "label": "helm's flames"})
     if not found:
         return parts, events
     key, data = found

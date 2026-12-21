@@ -936,6 +936,128 @@ ITEMS = {
                              "desc": "Put them on an incapacitated creature (Small to Large): it can't teleport or "
                                      "travel to another plane. Breaking them takes a DC 30 Strength check, once a "
                                      "month."},
+    # The finale (quill/finale.py)
+    "talisman of pure good": {"type": "wondrous item", "rarity": "legendary", "attune": ["cleric", "paladin"],
+                              "spell_attack": 2, "charges": 7, "switch": "fissure", "fissure_vs": ["fiend", "undead"],
+                              "desc": "A holy symbol: +2 to your spell attacks. 7 charges, never coming back: open "
+                                      "a flaming fissure under a creature (/use it at <target>, your action): DC 20 "
+                                      "Dexterity save (fiends and undead with Disadvantage) or it falls in and is "
+                                      "destroyed, leaving nothing; on a success, 4d6 psychic damage. The last charge "
+                                      "turns it to golden light. A fiend or undead touching it takes 8d6 radiant "
+                                      "damage."},
+    "talisman of ultimate evil": {"type": "wondrous item", "rarity": "legendary", "attune": True, "spell_attack": 2,
+                                  "charges": 6, "switch": "fissure", "fissure_vs": ["celestial"], "burns": True,
+                                  "desc": "A symbol of evil: +2 to your spell attacks. 6 charges, never coming back: "
+                                          "open a flaming fissure under a creature (/use it at <target>, your "
+                                          "action): DC 20 Dexterity save (celestials with Disadvantage) or it falls "
+                                          "in and is destroyed; on a success, 4d6 psychic damage. But anyone who "
+                                          "isn't a fiend or undead takes 8d6 necrotic damage touching it, and again "
+                                          "at the end of each of their turns while they carry it."},
+    "cube of force": {"type": "wondrous item", "rarity": "rare", "attune": True, "charges": 10, "regain": "1d6",
+                      "casts": {"mage armor": {"cost": 1, "dc": 17}, "shield": {"cost": 1, "dc": 17},
+                                "tiny hut": {"cost": 3, "dc": 17}, "private sanctum": {"cost": 4, "dc": 17},
+                                "resilient sphere": {"cost": 4, "dc": 17}, "wall of force": {"cost": 5, "dc": 17}},
+                      "desc": "Press a face to cast its spell (DC 17): Mage Armor or Shield (1 charge), Tiny Hut "
+                              "(3), Private Sanctum or Resilient Sphere (4), Wall of Force (5). 10 charges, 1d6 "
+                              "back each dawn."},
+    "crystal ball of mind reading": {"type": "wondrous item", "rarity": "legendary", "attune": True,
+                                     "casts": {"scrying": {"cost": 0, "dc": 17},
+                                               "detect thoughts": {"cost": 0, "dc": 17}},
+                                     "desc": "Cast Scrying with it (DC 17), as often as you like; through it you "
+                                             "can also cast Detect Thoughts (DC 17) on creatures within 30 feet of "
+                                             "what you're watching."},
+    "crystal ball of telepathy": {"type": "wondrous item", "rarity": "legendary", "attune": True,
+                                  "casts": {"scrying": {"cost": 0, "dc": 17},
+                                            "suggestion": {"cost": 0, "dc": 17, "daily": True}},
+                                  "desc": "Cast Scrying with it (DC 17), as often as you like; speak mind to mind "
+                                          "with creatures near what you're watching, and once a day cast Suggestion "
+                                          "(DC 17) on one of them."},
+    "crystal ball of true seeing": {"type": "wondrous item", "rarity": "legendary", "attune": True,
+                                    "casts": {"scrying": {"cost": 0, "dc": 17}},
+                                    "desc": "Cast Scrying with it (DC 17), as often as you like, and see through "
+                                            "it with Truesight 120 feet: the invisible, illusions, true forms."},
+    "dragon orb": {"type": "wondrous item", "rarity": "artifact", "attune": True, "switch": "orb", "charges": 7,
+                   "regain": "1d4+3", "orb": True,
+                   "casts": {"cure wounds": {"cost": 4, "level": 9}, "daylight": {"cost": 1},
+                             "death ward": {"cost": 2}, "detect magic": {"cost": 0},
+                             "scrying": {"cost": 3, "dc": 18}},
+                   "desc": "An artifact holding a dragon's spirit. Peer into it (/use it, your action): a DC 15 "
+                           "Charisma save. Pass and you control it: its spells (Cure Wounds at level 9 for 4 "
+                           "charges, Daylight 1, Death Ward 2, Detect Magic 0, Scrying 3; 7 charges, 1d4 + 3 back "
+                           "each dawn) and Call Dragons (/use it call: chromatic dragons within 40 miles come, maybe "
+                           "angry; once an hour). Fail and it charms you, for as long as you're attuned, and bends "
+                           "you to its evil ends."},
+    "necklace of prayer beads": {"type": "wondrous item", "rarity": "rare", "attune": ["cleric", "druid", "paladin"],
+                                 "switch": "beads",
+                                 "casts": {s: {"cost": 0, "bead": True} for s in
+                                           ("bless", "cure wounds", "greater restoration", "shining smite",
+                                            "guardian of faith", "wind walk")},
+                                 "desc": "1d4 + 2 magic beads, each holding a spell you cast as a bonus action "
+                                         "(/use it <spell>), once a day each: Bless, Cure Wounds (level 2), Greater "
+                                         "Restoration, Shining Smite, Guardian of Faith or Wind Walk. /use it to "
+                                         "see its beads."},
+    "helm of brilliance": {"type": "wondrous item", "rarity": "very rare", "attune": True, "switch": "helm",
+                           "casts": {"daylight": {"cost": 0, "dc": 18, "gem": "opal"},
+                                     "fireball": {"cost": 0, "dc": 18, "gem": "fire opal"},
+                                     "prismatic spray": {"cost": 0, "dc": 18, "gem": "diamond"},
+                                     "wall of fire": {"cost": 0, "dc": 18, "gem": "ruby"}},
+                           "desc": "Set with diamonds, rubies, fire opals and opals. While it has a ruby you resist "
+                                   "fire; while it has a fire opal, set your weapon ablaze (/use it flames, your "
+                                   "action; again to put it out): 1d6 more fire damage on a hit. Spend a gem to cast "
+                                   "(DC 18): Daylight (opal), Fireball (fire opal), Prismatic Spray (diamond), Wall "
+                                   "of Fire (ruby). With no gems left it's just a helm. /use it to count them."},
+    "pipes of the sewers": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "switch": "rats",
+                            "charges": 3, "regain": "1d3",
+                            "desc": "Rats won't attack you unless you threaten them. Play the pipes (/use them 1 to "
+                                    "3, your action) to call that many Swarms of Rats, if there are rats near (the "
+                                    "GM says): each makes a DC 15 Wisdom save or is swayed, fighting for you while "
+                                    "you keep playing (a minute here). 3 charges, 1d3 back each dawn."},
+    "rod of security": {"type": "rod", "rarity": "very rare", "switch": "security",
+                        "desc": "Take yourself and up to 199 willing creatures to a safe demiplane of your design "
+                                "(/use it, your action): food, water, nothing can harm you, and each hour there "
+                                "heals like spending a Hit Die. Stay up to 200 days divided by how many of you there "
+                                "are. Once used, it rests 10 days."},
+    "manual of golems": {"type": "wondrous item", "rarity": "very rare", "switch": "manual",
+                         "choices": ["clay", "flesh", "iron", "stone"],
+                         "kind_desc": "How to build a golem ({choice}) (/use it, not in a fight): a spellcaster with "
+                                      "two level 5 spell slots, some weeks of work and a fortune in supplies. Anyone "
+                                      "else who reads it takes 6d6 psychic damage.",
+                         "desc": "How to build a golem (/use it, not in a fight): a spellcaster with two level 5 "
+                                 "spell slots, weeks of work and a fortune in supplies. Anyone else who reads it takes "
+                                 "6d6 psychic damage."},
+    "bag of beans": {"type": "wondrous item", "rarity": "rare", "switch": "beans",
+                     "desc": "3d4 magic beans. Dump some out (/use it dump): they explode, DC 15 Dexterity save or "
+                             "5d4 force damage to everyone within 10 feet, you too (half on a success). Plant one "
+                             "(/use it plant) and something random grows a minute later: toadstools, a treant, a "
+                             "fruit tree, a hungry bulette, a beanstalk..."},
+    "sphere of annihilation": {"type": "wondrous item", "rarity": "legendary", "switch": "sphere",
+                               "desc": "A hovering black hole in the world; it isn't carried. Within 60 feet, take "
+                                       "control (/use it at <target>, your action): a DC 25 Intelligence (Arcana) "
+                                       "check. Pass and you drive it into a creature: DC 19 Dexterity save or 8d10 "
+                                       "force damage, and at 0 HP it's wiped out. Fail and it drifts 10 feet toward "
+                                       "you."},
+    "instant fortress": {"type": "wondrous item", "rarity": "rare", "attune": True,
+                         "desc": "Set the statuette down and say the word: it grows into a 20-foot adamantine tower, "
+                                 "30 feet high, with arrow slits, two floors and a door that opens only for you (a "
+                                 "bonus action). Its walls have AC 20 and 100 HP, and shrug off all but siege "
+                                 "weapons. Say the word again (empty) and it shrinks back."},
+    "folding boat": {"type": "wondrous item", "rarity": "rare",
+                     "desc": "A small wooden box. One word unfolds it into a rowboat, another into a keelboat, and a "
+                             "third folds it back up (no one aboard). Things inside stay inside."},
+    "apparatus of the crab": {"type": "wondrous item", "rarity": "legendary",
+                              "desc": "It looks like a sealed iron barrel (finding the catch: DC 20 Intelligence "
+                                      "(Investigation)). Two can climb inside and work its ten levers: it walks and "
+                                      "swims like a giant lobster (AC 20, 200 HP, speed 30, swim 30), dives to 900 "
+                                      "feet, and its claws hit at +8 for 2d6 bludgeoning."},
+    "mirror of life trapping": {"type": "wondrous item", "rarity": "very rare",
+                                "desc": "A tall mirror (AC 11, 10 HP). Hung up and switched on, any creature that "
+                                        "sees itself in it within 30 feet makes a DC 15 Charisma save or is trapped "
+                                        "in one of its 12 cells (constructs never are). You can talk to prisoners and "
+                                        "free them; breaking it frees them all."},
+    "well of many worlds": {"type": "wondrous item", "rarity": "legendary",
+                            "desc": "A black cloth that unfolds into a portal 6 feet across, to another world (the "
+                                    "GM says where), open until someone folds it up. Then 1d8 hours before it works "
+                                    "again."},
     # Storage and odd items (quill/oddities.py)
     "bag of holding": {"type": "wondrous item", "rarity": "uncommon",
                        "desc": "Bigger inside than out: holds up to 500 pounds (64 cubic feet) and always weighs 5. "

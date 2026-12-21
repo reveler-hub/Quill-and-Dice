@@ -1059,6 +1059,8 @@ def attune(state: GameState, name: str, end: bool = False, lifted: bool = False)
         if (data.get("curse") or (data.get("curse_worn") and item.name == ch.armor)) and not lifted:
             return [error(f"The {titled(item.name)} is cursed: you can't bring yourself to let it go. Only Remove "
                           "Curse cast on you lets you end the attunement (the GM will do it).")]
+        if ch.choices.get(f"orb: {item.name}") == "charmed" and not lifted:  # (a Dragon Orb that won)
+            return [error(f"The {titled(item.name)} won't let you go: you're charmed by it, and can't even want to.")]
         ch.attuned.remove(item.name)
         change = ch.refresh_item_hp()
         hp = f" Max HP {ch.hp_max} ({change:+})." if change else ""
