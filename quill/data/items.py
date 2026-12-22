@@ -122,8 +122,10 @@ ITEMS = {
                                   "of the dragon it came from. Once a day it can sense the nearest such dragon "
                                   "(the GM tells you)."},
     "armor of invulnerability": {"type": "armor", "rarity": "legendary", "attune": True, "armor": True,
-                                 "resist": ["bludgeoning", "piercing", "slashing"],
-                                 "desc": "Plate: you resist bludgeoning, piercing and slashing damage."},
+                                 "resist": ["bludgeoning", "piercing", "slashing"], "switch": "shell",
+                                 "desc": "Plate: you resist bludgeoning, piercing and slashing damage. Once a day "
+                                         "(/use it, your action) it turns to metal shell: for 10 minutes you're "
+                                         "immune to them instead."},
     # Items that cast spells (`casts`: spell -> how): `cost` charges (0: at will), `most` charges you may spend
     # (one spell level up for each past the first), `level` it's cast at (else the spell's own), `dc`/`attack` (else
     # your own), `daily` (once a dawn, apart from any charges), `beasts` (beasts only). `charges` the item holds,
@@ -317,6 +319,7 @@ ITEMS = {
                            "weapon_profs": ["longbow", "shortbow"], "weapon_damage": {"longbow": 2, "shortbow": 2},
                            "desc": "You can use longbows and shortbows well, and they do 2 more damage."},
     "brooch of shielding": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "resist": ["force"],
+                            "missile_proof": True,
                             "desc": "You resist force damage, and Magic Missile can't hurt you."},
     "cloak of displacement": {"type": "wondrous item", "rarity": "rare", "attune": True, "displacement": True,
                               "desc": "You seem to stand a little to one side: attacks against you have "
@@ -1483,6 +1486,7 @@ POTION_EFFECTS = {
     "candle": "in a Candle of Invocation's light: Advantage on D20 Tests (a Cleric or Druid casts level 1 spells "
               "without slots)",
     "feather whip": "a floating whip lashes at their word (a bonus action): +9, 1d6 + 5 force",
+    "metal shell": "immune to bludgeoning, piercing and slashing damage (Armor of Invulnerability)",
     "jester": "Advantage on D20 Tests (the Jester card)",
     "fool": "Disadvantage on D20 Tests (the Fool card)",
 }

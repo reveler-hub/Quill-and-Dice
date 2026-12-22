@@ -800,6 +800,10 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events.append(Event("combat", f"[dim]{m.name} stands back, calm, with no wish to fight you.[/dim]",
                             f"{m.name} is calmed (Calm Emotions): indifferent, it doesn't attack"))
         return events + _tick(m, state, dice)
+    if "ruled" in m.flags and "charmed" in m.conditions:  # (a Rod of Rulership: you're its trusted leader)
+        events.append(Event("combat", f"[dim]{m.name} waits for your command, charmed by your rod.[/dim]",
+                            f"{m.name} is charmed (Rod of Rulership): it won't act against the PC or allies"))
+        return events + _tick(m, state, dice)
     if "compelled" in m.flags and "charmed" in m.conditions:  # (Compulsion: it walks the way you point)
         if m.range == "close" and not rules.cannot_move(m.conditions):
             m.range = "far"
@@ -4283,6 +4287,10 @@ def _shield_vs_missile(state: GameState, m: Combatant, sp: dict) -> tuple[bool, 
     ch, enc = state.character, state.encounter
     if "shield spell" in ch.effects:
         return True, [Event("combat", "   🛡 The darts burst harmlessly on your Shield.", "PC's Shield stops the darts")]
+    brooch = next((k for k, d, _ in ch.magic_items() if d.get("missile_proof")), None)
+    if brooch:
+        return True, [Event("combat", f"   🛡 The darts fizzle out against your {titled(brooch)}.",
+                            f"PC's {titled(brooch)} stops the darts")]
     if ("shield" not in ch.spells or enc.reaction_used or ch.hp <= 0 or rules.cannot_act(ch.conditions)
             or _voiceless(ch) or (ch.armor and not ch.trained_for(ch.armor))):
         return False, []
@@ -4856,6 +4864,9 @@ def damage_monster(state: GameState, dice: Dice, m: Combatant, parts: dict[str, 
         if calm:
             notes.append(f"{', '.join(e.name for e in calm)} {'is' if len(calm) == 1 else 'are'} roused to fight "
                          "again")
+    if total and m.flags.pop("ruled", None):  # (harmed by you or your allies, the rod's charm breaks)
+        _clear_condition(m, "charmed")
+        notes.append("the rod's charm on it breaks")
     if total and "entranced" in m.flags:  # (Sleep, Hypnotic Pattern: any damage snaps it out)
         src = m.flags.pop("entranced")[1]
         m.flags.pop("drowsy", None)

@@ -493,7 +493,10 @@ def _sphere(state, dice, name, key, data, what, target):
     err = _spend(state)
     if err:
         return [error(err)]
-    events, ok = actions.ability_check(state, dice, "arcana", 25, why="seizing the sphere of annihilation",
+    talisman = "talisman of the sphere" in state.character.attuned  # (Advantage on the check)
+    events, ok = actions.ability_check(state, dice, "arcana", 25, adv=int(talisman),
+                                       why="seizing the sphere of annihilation"
+                                           + (" (Talisman of the Sphere: Advantage)" if talisman else ""),
                                        stakes="it drifts 10 feet toward you")
     if not ok:
         return events + [info("⚫ The sphere slips your will and drifts 10 feet toward you.",

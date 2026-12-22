@@ -258,7 +258,10 @@ class Character:
 
     def item_immune(self) -> list[str]:
         """Damage types magic items make you immune to (a Periapt of Proof against Poison)."""
-        return [t for _, d, _ in self.magic_items() for t in d.get("immune", [])]
+        out = [t for _, d, _ in self.magic_items() for t in d.get("immune", [])]
+        if "metal shell" in self.potions and any(k == "armor of invulnerability" for k, _, _ in self.magic_items()):
+            out += ["bludgeoning", "piercing", "slashing"]  # (its Metal Shell, while the armor is on)
+        return out
 
     def item_cond_immune(self, condition: str) -> str | None:
         """The magic item keeping a condition off you, or None."""

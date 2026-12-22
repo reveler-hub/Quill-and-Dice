@@ -706,8 +706,31 @@ def _rule(state, dice, name, key, data, what, target):
         return [info(text, "PC uses the rod of rulership: each creature they choose within 120 ft makes a DC 15 WIS "
                            "save or is Charmed for 8 hours, treating them as a trusted leader (ends if harmed by them "
                            "or their allies, or told to act against its nature)")]
-    return [Event("combat", text, "PC uses the rod of rulership")] + _save_or(
+    from . import combat as C
+    events = [Event("combat", text, "PC uses the rod of rulership")] + _save_or(
         state, dice, enc.active_enemies(), "WIS", 15, "charmed", None, key, again=False)
+    for m in enc.active_enemies():
+        if "charmed" in m.conditions:
+            m.flags["ruled"] = True  # (it treats you as its trusted leader, until you or your allies hurt it)
+    if state.encounter and all("ruled" in m.flags for m in enc.active_enemies()):
+        events.append(Event("combat", "[#9ece6a]Your foes lower their weapons and bow to you.[/]",
+                            "every enemy is charmed by the rod: the fight is over"))
+        events += C.end_combat(state, "enemies_surrendered", dice=dice)
+    return events
+
+
+def _shell(state, dice, name, key, data, what, target):
+    """Armor of Invulnerability: once a day, immune to bludgeoning, piercing and slashing for 10 minutes."""
+    ch = state.character
+    if ch.charges_left(key, "shell") < 1:
+        return [error("The armor's metal shell has been used today: again after the next dawn (a long rest).")]
+    err = _spend(state, "action")
+    if err:
+        return [error(err)]
+    ch.charges[f"{key}: shell"] = 0
+    _put_on(state, "metal shell", 10, name)
+    return [info("🛡️ Your armor hardens into a shell of living metal: for 10 minutes no blade, point or blow can "
+                 "hurt you.", "PC is immune to bludgeoning, piercing and slashing damage for 10 minutes")]
 
 
 _IMMUNE_DUST = ("construct", "elemental", "ooze", "plant", "undead")
@@ -777,7 +800,7 @@ _POWERS = {"speed": _speed, "hood": _hood, "vanish": _ring_vanish, "bat": _bat, 
            "see": _see, "secrets": _secrets, "heal": _heal, "pearl": _pearl, "dazzle": _dazzle,
            "vanish dust": _vanish_dust, "animate": _animate, "blast": _blast, "bead": _bead, "ram": _ram,
            "stars": _stars, "ray": _ray, "gleam": _gleam, "haunt": _haunt, "entangle": _entangle, "bands": _bands,
-           "rule": _rule, "sneeze": _sneeze, "pour": _pour,
+           "rule": _rule, "shell": _shell, "sneeze": _sneeze, "pour": _pour,
            "summon": lambda *a: summoning.use(*a), "flask": lambda *a: summoning.flask(*a)}
 
 
