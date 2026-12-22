@@ -168,7 +168,9 @@ ITEMS = {
                           "casts": {"charm person": {"cost": 1}, "command": {"cost": 1},
                                     "comprehend languages": {"cost": 1}},
                           "desc": "10 charges: Charm Person, Command or Comprehend Languages (1 each), with your "
-                                  "spell save DC. Regains 1d8 + 2 a day."},
+                                  "spell save DC. Regains 1d8 + 2 a day. Against an Enchantment spell aimed only at "
+                                  "you: once a day turn a failed save into a success; and after a success, your "
+                                  "reaction and 1 charge turn the spell back on its caster."},
     "staff of fire": {"type": "staff", "rarity": "very rare", "attune": ["druid", "sorcerer", "warlock", "wizard"],
                       "resist": ["fire"],
                       "charges": 10, "regain": "1d6+4", "crumble": True,

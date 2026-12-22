@@ -62,3 +62,32 @@ def test_the_talisman_of_the_sphere_gives_advantage_to_seize_it():
     gob, = fight(s, d, {"kind": "goblin warrior"})
     out = use(s, d, f"sphere of annihilation at {gob.name}")
     assert "(dropped 2)" in out and "SUCCESS" in out
+
+
+def test_the_berserker_axe_can_send_you_berserk():
+    from quill import actions
+    s, d = has("berserker axe (greataxe)", *START, *[1] * 5, cls="wizard")
+    fight(s, d, {"kind": "goblin warrior"})
+    out = texts(actions.damage_player(s, d, 1, "slashing"))
+    assert "berserk" in out and "berserk" in s.character.effects
+    assert "You're berserk" in texts(commands.handle(s, d, "/cast fire bolt").events)
+    C.end_combat(s)
+    assert "berserk" not in s.character.effects
+
+
+def test_a_staff_of_charming_resists_and_reflects_enchantments(monkeypatch):
+    from quill import actions
+    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: 0)
+    s, d = has("staff of charming", *START, 1, 1, 20, 20, *[10] * 5, cls="wizard")
+    ch = s.character
+    fight(s, d, {"kind": "goblin warrior"})
+    actions.ENCHANTMENT[0] = True
+    try:
+        ev, ok = actions.saving_throw(s, d, "WIS", 15)
+        assert ok and "succeed instead" in texts(ev) and ch.charges_left("staff of charming", "resist") == 0
+        ev, ok = actions.saving_throw(s, d, "WIS", 15)
+        assert ok and "rebounds" in texts(ev) and ch.charges_left("staff of charming") == 9
+    finally:
+        actions.ENCHANTMENT[0] = False
+    assert C._enchantment_at_one({"name": "Hold Person", "spell": True})
+    assert not C._enchantment_at_one({"name": "Fireball", "spell": True})

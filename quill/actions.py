@@ -295,6 +295,9 @@ def saving_throw(state: GameState, dice: Dice, ability: str, dc: int | None = No
         more, ok = _resolve_d20(label, r, dc, notes)
         LAST_SAVE["total"] = r.total
         events += more
+    if ENCHANTMENT[0]:
+        more, ok = _charming(state, ok)
+        events += more
     FAILED_SPELL[0] = ok is False and AGAINST_SPELL[0]  # (a Helm of Brilliance may burst at its fire)
     if ok and AGAINST_SPELL[0] and ch.item_flag("turning"):  # (a Ring of Spell Turning)
         TURNED[0] = True
@@ -343,6 +346,7 @@ def arm_inspiration(state: GameState) -> list[Event]:
 
 # A monster's spell is being resolved: saves against it get a Mantle of Spell Resistance's Advantage.
 AGAINST_SPELL = [False]
+ENCHANTMENT = [False]  # (the save is against an Enchantment spell aimed only at the hero: a Staff of Charming)
 # The kind of monster whose power the hero is saving against now ("" if none): Demon Armor's curse.
 SAVE_SOURCE = [""]
 # A save against this monster spell succeeded with a Ring of Spell Turning: the spell does nothing to the hero.
@@ -351,6 +355,48 @@ TURNED = [False]
 
 
 # ── HP ──────────────────────────────────────────────────────────────────────
+
+def _charming(state: GameState, ok: bool | None) -> tuple[list[Event], bool | None]:
+    """A Staff of Charming against an Enchantment spell aimed at you alone: once a dawn turn a failed save into a
+    success (Resist Enchantment); after a success, a reaction and 1 charge turn it back on its caster."""
+    ch, enc = state.character, state.encounter
+    staff = next((n for n in ch.attuned if (I.find(n) or ("",))[0] == "staff of charming" and ch.find_item(n)), None)
+    if not staff:
+        return [], ok
+    if ok is False and ch.charges_left(staff, "resist") > 0 and choose(
+            "✨ Resist Enchantment", "You failed the save against an Enchantment spell. Use your Staff of Charming "
+            "to succeed instead? (Once a day.)", ["Succeed instead", "Keep the result"], default=0) == 0:
+        ch.charges[f"{staff}: resist"] = 0
+        return [info("✨ Your staff hums and the spell slides off your mind: you succeed instead.",
+                     "PC's Staff of Charming: Resist Enchantment (failed save becomes a success)")], True
+    if (ok and ch.charges_left(staff) > 0 and enc and not enc.reaction_used and not rules.cannot_act(ch.conditions)
+            and choose("✨ Reflect Enchantment", "You shrugged off the Enchantment spell. Spend your reaction and 1 "
+                       "of the staff's charges to turn it back on its caster?", ["Reflect it", "Let it go"],
+                       default=1) == 0):
+        enc.reaction_used = True
+        ch.charges[staff] = ch.charges_left(staff) - 1
+        return [info("✨ Your staff flares and the spell rebounds on its caster!",
+                     "PC's Staff of Charming: Reflect Enchantment (reaction, 1 charge): the caster is targeted by "
+                     "its own spell, as if the PC had cast it (it saves against its own DC)")], ok
+    return [], ok
+
+
+def _berserk(state: GameState, dice: Dice) -> list[Event]:
+    """A Berserker Axe's curse: hurt in a fight, a DC 15 Wisdom save or go berserk until it's over."""
+    ch = state.character
+    if not state.encounter or "berserk" in ch.effects or not any(
+            (I.find(n) or ("",))[0] == "berserker axe" for n in ch.attuned):
+        return []
+    events, ok = saving_throw(state, dice, "WIS", 15, why="the berserker axe's curse",
+                              stakes="you go berserk")
+    if ok is False:
+        ch.effects.append("berserk")
+        events.append(info("[#f7768e]😡 Red rage floods you: you're berserk! Each turn you must attack the nearest "
+                           "creature, friend or foe, until the fight is over.[/]",
+                           "PC goes berserk (Berserker Axe): each turn they must use their action to attack the "
+                           "nearest creature (an ally if it's nearest), until no creature is within 60 ft"))
+    return events
+
 
 def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, str]], dtype: str = "",
                   crit: bool = False, spares: str = "") -> list[Event]:
@@ -408,6 +454,7 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
                            f"Resistance: -{r.total} damage"))
     if ch.death.dead or total <= 0:
         return events
+    events += _berserk(state, dice)
     if state.encounter:  # (a Cloak of Displacement stops until your next turn)
         state.encounter.hurt_since_turn = True
     absorbed = min(ch.temp_hp, total)

@@ -316,6 +316,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
         ch.effects.remove("shield spell")
     if "ethereal" in ch.effects:  # (Blink: back from the Ethereal Plane)
         ch.effects.remove("ethereal")
+    if "berserk" in ch.effects:  # (a Berserker Axe's rage: no one left to fight)
+        ch.effects.remove("berserk")
     actions.release_grapple(state)
     downed = []
     for a in enc.allies():
@@ -587,13 +589,16 @@ def _begin_player_turn(state: GameState) -> list[Event]:
     ch = state.character
     if "shield spell" in ch.effects:  # Shield lasts until the start of your next turn
         ch.effects.remove("shield spell")
+    berserk = [Event("combat", "[#f7768e]😡 You're berserk: attack the nearest creature, friend or foe![/]",
+                     "PC is berserk (Berserker Axe): they must attack the nearest creature this turn")] \
+        if "berserk" in ch.effects else []
     for m in enc.enemies():  # effects that last "until the start of your next turn"
         for name, (kind, n) in list(m.flags.items()):
             if kind == "start" and n < enc.player_turns:
                 del m.flags[name]
         if "reactive" in m.traits:  # (a marilith: a reaction on every turn)
             m.reaction_used = False
-    events = actions.expire_spells(state)
+    events = berserk + actions.expire_spells(state)
     if "heroism" in ch.effects and ch.hp > 0 and ch.mod(ch.spell_ability or "CHA") > 0:
         events += actions.gain_temp_hp(state, ch.mod(ch.spell_ability or "CHA"), "Heroism")
     if "regenerate" in ch.effects and 0 < ch.hp < ch.hp_max:  # (the spell: 1 HP at the start of each turn)
@@ -2134,9 +2139,16 @@ def _spell_rays(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Ev
     return events
 
 
+def _enchantment_at_one(sp: dict) -> bool:
+    """A monster's Enchantment spell aimed at the hero alone (a Staff of Charming can resist or reflect it)."""
+    key = S.find(sp.get("name", "")) if sp.get("spell") else None
+    return bool(key and S.SPELLS[key].get("school") == "enchantment" and not sp.get("area"))
+
+
 def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     """One of those moves (see _swap_move), with saves against it marked as against a spell if it is one."""
     actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
+    actions.ENCHANTMENT[0] = _enchantment_at_one(sp)
     actions.SAVE_SOURCE[0] = m.kind
     try:
         soaked = WI.absorb(state, dice, m, sp)  # (a Rod of Absorption)
@@ -2144,7 +2156,7 @@ def _use_swap(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Even
             return soaked
         return _swap_move(state, dice, m, sp)
     finally:
-        actions.AGAINST_SPELL[0] = actions.TURNED[0] = actions.FAILED_SPELL[0] = False
+        actions.AGAINST_SPELL[0] = actions.TURNED[0] = actions.FAILED_SPELL[0] = actions.ENCHANTMENT[0] = False
         actions.SAVE_SOURCE[0] = ""
 
 
@@ -4529,6 +4541,7 @@ def _stone_endurance(state: GameState, dice: Dice, dealt: list[tuple[int, str]],
 
 def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event]:
     actions.AGAINST_SPELL[0] = bool(sp.get("spell"))
+    actions.ENCHANTMENT[0] = _enchantment_at_one(sp)
     actions.SAVE_SOURCE[0] = m.kind
     try:
         soaked = WI.absorb(state, dice, m, sp)  # (a Rod of Absorption)
@@ -4536,7 +4549,7 @@ def _use_special(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[E
             return soaked
         return _special_move(state, dice, m, sp)
     finally:
-        actions.AGAINST_SPELL[0] = actions.TURNED[0] = actions.FAILED_SPELL[0] = False
+        actions.AGAINST_SPELL[0] = actions.TURNED[0] = actions.FAILED_SPELL[0] = actions.ENCHANTMENT[0] = False
         actions.SAVE_SOURCE[0] = ""
 
 
@@ -7530,6 +7543,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     key = S.find(spell)
     if not key:
         return [error(f"Unknown spell '{spell}'.")]
+    if "berserk" in ch.effects and enc:
+        return [error("You're berserk (the Berserker Axe's curse): no spells, only attacks on the nearest creature.")]
     kept = WI.stored_cast(state, key, stored, slot) if stored else None  # (a Ring of Spell Storing, a Rod of
     if isinstance(kept, Event):  # Absorption's energy)
         return [kept]
