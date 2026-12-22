@@ -254,14 +254,15 @@ def after_hit(state: GameState, dice: Dice, t: Combatant, wname: str, r, ranged:
     if any(p.get("withering") for p in parts) and t.active and not save("CON", 15):
         for ab in ("str", "con"):
             t.flags[f"curse:{ab}"] = ["rounds", enc.round + 600]
-        say(f"   [#e0af68]{t.name} withers: Disadvantage on Strength and Constitution saves for an hour.[/]",
-            f"{t.name}: Disadvantage on STR and CON saves for an hour (Staff of Withering)")
+        say(f"   [#e0af68]{t.name} withers: Disadvantage on Strength and Constitution checks and saves for an "
+            "hour.[/]", f"{t.name}: Disadvantage on STR and CON checks and saves for an hour (Staff of Withering)")
     if any(p.get("stun") for p in parts) and t.active and not save("CON", 17) and C._add_condition(t, "stunned", 1):
         say(f"   [#e0af68]Thunder cracks: {t.name} is stunned until the end of your next turn.[/]",
             f"{t.name} stunned (staff's Thunder)")
     if key == "hammer of thunderbolts" and ranged:
         say("   ⚡ [b]The hammer unleashes a thunderclap![/]", "Hammer of Thunderbolts thunderclap")
-        for m in [t] + [e for e in enc.active_enemies() if e is not t and e.range == t.range]:
+        for m in [t] + [e for e in enc.active_enemies() + enc.active_allies()  # (allies near it too)
+                        if e is not t and e.range == t.range]:
             ev, ok = C._monster_save(dice, m, "CON", 17, magic=True)
             events.append(ev)
             if not ok and C._add_condition(m, "stunned", 1):
@@ -460,7 +461,8 @@ def weapon_power(state: GameState, dice: Dice, name: str, what: str = "", target
                          f"PC uses the thunderous greatclub ({'earthquake' if quake else 'clap'}) outside a fight")]
         if quake:
             daily(ch, key, "earthquake")
-            return _topple(state, dice, enc.active_enemies(), "DEX", 20, "🌋 The ground heaves and splits!", quake=True)
+            return _topple(state, dice, enc.active_enemies() + enc.active_allies(), "DEX", 20,  # (allies too)
+                           "🌋 The ground heaves and splits!", quake=True)
         return _topple(state, dice, enc.close_enemies(), "STR", 15, "💥 A clap of thunder bursts from the club!")
     if power == "storm":
         if what.startswith("lightning"):
@@ -481,7 +483,7 @@ def weapon_power(state: GameState, dice: Dice, name: str, what: str = "", target
             if err:
                 return [error(err)]
             daily(ch, key, "thunderclap")
-            return _blast(state, dice, enc.active_enemies(), "CON", 17, "2d6", "thunder",
+            return _blast(state, dice, enc.active_enemies() + enc.active_allies(), "CON", 17, "2d6", "thunder",
                           "💥 The staff booms with thunder!", condition="deafened")
         return [error("Which power? /use staff of thunder and lightning lightning <target>, or thunderclap.")]
     return None
@@ -514,7 +516,8 @@ def _terrify(state: GameState, dice: Dice, key: str, ability: str, dc: int, char
     if daily_power:
         daily(ch, key, daily_power)
     events = [Event("combat", f"😱 A wave of terror rolls out from your {titled(key)}!", f"PC uses the {key}'s terror")]
-    for m in enc.active_enemies():  # (far is about 30 feet off: all within reach of the wave)
+    near = enc.active_enemies() + (enc.active_allies() if daily_power == "terrify" else [])  # (a Rod of Lordly
+    for m in near:  # Might frightens every creature it can see; far is about 30 feet off: all within the wave)
         ev, ok = C._monster_save(dice, m, ability, dc, magic=True)
         events.append(ev)
         if not ok and C._add_condition(m, "frightened", 10):
@@ -534,7 +537,9 @@ def _blast(state: GameState, dice: Dice, targets: list[Combatant], ability: str,
     for t in targets:
         ev, ok = C._monster_save(dice, t, ability, dc, magic=True)
         events.append(ev)
-        events += C.damage_monster(state, dice, t, {kind: hurt.total // 2 if ok else hurt.total})
+        dealt = hurt.total // 2 if ok else hurt.total
+        events += C.damage_ally(state, dice, t, dealt, kind) if t.ally else C.damage_monster(state, dice, t,
+                                                                                             {kind: dealt})
         if condition and not ok and t.active and C._add_condition(t, condition, 10):
             events.append(Event("combat", f"   [#e0af68]{t.name} is {condition} for a minute.[/]",
                                 f"{t.name} {condition}"))

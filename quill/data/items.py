@@ -575,8 +575,9 @@ ITEMS = {
                                     "mace; a bonus action) to make it a flaming sword (2d6 more fire damage), an axe "
                                     "or a spear, all +3. Once a day each, on a hit: Drain Life (DC 17 Constitution "
                                     "save or 4d6 necrotic, and you heal half) or Paralyze (DC 17 Constitution save or "
-                                    "paralyzed for a minute); and Terrify (/use it terrify, your action: enemies "
-                                    "within 30 feet, DC 17 Wisdom save or frightened). Its other buttons (a ladder, a "
+                                    "paralyzed for a minute); and Terrify (/use it terrify, your action: every "
+                                    "creature within 30 feet, allies too, DC 17 Wisdom save or frightened). Its other "
+                                    "buttons (a ladder, a "
                                     "battering ram, a compass) are the GM's to play."},
     "staff of striking": {"type": "staff", "rarity": "very rare", "attune": True, "weapon": ["quarterstaff", 3],
                           "charges": 10, "regain": "1d6+4", "crumble": True, "hit": "striking",
@@ -589,13 +590,14 @@ ITEMS = {
                                                "lightning damage) or Thunder (DC 17 Constitution save or stunned), or "
                                                "both with a bonus action; Lightning Strike (/use it lightning: a DC 17 "
                                                "Dexterity save or 9d6 lightning damage); Thunderclap (/use it "
-                                               "thunderclap: every enemy, DC 17 Constitution save or 2d6 thunder "
-                                               "damage and deafened)."},
+                                               "thunderclap: every creature near you, allies too, DC 17 Constitution "
+                                               "save or 2d6 thunder damage and deafened, half and not deafened on a "
+                                               "success)."},
     "staff of withering": {"type": "staff", "rarity": "rare", "attune": True, "weapon": ["quarterstaff", 0],
                            "charges": 3, "regain": "1d3", "hit": "withering",
                            "desc": "A magic quarterstaff. On a hit, spend a charge (you're asked): 2d10 more necrotic "
                                    "damage, and a DC 15 Constitution save or the target has Disadvantage on Strength "
-                                   "and Constitution saves for an hour. 3 charges, 1d3 back each dawn."},
+                                   "and Constitution checks and saves for an hour. 3 charges, 1d3 back each dawn."},
     "staff of power": {"type": "staff", "rarity": "very rare", "attune": ["sorcerer", "warlock", "wizard"],
                        "weapon": ["quarterstaff", 2], "held": True, "ac": 2, "saves": 2, "spell_attack": 2,
                        "charges": 20, "regain": "2d8+4", "last_roll": {"20": "1d8+2", "1": "quarterstaff +2"},
@@ -751,8 +753,9 @@ ITEMS = {
                           "switch": "gleam",
                           "desc": "50 charges. Light (/use it light, free); a beam (/use it beam at <target>, 1 "
                                   "charge): DC 15 Constitution save or blinded for a minute (saving again after each "
-                                  "of its turns); a flare (/use it flare, 5 charges) does the same to every enemy in a "
-                                  "30-foot cone. Then it's a plain 50 gp gem."},
+                                  "of its turns); a flare (/use it flare at <target>, 5 charges) does the same to "
+                                  "every "
+                                  "creature in a 30-foot cone at it, allies too. Then it's a plain 50 gp gem."},
     "pipes of haunting": {"type": "wondrous item", "rarity": "uncommon", "charges": 3, "regain": "1d3",
                           "switch": "haunt",
                           "desc": "Play them (/use them, your action, a charge): enemies within 30 feet make a DC 15 "

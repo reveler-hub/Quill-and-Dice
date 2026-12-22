@@ -600,12 +600,11 @@ def _gleam(state, dice, name, key, data, what, target):
     if not enc:
         return [error("The gem's beam and flare are for a fight.")]
     cost = 5 if what == "flare" else 1
-    foes = enc.active_enemies()
-    if what == "beam":
-        t = _foe(state, target)
-        if isinstance(t, Event):
-            return [t]
-        foes = [t]
+    t = _foe(state, target)
+    if isinstance(t, Event):
+        return [t]
+    foes = [t] if what == "beam" else [m for m in enc.active_enemies() + enc.active_allies()  # (the cone: those at
+                                       if m.range == t.range]  # its target's distance, allies there too)
     err = _no_charges(state, name, cost) or _spend(state, "action")
     if err:
         return [error(err)]
@@ -1075,12 +1074,17 @@ def _wonder(state, dice, name, key, data, what, target):
     elif 78 <= n <= 82 and enc:
         events.append(Event("combat", "🌈 A burst of shimmering light bursts out from you!", "Wand of Wonder: "
                                                                                            "blinding burst"))
-        events += _save_or(state, dice, foes, "CON", 15, "blinded", 10, key)
+        events += _save_or(state, dice, enc.active_enemies() + enc.active_allies(), "CON", 15, "blinded", 10, key)
     elif 88 <= n <= 92 and t:
         gems = dice.roll("1d4").total * 10
-        events.append(Event("combat", f"💎 {gems} tiny gems shoot from the wand at {t.name}!",
-                            f"Wand of Wonder: {gems} 1 gp gems (PC keeps none)"))
-        events += C.damage_monster(state, dice, t, {"bludgeoning": gems})
+        line = [t] + [m for m in enc.active_enemies() + enc.active_allies() if m is not t and m.range == t.range]
+        each = gems // len(line)  # (the damage is split among everyone in the line)
+        events.append(Event("combat", f"💎 {gems} tiny gems shoot from the wand at {t.name}!" + (
+            f" They pelt everyone in the line: {each} each." if len(line) > 1 else ""),
+            f"Wand of Wonder: {gems} 1 gp gems, split among {len(line)} (PC keeps none)"))
+        for m in line:
+            events += C.damage_ally(state, dice, m, each, "bludgeoning") if m.ally else \
+                C.damage_monster(state, dice, m, {"bludgeoning": each})
     elif 93 <= n <= 97 and t:
         form = ["black bear", "giant wasp", "frog", "frog"][dice.roll("1d4").total - 1]
         ev, ok = C._monster_save(dice, t, "WIS", 15, magic=True)
@@ -1100,7 +1104,9 @@ def _wonder(state, dice, name, key, data, what, target):
         what_ = {36: "heavy rain falls around the spot for a minute", 41: "600 huge butterflies fill the air there "
                  "for 10 minutes, hiding everything", 61: "grass shoots up ten times its height around the spot",
                  65: "an object near the spot vanishes into the Ethereal Plane", 73: "leaves sprout from the "
-                 "creature nearest the spot"}
+                 "creature nearest the spot", 78: "a harmless burst of shimmering light flashes around you",
+                 88: "a spray of tiny gems scatters over the ground (1 gp each, worthless to gather)",
+                 93: "a ripple of magic finds no creature to change and fades"}
         text = next(v for k, v in sorted(what_.items(), reverse=True) if n >= k) if n >= 36 else "nothing much"
         events.append(info(f"✨ The wand sputters: {text}.", f"Wand of Wonder ({n}): {text}"))
     return events + _charge(state, dice, name) + (C._check_end(state) if enc else [])

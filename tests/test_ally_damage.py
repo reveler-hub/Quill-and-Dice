@@ -63,3 +63,30 @@ def test_the_helms_diamond_light_burns_undead_near_you():
     hp = zombie.hp
     out = texts(combat.monster_turn(s, d, zombie))
     assert "diamond light sears" in out and zombie.hp <= hp - 4
+
+
+def _give(s, name):
+    s.character.add_item(name)
+    s.character.attuned.append(name)
+
+
+def test_a_staff_of_thunder_and_lightnings_thunderclap_hits_allies():
+    s, d, _, dog = with_dog(*[1] * 30)
+    _give(s, "staff of thunder and lightning")
+    out = texts(commands.handle(s, d, "/use staff of thunder and lightning thunderclap").events)
+    assert dog.hp < 100 and "deafened" in dog.conditions, out
+
+
+def test_the_rod_of_lordly_mights_terrify_frightens_allies():
+    s, d, _, dog = with_dog(*[1] * 30)
+    _give(s, "rod of lordly might")
+    texts(commands.handle(s, d, "/use rod of lordly might terrify").events)
+    assert "frightened" in dog.conditions
+
+
+def test_a_gem_of_brightness_flare_blinds_allies_at_its_target():
+    s, d, gob, dog = with_dog(*[1] * 30)
+    dog.range = gob.range
+    s.character.add_item("gem of brightness")
+    texts(commands.handle(s, d, f"/use gem of brightness flare at {gob.name}").events)
+    assert "blinded" in dog.conditions and "blinded" in gob.conditions
