@@ -157,3 +157,16 @@ def test_potion_effects_are_saved_and_a_hand_edited_one_is_checked():
     s2 = GameState(ch, location="Test")
     s2._sanitize()
     assert ch.potions["resistance (fire)"] == s2.clock + 60
+
+
+def test_oil_of_sharpness_can_coat_twenty_arrows(monkeypatch):
+    s, d = hero("ranger", 1)
+    ch = s.character
+    for it in list(ch.inventory):
+        if E.weapon(it.name) and it.name not in I.AMMO:
+            ch.inventory.remove(it)
+    ch.weapon = None
+    had = ch.add_item("arrows", 30).qty
+    out = drink(s, d, "oil of sharpness")
+    assert ch.find_item("arrows +3").qty == 20 and ch.find_item("arrows").qty == had - 20, out
+    assert "20 of your arrows are [b]arrows +3[/b] now" in out

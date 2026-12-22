@@ -7344,6 +7344,9 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
         held = sorted((i for i in ch.inventory if name.lower().startswith(i.name + " ")), key=lambda i: -len(i.name))
         if held:
             item, spell = held[0], name[len(held[0].name):].strip()
+    m = re.fullmatch(r"(.+?)\s+(\d+)(?:\s+hours?)?", name.strip())
+    if not item and m and ch.find_item(m.group(1)):  # ("figurine of wondrous power 3": a short name, a number)
+        item, spell = ch.find_item(m.group(1)), m.group(2)
     if item and E.throwable(item.name):
         return throw_item(state, dice, item.name, target)
     if item and E.scroll_spell(item.name):

@@ -78,6 +78,20 @@ def use(state, dice, name, key, data, what, target):
         return _arrive(state, key, data["kind_summon"][choice], 1, minutes, "💎 The gem cracks, and power pours out:")
     if key == "figurine of wondrous power":
         kind, count, minutes, days = data["kind_summon"][choice]
+        if choice == "goat of traveling":  # (24 charges, an hour each, used as you like; a week's rest at 0)
+            left = int(ch.choices.get(f"goat hours: {name}", 24))  # (not a dawn pool)
+            want = next((int(w) for w in what.split() if w.isdigit()), left)
+            if not 1 <= want <= left:
+                return [error(f"The goat has {left} hour{'s' if left > 1 else ''} of travel left: /use it with a "
+                              "number of hours from 1 to that.")]
+            minutes = want * 60
+            ch.choices[f"goat hours: {name}"] = left - want
+            if left == want:
+                ch.choices.pop(f"goat hours: {name}")
+                ch.choices[f"rest: {name}"] = state.clock + minutes + days * DAY
+            return _arrive(state, key, kind, count, minutes, "🗿 You throw the figurine and it swells into life:") + [
+                info(f"   [dim]{left - want} hour{'s' if left - want != 1 else ''} of travel left in it" + (
+                    "." if left > want else ": then it rests for 7 days.") + "[/dim]")]
         ch.choices[f"rest: {name}"] = state.clock + minutes + days * DAY
         events = _arrive(state, key, kind, count, minutes, "🗿 You throw the figurine and it swells into life:")
         if choice == "obsidian steed" and dice.roll("1d10").total == 1:

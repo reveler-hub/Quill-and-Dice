@@ -26,6 +26,11 @@ def _sharpenable(ch) -> list[str]:
     return sorted(out, key=lambda n: n != ch.weapon)
 
 
+def _plain_ammo(ch) -> list[str]:
+    """Plain ammunition an Oil of Sharpness can coat (20 pieces of it)."""
+    return [it.name for it in ch.inventory if it.name in I.AMMO]
+
+
 def drink(state: GameState, dice: Dice, name: str) -> list[Event]:
     """Drink a magic potion or rub on an oil (actions.use_item sends them here)."""
     ch, enc = state.character, state.encounter
@@ -41,11 +46,15 @@ def drink(state: GameState, dice: Dice, name: str) -> list[Event]:
                       "of a fight.")]
     blade = None
     if key == "oil of sharpness":
-        blades = _sharpenable(ch)
+        blades = _sharpenable(ch)[:1] + _plain_ammo(ch)
         if not blades:
             return [error("Oil of Sharpness only works on a plain (not magic) melee weapon that slashes or pierces, "
-                          "and you have none.")]
+                          "or on plain ammunition (up to 20 pieces), and you have none.")]
         blade = blades[0]
+        if len(blades) > 1:
+            blade = blades[actions.choose("🧪 Oil of Sharpness", "What do you coat with the oil? It becomes +3.",
+                                          [f"Your {b}" + (" (20 of them)" if b in I.AMMO else "") for b in blades],
+                                          default=0)]
     if enc:
         err = actions.spend(state, "bonus")
         if err:
@@ -70,12 +79,17 @@ def drink(state: GameState, dice: Dice, name: str) -> list[Event]:
                                "Elixir of Health: nothing to cure"))
     elif key == "oil of sharpness":
         held = ch.weapon == blade
-        ch.remove_item(blade)
-        sharp = ch.add_item(f"{E.split_magic(blade)[0]} +3").name
+        n = min(20, ch.find_item(blade).qty) if blade in I.AMMO else 1
+        ch.remove_item(blade, n)
+        sharp = ch.add_item(f"{E.split_magic(blade)[0]} +3", n).name
         if held:
             ch.weapon = sharp
-        events.append(info(f"   ✨ The oil seeps into your {blade}: it's a [b]{sharp}[/b] now.",
-                           f"PC's {blade} is now a {sharp} (Oil of Sharpness)"))
+        if blade in I.AMMO:
+            events.append(info(f"   ✨ The oil seeps into the ammunition: {n} of your {blade} are [b]{sharp}[/b] now.",
+                               f"{n} of the PC's {blade} are now {sharp} (Oil of Sharpness)"))
+        else:
+            events.append(info(f"   ✨ The oil seeps into your {blade}: it's a [b]{sharp}[/b] now.",
+                               f"PC's {blade} is now a {sharp} (Oil of Sharpness)"))
     elif key == "philter of love":
         events.append(info("   A warm, giddy feeling rises: the next creature you see in the next 10 minutes will "
                            "charm you, for an hour.", "Philter of Love: the next creature the PC sees within 10 "

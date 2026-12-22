@@ -103,3 +103,18 @@ def test_summoned_item_creatures_survive_a_save():
     use(s, d, "ring of djinni summoning")
     ch = Character.from_dict(s.character.to_dict())
     assert ch.summons and ch.summons[0]["kind"] == "djinni"
+
+
+def test_the_goat_of_traveling_has_24_hours_to_spend():
+    s, d = has("figurine of wondrous power (goat of traveling)", 5)
+    ch = s.character
+    out = use(s, d, "figurine of wondrous power 3")
+    assert "3 hours" in out and "21 hours of travel left" in out
+    s.advance(3 * 60)
+    actions.expire_spells(s)
+    assert "20 hours of travel left" in use(s, d, "figurine of wondrous power 1")
+    s.advance(60)
+    actions.expire_spells(s)
+    assert "has 20 hours" in use(s, d, "figurine of wondrous power 21")
+    assert "rests for 7 days" in use(s, d, "figurine of wondrous power")
+    assert "goat hours: figurine of wondrous power (goat of traveling)" not in ch.choices

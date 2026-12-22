@@ -845,7 +845,9 @@ ITEMS = {
                                                    "silver raven": ["raven", 1, 720, 2]},
                                    "summon": ["", 1, 60],
                                    "kind_desc": "Throw it (/use it, your action) and it becomes a living {summon} "
-                                                "that obeys you, then turns back. It rests some days after.",
+                                                "that obeys you, then turns back. It rests some days after. (A goat of "
+                                                "traveling holds 24 hours of riding: /use it with the hours you "
+                                                "want, and it rests a week only once they're all used.)",
                                    "desc": "A statuette that becomes a living creature when thrown (/use it, your "
                                            "action), obeying you for some hours, then resting some days."},
     "horn of valhalla": {"type": "wondrous item", "rarity": "rare", "switch": "summon", "rest": 7,
@@ -1397,7 +1399,8 @@ POTIONS = {
                                     "Etherealness spell: through walls, unseen and untouchable."},
     "oil of sharpness": {"rarity": "very rare", "oil": 1,
                          "desc": "Coat a plain slashing or piercing melee weapon with it (a minute) and it becomes "
-                                 "a +3 weapon for good."},
+                                 "a +3 weapon for good; or coat up to 20 plain arrows, bolts or bullets and they "
+                                 "become +3 ammunition."},
     "oil of slipperiness": {"rarity": "uncommon", "oil": 10, "effect": "freedom of movement", "minutes": 480,
                             "desc": "Rub it on (10 minutes) and nothing can Paralyze or Restrain you for 8 hours, as "
                                     "Freedom of Movement. Or pour it out as a patch of Grease (tell the GM)."},
