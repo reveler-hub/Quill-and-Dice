@@ -136,6 +136,8 @@ def fallen(state: GameState, key: str) -> list[Event]:
     ch.remove_item(item)
     ch.attuned = [a for a in ch.attuned if a != item]
     if key == "ring of djinni summoning":
+        if ch.concentration == key:  # (nothing left to concentrate on)
+            ch.concentration = ch.concentration_until = ch.concentration_turn = None
         ch.add_item("ring")
         return [info("   [dim]Your ring of djinni summoning goes dull: just a ring now.[/dim]",
                      "The djinni died: the ring of djinni summoning loses its magic")]

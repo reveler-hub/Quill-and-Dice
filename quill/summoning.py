@@ -107,9 +107,15 @@ def use(state, dice, name, key, data, what, target):
                             f"Horn of Valhalla ({choice}) blown without its need ({need}): {count} hostile "
                             "berserker spirits (immune to charmed and frightened)")
         return _arrive(state, key, kind, count, minutes, "📯 The horn's call echoes, and warrior spirits answer:")
-    if key == "ring of djinni summoning":
+    if key == "ring of djinni summoning":  # (it stays while you concentrate, an hour at most)
+        from . import actions
         ch.choices[f"rest: {name}"] = state.clock + minutes + data["rest_hours"] * 60
-        return _arrive(state, key, kind, 1, minutes, "💨 A whirl of wind, and your djinni bows:")
+        dropped = actions.drop_concentration(state)
+        events = _arrive(state, key, kind, 1, minutes, "💨 A whirl of wind, and your djinni bows:")
+        ch.concentration = key
+        actions.start_spell_timer(state, minutes)
+        return dropped + events + [info("   [dim]It stays while you keep your concentration (taking damage can "
+                                        "break it), an hour at most.[/dim]")]
     if key == "bag of tricks":
         r = dice.roll("1d8")
         beast = data["kind_summon"][choice][r.total - 1]

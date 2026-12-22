@@ -355,9 +355,10 @@ ITEMS = {
     "ring of feather falling": {"type": "ring", "rarity": "rare", "attune": True,
                                 "desc": "If you fall, you drift down 60 feet a turn and take no damage."},
     "ring of free action": {"type": "ring", "rarity": "rare", "attune": True,
-                            "cond_immune": ["paralyzed", "restrained"],
-                            "desc": "Nothing can Paralyze or Restrain you, magic can't slow you, and difficult "
-                                    "terrain doesn't."},
+                            "cond_immune": ["paralyzed", "restrained"], "magic_only": True,
+                            "desc": "Magic can't Paralyze or Restrain you (a spell like Hold Person; a net or a "
+                                    "ghoul's claws still can), magic can't slow you, and difficult terrain "
+                                    "doesn't."},
     "ring of mind shielding": {"type": "ring", "rarity": "uncommon", "attune": True,
                                "desc": "No magic can read your thoughts or tell if you lie, and no one speaks into "
                                        "your mind unless you let them. It can turn invisible on your finger."},
@@ -513,7 +514,8 @@ ITEMS = {
                 "oath": True,
                 "desc": "Name a target your sworn enemy when you shoot it (you're asked). Against it: Advantage, its "
                         "cover doesn't help, long range doesn't hurt, and 3d6 more piercing damage. While it lives, "
-                        "other weapons attack with Disadvantage."},
+                        "other weapons attack with Disadvantage. One sworn enemy a day: a new one after the "
+                        "next dawn."},
     "quarterstaff of the acrobat": {"type": "weapon", "rarity": "very rare", "attune": True, "bases": ["quarterstaff"],
                                     "bonus": 2, "held": True, "adv": ["acrobatics"], "thrown": [30, 120],
                                     "deflect": 5,
@@ -871,9 +873,9 @@ ITEMS = {
                                "sometimes it attacks."},
     "ring of djinni summoning": {"type": "ring", "rarity": "legendary", "attune": True, "switch": "summon",
                                  "summon": ["djinni", 1, 60], "rest_hours": 24,
-                                 "desc": "Call a djinni (/use it, your action): it obeys you for up to an hour (it "
-                                         "fights for you), then not for 24 hours. If it dies, the ring is just a "
-                                         "ring."},
+                                 "desc": "Call a djinni (/use it, your action): it obeys you while you concentrate "
+                                         "on it, up to an hour (it fights for you), then not for 24 hours. If "
+                                         "it dies, the ring is just a ring."},
     "bag of tricks": {"type": "wondrous item", "rarity": "uncommon", "switch": "summon", "charges": 3,
                       "regain": "all", "choices": ["gray", "rust", "tan"],
                       "kind_summon": {"gray": ["weasel", "giant rat", "badger", "boar", "panther", "giant badger",
@@ -1308,6 +1310,28 @@ def rarity(name: str) -> str | None:
     if key == "ioun stone" and choice:
         return IOUN[choice][0]
     return ITEMS[key].get("kind_rarity", {}).get(choice or "", ITEMS[key]["rarity"])
+
+
+# The SRD's tables for kinds that don't come up evenly (out of 100, the Manual of Golems out of 20).
+KIND_WEIGHTS = {"carpet of flying": {"small": 20, "medium": 35, "large": 25, "huge": 20},
+                "feather token": {"anchor": 20, "bird": 15, "fan": 15, "swan boat": 15, "tree": 25, "whip": 10},
+                "horn of valhalla": {"silver": 40, "brass": 35, "bronze": 15, "iron": 10},
+                "manual of golems": {"clay": 5, "flesh": 12, "iron": 1, "stone": 2}}
+
+
+def roll_kind(name: str, kinds: list[str], dice) -> str:
+    """Pick one of an item's kinds as its table does (evenly, unless KIND_WEIGHTS says otherwise)."""
+    found = find(name)
+    weights = KIND_WEIGHTS.get(found[0] if found else "", {})
+    sizes = [weights.get(k, 1) for k in kinds] if weights else [1] * len(kinds)
+    if len(kinds) == 1:
+        return kinds[0]
+    n = dice.roll(f"1d{sum(sizes)}").total
+    for k, w in zip(kinds, sizes, strict=True):
+        n -= w
+        if n <= 0:
+            return k
+    return kinds[-1]
 
 
 def unrolled_kinds(name: str) -> list[str]:

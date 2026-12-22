@@ -118,3 +118,13 @@ def test_the_goat_of_traveling_has_24_hours_to_spend():
     assert "has 20 hours" in use(s, d, "figurine of wondrous power 21")
     assert "rests for 7 days" in use(s, d, "figurine of wondrous power")
     assert "goat hours: figurine of wondrous power (goat of traveling)" not in ch.choices
+
+
+def test_a_djinni_stays_only_while_you_concentrate():
+    s, d = has("ring of djinni summoning", 5)
+    ch = s.character
+    ch.concentration = "bless"
+    use(s, d, "ring of djinni summoning")
+    assert ch.concentration == "ring of djinni summoning" and ch.summons
+    actions.drop_concentration(s)
+    assert not ch.summons

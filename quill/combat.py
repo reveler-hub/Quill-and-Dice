@@ -4633,8 +4633,12 @@ def _area_allies(state: GameState, dice: Dice, m: Combatant, sp: dict, parts: li
     """A monster's area blast reaches the hero's allies (they stand together): each saves, for half or none."""
     enc = state.encounter
     events: list[Event] = []
+    ch = state.character
+    aura = actions.AGAINST_SPELL[0] and any(  # (a Holy Avenger held near them: Advantage against spells)
+        k == "holy avenger" and ch.weapon and I.find(ch.weapon) and I.find(ch.weapon)[0] == k
+        for k, _, _ in ch.magic_items())
     for a in [x for x in enc.active_allies() if x is not m] if enc else []:
-        ev, ok = _monster_save(dice, a, sp["save"], sp["dc"])
+        ev, ok = _monster_save(dice, a, sp["save"], sp["dc"], adv=int(aura and a.range == "close"))
         events.append(ev)
         for r, kind in parts:
             n = (r.total // 2 if sp.get("half") else 0) if ok else r.total

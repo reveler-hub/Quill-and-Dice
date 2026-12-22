@@ -141,6 +141,9 @@ def test_an_oathbow_and_its_sworn_enemy(monkeypatch):
     s.character.add_item("dagger")
     out = texts(combat._resolve_player_attack(s, d, other, "dagger", False))
     assert "your sworn enemy lives" in out
+    gob.hp, gob.status = 0, "dead"  # (it dies: a new oath only after the next dawn)
+    attack(s, d, other)
+    assert s.encounter.sworn == gob.id
 
 
 def test_a_defender_moves_its_bonus_to_ac(monkeypatch):

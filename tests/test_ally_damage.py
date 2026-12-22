@@ -90,3 +90,16 @@ def test_a_gem_of_brightness_flare_blinds_allies_at_its_target():
     s.character.add_item("gem of brightness")
     texts(commands.handle(s, d, f"/use gem of brightness flare at {gob.name}").events)
     assert "blinded" in dog.conditions and "blinded" in gob.conditions
+
+
+def test_a_holy_avenger_gives_close_allies_advantage_against_spells():
+    from quill import actions
+    s, d, gob, _ = with_dog(1, 20, *[3] * 30)
+    _give(s, "holy avenger (longsword)")
+    s.character.weapon = "holy avenger (longsword)"
+    actions.AGAINST_SPELL[0] = True
+    try:
+        out = texts(combat._area_allies(s, d, gob, dict(BREATH, dc=15), []))
+    finally:
+        actions.AGAINST_SPELL[0] = False
+    assert "dropped 1" in out or "advantage" in out.lower(), out

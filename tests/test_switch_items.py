@@ -100,7 +100,7 @@ def test_winged_boots_and_wings_of_flying():
 
 
 def test_a_carpet_of_flying_comes_in_sizes():
-    s, d = hero("fighter", 15, 4)
+    s, d = hero("fighter", 15, 100)
     gm_tools.dispatch(s, d, "change_inventory", {"item": "carpet of flying"})
     carpet = s.character.find_item("carpet of flying").name
     assert carpet == "carpet of flying (huge)"

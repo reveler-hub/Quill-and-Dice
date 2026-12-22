@@ -145,7 +145,11 @@ def test_other_everyday_items():
     s, _d = hero("fighter", 1)
     ch = s.character
     wear(s, "ring of free action")
-    actions.set_condition(s, "paralyzed", True)
+    actions.AGAINST_SPELL[0] = True  # (magic can't paralyze them)
+    try:
+        actions.set_condition(s, "paralyzed", True)
+    finally:
+        actions.AGAINST_SPELL[0] = False
     assert "paralyzed" not in ch.conditions
     wear(s, "goggles of night", "boots of the winterlands", "gloves of thievery")
     assert ch.darkvision == 60 and "cold" in ch.resist

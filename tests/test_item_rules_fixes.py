@@ -91,3 +91,41 @@ def test_a_staff_of_charming_resists_and_reflects_enchantments(monkeypatch):
         actions.ENCHANTMENT[0] = False
     assert C._enchantment_at_one({"name": "Hold Person", "spell": True})
     assert not C._enchantment_at_one({"name": "Fireball", "spell": True})
+
+
+def test_item_kinds_roll_on_the_srds_uneven_tables():
+    from quill.data import items as I
+    from quill.dice import Dice
+    from tests.test_engine import Scripted
+    kinds = I.unrolled_kinds("horn of valhalla")
+    assert [I.roll_kind("horn of valhalla", kinds, Dice(Scripted([r]))) for r in (40, 41, 75, 76, 91, 100)] == \
+        ["silver", "brass", "brass", "bronze", "iron", "iron"]
+    kinds = I.unrolled_kinds("manual of golems")
+    assert [I.roll_kind("manual of golems", kinds, Dice(Scripted([r]))) for r in (5, 6, 17, 18, 19)] == \
+        ["clay", "flesh", "flesh", "iron", "stone"]
+
+
+def test_a_ring_of_free_action_only_stops_magic():
+    from quill import actions
+    s, _ = has("ring of free action", *[10] * 5)
+    actions.set_condition(s, "restrained", True)
+    assert "restrained" in s.character.conditions  # (a net)
+    actions.set_condition(s, "restrained", False)
+    actions.AGAINST_SPELL[0] = True
+    try:
+        assert "keeps you from being paralyzed" in texts(actions.set_condition(s, "paralyzed", True))
+    finally:
+        actions.AGAINST_SPELL[0] = False
+    assert "paralyzed" not in s.character.conditions
+
+
+def test_the_ruin_card_takes_gems_but_not_magic_items():
+    from quill import oddities
+    s, d = has("pearl of power", *[10] * 5)
+    ch = s.character
+    ch.add_item("ruby")
+    ch.add_item("emerald (gem)")
+    ch.add_item("rope")
+    oddities._card(s, d, "deck of many things", "ruin")
+    assert not ch.find_item("ruby") and not ch.find_item("emerald") and ch.find_item("pearl of power")
+    assert ch.find_item("rope") and ch.copper == 0

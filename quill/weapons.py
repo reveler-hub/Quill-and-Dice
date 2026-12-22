@@ -65,11 +65,12 @@ def before_roll(state: GameState, t: Combatant, wname: str, w: dict, ranged: boo
         why.append("+3 against a construct")
     if data.get("lightning") and "lightning" not in t.resist + t.immune:  # (a Javelin of Lightning)
         w["type"] = "lightning"
-    if data.get("oath") and ranged and not (sworn and sworn.active) and _ask(
+    if data.get("oath") and ranged and not (sworn and sworn.active) and ch.charges_left(wname, "oath") and _ask(
             "🏹 Oathbow", f"Swear {t.name} your sworn enemy? Against it: Advantage, its cover doesn't help, and 3d6 "
             "more damage; other weapons attack with Disadvantage while it lives.", ["Swear it", "Not this one"],
             default=1) == 0:
         enc.sworn = t.id
+        ch.charges[f"{wname}: oath"] = 0  # (once it dies, a new one only after the next dawn)
     if data.get("oath") and ranged and enc.sworn == t.id:
             sources.append(1)
             why.append("sworn enemy")

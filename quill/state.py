@@ -455,7 +455,7 @@ class GameState:
                 spells.append(s)
                 cantrips, levelled = (cantrips - 1, levelled) if lvl == 0 else (cantrips, levelled - 1)
         c.spells = spells
-        if c.concentration and c.concentration not in c.spells:
+        if c.concentration and c.concentration not in c.spells and c.concentration not in I.ITEMS:  # (a djinni ring)
             c.concentration = c.concentration_until = None
         keep = []  # each buff needs its spell's timer (in a fight, Shield's one round needs none)
         for e in dict.fromkeys(c.effects):

@@ -5,6 +5,8 @@ Their data is in data/items.ITEMS (their "switch"); wondrous.use sends them here
 
 from __future__ import annotations
 
+import re
+
 from . import actions
 from .data import items as I
 from .data import spells as S
@@ -316,6 +318,10 @@ def _robe(state, dice, name, key, data, what, target):
 
 # ── Deck of Illusions ────────────────────────────────────────────────────────
 
+# Treasure the Ruin card takes (not magic items): gems, jewelry, art.
+_RICHES = re.compile(r"\b(gems?|jewel\w*|ruby|rubies|emeralds?|sapphires?|diamonds?|pearls?|opals?|amethysts?|"
+                     r"topaz|garnets?|jade|necklace|bracelet|brooch|crown|tiara|chalice|idol|statuette|painting|"
+                     r"tapestry|gold bars?|silver bars?|art object)\b")
 _ILLUSIONS = ["adult red dragon", "archmage", "assassin", "bandit captain", "basilisk", "berserker",
               "bugbear warrior", "cloud giant", "druid", "erinyes", "ettin", "fire giant", "frost giant",
               "gnoll warrior", "goblin warrior", "guardian naga", "hill giant", "hobgoblin warrior", "incubus",
@@ -535,7 +541,11 @@ def _card(state: GameState, dice: Dice, name: str, card: str) -> list[Event]:
                       f"Puzzle: PC's {ab} -{r.total}" + ("; they draw one more" if more else ""))]
     if card == "ruin":
         ch.copper = 0
-        return [info("   Your coins and riches are gone, and anything else you own (not magic items).",
+        riches = [i.name for i in ch.inventory if _RICHES.search(i.name) and not I.find(i.name)]
+        for n in riches:
+            ch.inventory = [i for i in ch.inventory if i.name != n]
+        lost = f" ({', '.join(riches)} too)" if riches else ""
+        return [info(f"   Your coins and riches are gone{lost}, and anything else you own (not magic items).",
                      "Ruin: all the PC's wealth that isn't magic items is lost: coins, gems, property, land")]
     if card == "sun":
         ch.choices["sun"] = 1

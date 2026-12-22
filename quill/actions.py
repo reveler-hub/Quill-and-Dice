@@ -1768,9 +1768,11 @@ def set_condition(state: GameState, condition: str, active: bool, rounds: int | 
                      f"PC can't be {c} (Freedom of Movement)")]
     if active and c == "charmed" and "mind blank" in ch.effects:
         return [info("[dim]Mind Blank keeps you from being charmed.[/dim]", "PC can't be charmed (Mind Blank)")]
-    if active and ch.item_cond_immune(c):
-        return [info(f"[dim]Your {titled(ch.item_cond_immune(c))} keeps you from being {c}.[/dim]",
-                     f"PC can't be {c} ({ch.item_cond_immune(c)})")]
+    shield = ch.item_cond_immune(c) if active else None
+    if shield and I.ITEMS[shield].get("magic_only") and not AGAINST_SPELL[0]:  # (a Ring of Free Action: only
+        shield = None  # magic can't paralyze or restrain you; a ghoul's claws or a net still can)
+    if shield:
+        return [info(f"[dim]Your {titled(shield)} keeps you from being {c}.[/dim]", f"PC can't be {c} ({shield})")]
     if active and c in ("frightened", "poisoned") and "heroes' feast" in ch.effects:
         return [info(f"[dim]Your Heroes' Feast keeps you from being {c}.[/dim]", f"PC can't be {c} (Heroes' Feast)")]
     if active and c in ("charmed", "frightened") and "calm emotions" in ch.effects:
