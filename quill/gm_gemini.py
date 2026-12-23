@@ -183,7 +183,7 @@ class GeminiGameMaster:
         self.level = LEVELS.get(effort or settings.get("effort") or "low", "low")
         self.key = key or api_key()
         self._post = post or _post
-        self._last_state_sent: tuple[str, str] | None = None
+        self._last_state_sent: tuple[str, ...] | None = None
         self.current = self.model  # the model answering now (lower down the ladder once one is busy or used up)
         self.used_up: set[str] = set()  # models whose free daily limit ran out (skipped for this session)
         self._moves: list[str] = []  # why the GM moved down a step during this turn, for the player

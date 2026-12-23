@@ -170,7 +170,7 @@ class ChatGPTGameMaster:
         self._stream = stream or _stream
         self._get = get or _get
         self._token = token or chatgpt_login.access_token
-        self._last_state_sent: tuple[str, str] | None = None
+        self._last_state_sent: tuple[str, ...] | None = None
         self._dropped: set[str] = set()  # optional fields OpenAI refused on this route
 
     online = property(lambda self: chatgpt_login.plan_allowed())

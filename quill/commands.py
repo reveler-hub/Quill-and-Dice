@@ -14,10 +14,10 @@ from .data import equipment as E
 from .data import items as I
 from .data import monsters as M
 from .data import spells as S
-from .rules import titled
-from .events import Event, error, info
-from .state import GameState, order_text
 from .dice import Dice, DiceError, signed
+from .events import Event, error, info
+from .rules import titled
+from .state import GameState, order_text
 
 
 @dataclass
@@ -47,6 +47,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/abilities[/]             Your six abilities, what each is for, and how the numbers work
   [b #7aa2f7]/skills[/]                Your skills and their bonuses
   [b #7aa2f7]/quests[/]                Your quests, with a short diary of what's happened on each
+  [b #7aa2f7]/story[/]                 The story you're playing, and how it ends   [dim](picked with a new hero)[/dim]
   [b #7aa2f7]/features[/]              What each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
 {spell_lines}  [b #7aa2f7]/people[/]                How the people you've met feel about you, and why
   [b #7aa2f7]/party[/]                 Your companions: their stats, skills and orders   [dim](/order gives one)[/dim]
@@ -517,6 +518,12 @@ def party_text(state) -> str:
     rows += ["", (f"[dim]/order {who} hold (stand your ground), focus goblin, guard (you), back or free. When one "
                   "tries something, the game rolls it with their own skills.[/dim]")]
     return "[b]Companions[/b]" + "\n".join(rows)
+
+
+def c_story(state, dice, arg):
+    """/story: which written story this is, and how it ends (nothing the player hasn't found)."""
+    from .stories import story_text
+    return Outcome([Event("system", story_text(state))])
 
 
 def c_party(state, dice, arg):
@@ -1294,12 +1301,13 @@ COMMANDS = {
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
     "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
     "abilities": c_abilities, "quests": c_quests, "attune": c_attune, "unattune": c_unattune, "order": c_order,
-    "party": c_party, "ready": c_ready, "control": c_control,
+    "party": c_party, "ready": c_ready, "control": c_control, "story": c_story,
 }
 # Commands that work on a companion's turn that the player is playing (with the look-ups while rolling).
 PLAYING = {"attack", "end", "ready", "order", "party", "control", "people", "help"}
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "party", "order", "roll", "check", "save", "spells", "people", "pronouns", "backstory",
+WHILE_ROLLING = {"help", "party", "order", "story", "roll", "check", "save", "spells", "people", "pronouns",
+                 "backstory",
                  "inventory",
                  "skills", "abilities", "quests", "rules", "inspiration",
                  "settings"}

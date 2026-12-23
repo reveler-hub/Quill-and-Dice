@@ -250,7 +250,7 @@ class LocalGameMaster:
             self.base, self.model, self.key = (base or url()).rstrip("/"), name or model(), None
             self.compact_turns, self.keep_turns = COMPACT_TURNS, KEEP_TURNS
         self._post = post or _request
-        self._last_state_sent: tuple[str, str] | None = None
+        self._last_state_sent: tuple[str, ...] | None = None
         self._told_context = False
 
     online = property(lambda self: bool(self.model) and (self.backend == "local" or bool(self.key)))

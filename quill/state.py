@@ -161,6 +161,23 @@ class NPC:
         return self.name[:1].upper() + self.name[1:]
 
 
+def _story(saved) -> dict:
+    """A saved story, if it has what the game needs (a hand-edited one that doesn't is left out: a free adventure)."""
+    if not (isinstance(saved, dict) and isinstance(saved.get("title"), str) and isinstance(saved.get("guide"), str)):
+        return {}
+    s = {k: saved.get(k, "") for k in ("title", "file", "levels", "blurb", "guide", "quest")}
+    s = {k: v if isinstance(v, str) else "" for k, v in s.items()}
+    s["end"] = "stop" if saved.get("end") == "stop" else "keep going"
+    s["over"] = saved.get("over") is True
+    s["people"] = [{"name": p["name"], "attitude": p.get("attitude") if p.get("attitude") in ATTITUDES else
+                    "indifferent", "pronouns": p.get("pronouns") if isinstance(p.get("pronouns"), str) else ""}
+                   for p in saved.get("people") or [] if isinstance(p, dict) and isinstance(p.get("name"), str)]
+    s["mysteries"] = [{"question": m["question"], "answer": m.get("answer") if isinstance(m.get("answer"), str)
+                       else ""} for m in saved.get("mysteries") or []
+                      if isinstance(m, dict) and isinstance(m.get("question"), str)]
+    return s
+
+
 def _tidy(npc: NPC) -> NPC:
     """A person from a save, with hand-edited pronouns cleaned up (or dropped)."""
     npc.pronouns = clean_pronouns(npc.pronouns) if npc.pronouns else ""
@@ -201,6 +218,9 @@ class GameState:
     replies: int = 0  # how many replies the GM has started, for limits over several replies
     xp_awards: list = field(default_factory=list)  # recent award_xp, as [reply, amount] (see gm_tools.REPLY_WINDOW)
     treasure: list = field(default_factory=list)  # recent gold and magic found, as [reply, gp, magic items]
+    # The written story this hero is playing (stories.begin), or {} for a free adventure: its title, the GM's
+    # guide, its people, the mysteries' answers (picked in secret), how it ends, and whether it's over.
+    story: dict = field(default_factory=dict)
 
     # ── Time ────────────────────────────────────────────────────────────────
     @property
@@ -399,7 +419,7 @@ class GameState:
             "chatgpt_history": self.chatgpt_history,
             "last_long_rest": self.last_long_rest, "cover": self.cover, "in_water": self.in_water,
             "former_companions": self.former_companions, "replies": self.replies, "xp_awards": self.xp_awards,
-            "treasure": self.treasure,
+            "treasure": self.treasure, "story": self.story,
         }
 
     @classmethod
@@ -433,6 +453,7 @@ class GameState:
                                                      and len(e) == 2 and all(isinstance(x, int) for x in e))],
             treasure=[e for e in d.get("treasure") or [] if isinstance(e, list) and len(e) == 3
                       and all(isinstance(x, int | float) and not isinstance(x, bool) for x in e)],
+            story=_story(d.get("story")),
         )
         for entry in st.log:  # older saves have emoji the game no longer uses (NEWER_EMOJI)
             if isinstance(entry, dict) and isinstance(entry.get("text"), str):

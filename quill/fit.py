@@ -90,7 +90,7 @@ def fit_each(cls, items) -> list:
 
 
 # The app's own blocks in the player's turns, as the game writes them: the inside never has angle brackets.
-_APP_BLOCK = re.compile(r"<(sheet|state|mechanics|player|recap)>\n[^<>]*\n</\1>", re.DOTALL)
+_APP_BLOCK = re.compile(r"<(sheet|story|state|mechanics|player|recap)>\n[^<>]*\n</\1>", re.DOTALL)
 
 
 def clean_history(history) -> list[dict]:
@@ -119,16 +119,16 @@ def clean_history(history) -> list[dict]:
     return out[:good]
 
 
-_ORDER = {"recap": 0, "sheet": 1, "state": 2, "mechanics": 3, "player": 4}
+_ORDER = {"recap": 0, "sheet": 1, "story": 2, "state": 3, "mechanics": 4, "player": 5}
 
 
 def _in_order(blocks: list[dict]) -> list[dict]:
-    """The game writes a player's turn as recap, sheet, state, mechanics, then their words, each at most once:
+    """The game writes a player's turn as recap, sheet, story, state, mechanics, then their words, each at most once:
     an app block out of that order (a <mechanics> after the player's words) wasn't written by the game."""
     out, last = [], -1
     for b in blocks:
         tag = _APP_BLOCK.fullmatch(b["text"]) if b.get("type") == "text" else None
-        rank = _ORDER[tag.group(1)] if tag else 4
+        rank = _ORDER[tag.group(1)] if tag else 5
         if tag and rank <= last:
             b = {**b, "text": untagged(b["text"])}
         last = max(last, rank)

@@ -13,15 +13,15 @@ import re
 
 from rich.markup import escape
 
-from . import actions, combat, journal, rules
+from . import actions, combat, journal, rules, stories
+from .character import name_key
 from .data import equipment as E
-from .data import monsters as M
 from .data import items as I
+from .data import monsters as M
 from .data import spells as S
 from .dice import Dice, DiceError
 from .dice import parse as parse_dice
 from .events import Event, error, info, unbracketed
-from .character import name_key
 from .state import NPC, GameState, Quest
 
 # Stats for a creature not in the monster list (enemies and companions alike).
@@ -560,6 +560,17 @@ TOOLS: list[dict] = [
                                                            "(slimy): they heal only in water. A new location "
                                                            "resets it to false unless you say."},
         }},
+    },
+    {
+        "name": "story",
+        "description": "Only in a written story (<story>): decide the answer to one of its mysteries that was "
+                       "written without answers (action decide), or mark the story finished once its main quest "
+                       "is completed or failed for good (action finished; mark the quest with update_quest first).",
+        "input_schema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["decide", "finished"]},
+            "question": {"type": "string", "description": "decide: the mystery's question, as in <story>."},
+            "answer": {"type": "string", "description": "decide: your answer, in a sentence. It's true from now on."},
+        }, "required": ["action"]},
     },
 ]
 
@@ -1192,12 +1203,17 @@ def _meet_person(state, dice, a):
             return [info("", f"{npc.name} is already on the People list: {npc.pronouns}, {npc.standing}")]
         raise ValueError(f"{npc.name} is already on the People list, with no pronouns kept: give the ones you've "
                          "used for them")
+    written = stories.person(state, name)  # (someone from the written story: as the story has them)
+    if written and written["pronouns"]:
+        given = written["pronouns"]
+        a = {**a, "already_described": True}
     chose = given
     rolled = not given or (a.get("already_described") is False and given in ROLLED)
     if rolled:
         face = dice.roll("1d20").total
         given = next(p for p, top in ROLLED_PRONOUNS if face <= top)
-    state.npcs.append(NPC(name, "indifferent", "", given, player_named=_from_player(state, name, a)))
+    attitude = written["attitude"] if written else "indifferent"
+    state.npcs.append(NPC(name, attitude, "", given, player_named=_from_player(state, name, a) and not written))
     _forget_extra_people(state)
     if not rolled:
         how = f"kept as {given}"
@@ -1206,7 +1222,8 @@ def _meet_person(state, dice, a):
                "their first line")
     else:
         how = f"the app picked {given}: write them that way from their first line"
-    return [info("", f"{name} is on the People list, Indifferent; {how}")]
+    return [info("", f"{name} is on the People list, {attitude.title()}"
+                     + (" (as the story has them)" if written else "") + f"; {how}")]
 
 
 def _teach_spell(state, dice, a):
@@ -1432,4 +1449,5 @@ _HANDLERS = {
     "set_condition": _set_condition, "change_inventory": _change_inventory, "award_xp": _award_xp,
     "update_quest": _update_quest, "set_scene": _set_scene, "rest": _rest, "set_attitude": _set_attitude, "suggest_ideas": _suggest_ideas, "meet_person": _meet_person, "set_cover": _set_cover,
     "teach_spell": _teach_spell, "attune_item": _attune_item,
+    "story": lambda state, dice, a: stories.gm_action(state, dice, a),
 }

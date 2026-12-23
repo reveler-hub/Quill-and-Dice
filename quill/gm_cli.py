@@ -117,7 +117,7 @@ class CLIGameMaster:
         self.cli_path = _cli_path()
         self._client = None
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._last_state_sent: tuple[str, str] | None = None
+        self._last_state_sent: tuple[str, ...] | None = None
         self._callbacks: dict = {}
         self._events: list[Event] = []
         self._cut_off: list[str] = []  # what a turn cut off by a connection problem had already done

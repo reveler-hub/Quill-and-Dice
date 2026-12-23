@@ -38,6 +38,7 @@ from .. import (
     rules,
     settings,
     spellbook,
+    stories,
     updates,
 )
 from ..character import (
@@ -880,6 +881,7 @@ class DungeonApp(App):
         self._gm_widget: Static | None = None
         self._gm_buf = ""
         self.quiet_turn = False  # True while the GM answers /ideas
+        self._story: stories.Story | None = None  # the story picked for the new hero being made
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="topbar"):
@@ -948,11 +950,52 @@ class DungeonApp(App):
         self.query_one(Input).focus()
 
     # ── Choosing and switching games ────────────────────────────────────────
-    def new_game(self, first: bool = False, page: int = 0) -> None:
-        """Pick one of the ready-made heroes (six to a page), then name them."""
+    STORIES_SHOWN = 8  # (with a free adventure and Cancel, the popup's number keys still reach them all)
+
+    def new_game(self, first: bool = False) -> None:
+        """A new hero: pick a story (or a free adventure), then a hero for it."""
         if self.busy:
             self.notify("Wait for the GM to finish first.")
             return
+        every = stories.found()
+        if not every:  # (no story files anywhere: straight to the heroes)
+            self._story = None
+            self._pick_hero(first)
+            return
+        playable = [f for f in every if f.story and not f.problems][:self.STORIES_SHOWN]
+        broken = [f for f in every if f.problems]
+        folder = stories.make_folder()
+        body = "A free adventure: the GM makes one up as you go, from your hero and their backstory."
+        for f in playable:
+            levels = f" ({f.story.levels_text})" if f.story.levels_text else ""
+            body += f"\n\n{f.story.title}{levels}: {f.story.blurb or 'a written story.'}"
+        for f in broken[:3]:
+            body += f"\n\n✗ {f.path.name} can't be played yet: {' '.join(f.problems[:2])}"
+        if len(broken) > 3:
+            body += f"\n\n✗ {len(broken) - 3} more story files have problems too."
+        body += (f"\n\nWrite your own stories in {folder} (the how-to there explains how). Stories are for new "
+                 "heroes: each hero plays one.")
+        labels = (["A free adventure"] + [f.story.title for f in playable]
+                  + [f"Cancel (start as {self.state.character.name})" if first else "Cancel"])
+
+        def picked(i: int | None) -> None:
+            if i is None or i > len(playable):
+                if first:
+                    self._start_placeholder()
+                return
+            self._story = playable[i - 1].story if i else None
+            self._pick_hero(first)
+
+        self.push_screen(ChoicePrompt("📖 Choose a story", body, labels), picked)
+
+    def _begin(self, state: GameState) -> None:
+        """Start the new hero's game, in the story they picked (if any)."""
+        if self._story:
+            stories.begin(state, self._story, self.dice)
+        self.switch_game(state)
+
+    def _pick_hero(self, first: bool = False, page: int = 0) -> None:
+        """Pick one of the ready-made heroes (six to a page), then name them."""
         book = creation.pages(list(PREMADES))
         order = book[page]
         flip = creation.flip_label(page, len(book))
@@ -969,7 +1012,7 @@ class DungeonApp(App):
 
         def picked(i: int | None) -> None:
             if flip and i == len(order):
-                self.new_game(first, (page + 1) % len(book))
+                self._pick_hero(first, (page + 1) % len(book))
                 return
             if i == build:
                 self._build_hero(first)
@@ -985,7 +1028,7 @@ class DungeonApp(App):
     def _name_hero(self, cls: str, first: bool, name: str | None = None) -> None:
         def named(chosen: str | None) -> None:
             if not chosen:
-                self.new_game(first, next(n for n, p in enumerate(creation.pages(list(PREMADES))) if cls in p))
+                self._pick_hero(first, next(n for n, p in enumerate(creation.pages(list(PREMADES))) if cls in p))
                 return
             state = GameState(premade(cls, chosen), location=START_LOCATION)
             if state.save_path().exists():
@@ -999,7 +1042,7 @@ class DungeonApp(App):
                     self._name_hero(cls, first, chosen)  # back to the name
                     return
                 state.character.pronouns = pronouns
-                self.switch_game(state)
+                self._begin(state)
 
             self.choose_pronouns(chosen, with_pronouns)
 
@@ -1012,9 +1055,9 @@ class DungeonApp(App):
                                      lambda name: self._ask(PronounPrompt(name), None),
                                      lambda name, text: self._ask(BackstoryPrompt(name, text), None))
         if ch is None:
-            self.call_from_thread(self.new_game, first)  # backed out: to the list of heroes
+            self.call_from_thread(self._pick_hero, first)  # backed out: to the list of heroes
             return
-        self.call_from_thread(self.switch_game, GameState(ch, location=START_LOCATION))
+        self.call_from_thread(self._begin, GameState(ch, location=START_LOCATION))
 
     def _ask_new_name(self, default: str) -> str | None:
         """Ask for a name no saved game uses yet."""
@@ -1160,6 +1203,11 @@ class DungeonApp(App):
             return
         if line.startswith("/"):
             self.run_command(line)
+            return
+        if stories.over(self.state):  # (Stop Adventure: the closing scene was the last one)
+            self.query_one(StoryLog).add("info", f"[dim]{escape(self.state.story['title'])} is over, so the story "
+                                                 "takes no more turns. Commands still work, and /newgame starts a "
+                                                 "new hero and story.[/dim]")
             return
         self.show("player", escape(line))
         if self.gm.online:
