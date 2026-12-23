@@ -66,6 +66,22 @@ A few things are simpler than at a real table, which experienced players may wan
 - All twelve classes (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock and
   wizard), each with one subclass, and all 339 spells from the SRD 5.2.1. A few spells that work outside a fight
   (like Clone or Symbol) are told by the GM rather than played out by the game.
+- All 330 monsters and all 258 magic items from the SRD 5.2.1, with the official numbers. A few items that change
+  the world more than a fight (like the Instant Fortress or the Well of Many Worlds) are described for the GM to
+  play out.
+- Areas hit everyone standing there, friend or foe: a dragon's breath or your own Thunderclap can catch your
+  companions too.
+
+## Magic items
+
+Treasure can include magic items: potions, rings, cloaks, wands, staffs, weapons, and stranger things like a
+figurine that turns into a lion or a deck of cards that can change your life. Just say what you do with one ("I
+drink the potion", "I wave the wand at the ogre"), or use `/use` and the item's name. `/inventory` shows what each
+of yours does.
+
+Some items only work once you're **attuned** to them: you spend an hour with the item, outside a fight, and
+then its magic is yours. You can be attuned to three at a time (`/attune` lists them). A few items are **cursed**:
+once attuned, you can't let them go until the curse is lifted.
 
 ## Stuck?
 
