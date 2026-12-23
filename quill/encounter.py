@@ -150,6 +150,8 @@ class Encounter:
     once: dict[str, int] = field(default_factory=dict)  # once-per-turn features -> turns_begun when used
     thrown: list[str] = field(default_factory=list)  # thrown weapons to pick up after the fight
     ammo_used: dict[str, int] = field(default_factory=dict)  # arrows, bolts... shot this fight
+    readied: list[str] = field(default_factory=list)  # allies standing their ground with an attack readied (ids)
+    hit_hero: str = ""  # the monster that last attacked the hero (a companion told to guard them goes for it)
     quest: str = ""  # the quest this fight is part of (the GM's call): its diary gets how the fight ended
 
     def current(self) -> Combatant:

@@ -93,10 +93,26 @@ class Companion:
     aid: int = 0  # extra max HP from the Aid spell
     prayed: bool = False  # healed by Prayer of Healing since the last long rest
     inspired: int = 0  # a Bardic Inspiration die from the hero (its size), until used or the next rest
+    order: str = ""  # the hero's standing order in a fight: "" (as they like), focus, guard, hold or back
+    target: str = ""  # for focus: the enemy they go for (its name), until it falls
 
     @property
     def down(self) -> bool:
         return self.hp <= 0
+
+
+ORDERS = {  # a companion's standing orders in a fight, until the hero changes them
+    "": "fights as they like (your target if they can reach it, otherwise the weakest enemy)",
+    "focus": "goes for {target} until it's down",
+    "guard": "guards you: goes for whoever attacks you",
+    "hold": "stands their ground: strikes anything that comes within reach, and doesn't chase",
+    "back": "stays back, out of the fight",
+}
+
+
+def order_text(c: Companion) -> str:
+    """A companion's order in words: "goes for the goblin archer until it's down"."""
+    return ORDERS.get(c.order, ORDERS[""]).format(target=c.target or "their target")
 
 
 QUEST_NOTES = 30  # diary entries kept for each quest (the oldest go first)
@@ -331,7 +347,8 @@ class GameState:
             def mate(c):
                 a = allies.get(c.name)
                 hp, mx = (a.hp, a.hp_max) if a else (c.hp, c.hp_max)
-                return f"{c.name} ({c.kind}, {hp}/{mx} HP" + (", down" if hp <= 0 else "") + ")"
+                order = f", order: {order_text(c)}" if c.order else ""
+                return f"{c.name} ({c.kind}, {hp}/{mx} HP" + (", down" if hp <= 0 else "") + order + ")"
             lines.append("Companions: " + "; ".join(mate(c) for c in self.companions))
         if self.character.summons:  # (Giant Insect, Animate Dead...: they obey the hero)
             lines.append("Summoned, obeying the PC: " + "; ".join(

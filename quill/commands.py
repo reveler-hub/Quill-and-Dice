@@ -15,7 +15,7 @@ from .data import items as I
 from .data import spells as S
 from .rules import titled
 from .events import Event, error, info
-from .state import GameState
+from .state import GameState, order_text
 from .dice import Dice, DiceError, signed
 
 
@@ -149,7 +149,9 @@ def help_combat(ch) -> str:
         (line("/cast end", "stop concentrating on your spell", "(no action needed)"),
          any(S.SPELLS.get(k, {}).get("concentration") for k in ch.spells)),
     ) if ok]
-    rows += [line("/end", "end your turn", "(F2)"), line("/rest short 2", "short rest, spending 2 hit dice"),
+    rows += [line("/order bram hold", "a standing order for a companion",
+                  "(…focus goblin, guard, back, free; /order lists them)"),
+             line("/end", "end your turn", "(F2)"), line("/rest short 2", "short rest, spending 2 hit dice"),
              line("/rest long", "sleep: HP, spells and powers come back", "(the GM says if it's safe)"),
              line("/check stealth", "roll a check just to see how you'd do", "(adv, dis, dc 15)"),
              line("/save dex", "the same for a saving throw", "(the story only uses rolls the GM asks for)")]
@@ -444,6 +446,53 @@ def c_throw(state, dice, arg):
         return Outcome([error("Throw what? e.g. /throw acid at goblin")])
     return _combat_outcome(state, combat.throw_item(state, dice, parts[0].strip(),
                                                     parts[1].strip() if len(parts) > 1 else None))
+
+
+def _order_words(words: list[str]) -> tuple[str, str]:
+    """A companion's order from the player's words: ("focus", "archer") for "go for the archer", ("hold", "")
+    for "guard the door" or "hold", ("guard", "") for "guard me", ("back", "") for "stay back"."""
+    words = [w for w in words if w not in ("the", "a", "an", "to", "on", "your", "please")]
+    text = " ".join(words)
+    if not words or words[0] in ("free", "default", "normal", "usual") or text.startswith(("as you like", "as they")):
+        return "", ""
+    for lead in ("go for", "focus on", "focus", "attack", "kill", "target", "get", "fight", "go after", "hit"):
+        if text.startswith(lead + " ") and text[len(lead):].strip():
+            return "focus", text[len(lead):].strip()
+    if words[0] in ("back", "stay", "retreat", "hide", "away", "out", "keep") and (
+            "back" in words or "away" in words or "out" in words or words[0] in ("retreat", "hide")):
+        return "back", ""
+    if words[0] in ("guard", "protect", "defend", "cover") and (len(words) == 1 or words[1] in ("me", "you", "us")):
+        return "guard", ""
+    if words[0] in ("stay", "keep") and "close" in words:
+        return "guard", ""
+    if words[0] in ("hold", "stand", "guard", "wait", "watch", "stay", "ready"):
+        return "hold", ""
+    return "?", text
+
+
+def c_order(state, dice, arg):
+    """/order: what each companion does in a fight. /order bram hold (stand your ground), /order bram focus
+    goblin, /order bram guard (you), /order bram back, /order bram free; /order all ... for everyone."""
+    words = arg.lower().split()
+    if not state.companions:
+        return Outcome([error("You have no companions to give orders to.")])
+    if not words:
+        rows = [f"🛡 [#9ece6a]{c.name}[/] {order_text(c)}." for c in state.companions]
+        return Outcome([Event("system", "\n".join(rows) + "\n[dim]/order bram hold (stand your ground), /order "
+                                                         "bram focus goblin, /order bram guard (you), /order bram "
+                                                         "back, /order bram free. /order all ... for everyone."
+                                                         "[/dim]")])
+    name, rest = words[0], words[1:]
+    if name not in ("all", "everyone", "both", "party"):
+        for n in range(len(words), 0, -1):  # (the longest start that names a companion: "/order bram holloway hold")
+            if state.companion(" ".join(words[:n])):
+                name, rest = " ".join(words[:n]), words[n:]
+                break
+    order, target = _order_words(rest)
+    if order == "?":
+        return Outcome([error(f"What should they do? '{target}' isn't an order. Try hold, focus goblin, guard, back "
+                              "or free.")])
+    return Outcome(combat.companion_order(state, name, order, target))
 
 
 def c_inspiration(state, dice, arg):
@@ -1162,7 +1211,7 @@ COMMANDS = {
     "hide": c_hide, "throw": c_throw, "inspiration": c_inspiration, "features": c_feature,
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
     "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
-    "abilities": c_abilities, "quests": c_quests, "attune": c_attune, "unattune": c_unattune,
+    "abilities": c_abilities, "quests": c_quests, "attune": c_attune, "unattune": c_unattune, "order": c_order,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
 WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "inventory",
@@ -1173,4 +1222,4 @@ ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help",
            "ability": "abilities", "stats": "abilities", "quest": "quests", "diary": "quests", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "features", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
-           "prepare": "swap"}
+           "prepare": "swap", "orders": "order", "tell": "order"}

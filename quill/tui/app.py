@@ -78,6 +78,10 @@ def gm_markup(text: str) -> str:
     return re.sub(r"\*([^*\n]+)\*", r"[i]\1[/i]", escape(text.strip()))
 
 
+ORDER_LABELS = {"focus": "focus", "guard": "guards you", "hold": "holds", "back": "stays back"}  # (a companion's
+# standing order, in the side panel)
+
+
 def _short(name: str, width: int = 13) -> str:
     """Fit a name in the sidebar, keeping a trailing number: 'Goblin Warrior 12' -> 'Goblin Warr…12'."""
     if len(name) <= width:
@@ -227,8 +231,10 @@ class SidePanel(VerticalScroll):
                                  classes="combatant player")
                 elif cb.ally:
                     hp = f"{cb.hp}/{cb.hp_max}" if cb.active else cb.status
+                    comp = next((m for m in s.companions if m.name == cb.name), None)
+                    label = ORDER_LABELS.get(comp.order, "ally") if comp else "ally"
                     yield Static(_combat_row(mark, f"[#9ece6a]{escape(cb.name)}[/]", _ordinal(place),
-                                             f"{hp} [dim]ally[/dim]"), classes="combatant")
+                                             f"{hp} [dim]{label}[/dim]"), classes="combatant")
                 else:
                     where = "[#f7768e]close[/]" if cb.range == "close" else "[#7dcfff]far[/]"
                     yield Static(_combat_row(mark, escape(cb.name), _ordinal(place),
@@ -256,7 +262,8 @@ class SidePanel(VerticalScroll):
             yield Static("COMPANIONS", classes="section-title")
             for comp in s.companions:
                 hp = f"{comp.hp}/{comp.hp_max} HP" if not comp.down else "[#f7768e]down[/]"
-                yield Static(f"🛡 [#9ece6a]{escape(_short(comp.name, 18))}[/] {hp}", classes="row")
+                told = f" [dim]· {ORDER_LABELS[comp.order]}[/dim]" if comp.order in ORDER_LABELS else ""
+                yield Static(f"🛡 [#9ece6a]{escape(_short(comp.name, 18))}[/] {hp}{told}", classes="row")
 
         if any(c.slots_max) or c.spells:
             yield Static("/SPELLS", classes="section-title")

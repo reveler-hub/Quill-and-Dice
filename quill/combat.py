@@ -29,7 +29,7 @@ from .dice import parse as parse_dice
 from .encounter import Combatant, Encounter
 from .events import Event, error, info
 from .rules import titled
-from .state import Companion, GameState
+from .state import ORDERS, Companion, GameState, order_text
 
 HIT = "[b #9ece6a]HIT[/]"
 MISS = "[dim]MISS[/dim]"
@@ -330,6 +330,8 @@ def end_combat(state: GameState, outcome: str = "victory", award_xp: bool = True
             comp.hp = max(0, min(a.hp, comp.hp_max))
             if comp.down:
                 downed.append(comp.name)
+            if comp.order == "focus":  # (the enemy they went for belonged to this fight)
+                comp.order = comp.target = ""
     lost = outcome in ("player_down", "player_fled")  # no time to pick anything up
     if enc.thrown and not lost:
         for name in enc.thrown:
@@ -905,7 +907,7 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             and max(_area_feet(special), special.get("reach", 0)) < FAR_GAP):  # strikes from 500 feet)
         if _closing(m, stood, state.encounter.underwater) == "walk" and not rules.cannot_move(m.conditions):
             events += _hero_zone(state, dice, m, "move") + _charge(m) + _spirit_guardians(state, dice, m) + _zone(
-                state, dice, m)
+                state, dice, m) + _readied(state, dice, m)
             near = True
             if not m.active:
                 return events
@@ -922,12 +924,13 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
             how = "walk"
         if how == "walk":  # it moves up and still attacks
             events += _hero_zone(state, dice, m, "move") + _charge(m) + _spirit_guardians(state, dice, m) + _zone(
-                state, dice, m)
+                state, dice, m) + _readied(state, dice, m)
             near = charged = True
             if not m.active:
                 return events
         elif how == "dash":  # too slow this turn: it spends its action catching up
-            return events + _hero_zone(state, dice, m, "move") + _charge(m, dashed=True) + _tick(m, state, dice)
+            return events + _hero_zone(state, dice, m, "move") + _charge(m, dashed=True) + _readied(state, dice, m) \
+                + _tick(m, state, dice)
     if (near and "nimble escape" in m.traits and m.bloodied and m.ranged_attack and not stood
             and not rules.cannot_move(m.conditions)):
         # Nimble Escape: a bonus-action Disengage, then it backs off and shoots this same turn
@@ -3221,6 +3224,11 @@ def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None
     if not allies:
         return None
     ch = state.character
+    near = [a for a in allies if getattr(_companion_of(state, a), "order", "") != "back"]  # (one told to stay back
+    allies = near or ([] if ch.hp > 0 and not ch.death.dead and not _away(ch) else allies)  # is left be, unless
+    # there's nobody else to go for)
+    if not allies:
+        return None
     pool: list[Combatant | None] = ([] if ch.hp <= 0 or ch.death.dead or _away(ch)
                                     else [None]) + allies  # (a gold dragon's Banish: the hero is out of reach)
     if len(pool) == 1:
@@ -3339,15 +3347,35 @@ def free_dominated(a: Combatant) -> list[Event]:
 
 
 def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
-    """A companion's turn: hit an enemy in reach, or shoot one. They go after your target when they can."""
+    """A companion's turn: hit an enemy in reach, or shoot one. They go after your target when they can, or do
+    what the hero told them (their standing order: focus on an enemy, guard the hero, hold their ground, stay
+    back)."""
     enc = state.encounter
     a.reaction_used = False
+    if a.id in enc.readied:  # (a readied attack lasts until their next turn)
+        enc.readied.remove(a.id)
     events: list[Event] = []
     if rules.cannot_act(a.conditions):
         return [Event("combat", f"[dim]{a.name} can't act.[/dim]", f"{a.name} can't act")] + _tick(a)
     if "prone" in a.conditions and not rules.cannot_move(a.conditions):
         _clear_condition(a, "prone")
         events.append(Event("combat", f"[dim]{a.name} gets back on their feet.[/dim]", f"{a.name} stands up"))
+    comp = _companion_of(state, a)
+    order = comp.order if comp else ""
+    if order == "back":
+        return events + [Event("combat", f"[dim]{a.name} stays back, out of the fight, as you told them.[/dim]",
+                               f"{a.name} stays back (the PC's order)")] + _tick(a)
+    focus = _named_foe(enc, comp.target) if comp and order == "focus" else None
+    if order == "focus" and not focus:
+        events += _focus_over(comp)
+        order = ""
+    if order == "hold" and a.melee_attack and not any(
+            e.range == "close" and "ruled" not in e.flags for e in enc.active_enemies()):
+        enc.readied.append(a.id)  # (the Ready action: their reaction strikes the first enemy to come close)
+        return events + [Event("combat", f"🛡 [#9ece6a]{a.name}[/] stands their ground, weapon ready for the first "
+                                         "enemy to come within reach.",
+                               f"{a.name} readies an attack, standing their ground (the PC's order)")] + _tick(a)
+    told = False
     for i in range(max(1, a.multiattack)):
         foes = [e for e in enc.active_enemies() if "ruled" not in e.flags]  # (not one the hero's rod commands)
         close = [e for e in foes if e.range == "close"]
@@ -3366,6 +3394,16 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
                                 f"{a.name} can't reach an enemy"))
             break
         mark = enc.get(enc.last_target) if enc.last_target else None
+        if order == "guard":  # (whoever last attacked the hero, before the hero's own target)
+            hitter = enc.get(enc.hit_hero) if enc.hit_hero else None
+            mark = hitter if hitter in pool else mark
+        if focus and focus.active:
+            if focus not in pool and not told:
+                told = True
+                events.append(Event("combat", f"[dim]{a.name} can't reach {focus.name} from your side, so they "
+                                              "fight who they can.[/dim]",
+                                    f"{a.name} can't reach {focus.name} (their order), so attacks another enemy"))
+            mark = focus if focus in pool else mark
         t = mark if mark in pool else min(pool, key=lambda e: e.hp)
         if atk.get("recharge"):
             atk["ready"] = False
@@ -3381,7 +3419,84 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
                 ev, ok = _monster_save(dice, e, "DEX", sp["dc"], magic=True)
                 events.append(ev)
                 events += damage_monster(state, dice, e, {sp["type"]: _saved_damage(e, "DEX", ok, r.total)})
+    if focus and not focus.active and comp and comp.order == "focus":
+        events += _focus_over(comp)
     return events + _tick(a)
+
+
+def _companion_of(state: GameState, a: Combatant) -> Companion | None:
+    """The companion record behind an ally in a fight (not a summoned creature)."""
+    return None if "summoned" in a.flags else next((c for c in state.companions if c.name == a.name), None)
+
+
+def _named_foe(enc, name: str) -> Combatant | None:
+    """An enemy still fighting, by name or part of it ("archer" finds "Goblin Archer")."""
+    q = " ".join((name or "").lower().split())
+    if not q:
+        return None
+    foes = enc.active_enemies()
+    for test in (lambda n: n == q, lambda n: n.startswith(q), lambda n: q in n):
+        hit = next((e for e in foes if test(e.name.lower())), None)
+        if hit:
+            return hit
+    return None
+
+
+def _focus_over(comp: Companion) -> list[Event]:
+    """The enemy a companion was told to go for is down (or gone): back to fighting as they like."""
+    gone = comp.target
+    comp.order = comp.target = ""
+    return [Event("combat", f"[dim]{gone} is out of the fight, so {comp.name} fights as they like now.[/dim]",
+                  f"{comp.name}'s target ({gone}) is out of the fight: their order ends")]
+
+
+def _readied(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
+    """A monster comes within reach: each companion standing their ground with an attack readied strikes it
+    (their reaction)."""
+    enc = state.encounter
+    events: list[Event] = []
+    for a in [x for x in enc.allies() if x.id in enc.readied]:
+        enc.readied.remove(a.id)
+        if not m.active or not a.active or a.reaction_used or rules.cannot_act(a.conditions) or not a.melee_attack:
+            continue
+        a.reaction_used = True
+        events.append(Event("combat", f"🛡 [#9ece6a]{a.name}[/] was waiting for it: they strike as {m.name} comes "
+                                      "within reach!", f"{a.name}'s readied attack on {m.name} (reaction)"))
+        events += _ally_attack(state, dice, a, m, a.melee_attack, 0)
+    return events
+
+
+def companion_order(state: GameState, name: str, order: str, target: str | None = None) -> list[Event]:
+    """The hero tells a companion (or 'all' of them) what to do in a fight, until told otherwise: "" or free
+    (as they like), focus (an enemy, until it falls), guard (the hero), hold (their ground) or back."""
+    order = {"free": "", "default": "", "attack": "focus", "protect": "guard", "stand": "hold"}.get(order, order)
+    if order not in ORDERS:
+        return [error(f"Unknown order '{order}'. Orders: free, focus (an enemy), guard (you), hold (their ground) "
+                      "or back.")]
+    if not state.companions:
+        return [error("You have no companions to give orders to.")]
+    who = list(state.companions) if (name or "").lower().strip() in ("all", "everyone", "both", "party") \
+        else [state.companion(name)]
+    if not who[0]:
+        return [error(f"No companion called '{name}'. Yours: {', '.join(c.name for c in state.companions)}.")]
+    enc = state.encounter
+    if order == "focus":
+        foe = _named_foe(enc, target or "") if enc else None
+        if enc and not foe:
+            foes = ", ".join(e.name for e in enc.active_enemies())
+            return [error(f"Go for whom? No enemy called '{target or ''}' is fighting. Enemies: {foes or 'none'}.")]
+        if not enc and not (target or "").strip():
+            return [error("Go for whom? Name the enemy.")]
+        target = foe.name if foe else " ".join((target or "").split())
+    events = []
+    for comp in who:
+        comp.order, comp.target = order, (target if order == "focus" else "")
+        for a in enc.allies() if enc else []:
+            if a.name == comp.name and order != "hold" and a.id in enc.readied:
+                enc.readied.remove(a.id)
+        events.append(info(f"🛡 [#9ece6a]{comp.name}[/] {order_text(comp)}.",
+                           f"{comp.name}'s standing order: {order_text(comp)}"))
+    return events
 
 
 def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: dict, adv: int) -> list[Event]:
@@ -3723,6 +3838,8 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
                     charged: bool = False) -> list[Event]:
     """A monster's attack on the hero (saves its hit forces are against that monster: Demon Armor's curse)."""
     actions.SAVE_SOURCE[0] = m.kind
+    if state.encounter:
+        state.encounter.hit_hero = m.id  # (a companion guarding the hero goes for it)
     try:
         return _monster_attack_roll(state, dice, m, atk, extra_adv, charged)
     finally:

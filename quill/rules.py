@@ -343,6 +343,14 @@ GLOSSARY = {
     "range": "In this app, each enemy is either close (within reach, so you can hit it hand to hand) or far (you need a bow, a thrown weapon or a spell). /move goblin steps up to one; /move away backs off.",
     "opportunity attack": "When you move out of an enemy's reach, it gets one free swing at you using its reaction. Disengage first (/disengage) to avoid it. You get the same free swing when an enemy runs from you.",
     "reaction": "One quick response per round, even on someone else's turn, like an opportunity attack. It comes back at the start of your turn.",
+    "companions": "People who travel with you and fight beside you; the game plays their turns. Tell one what to do "
+                  "and they keep doing it until you say otherwise (it takes no action): /order bram focus goblin (go "
+                  "for that enemy until it's down), /order bram guard (go for whoever attacks you), /order bram hold "
+                  "(stand their ground: they ready an attack and strike the first enemy to come within reach, like "
+                  "guarding a door), /order bram back (stay out of the fight) or /order bram free (fight as they "
+                  "like). Or just say it: \"Bram, guard the door!\"",
+    "ready": "Waiting for something to happen, then acting the moment it does, using your reaction: a companion told "
+             "to hold their ground readies an attack for the first enemy to come within reach.",
     "bonus action": "A small extra thing you can do on your turn if something gives you one, like hunter's mark, healing word, or an off-hand attack. One per turn, alongside your action.",
     "two-weapon fighting": "Attack with a Light weapon (shortsword, dagger, scimitar) and you can make one extra attack with a different Light weapon as a bonus action: /attack goblin offhand. That extra hit doesn't add your ability modifier to damage, unless you have the Two-Weapon Fighting style. With the Nick mastery it doesn't even cost your bonus action.",
     "weapon mastery": "Some classes can use a weapon's mastery property: a special trick that happens when you hit (or miss). Nick, Vex, Sap, Slow, Push, Topple, Graze and Cleave. /rules nick explains each one. The app applies them for you.",

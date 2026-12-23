@@ -363,14 +363,21 @@ TOOLS: list[dict] = [
     },
     {
         "name": "companion",
-        "description": "An NPC joins the player (join), leaves (leave), or is healed by something in the story (heal). "
+        "description": "An NPC joins the player (join), leaves (leave), is healed by something in the story (heal), "
+                       "or is told by the player what to do in fights (order: it lasts until the player changes it). "
+                       "Orders: free (fights as they like), focus (goes for target, an enemy, until it falls), guard "
+                       "(goes for whoever attacks the player: 'guard me', 'cover me'), hold (stands their ground, "
+                       "striking anything that comes within reach: 'guard the door', 'hold the line'), back (stays "
+                       "out of the fight: 'stay back', 'hold the horses'); name 'all' for every companion. "
                        "Companions fight beside the player in every fight: the app runs their turns, monsters may "
                        "attack them, and at 0 HP they're down, not dead. Their HP carries between fights, and rests "
                        "heal them. For join, give a stat block from the monster list (tough for a guard or soldier, "
                        "bandit for a scrappy fighter...) or custom stats.",
         "input_schema": {"type": "object", "properties": {
-            "action": {"type": "string", "enum": ["join", "leave", "heal"]},
+            "action": {"type": "string", "enum": ["join", "leave", "heal", "order"]},
             "name": {"type": "string"},
+            "order": {"type": "string", "enum": ["free", "focus", "guard", "hold", "back"]},
+            "target": {"type": "string", "description": "For order focus: the enemy to go for."},
             "kind": {"type": "string", "description": "For join: a known monster (the list in start_combat), or "
                                                       "a made-up kind together with custom stats."},
             "custom": CUSTOM_STATS,
@@ -1310,6 +1317,8 @@ def _companion(state, dice, a):
         return combat.companion_join(state, dice, a["name"], a.get("kind") or "tough", a.get("custom"))
     if act == "leave":
         return combat.companion_leave(state, a["name"])
+    if act == "order":
+        return combat.companion_order(state, a["name"], a.get("order") or "free", a.get("target"))
     ally = combat.find_ally(state, a["name"])
     if not ally:
         return [error(f"No companion called '{a['name']}'.")]
