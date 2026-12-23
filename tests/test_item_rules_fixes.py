@@ -161,3 +161,9 @@ def test_a_ring_of_three_wishes_copies_a_spell_for_a_charge():
     assert "You cast [b #bb9af7]Forcecage" in out and ch.charges_left("ring of three wishes") == 2, out
     assert ch.slots_used == slots
     assert "level 8 or lower" in use(s, d, "ring of three wishes meteor swarm")
+
+
+def test_the_gm_sees_magic_items_in_the_sheet_not_the_turn_by_turn_state():
+    s, _ = has("gem of brightness", *[10] * 5)
+    assert "gem of brightness: 50 charges" in s.character.gm_sheet() and "/use it flare" in s.character.gm_sheet()
+    assert "Magic items carried" not in s.summary_for_gm()

@@ -866,6 +866,10 @@ class Character:
                          f"{signed(self.spell_attack)}. Spells: {', '.join(self.spells)}.")
         if self.backstory:
             lines.append(f"Backstory (story only, not rules): {self.backstory}")
+        magic = [f"{it.name}: {I.describe(it.name)}" for it in self.inventory if I.find(it.name)]
+        if magic:  # (what each does, and the words its powers take: use_item "gem of brightness flare"; here, not
+            # in the turn-by-turn state, as it only changes when the items do)
+            lines.append("Magic items carried (use_item takes a power's word after the name): " + " | ".join(magic))
         return "\n".join(lines)
 
     # ── Persistence ─────────────────────────────────────────────────────────

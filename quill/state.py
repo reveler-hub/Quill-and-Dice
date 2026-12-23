@@ -352,9 +352,6 @@ class GameState:
         gear = ", ".join(f"{i.name}" + (f" x{i.qty}" if i.qty > 1 else "") + tag(i) + (f" ({i.note})" if i.note
                                                                                     else "") for i in c.inventory)
         lines.append(f"Gear: {gear}; {c.gold_str}")
-        magic = [f"{i.name}: {I.describe(i.name)}" for i in c.inventory if I.find(i.name)]
-        if magic:  # (what each does, and the words its powers take: use_item "gem of brightness flare")
-            lines.append("Magic items (use_item takes a power's word after the name): " + " | ".join(magic))
         slots = ", ".join(f"L{i + 1} {c.slots_left(i + 1)}/{m}" for i, m in enumerate(c.slots_max) if m)
         if slots:
             lines.append(f"Spell slots left: {slots}")
