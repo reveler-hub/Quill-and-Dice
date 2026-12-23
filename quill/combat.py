@@ -7555,6 +7555,17 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         return [error(f"Unknown spell '{spell}'.")]
     if "berserk" in ch.effects and enc:
         return [error("You're berserk (the Berserker Axe's curse): no spells, only attacks on the nearest creature.")]
+    ring_wish = None  # (a Ring of Three Wishes asked for another spell: its Wish copies it, for a charge)
+    if device and key != "wish" and ch.find_item(device):
+        found = I.find(ch.find_item(device).name)
+        if found and set(I.casts(*found)) == {"wish"}:
+            if S.SPELLS[key]["level"] > 8:
+                return [error(f"Wish can copy spells of level 8 or lower, and {titled(key)} is level "
+                              f"{S.SPELLS[key]['level']}.")]
+            ring_wish = _device_for(ch, "wish", device)
+            if isinstance(ring_wish, Event):
+                return [ring_wish]
+            wish, device = True, None
     kept = WI.stored_cast(state, key, stored, slot) if stored else None  # (a Ring of Spell Storing, a Rod of
     if isinstance(kept, Event):  # Absorption's energy)
         return [kept]
@@ -7566,6 +7577,8 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
         if key not in S.CLASS_SPELLS.get(ch.cls, []) and key not in ch.spells:
             return [error(f"The scroll's writing means nothing to you: {titled(key)} isn't on the {ch.cls} spell "
                           "list. Someone who casts it could use it, or you could sell it.")]
+    elif wish and ring_wish:  # (the ring's charge pays: no slot, no need to know Wish)
+        pass
     elif wish:  # (/cast wish fireball: Wish copies any spell of level 8 or lower, for its own level 9 slot)
         if "wish" not in ch.spells:
             return [error("You don't know Wish.")]
@@ -7686,7 +7699,15 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     lineage = key in ch.species_spells and not scroll and not dev  # from the hero's species: their own ability
     if lineage:
         spell_dc, attack_parts = ch.species_spell_stats()
-    if wish:  # (no slot of its own, at its own level: Wish's level 9 slot pays for it)
+    if wish and ring_wish:  # (Wish from the ring copies it, at its own level: a charge pays)
+        dev = ring_wish
+        plan = _device_plan(state, dev[0], "wish", dev[1], None)
+        if isinstance(plan, Event):
+            return [plan]
+        slot, cost = 0, plan[1]
+        free = "device"
+        sp["time"] = "action"
+    elif wish:  # (no slot of its own, at its own level: Wish's level 9 slot pays for it)
         slot, free = 0, "wish"
         sp["time"] = "action"
     elif kept:  # (stored: the ring's spell at its caster's slot, DC and attack; or the rod's energy as your slot)

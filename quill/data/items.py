@@ -1043,8 +1043,9 @@ ITEMS = {
                                  "spell slots, weeks of work and a fortune in supplies. Anyone else who reads it takes "
                                  "6d6 psychic damage."},
     "bag of beans": {"type": "wondrous item", "rarity": "rare", "switch": "beans",
-                     "desc": "3d4 magic beans. Dump some out (/use it dump): they explode, DC 15 Dexterity save or "
-                             "5d4 force damage to everyone within 10 feet, you too (half on a success). Plant one "
+                     "desc": "3d4 magic beans. Dump some out (/use it dump 1 for one bean, or dump alone for the "
+                             "whole bag): they explode, DC 15 Dexterity save or 5d4 force damage to everyone within "
+                             "10 feet, you too (half on a success). Plant one "
                              "(/use it plant) and something random grows a minute later: toadstools, a treant, a "
                              "fruit tree, a hungry bulette, a beanstalk..."},
     "sphere of annihilation": {"type": "wondrous item", "rarity": "legendary", "switch": "sphere",

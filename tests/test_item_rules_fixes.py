@@ -149,3 +149,15 @@ def test_immunity_is_worded_plainly():
     s.character.armor = "armor of invulnerability"
     out = texts(actions.damage_player(s, d, 8, "slashing"))
     assert "You're immune to slashing damage." in out and "resist" not in out
+
+
+def test_a_ring_of_three_wishes_copies_a_spell_for_a_charge():
+    s, d = has("ring of three wishes", *START, *[10] * 40, cls="sorcerer", level=17)
+    ch = s.character
+    ch.spells = [x for x in ch.spells if x not in ("forcecage", "wish")]
+    fight(s, d, {"kind": "goblin warrior", "range": "far"})
+    slots = list(ch.slots_used)
+    out = use(s, d, "ring of three wishes forcecage at Goblin Warrior")
+    assert "You cast [b #bb9af7]Forcecage" in out and ch.charges_left("ring of three wishes") == 2, out
+    assert ch.slots_used == slots
+    assert "level 8 or lower" in use(s, d, "ring of three wishes meteor swarm")
