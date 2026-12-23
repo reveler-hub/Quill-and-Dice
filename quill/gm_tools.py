@@ -283,9 +283,14 @@ TOOLS: list[dict] = [
         "name": "use_item",
         "description": "The player drinks a potion (a bonus action) or uses an item. Throwables (vial of acid, "
                        "alchemist's fire, holy water, flask of oil) need a target and replace one attack. The app "
-                       "rolls everything and removes the item.",
+                       "rolls everything and removes the item. A magic item with several powers takes the power's "
+                       "word (or number) after its name, as its description's '/use it ...' shows: 'staff of "
+                       "thunder and lightning thunderclap', 'gem of brightness flare', 'pipes of the sewers 2', "
+                       "'wand of fireballs level 5', 'staff of fire fireball'.",
         "input_schema": {"type": "object", "properties": {
-            "item": {"type": "string"}, "target": {"type": "string", "description": "Enemy, for throwables."},
+            "item": {"type": "string", "description": "The item's name, then any power word or number."},
+            "target": {"type": "string", "description": "The creature it's aimed at (a throwable, a wand's ray, "
+                                                        "a flare...)."},
         }, "required": ["item"]},
     },
     {

@@ -146,3 +146,14 @@ def test_a_mysterious_deck_must_be_declared_then_drawn(monkeypatch):
     out = use(s, d, "mysterious deck")
     assert "Star" in out and ch.abilities["STR"] == min(24, strength + 2)
     assert "First say how many" in use(s, d, "mysterious deck")
+
+
+def test_a_failed_hat_spell_in_a_fight_really_casts_the_random_spell():
+    s, d = has("hat of many spells", 20, 10, 1, 5, 4, *[3] * 30)  # (a failed check; 5: a spell; 4: Fireball)
+    ch = s.character
+    gob, = fight(s, d, {"kind": "goblin warrior", "range": "far"})
+    gob.hp = gob.hp_max = 200
+    ch.spells.remove("grease")
+    out = use(s, d, f"hat of many spells grease level 1 at {gob.name}")
+    assert "Fireball" in out and gob.hp < 200 and "at the spot you chose" not in out, out
+    assert s.encounter.action_used

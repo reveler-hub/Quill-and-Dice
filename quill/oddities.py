@@ -187,15 +187,18 @@ def _hat(state, dice, name, key, data, what, target):
             return out
         ch.choices["hat of many spells used"] = 1
         return events + out
+    enc = state.encounter
+    turn = (enc.action_used, enc.haste_action, enc.extra_actions) if enc else None
     err = _spend(state, "action")
     if err:
         return events + [error(err)]
     ch.slots_used[level - 1] += 1
-    return events + _hat_wrong(state, dice, name, target)
+    return events + _hat_wrong(state, dice, name, target, turn)
 
 
-def _hat_wrong(state: GameState, dice: Dice, name: str, target: str | None) -> list[Event]:
-    """The hat's table when the check fails."""
+def _hat_wrong(state: GameState, dice: Dice, name: str, target: str | None, turn: tuple | None = None) -> list[Event]:
+    """The hat's table when the check fails. turn: the action, as it was before the hat spent it (a random spell
+    is cast with that action instead)."""
     from . import combat as C
     from . import wondrous as WI
     ch = state.character
@@ -205,12 +208,18 @@ def _hat_wrong(state: GameState, dice: Dice, name: str, target: str | None) -> l
     if n <= 50:
         pick = dice.roll("1d10").total
         spell = _HAT_SPELLS[pick - 1]
+        enc = state.encounter
+        spent = (enc.action_used, enc.haste_action, enc.extra_actions) if enc else None
+        if enc and turn:  # (the spell takes the action the hat spent)
+            enc.action_used, enc.haste_action, enc.extra_actions = turn
         WI.WONDER[0] = True
         try:
             out = C.cast_spell(state, dice, spell, ["me"] if spell == "invisibility" else [target] if target else
                                None, device=name, mode=("enlarge" if pick == 1 else "reduce") if pick <= 2 else None)
         finally:
             WI.WONDER[0] = False
+        if out and out[0].kind == "error" and enc and spent:  # (it couldn't be cast: the action is still gone)
+            enc.action_used, enc.haste_action, enc.extra_actions = spent
         if out and out[0].kind == "error":
             out = [info(f"🎩 Out comes {titled(spell)}, at the spot you chose.",
                         f"Hat of Many Spells casts {spell} by mistake (the PC's DC): the GM plays out what it does")]

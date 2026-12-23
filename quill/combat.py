@@ -7353,6 +7353,8 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
 def use_item(state: GameState, dice: Dice, name: str, target: str | None = None) -> list[Event]:
     """Use any item: throwables go at a target, potions and the rest go through actions.use_item."""
     ch = state.character
+    if target and "," in target and state.encounter:  # ("Goblin 1, Goblin 2": aim at the first one named)
+        target = target.split(",")[0].strip()
     item = ch.find_item(name)
     spell, level = None, None
     m = re.search(r"\s+(?:at\s+)?(?:level|lvl)\s+(\d)\s*$", name)  # ("wand of fireballs level 5")
