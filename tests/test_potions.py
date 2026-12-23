@@ -183,3 +183,18 @@ def test_a_potion_of_gaseous_form_can_end_early():
     assert "gaseous form" in s.character.potions
     out = texts(commands.handle(s, d, "/cast gaseous form end").events)
     assert "solid again" in out and "gaseous form" not in s.character.potions
+
+
+def test_saying_what_oil_of_sharpness_coats():
+    s, d = hero("ranger", 1)
+    ch = s.character
+    ch.add_item("oil of sharpness", 2)
+    ch.add_item("arrows", 20)
+    out = texts(commands.handle(s, d, "/use oil of sharpness arrows").events)
+    assert ch.find_item("arrows +3").qty == 20, out
+    out = texts(commands.handle(s, d, "/use oil of sharpness teapot").events)
+    assert "can't coat 'teapot'" in out and ch.find_item("oil of sharpness")
+
+
+def test_the_deck_of_many_things_is_the_mysterious_deck():
+    assert I.find("deck of many things") == ("mysterious deck", None)

@@ -31,8 +31,9 @@ def _plain_ammo(ch) -> list[str]:
     return [it.name for it in ch.inventory if it.name in I.AMMO]
 
 
-def drink(state: GameState, dice: Dice, name: str) -> list[Event]:
-    """Drink a magic potion or rub on an oil (actions.use_item sends them here)."""
+def drink(state: GameState, dice: Dice, name: str, on: str = "") -> list[Event]:
+    """Drink a magic potion or rub on an oil (actions.use_item sends them here). on: what an Oil of Sharpness
+    coats ("arrows", "longsword"), if the player said."""
     ch, enc = state.character, state.encounter
     item = ch.find_item(name)
     key, choice = I.find_potion(item.name)
@@ -51,7 +52,16 @@ def drink(state: GameState, dice: Dice, name: str) -> list[Event]:
             return [error("Oil of Sharpness only works on a plain (not magic) melee weapon that slashes or pierces, "
                           "or on plain ammunition (up to 20 pieces), and you have none.")]
         blade = blades[0]
-        if len(blades) > 1:
+        said = on.lower().strip()
+        ammo_words = ("arrow", "bolt", "bullet", "ammunition", "ammo")
+        named = [b for b in _sharpenable(ch) + _plain_ammo(ch)
+                 if said and (said in b or b in said or (said.rstrip("s") in ammo_words and b in I.AMMO))]
+        if said and not named:
+            return [error(f"Oil of Sharpness can't coat '{on}': it works on "
+                          f"{', '.join(_sharpenable(ch) + _plain_ammo(ch))}.")]
+        if named:
+            blade = named[0]
+        elif len(blades) > 1:
             blade = blades[actions.choose("🧪 Oil of Sharpness", "What do you coat with the oil? It becomes +3.",
                                           [f"Your {b}" + (" (20 of them)" if b in I.AMMO else "") for b in blades],
                                           default=0)]

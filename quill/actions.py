@@ -1035,8 +1035,8 @@ def spend(state: GameState, cost: str, magic: bool = False) -> str | None:
 
 # ── Items ───────────────────────────────────────────────────────────────────
 
-def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
-    """Drink a potion (a bonus action) or use another item (the Utilize action)."""
+def use_item(state: GameState, dice: Dice, name: str, on: str = "") -> list[Event]:
+    """Drink a potion (a bonus action) or use another item (the Utilize action). on: what an oil goes on."""
     ch = state.character
     item = ch.find_item(name)
     if name.lower().strip() in ("potion", "a potion", "healing potion"):  # (a healing one, not a Potion of Poison)
@@ -1049,7 +1049,7 @@ def use_item(state: GameState, dice: Dice, name: str) -> list[Event]:
         return [error(unable)]
     if I.find_potion(item.name):  # (a magic potion or oil: potions.drink)
         from .potions import drink
-        return drink(state, dice, item.name)
+        return drink(state, dice, item.name, on)
     found = I.find(item.name)
     if found and I.ITEMS[found[0]].get("book"):
         return _read_book(state, item.name, I.ITEMS[found[0]]["book"])

@@ -1179,7 +1179,8 @@ ITEMS = {
                                 "taken. Most decks have 13 cards, some 22."},
 }
 
-_ALIASES = {"luckstone": "stone of good luck", "stone of good luck (luckstone)": "stone of good luck"}
+_ALIASES = {"luckstone": "stone of good luck", "stone of good luck (luckstone)": "stone of good luck",
+            "deck of many things": "mysterious deck"}  # (its name in the older SRD 5.1)
 _BELT = re.compile(r"belt of (\w+) giant strength")
 _SLAYING = re.compile(r"(arrows|bolts|sling bullets|needles|bullets|arrow|bolt|ammunition) of slaying(?: \((\w+)\))?")
 

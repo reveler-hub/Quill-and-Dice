@@ -7388,6 +7388,8 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
                           f"{item.name}" + (" at <target>." if target is None else f" at {target}."))]
         return cast_spell(state, dice, spell or next(iter(spells)), [target] if target else None, level,
                           device=item.name)
+    if item and spell and I.find_potion(item.name):  # ("oil of sharpness arrows": what to coat)
+        return actions.use_item(state, dice, item.name, on=spell)
     return actions.use_item(state, dice, name)
 
 
