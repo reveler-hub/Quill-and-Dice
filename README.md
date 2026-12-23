@@ -61,7 +61,8 @@ to read more about the rules themselves, the SRD is available at https://www.dnd
 
 A few things are simpler than at a real table, which experienced players may want to know:
 
-- One hero, plus any companions who join you in the story. The game plays their turns.
+- One hero, plus any companions who join you in the story. The game plays their turns, unless you take them
+  over (see [Companions](#companions)).
 - No battle map. Each enemy is either *close* (within reach) or *far* (about 30 feet away).
 - All twelve classes (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock and
   wizard), each with one subclass, and all 339 spells from the SRD 5.2.1. A few spells that work outside a fight
@@ -71,6 +72,20 @@ A few things are simpler than at a real table, which experienced players may wan
   play out.
 - Areas hit everyone standing there, friend or foe: a dragon's breath or your own Thunderclap can catch your
   companions too.
+
+## Companions
+
+People you meet in the story can join you and fight beside you. You can tell one what to do in a fight, and they
+keep doing it until you say otherwise: just say it ("Mira, guard the door!"), or use `/order` with their name:
+
+- `/order mira hold`: stand their ground and strike the first enemy to come within reach.
+- `/order mira focus goblin`: go for that enemy until it's down.
+- `/order mira guard`: go for whoever attacks you.
+- `/order mira back`: stay out of the fight. `/order mira free` lets them fight as they like again.
+
+When a companion climbs a wall or talks someone round, they roll with their own skills. `/party` shows their
+stats, skills, attacks and orders. To play a companion's turns in fights yourself, type `/control mira`. On their
+turn, `/attack` an enemy, `/ready` or `/end`. `/control mira off` hands them back to the game.
 
 ## Magic items
 
