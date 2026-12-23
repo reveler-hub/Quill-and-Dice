@@ -2,6 +2,21 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 24th December 2026
+- ✅ Story files (Stage 1 of "New settings and stories"): an adventure written as plain text with headings, no
+  code, for a new hero to play. `/newgame` asks first: a free adventure, or a story.
+  - The game comes with **The Drowned Bell**; players' own go in the stories folder beside the saves, which the
+    game makes with a how-to inside. A file that can't be played is listed with what to fix.
+  - The game checks a story (a title, a starting place, real SRD monsters in its fights, magic treasure that
+    suits its levels) and sets it up for real: the starting place and time, the main quest, and its people, who
+    join `/people` with the attitude written for them when they first appear.
+  - **Mysteries:** a question with a few possible answers; the game picks one in secret when the story starts
+    (or the GM decides, if none are written), so even the author can be surprised.
+  - **The End section:** exactly one of Keep Going (the GM makes up new adventures once the main story is over)
+    and Stop Adventure (the GM writes a closing scene, and the story takes no more turns) must be true.
+  - The GM gets the story as notes that grant nothing: the game's limits on fights, treasure and XP still hold.
+    `/story` shows which story you're playing and how it ends. Live-playtested with DeepSeek, opening to ending.
+
 ## 23rd December 2026
 - ✅ The Goliath's Large Form works (level 5, `/features large form`, or the GM's `player_action large_form`).
   - A bonus action in a fight, once per long rest: Large for 10 minutes, with Advantage on Strength checks and

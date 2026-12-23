@@ -19,12 +19,8 @@ was confirmed by running the engine, and **[R]** means it was found by reading t
   grouped by Challenge Rating (each CR's XP said once) and is about 1,200 tokens in every request. Only if it
   grows much past that, a look-up action instead.
 
-- **New settings and stories (someday).** Adventures with a shape, and later whole new worlds.
-  - **Stage 1: story files in the fantasy world.** A small file, not code: a setting, an opening scene, the
-    main people (with how they start out feeling about you), a quest and a few planned fights or secrets. The
-    GM follows it as a guide, the player can still do anything, and the game keeps every rule and limit, so a
-    story can't hand out loot. A "pick a story" choice next to the ready-made heroes. Some included, and
-    players could share their own.
+- **New settings (someday).** Whole new worlds, now that stories can be written in files (Stage 1, done: see
+  Completed.md).
   - **Stage 2: new settings,** like a cyber city or sci-fi. A setting brings its own gear, monsters, and maybe
     species and backgrounds. The SRD has no guns, cyberware or robots. Each save records its setting.
     - **First look for an open fan-made setting built for 5th edition:** its gear and monsters come already

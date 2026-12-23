@@ -87,6 +87,18 @@ When a companion climbs a wall or talks someone round, they roll with their own 
 stats, skills, attacks and orders. To play a companion's turns in fights yourself, type `/control mira`. On their
 turn, `/attack` an enemy, `/ready` or `/end`. `/control mira off` hands them back to the game.
 
+## Stories
+
+When you start a new hero, you can pick a written story instead of a free adventure. The game comes with **The
+Drowned Bell**: a bell rings at night from the bottom of a lake, and a fishing village wants it to stop.
+
+You can write your own, too. A story is a plain text file with a few headings: where it starts, the people in it
+(and how they feel about you at first), a quest, some fights and treasure, and mysteries with a few possible
+answers. When the story starts, the game picks one of the answers in secret, so even the person who wrote it
+can be surprised. The GM follows the story as a guide, but you can still do anything, and the game's rules
+decide every roll, fight and reward. Put your stories in the `stories` folder next to your saves (`/story`
+shows where); the how-to there explains the rest. Each hero plays one story, and `/story` shows which.
+
 ## Magic items
 
 Treasure can include magic items: potions, rings, cloaks, wands, staffs, weapons, and stranger things like a
