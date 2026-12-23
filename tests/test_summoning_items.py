@@ -47,7 +47,7 @@ def test_figurines_become_creatures_then_rest():
     s, d = has("figurine of wondrous power (golden lions)", 5)
     out = use(s, d, "figurine of wondrous power")
     assert "Lion, Lion 2" in out and len(s.character.summons) == 2
-    assert "needs to rest" in use(s, d, "figurine of wondrous power")
+    assert "need to rest" in use(s, d, "figurine of wondrous power")
     s.advance(60 + 7 * 24 * 60)
     actions.expire_spells(s)
     assert "Lion" in use(s, d, "figurine of wondrous power")
@@ -128,3 +128,16 @@ def test_a_djinni_stays_only_while_you_concentrate():
     assert ch.concentration == "ring of djinni summoning" and ch.summons
     actions.drop_concentration(s)
     assert not ch.summons
+
+
+def test_golden_lions_can_be_used_one_at_a_time():
+    s, d = has("figurine of wondrous power (golden lions)", 5)
+    assert len(use(s, d, "figurine of wondrous power 1") and s.character.summons) == 1
+    s.advance(60)
+    actions.expire_spells(s)
+    assert "Only one of the lions is ready" in use(s, d, "figurine of wondrous power 2")
+    use(s, d, "figurine of wondrous power 1")
+    assert len(s.character.summons) == 1
+    s.advance(60)
+    actions.expire_spells(s)
+    assert "need to rest" in use(s, d, "figurine of wondrous power")

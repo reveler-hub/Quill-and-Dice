@@ -216,9 +216,10 @@ def start_combat(state: GameState, dice: Dice, enemies: list[dict], surprise: st
             names = ", ".join(a.name for a in new_allies)
             events.append(Event("combat", f"[#9ece6a]🛡 {names} fight{'s' if len(new_allies) == 1 else ''} at your "
                                           "side.[/]", f"{names} (summoned) fight with the PC"))
+        warned = int(any(k == "weapon of warning" for k, _, _ in state.character.magic_items()))  # (allies too)
         for i, comp in enumerate(c for c in state.companions if not c.down):
             ally = _ally_combatant(comp, i + 1)
-            ally.initiative = dice.roll(f"1d20{signed(ally.dex_mod)}").total
+            ally.initiative = dice.roll(f"1d20{signed(ally.dex_mod)}", warned).total
             enc.combatants.append(ally)
             events.append(Event("combat", f"[#9ece6a]🛡 {ally.name} fights at your side.[/]", f"{ally.name} fights with the PC"))
     for m in new:
@@ -644,6 +645,7 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
     events += actions.end_of_turn_conditions(state, dice) + _hold_breath(state) + _ink_near(state)
     events += _regurgitate(state, dice) + _loathsome(state) + _legendary(state, dice, None)
     events += WI.finale.burning(state, dice)  # (a Talisman of Ultimate Evil)
+    events += WI.finale.piping(state)  # (the Pipes of the Sewers: stop playing and the rats go)
     ch = state.character
     if ch.concentration == "delayed blast fireball":
         ch.choices["delayed blast fireball"] = int(ch.choices.get("delayed blast fireball", 12)) + 1

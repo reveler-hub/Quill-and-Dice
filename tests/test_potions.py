@@ -95,6 +95,11 @@ def test_heroism_gives_temp_hp_and_bless():
     assert ch.temp_hp == 10 and "bless" in ch.potions
     events, _ok = actions.saving_throw(s, d, "WIS", 30)
     assert "1d4" in texts(events)
+    from quill import potions
+    ch.temp_hp = 6  # (some used up)
+    ch.potions["bless"] = 0
+    out = texts(potions.expire_potions(s))
+    assert ch.temp_hp == 0 and "wears off" in out
 
 
 def test_invulnerability_halves_all_damage_and_resistance_one_kind():
@@ -170,3 +175,11 @@ def test_oil_of_sharpness_can_coat_twenty_arrows(monkeypatch):
     out = drink(s, d, "oil of sharpness")
     assert ch.find_item("arrows +3").qty == 20 and ch.find_item("arrows").qty == had - 20, out
     assert "20 of your arrows are [b]arrows +3[/b] now" in out
+
+
+def test_a_potion_of_gaseous_form_can_end_early():
+    s, d = hero("fighter", 1)
+    drink(s, d, "potion of gaseous form")
+    assert "gaseous form" in s.character.potions
+    out = texts(commands.handle(s, d, "/cast gaseous form end").events)
+    assert "solid again" in out and "gaseous form" not in s.character.potions

@@ -203,3 +203,11 @@ def test_a_dying_hero_makes_one_death_save_a_turn_and_can_be_stabilized_in_betwe
     commands.handle(s, d, "/end")  # stable, nobody fighting for them: the fight ends with them down
     assert s.encounter is None and not s.character.death.dead
     assert gm_tools.dispatch(s, d, "stabilize_player", {"who": "x"})[1][0].kind == "error"
+
+
+def test_a_weapon_of_warning_gives_companions_advantage_on_initiative():
+    s, d = with_bram(20, 2, 1, 15, 1)  # (the hero 20 and 2 with Advantage; Bram 1 and 15; the goblin 1)
+    s.character.add_item("weapon of warning (longsword)")
+    s.character.attuned.append("weapon of warning (longsword)")
+    combat.start_combat(s, d, [{"kind": "goblin"}])
+    assert ally(s).initiative == 15 + ally(s).dex_mod

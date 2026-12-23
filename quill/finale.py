@@ -299,7 +299,18 @@ def _rats(state, dice, name, key, data, what, target):
     """Call 1-3 Swarms of Rats (a charge each); each saves (DC 15 Wisdom) or fights for you for a minute."""
     from . import combat as C
     from .summoning import _hostile
-    ch = state.character
+    ch, enc = state.character, state.encounter
+    swayed = [e for e in ch.summons if e["spell"] == key]
+    if swayed and enc and ("play" in what or not any(w.isdigit() for w in what.split())):
+        if ch.choices.get("piped") == enc.player_turns:
+            return [error("You're already playing the pipes this turn.")]
+        err = _spend(state)
+        if err:
+            return [error(err)]
+        ch.choices["piped"] = enc.player_turns  # (the swarms stay swayed while you play each round)
+        return [info("🐀 You keep piping, and the rats stay with you.", "PC keeps playing the pipes of the "
+                                                                          "sewers (a Magic action): the swarms "
+                                                                          "stay friendly this round")]
     n = next((int(w) for w in what.split() if w.isdigit()), 1)
     if not 1 <= n <= 3:
         return [error("Call 1 to 3 swarms: /use pipes of the sewers <1-3>.")]
@@ -322,8 +333,11 @@ def _rats(state, dice, name, key, data, what, target):
         tame += not ok
     if tame:
         C.summon_item(state, key, "swarm of rats", tame, 1)
+        if enc:
+            ch.choices["piped"] = enc.player_turns
         events.append(info(f"   {tame} swarm{'s' if tame > 1 else ''} of rats follow{'s' if tame == 1 else ''} the "
-                           "music and fight for you while you keep playing.",
+                           "music and fight for you while you keep playing" + (
+                               " (/use pipes of the sewers play, your action each turn)." if enc else "."),
                            f"{tame} Swarm(s) of Rats friendly to the PC while they play (1 minute here)"))
     wild = n - tame
     if wild and state.encounter:
@@ -334,6 +348,21 @@ def _rats(state, dice, name, key, data, what, target):
         events.append(info("", f"{wild} Swarm(s) of Rats aren't swayed: they behave as they normally would, and "
                                "can't be swayed for 24 hours"))
     return events
+
+
+def piping(state: GameState) -> list[Event]:
+    """The end of the hero's turn: if they didn't play the pipes this turn, the swayed rats scatter."""
+    from . import combat as C
+    ch, enc = state.character, state.encounter
+    if not enc or not any(e["spell"] == "pipes of the sewers" for e in ch.summons):
+        return []
+    if ch.choices.get("piped") == enc.player_turns:
+        return []
+    ch.choices.pop("piped", None)
+    return [info("🐀 The music stops, and the rats scatter.", "PC stopped playing the pipes of the sewers: the "
+                                                               "swarms are no longer swayed (they behave as they "
+                                                               "normally would, and can't be swayed for 24 hours)")
+            ] + C.dismiss_summons(state, "pipes of the sewers", quiet=True)
 
 
 # ── Rod of Security ──────────────────────────────────────────────────────────

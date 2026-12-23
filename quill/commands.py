@@ -626,6 +626,10 @@ def c_cast(state, dice, arg):
     if words and words[-1] in ("end", "stop") and (len(words) == 1 or S.find(" ".join(words[:-1]))
                                                     == state.character.concentration):
         return Outcome(combat.end_concentration(state))  # "/cast end", "/cast banishment end"
+    if (words and words[-1] in ("end", "stop") and S.find(" ".join(words[:-1])) == "gaseous form"
+            and "gaseous form" in state.character.potions and state.character.concentration != "gaseous form"):
+        from . import potions
+        return Outcome(potions.end_gaseous(state))  # "/cast gaseous form end": the potion, a bonus action
     if words and words[-1] in ("end", "stop") and S.find(" ".join(words[:-1])) == state.character.shape_spell:
         return Outcome(combat.end_shape_spell(state))  # "/cast animal shapes end": a bonus action
     first, forced = arg.split(" ", 1), None

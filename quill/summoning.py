@@ -92,6 +92,17 @@ def use(state, dice, name, key, data, what, target):
             return _arrive(state, key, kind, count, minutes, "🗿 You throw the figurine and it swells into life:") + [
                 info(f"   [dim]{left - want} hour{'s' if left - want != 1 else ''} of travel left in it" + (
                     "." if left > want else ": then it rests for 7 days.") + "[/dim]")]
+        if choice == "golden lions":  # (a pair: use one or both; each rests a week after)
+            ready = [i for i in (1, 2) if state.clock >= int(ch.choices.get(f"rest: {name} {i}", 0))]
+            want = next((int(w) for w in what.split() if w.isdigit()), len(ready))
+            if not ready:
+                return [error("The golden lions both need to rest: each was used in the last 7 days.")]
+            if not 1 <= want <= len(ready):
+                return [error("Only one of the lions is ready (the other needs to rest): /use it 1." if len(ready) == 1
+                              else "There are two lions: /use it 1 for one, or 2 for both.")]
+            for i in ready[:want]:
+                ch.choices[f"rest: {name} {i}"] = state.clock + minutes + days * DAY
+            return _arrive(state, key, kind, want, minutes, "🗿 You throw the figurine and it swells into life:")
         ch.choices[f"rest: {name}"] = state.clock + minutes + days * DAY
         events = _arrive(state, key, kind, count, minutes, "🗿 You throw the figurine and it swells into life:")
         if choice == "obsidian steed" and dice.roll("1d10").total == 1:

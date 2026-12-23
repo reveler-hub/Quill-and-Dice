@@ -565,7 +565,8 @@ ITEMS = {
                              "(30 more damage instead to something with no head, or that's immune to slashing)."},
     "weapon of warning": {"type": "weapon", "rarity": "uncommon", "attune": True, "bases": ALL_WEAPONS,
                           "adv": ["initiative"],
-                          "desc": "Advantage on Initiative, and it wakes you and your allies when a fight starts."},
+                          "desc": "You and your allies near you have Advantage on Initiative, and it wakes you "
+                                  "all when a fight starts."},
     "ammunition of slaying": {"type": "weapon", "rarity": "very rare", "choices": CREATURE_TYPES, "slaying": True,
                               "kind_desc": "If a {choice} takes damage from it, the {choice} makes a DC 17 "
                                            "Constitution save: 6d10 more force damage, or half on a success. Then "
@@ -854,7 +855,8 @@ ITEMS = {
                                    "kind_desc": "Throw it (/use it, your action) and it becomes a living {summon} "
                                                 "that obeys you, then turns back. It rests some days after. (A goat of "
                                                 "traveling holds 24 hours of riding: /use it with the hours you "
-                                                "want, and it rests a week only once they're all used.)",
+                                                "want, and it rests a week only once they're all used. Golden lions "
+                                                "come as a pair: /use it 1 for one lion, 2 for both.)",
                                    "desc": "A statuette that becomes a living creature when thrown (/use it, your "
                                            "action), obeying you for some hours, then resting some days."},
     "horn of valhalla": {"type": "wondrous item", "rarity": "rare", "switch": "summon", "rest": 7,
@@ -1025,7 +1027,8 @@ ITEMS = {
                             "desc": "Rats won't attack you unless you threaten them. Play the pipes (/use them 1 to "
                                     "3, your action) to call that many Swarms of Rats, if there are rats near (the "
                                     "GM says): each makes a DC 15 Wisdom save or is swayed, fighting for you while "
-                                    "you keep playing (a minute here). 3 charges, 1d3 back each dawn."},
+                                    "you keep playing (in a fight, /use them play: your action each turn, or the "
+                                    "rats scatter). 3 charges, 1d3 back each dawn."},
     "rod of security": {"type": "rod", "rarity": "very rare", "switch": "security",
                         "desc": "Take yourself and up to 199 willing creatures to a safe demiplane of your design "
                                 "(/use it, your action): food, water, nothing can harm you, and each hour there "
@@ -1451,7 +1454,8 @@ POTIONS = {
                          "desc": "Drink it to fly at your speed for an hour (you can hover). If you're in the air "
                                  "when it wears off, you fall."},
     "potion of gaseous form": {"rarity": "rare", "effect": "gaseous form", "minutes": 60,
-                               "desc": "Drink it to become a misty cloud for an hour, as Gaseous Form."},
+                               "desc": "Drink it to become a misty cloud for an hour, as Gaseous Form. End it sooner "
+                                       "with /cast gaseous form end (a bonus action)."},
     "potion of giant strength": {"rarity": "uncommon", "effect": "giant strength", "minutes": 60,
                                  "choices": list(GIANT_POTIONS),
                                  "kind_desc": "Drink it and your Strength is {score} for an hour, unless it's higher "

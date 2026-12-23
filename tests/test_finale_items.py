@@ -148,3 +148,21 @@ def test_a_helm_of_brilliance_can_burst_in_a_spells_fire():
         actions.AGAINST_SPELL[0] = actions.FAILED_SPELL[0] = False
     assert ok is False and "beams of light blaze out from its 10 gems" in out
     assert not ch.find_item("helm of brilliance")
+
+
+def test_the_rats_stay_only_while_you_keep_playing():
+    s, d = has("pipes of the sewers", *START, 1, *[10] * 40)
+    fight(s, d, {"kind": "goblin warrior"})
+    gob = s.encounter.enemies()[0]
+    gob.hp = gob.hp_max = 500
+    assert "fight for you" in use(s, d, "pipes of the sewers 1")
+    rats = s.encounter.allies()[0]
+    rats.hp = rats.hp_max = 500
+    texts(commands.handle(s, d, "/end").events)
+    assert s.character.summons  # (calling them was this turn's playing)
+    out = use(s, d, "pipes of the sewers play")
+    assert "keep piping" in out and "already playing" in use(s, d, "pipes of the sewers")
+    texts(commands.handle(s, d, "/end").events)
+    assert s.character.summons
+    out = texts(commands.handle(s, d, "/end").events)  # (a turn without playing)
+    assert "the rats scatter" in out and not s.character.summons

@@ -103,6 +103,8 @@ def test_the_hat_of_many_spells_tries_a_spell_you_dont_know():
     assert "Arcana" in out and ch.slots_used[0] == 1 and spell not in ch.spells
     assert ch.choices.get("hat of many spells used") == 1
     assert "again after a short or long rest" in use(s, d, f"hat of many spells {spell} level 1")
+    ch.spells.remove("simulacrum")
+    assert "more than 1,000 gp" in use(s, d, "hat of many spells simulacrum level 7")
 
 
 def test_a_failed_hat_spell_spends_the_slot_and_goes_wrong():

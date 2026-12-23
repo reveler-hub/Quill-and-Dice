@@ -145,6 +145,11 @@ _HAT_SPELLS = ["enlarge/reduce", "enlarge/reduce", "faerie fire", "fireball", "g
                "lightning bolt", "phantasmal force", "polymorph", "stinking cloud"]
 
 
+# Wizard spells whose Material components cost more than 1,000 GP (SRD 5.2.1): the hat won't give them.
+_HAT_TOO_COSTLY = {"astral projection", "clone", "contingency", "forcecage", "gate", "imprisonment",
+                   "secret chest", "sequester", "shapechange", "simulacrum"}
+
+
 def _hat(state, dice, name, key, data, what, target):
     """Try a Wizard spell you don't know: the slot, then Intelligence (Arcana), DC 10 + its level."""
     ch = state.character
@@ -161,6 +166,8 @@ def _hat(state, dice, name, key, data, what, target):
         return [error(f"You know {titled(sp_key)}: cast it the usual way (/cast {sp_key}).")]
     if sp_key not in S.CLASS_SPELLS.get("wizard", []) or base < 1:
         return [error(f"The hat only gives Wizard spells of level 1 or more, and {titled(sp_key)} isn't one.")]
+    if sp_key in _HAT_TOO_COSTLY:
+        return [error(f"{titled(sp_key)} needs ingredients worth more than 1,000 gp: the hat can't give it.")]
     if ch.choices.get("hat of many spells used"):
         return [error("The hat has given you a spell already: again after a short or long rest.")]
     if level < base:

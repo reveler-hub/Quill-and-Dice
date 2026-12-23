@@ -120,6 +120,7 @@ def drink(state: GameState, dice: Dice, name: str) -> list[Event]:
                 events += actions.set_condition(state, "poisoned", True, minutes=60)
     elif key == "potion of heroism":
         events += actions.gain_temp_hp(state, 10, "Potion of Heroism")
+        ch.choices["heroism hp"] = 1  # (its temporary HP last the hour)
     elif key == "potion of vitality":
         if ch.exhaustion:
             events.append(info(f"   Your weariness lifts: {ch.exhaustion} exhaustion level"
@@ -222,5 +223,20 @@ def expire_potions(state: GameState) -> list[Event]:
             ch.condition_timers.pop("invisible", None)
         if base == "fly":
             gm += "; if they're in the air, they fall"
+        if base == "bless" and ch.choices.pop("heroism hp", None) and 0 < ch.temp_hp <= 10:
+            ch.temp_hp = 0  # (what's left of the potion's 10; more than that came from something else)
+            gm += "; its temporary HP are gone"
         events.append(info(f"[#bb9af7]Your {titled(_GIVEN_BY.get(base, base))} wears off.[/]", gm))
     return events
+
+
+def end_gaseous(state: GameState) -> list[Event]:
+    """A Potion of Gaseous Form ended early (a bonus action in a fight): solid again."""
+    ch = state.character
+    if state.encounter:
+        err = actions.spend(state, "bonus")
+        if err:
+            return [error(err)]
+    ch.potions.pop("gaseous form", None)
+    return [info("🌫️ You pull the mist back together and stand solid again.",
+                 "PC ends their Potion of Gaseous Form early (a bonus action): solid again")]
