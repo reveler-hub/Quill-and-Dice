@@ -91,3 +91,21 @@ def test_a_roll_nobody_asked_for_says_it_doesnt_change_the_story():
     o = commands.handle(s, Dice(), "/check religion")
     assert not o.narrate and "doesn't change the story" in o.events[-1].text
     assert "doesn't change the story" not in commands.handle(s, Dice(), "/check").events[-1].text  # (an error)
+
+
+def test_the_companion_examples_name_your_own_companion_or_none():
+    """/help's /control line and the companion commands' examples never name someone the player hasn't met."""
+    from tests.test_companions import with_bram
+
+    def plain(state, cmd):
+        return "\n".join(Text.from_markup(e.text).plain for e in commands.handle(state, Dice(), cmd).events)
+
+    alone = GameState(premade("fighter"))
+    for cmd in ("/help", "/help combat", "/control", "/ready"):
+        assert "bram" not in plain(alone, cmd).lower(), cmd
+    assert "/control <name>" in plain(alone, "/help") and "/order <name> hold" in plain(alone, "/help combat")
+    s, _ = with_bram()
+    assert "/control bram " in plain(s, "/help") and "…bram off undoes it" in plain(s, "/help")
+    assert "/order bram hold" in plain(s, "/help combat") and "/order bram hold" in plain(s, "/order")
+    assert "/control bram:" in plain(s, "/control") and "/order bram hold" in plain(s, "/party")
+    assert "bram" not in commands.rules.GLOSSARY["companions"].lower()

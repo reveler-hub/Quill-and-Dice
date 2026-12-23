@@ -50,8 +50,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/features[/]              What each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
 {spell_lines}  [b #7aa2f7]/people[/]                How the people you've met feel about you, and why
   [b #7aa2f7]/party[/]                 Your companions: their stats, skills and orders   [dim](/order gives one)[/dim]
-  [b #7aa2f7]/control bram[/]          Play a companion's turns in fights yourself   [dim](…bram off undoes it)[/dim]
-  [b #7aa2f7]/pronouns she/her[/]      Your hero's pronouns (or your own, like xe/xem)
+{control}  [b #7aa2f7]/pronouns she/her[/]      Your hero's pronouns (or your own, like xe/xem)
   [b #7aa2f7]/backstory[/]             Your hero's past, for the GM to weave in   [dim](/backstory <a few sentences> changes it)[/dim]
   [b #7aa2f7]/inspiration[/]           Have Heroic Inspiration reroll your next failed roll without asking first
   [b #7aa2f7]/help combat[/]           Shortcuts for fights, items and rests
@@ -62,8 +61,15 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/switchgm[/]              Change the GM: Claude, Gemini, ChatGPT, OpenRouter or a local model   [dim](the story carries on)[/dim]{signout}"""
 
 
-def help_text(ch) -> str:
-    """/help: the everyday commands, without the spell lines this hero can't use (or /signout when it does nothing)."""
+def example_name(state) -> str:
+    """The name the companion commands' examples use: the player's own first companion's ("/control bram"), or
+    <name> when they have none, so the help never names someone they've never met."""
+    return state.companions[0].name.split()[0].lower() if state.companions else "<name>"
+
+
+def help_text(ch, who: str = "<name>") -> str:
+    """/help: the everyday commands, without the spell lines this hero can't use (or /signout when it does nothing).
+    who: the companion the /control example names (example_name)."""
     from . import chatgpt_login, spellbook
     lines = []
     if ch.cls in S.CLASS_SPELLS:
@@ -80,13 +86,16 @@ def help_text(ch) -> str:
                      "a level)")
     signout = ("\n  [b #7aa2f7]/signout[/]               Sign the game out of ChatGPT"
                if chatgpt_login.signed_in() else "")
-    return HELP.format(spell_lines="".join(line + "\n" for line in lines), signout=signout)
+    cmd = f"/control {who}"
+    control = (f"  [b #7aa2f7]{escape(cmd)}[/]{' ' * max(2, 23 - len(cmd))}Play a companion's turns in fights "
+               f"yourself   [dim](…{escape(who)} off undoes it)[/dim]\n")
+    return HELP.format(spell_lines="".join(line + "\n" for line in lines), signout=signout, control=control)
 
 _SHORTCUT = "  [b #7aa2f7]{}[/]"
 
 
-def help_combat(ch) -> str:
-    """/help combat: the shortcuts this hero can use. Another class's powers aren't listed."""
+def help_combat(ch, who: str = "<name>") -> str:
+    """/help combat: the shortcuts this hero can use. Another class's powers aren't listed. who: as for help_text."""
     def line(cmd: str, what: str = "", more: str = "") -> str:
         gap = " " * max(2, 28 - len(cmd))
         what = what[:1].upper() + what[1:]
@@ -152,7 +161,7 @@ def help_combat(ch) -> str:
         (line("/cast end", "stop concentrating on your spell", "(no action needed)"),
          any(S.SPELLS.get(k, {}).get("concentration") for k in ch.spells)),
     ) if ok]
-    rows += [line("/order bram hold", "a standing order for a companion",
+    rows += [line(escape(f"/order {who} hold"), "a standing order for a companion",
                   "(…focus goblin, guard, back, free; /order lists them)"),
              line("/end", "end your turn", "(F2)"), line("/rest short 2", "short rest, spending 2 hit dice"),
              line("/rest long", "sleep: HP, spells and powers come back", "(the GM says if it's safe)"),
@@ -271,12 +280,12 @@ def handle(state: GameState, dice: Dice, line: str) -> Outcome:
 def c_help(state, dice, arg):
     """/help: the everyday commands; /help combat: the optional shortcuts for fights, items and rests."""
     if arg.strip().lower() in ("combat", "fight", "fighting", "shortcuts"):
-        return Outcome([Event("system", help_combat(state.character))])
+        return Outcome([Event("system", help_combat(state.character, example_name(state)))])
     if arg.strip():  # (/help insight: a rules topic, if it is one)
         explained = c_rules(state, dice, arg)
         if explained.events and explained.events[0].kind != "error":
             return explained
-    return Outcome([Event("system", help_text(state.character))])
+    return Outcome([Event("system", help_text(state.character, example_name(state)))])
 
 
 def c_roll(state, dice, arg):
@@ -504,7 +513,8 @@ def party_text(state) -> str:
         if live and live.conditions:
             rows.append("  Conditions: " + ", ".join(live.conditions))
         rows.append(f"  [dim]Order: {order_text(comp)}[/dim]")
-    rows += ["", ("[dim]/order bram hold (stand your ground), focus goblin, guard (you), back or free. When one "
+    who = escape(example_name(state))
+    rows += ["", (f"[dim]/order {who} hold (stand your ground), focus goblin, guard (you), back or free. When one "
                   "tries something, the game rolls it with their own skills.[/dim]")]
     return "[b]Companions[/b]" + "\n".join(rows)
 
@@ -518,7 +528,8 @@ def c_party(state, dice, arg):
 
 def c_ready(state, dice, arg):
     if not (state.encounter and state.encounter.playing):
-        return Outcome([error("/ready is for a companion whose turns you play (/control bram). For your own "
+        who = escape(example_name(state))
+        return Outcome([error(f"/ready is for a companion whose turns you play (/control {who}). For your own "
                               "hero, tell the GM what you wait for and do.")])
     return _combat_outcome(state, combat.played_ready(state))
 
@@ -527,9 +538,10 @@ def c_control(state, dice, arg):
     """/control bram: you play Bram's turns in fights; /control bram off gives them back to the game."""
     words = arg.lower().split()
     if not words:
+        who = escape(example_name(state))
         rows = [f"{'🎭 you play' if c.played else '🛡 the game plays'} [#9ece6a]{c.name}[/]" for c in state.companions]
         return Outcome([Event("system", ("\n".join(rows) + "\n" if rows else "You have no companions.\n")
-                              + "[dim]/control bram: you play their turns in fights. /control bram off: the game "
+                              + f"[dim]/control {who}: you play their turns in fights. /control {who} off: the game "
                                 "does again.[/dim]")])
     off = words[-1] in ("off", "stop", "no", "game")
     name = " ".join(words[:-1] if off or words[-1] == "on" else words)
@@ -544,9 +556,10 @@ def c_order(state, dice, arg):
         return Outcome([error("You have no companions to give orders to.")])
     if not words:
         rows = [f"🛡 [#9ece6a]{c.name}[/] {order_text(c)}." for c in state.companions]
-        return Outcome([Event("system", "\n".join(rows) + "\n[dim]/order bram hold (stand your ground), /order "
-                                                         "bram focus goblin, /order bram guard (you), /order bram "
-                                                         "back, /order bram free. /order all ... for everyone."
+        who = escape(example_name(state))
+        return Outcome([Event("system", "\n".join(rows) + f"\n[dim]/order {who} hold (stand your ground), /order "
+                                                         f"{who} focus goblin, /order {who} guard (you), /order {who} "
+                                                         f"back, /order {who} free. /order all ... for everyone."
                                                          "[/dim]")])
     name, rest = words[0], words[1:]
     if name not in ("all", "everyone", "both", "party"):
