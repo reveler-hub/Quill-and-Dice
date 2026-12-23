@@ -131,3 +131,21 @@ def test_the_ruin_card_takes_gems_but_not_magic_items():
     oddities._card(s, d, "deck of many things", "ruin")
     assert not ch.find_item("ruby") and not ch.find_item("emerald") and ch.find_item("pearl of power")
     assert ch.find_item("rope") and ch.copper == 0
+
+
+def test_allies_leave_a_foe_charmed_by_the_rod_alone():
+    from tests.test_ally_damage import with_dog
+    s, d, gob, dog = with_dog(*[20] * 30)
+    gob.flags["ruled"] = ["item", "rod of rulership"]
+    gob.conditions.append("charmed")
+    C.ally_turn(s, d, dog)
+    assert "ruled" in gob.flags and gob.hp == gob.hp_max
+
+
+def test_immunity_is_worded_plainly():
+    from quill import actions
+    s, d = has("armor of invulnerability", *[10] * 5)
+    s.character.potions["metal shell"] = 10**6
+    s.character.armor = "armor of invulnerability"
+    out = texts(actions.damage_player(s, d, 8, "slashing"))
+    assert "You're immune to slashing damage." in out and "resist" not in out

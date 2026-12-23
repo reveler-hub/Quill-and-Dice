@@ -443,8 +443,11 @@ def damage_player(state: GameState, dice: Dice, amount: int | list[tuple[int, st
         from .finale import helm_burst
         events += helm_burst(state, dice)
     if resisted:
-        events.append(info(f"[dim]You resist {', '.join(sorted(set(resisted)))} damage"
-                           + (" (halved)." if any("immune" not in r for r in resisted) else ".") + "[/dim]"))
+        immune = sorted({r.split(" (")[0] for r in resisted if "immune" in r})
+        halved = sorted({r for r in resisted if "immune" not in r})
+        said = ([f"You resist {', '.join(halved)} damage (halved)."] if halved else []) + (
+            [f"You're immune to {', '.join(immune)} damage."] if immune else [])
+        events.append(info(f"[dim]{' '.join(said)}[/dim]"))
     ward = ch.choices.get("resistance") if ch.concentration == "resistance" else None
     if (ward and total > 0 and any(k == ward for _, k in parts)
             and (not state.encounter or state.encounter.once_per_turn("resistance"))):  # (the cantrip: once a turn)

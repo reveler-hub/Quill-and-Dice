@@ -3349,7 +3349,7 @@ def ally_turn(state: GameState, dice: Dice, a: Combatant) -> list[Event]:
         _clear_condition(a, "prone")
         events.append(Event("combat", f"[dim]{a.name} gets back on their feet.[/dim]", f"{a.name} stands up"))
     for i in range(max(1, a.multiattack)):
-        foes = enc.active_enemies()
+        foes = [e for e in enc.active_enemies() if "ruled" not in e.flags]  # (not one the hero's rod commands)
         close = [e for e in foes if e.range == "close"]
         if not foes:
             break
