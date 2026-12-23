@@ -390,6 +390,21 @@ def test_a_shared_saves_gm_history_cant_carry_fake_app_output():
     assert GameState.from_dict(junk).gm_history == []
 
 
+def test_set_to_the_claude_cli_but_started_without_the_games_python(monkeypatch):
+    """backend = "cli" with no Claude package in this Python: offline, with the notice saying how to start the game
+    (not a Claude CLI GM whose first turn fails with "check your internet connection")."""
+    monkeypatch.setenv("QUILL_BACKEND", "cli")
+    monkeypatch.setattr(gm_mod, "_installed", lambda name: name != "claude_agent_sdk")
+    monkeypatch.setattr(gm_mod, "_project_venv", lambda: "DnD_Game")
+    monkeypatch.setattr(gm_mod.sys, "prefix", gm_mod.sys.base_prefix)
+    state = GameState(premade())
+    state.gm_connection = "cli"
+    gm = gm_mod.make_game_master(state, Dice())
+    assert not gm.online and state.gm_connection == "cli"  # (the story keeps its GM's memory for next time)
+    why = gm_mod.offline_reason()
+    assert "virtual environment" in why and "DnD_Game/bin/python -m quill" in why and "internet" not in why
+
+
 def test_the_offline_notice_says_why_and_what_to_do(monkeypatch):
     from quill import gm_cli
     has = {"claude_agent_sdk": False, "anthropic": True}

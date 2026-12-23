@@ -349,6 +349,10 @@ def cli_exception_problem(e: Exception) -> tuple[str, str]:
     if name == "CLINotFoundError":
         return "Claude CLI not found", ("The game couldn't find the Claude CLI, so the GM can't answer. Install "
                 "the Claude CLI and start the game again, or add an API key with /apikey.")
+    if isinstance(e, ImportError):  # (not the internet: this Python is missing the Claude packages)
+        from .gm import offline_reason
+        why = offline_reason()
+        return "Claude CLI can't be used", f"The GM can't answer: {why}"
     if name == "TimeoutError" or isinstance(e, TimeoutError):
         return "The GM took too long", ("Claude didn't answer in time. Choose Retry to try again.")
     return "Couldn't reach the Claude CLI", ("The game couldn't reach the Claude CLI. Check your internet connection, "

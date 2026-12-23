@@ -807,6 +807,10 @@ def make_game_master(state: GameState, dice: Dice):
             return gm  # offline: offline_reason says to add the key
     elif backend == "api" or (backend != "cli" and home == "api" and api_key_available()):
         gm = GameMaster(state, dice)
+    elif backend == "cli" and not _installed("claude_agent_sdk"):  # set to the Claude CLI, but this Python can't
+        gm = GameMaster(state, dice)                                 # reach it (started without the game's venv)
+        gm.client = None
+        return gm  # offline: offline_reason says how to start the game so it can
     elif backend == "cli" or (home == "cli" and claude_code()):
         gm = CLIGameMaster(state, dice)
     elif api_key_available():

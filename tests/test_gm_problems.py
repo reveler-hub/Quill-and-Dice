@@ -124,6 +124,8 @@ def test_claude_code_problems_say_when_usage_comes_back_and_never_link():
     assert title == "The GM ran into a problem" and "It broke" in words and "claude.ai" not in words
     assert cli_exception_problem(type("CLINotFoundError", (Exception,), {})())[0] == "Claude CLI not found"
     assert cli_exception_problem(TimeoutError())[0] == "The GM took too long"
+    title, words = cli_exception_problem(ModuleNotFoundError("No module named 'claude_agent_sdk'"))
+    assert title == "Claude CLI can't be used" and "internet" not in words and "Retry" not in words
     assert plain_words("A. Visit www.claude.com today. B.") == "A. B"
 
 
