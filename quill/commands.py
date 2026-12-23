@@ -12,6 +12,7 @@ from . import actions, combat, journal, rules, settings, spellbook
 from .data import classes as C
 from .data import equipment as E
 from .data import items as I
+from .data import monsters as M
 from .data import spells as S
 from .rules import titled
 from .events import Event, error, info
@@ -48,6 +49,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/quests[/]                Your quests, with a short diary of what's happened on each
   [b #7aa2f7]/features[/]              What each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
 {spell_lines}  [b #7aa2f7]/people[/]                How the people you've met feel about you, and why
+  [b #7aa2f7]/party[/]                 Your companions: their stats, skills and orders   [dim](/order gives one)[/dim]
   [b #7aa2f7]/pronouns she/her[/]      Your hero's pronouns (or your own, like xe/xem)
   [b #7aa2f7]/backstory[/]             Your hero's past, for the GM to weave in   [dim](/backstory <a few sentences> changes it)[/dim]
   [b #7aa2f7]/inspiration[/]           Have Heroic Inspiration reroll your next failed roll without asking first
@@ -468,6 +470,41 @@ def _order_words(words: list[str]) -> tuple[str, str]:
     if words[0] in ("hold", "stand", "guard", "wait", "watch", "stay", "ready"):
         return "hold", ""
     return "?", text
+
+
+def party_text(state) -> str:
+    """/party: each companion's sheet: HP, AC, speed, abilities, skills, attacks and standing order."""
+    from .data.monster_skills import SKILLS as MONSTER_SKILLS
+    rows = []
+    enc = state.encounter
+    for comp in state.companions:
+        a = combat.make_monster(comp.kind, comp.name, "sheet", comp.custom)
+        live = next((x for x in enc.allies() if x.name == comp.name), None) if enc else None
+        hp = (live.hp, live.hp_max) if live else (comp.hp, comp.hp_max)
+        kind = (M.MONSTERS.get(comp.kind) or {}).get("name", comp.kind)
+        down = " [#f7768e](down)[/]" if hp[0] <= 0 else ""
+        rows += ["", (f"🛡 [b #9ece6a]{escape(comp.name)}[/] [dim]({escape(kind)})[/dim] · {hp[0]}/{hp[1]} HP{down} "
+                      f"· AC {a.ac} · speed {a.speed} ft"),
+                 "  " + "  ".join(f"{ab} {signed(m)}" for ab, m in a.mods.items())]
+        skills = MONSTER_SKILLS.get(comp.kind, {})
+        if skills:
+            rows.append("  Skills: " + ", ".join(f"{titled(k)} {signed(v)}" for k, v in skills.items()))
+        rows.append("  Attacks: " + ", ".join(
+            f"{x['name']} {signed(x['bonus'])} ({x['damage']} {x['type']}{', ranged' if x.get('ranged') else ''})"
+            for x in a.attacks))
+        if live and live.conditions:
+            rows.append("  Conditions: " + ", ".join(live.conditions))
+        rows.append(f"  [dim]Order: {order_text(comp)}[/dim]")
+    rows += ["", ("[dim]/order bram hold (stand your ground), focus goblin, guard (you), back or free. When one "
+                  "tries something, the game rolls it with their own skills.[/dim]")]
+    return "[b]Companions[/b]" + "\n".join(rows)
+
+
+def c_party(state, dice, arg):
+    if not state.companions:
+        return Outcome([Event("system", "You travel alone for now. People you meet in the story can join you, "
+                                        "if the GM agrees.")])
+    return Outcome([Event("system", party_text(state))])
 
 
 def c_order(state, dice, arg):
@@ -1212,9 +1249,11 @@ COMMANDS = {
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
     "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
     "abilities": c_abilities, "quests": c_quests, "attune": c_attune, "unattune": c_unattune, "order": c_order,
+    "party": c_party,
 }
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
-WHILE_ROLLING = {"help", "roll", "check", "save", "spells", "people", "pronouns", "backstory", "inventory",
+WHILE_ROLLING = {"help", "party", "order", "roll", "check", "save", "spells", "people", "pronouns", "backstory",
+                 "inventory",
                  "skills", "abilities", "quests", "rules", "inspiration",
                  "settings"}
 ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help",
@@ -1222,4 +1261,4 @@ ALIASES = {"r": "roll", "a": "attack", "c": "cast", "h": "help", "?": "help",
            "ability": "abilities", "stats": "abilities", "quest": "quests", "diary": "quests", "e": "end", "rule": "rules",
            "m": "move", "approach": "move", "back": "retreat", "remove": "unequip", "takeoff": "unequip",
            "f": "features", "inspire": "inspiration", "breakfree": "escape", "drink": "use", "read": "use",
-           "prepare": "swap", "orders": "order", "tell": "order"}
+           "prepare": "swap", "orders": "order", "tell": "order", "companions": "party", "companion": "party"}

@@ -49,7 +49,9 @@ TOOLS: list[dict] = [
     {
         "name": "request_roll",
         "description": "Ask the player to roll an ability check or saving throw. The app rolls it when the player is "
-                       "ready and tells you the result. Optionally attach what happens on a failed roll; the app applies it.",
+                       "ready and tells you the result. Optionally attach what happens on a failed roll; the app "
+                       "applies it. For a companion's roll (Bram climbs the wall, keeps watch, resists the "
+                       "poison), give who: the app rolls it at once with their own bonuses and tells you the result.",
         "input_schema": {"type": "object", "properties": {
             "kind": {"type": "string", "enum": ["check", "save"]},
             "stat": {"type": "string", "description": "Skill for checks (e.g. stealth, perception) or ability (str, dex, con, int, wis, cha)."},
@@ -57,6 +59,8 @@ TOOLS: list[dict] = [
                                                                      "20 hard, 25 very hard. Never adjust it for the character's bonus."},
             "reason": {"type": "string", "description": "Short reason shown to the player."},
             "advantage": {"type": "string", "enum": ["normal", "advantage", "disadvantage"]},
+            "who": {"type": "string", "description": "A companion's name, when they make the roll instead of the "
+                                                     "player. Leave out for the player."},
             "npc": {"type": "string", "description": "For a check to influence a named NPC (Persuasion, Deception, "
                                                      "Intimidation, Performance, or Animal Handling for a beast): "
                                                      "their name. The app applies their attitude: Advantage if "
@@ -680,6 +684,13 @@ def _plain(text: str) -> str:
         return text.strip()
 
 
+def _the_player(state, who: str) -> bool:
+    """Whether a roll's 'who' means the hero after all ("player", "me", their name)."""
+    q = who.lower().strip()
+    return q in ("player", "pc", "me", "hero", "you") or q in state.character.name.lower().split() \
+        or q == state.character.name.lower()
+
+
 def _request_roll(state, dice, a):
     kind = a["kind"]
     if kind == "check":
@@ -701,6 +712,9 @@ def _request_roll(state, dice, a):
                          "or give them a condition. Leave on_fail out")
     if fail and fail.get("damage"):
         parse_dice(str(fail["damage"]))  # bad dice are an error now, not a crash when the roll fails
+    if (a.get("who") or "").strip() and not _the_player(state, a["who"]):  # (a companion rolls, at once)
+        return ([Event("system", f"[dim]{escape(swayed)}[/dim]")] if swayed else []) + combat.companion_roll(
+            state, dice, a["who"], kind, stat, int(a["dc"]), adv, a.get("reason", ""), fail)
     old = state.pending_roll
     replaced = (f" (this replaces the {old['stat']} {old['kind']} you asked for earlier, which the player never "
                 "rolled: if it still matters, ask for it again afterwards)") if old else ""

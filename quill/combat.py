@@ -22,6 +22,7 @@ from .data import equipment as E
 from .data import items as I
 from .data import monsters as M
 from .data import spells as S
+from .data.monster_skills import SKILLS as MONSTER_SKILLS
 from .dice import Dice, DiceError, has_minus, signed
 from .dice import average as average_dice
 from .dice import highest as highest_roll
@@ -3463,6 +3464,66 @@ def _readied(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         events.append(Event("combat", f"🛡 [#9ece6a]{a.name}[/] was waiting for it: they strike as {m.name} comes "
                                       "within reach!", f"{a.name}'s readied attack on {m.name} (reaction)"))
         events += _ally_attack(state, dice, a, m, a.melee_attack, 0)
+    return events
+
+
+def companion_roll(state: GameState, dice: Dice, name: str, kind: str, stat: str, dc: int, adv: int = 0,
+                   reason: str = "", on_fail: dict | None = None) -> list[Event]:
+    """A companion's ability check or saving throw, rolled at once: their stat block's skill bonus (the SRD's
+    Skills line) or else the ability's modifier; a save uses its save bonus. Their conditions count (Poisoned:
+    Disadvantage on checks). A failed roll's damage comes off their HP."""
+    comp = state.companion(name)
+    if not comp:
+        return [error(f"No companion called '{name}'. Yours: {', '.join(c.name for c in state.companions) or 'none'}.")]
+    enc = state.encounter
+    a = next((x for x in enc.allies() if x.name == comp.name), None) if enc else None
+    a = a or make_monster(comp.kind, comp.name, "roll", comp.custom)
+    hp = a.hp if enc and a.id != "roll" else comp.hp
+    if hp <= 0:
+        return [error(f"{comp.name} is down (0 HP) and can't roll anything until they're healed.")]
+    if kind == "check":
+        skill_or_ab = rules.resolve_stat(stat)
+        ab = rules.SKILLS[skill_or_ab[1]] if skill_or_ab[0] == "skill" else skill_or_ab[1]
+        bonus = MONSTER_SKILLS.get(comp.kind, {}).get(skill_or_ab[1], a.mods.get(ab, 0)) if skill_or_ab[0] == "skill" \
+            else a.mods.get(ab, 0)
+        adv = rules.combine(adv, rules.condition_effect(a.conditions, "check"))
+        label = f"{rules.stat_label(*skill_or_ab)} check"
+    else:
+        ab = stat.upper()[:3]
+        if ab in ("STR", "DEX") and rules.condition_effect(a.conditions, "fail_str_dex"):
+            return [Event("roll", f"🎲 [#9ece6a]{comp.name}[/] · {ab} save · fails automatically",
+                          f"{comp.name} fails the {ab} save automatically")]
+        bonus = a.save_bonus(ab)
+        adv = rules.combine(adv, rules.condition_effect(a.conditions, "dex_save") if ab == "DEX" else 0)
+        label = f"{ab} save"
+    r = dice.roll(f"1d20{signed(bonus)}", adv)
+    ok = r.total >= dc
+    why = f" · {reason}" if reason else ""
+    events = [Event("roll", f"🎲 [#9ece6a]{comp.name}[/] · {label}{why} · {r.detail()} vs DC {dc} · "
+                            f"{'[b #9ece6a]success[/]' if ok else '[#f7768e]failure[/]'}",
+                    f"{comp.name}'s {label}: {r.total} vs DC {dc}, {'success' if ok else 'failure'}")]
+    fail = on_fail or {}
+    if fail.get("damage") and (not ok or fail.get("half_on_success")):
+        rr = dice.roll(str(fail["damage"]))
+        n = max(0, rr.total) // (2 if ok else 1)
+        kind_ = (fail.get("damage_type") or "bludgeoning").lower()
+        events.append(Event("roll", f"   🎲 Damage · {rr.detail()}" + (" (half)" if ok else "")))
+        if enc and a.id != "roll":
+            events += damage_ally(state, dice, a, n, kind_)
+        else:
+            n = 0 if kind_ in a.immune else n // 2 if kind_ in a.resist else n
+            comp.hp = max(0, comp.hp - n)
+            events.append(Event("combat", f"   [#f7768e]{comp.name} takes {n} {kind_} damage[/] ({comp.hp}/"
+                                          f"{comp.hp_max} HP)" + (": they're down." if comp.down else "."),
+                                f"{comp.name} takes {n} {kind_} damage ({comp.hp}/{comp.hp_max} HP)"
+                                + (", down" if comp.down else "")))
+    if fail.get("condition") and not ok:
+        if enc and a.id != "roll" and _add_condition(a, fail["condition"], fail.get("rounds")):
+            events.append(Event("combat", f"   [#e0af68]{comp.name} is {fail['condition']}.[/]",
+                                f"{comp.name} is {fail['condition']}"))
+        elif not enc:
+            events.append(info("", f"(The app only tracks a companion's conditions in a fight: say in the story "
+                                   f"that {comp.name} is {fail['condition']}.)"))
     return events
 
 
