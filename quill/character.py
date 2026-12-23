@@ -313,6 +313,8 @@ class Character:
         Large, so a wolf can't knock it down)."""
         form = self.form_data
         size = (form or {}).get("size") or O.species(self.species).get("size", "medium")
+        if "large form" in self.effects and not form and SIZES.index(size) < 3:  # (a goliath's Large Form)
+            size = "large"
         if (self.under("enlarge/reduce") or "enlarge" in self.potions) and size in SIZES[:-1]:
             size = SIZES[SIZES.index(size) + 1]  # (Enlarge: one size bigger)
         if "reduce" in self.potions and size in SIZES[1:]:  # (a Potion of Diminution: one smaller)
@@ -657,6 +659,8 @@ class Character:
             return self.prof if self.species == "dragonborn" else 0
         if name == "giant ancestry":
             return self.prof if sp.get("giant_ancestry") else 0
+        if name == "large form":
+            return 1 if sp.get("giant_ancestry") and self.level >= 5 else 0
         if name == "magic initiate":
             return 1 if any(f.startswith("magic initiate") for f in self.feats) else 0
         if name.endswith(" (free)") and name[:-7] in self.species_spells:  # a lineage spell without a slot
@@ -701,7 +705,8 @@ class Character:
     RESOURCE_NAMES = ("bardic inspiration", "rage", "lay on hands", "divine smite (free)", "sorcery points", "innate sorcery",
                       "sorcerous restoration", "wild shape", "natural recovery", "focus points",
                       "uncanny metabolism", "wholeness of body", "magical cunning", "dark one's own luck", "second wind", "action surge", "favored enemy", "channel divinity", "arcane recovery",
-                      "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "magic initiate")
+                      "relentless endurance", "adrenaline rush", "breath weapon", "giant ancestry", "large form",
+                      "magic initiate")
 
     def resources(self) -> list[tuple[str, int, int]]:
         """(name, uses left, max) for every resource this character has."""
@@ -788,6 +793,8 @@ class Character:
         if self.form_data:
             return self.form_data["speed"]
         if self.cls == "barbarian" and self.level >= 5 and not heavy:  # Fast Movement
+            base += 10
+        if "large form" in self.effects:  # (a goliath's Large Form: +10 feet)
             base += 10
         if self.martial_arts and self.level >= 2:  # Unarmored Movement
             base += 10 if self.level < 6 else 15 if self.level < 10 else 20 if self.level < 14 else 25 \

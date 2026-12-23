@@ -226,7 +226,8 @@ TOOLS: list[dict] = [
                        "stunning_strike (monk: before player_attack; a hit uses it), wholeness_of_body, "
                        "magical_cunning (warlock, out of combat: half their Pact Magic slots back, once a day), "
                        "clouds_jaunt (goliath bonus-action teleport: a target enemy to appear beside, or none to get "
-                       "away without opportunity attacks). "
+                       "away without opportunity attacks), large_form (goliath of level 5+, a bonus action, once a "
+                       "long rest: Large for 10 minutes; target 'end' to change back). "
                        "The app checks uses, spends the right action and rolls everything.",
         "input_schema": {"type": "object", "properties": {
             "action": {"type": "string", "enum": ["dodge", "hide", "escape", "dash", "disengage", "second_wind",
@@ -237,7 +238,7 @@ TOOLS: list[dict] = [
                                                   "slot_to_points", "points_to_slot", "wild_shape", "lands_aid",
                                                   "bardic_inspiration", "martial_arts", "flurry_of_blows",
                                                   "patient_defense", "step_of_the_wind", "stunning_strike",
-                                                  "wholeness_of_body", "magical_cunning"]},
+                                                  "wholeness_of_body", "magical_cunning", "large_form"]},
             "target": {"type": "string", "description": "Enemy for breath_weapon; enemy or companion for "
                                                         "divine_spark; who lay_on_hands heals (none: the player); the beast for "
                                                         "wild_shape; enemies for lands_aid; who gets bardic_inspiration."},
@@ -1245,6 +1246,8 @@ def _player_action(state, dice, a):
         return combat.channel_divinity(state, dice, "spark harm" if a.get("target") else "spark heal", a.get("target"))
     if act == "clouds jaunt":
         return combat.cloud_jaunt(state, dice, a.get("target"))
+    if act == "large form":
+        return combat.large_form(state, end=(a.get("target") or "").lower().strip() in ("end", "stop", "off"))
     if act in ("turn undead", "preserve life"):
         return combat.channel_divinity(state, dice, act)
     if act == "divine smite":

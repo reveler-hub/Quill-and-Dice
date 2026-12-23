@@ -459,6 +459,7 @@ FEATURES = {
     "breath weapon": ("breath", None), "breath": ("breath", None),
     "divine spark": ("channel", "spark heal"), "spark": ("channel", "spark heal"),
     "turn undead": ("channel", "turn undead"), "preserve life": ("channel", "preserve life"),
+    "large form": ("large form", None), "grow": ("large form", None),
     "cloud's jaunt": ("jaunt", None), "clouds jaunt": ("jaunt", None), "jaunt": ("jaunt", None),
     "rage": ("rage", None), "reckless attack": ("reckless", None), "reckless": ("reckless", None),
     "lay on hands": ("lay on hands", None), "lay": ("lay on hands", None), "divine sense": ("paladin", "divine sense"),
@@ -564,11 +565,15 @@ def c_feature(state, dice, arg):
         return Outcome([error(f"Unknown feature '{arg}'. Try rage, reckless, lay on hands, sacred weapon, divine "
                               "sense, wild shape, land's aid, innate sorcery, bardic inspiration, flurry, patient "
                               "defense, step of the wind, stunning strike, magical cunning, second wind, action surge, steady aim, adrenaline rush, breath, spark, turn "
-                              "undead or preserve life.")])
+                              "undead, preserve life, cloud's jaunt or large form.")])
     rest = q[len(key):].strip() or None
     kind, power = FEATURES[key]
     if kind == "jaunt":
         return _combat_outcome(state, combat.cloud_jaunt(state, dice, rest))
+    if kind == "large form":
+        if rest not in (None, "end", "stop", "off"):
+            return Outcome([error("Use /features large form, or /features large form end to change back.")])
+        return _combat_outcome(state, combat.large_form(state, end=rest is not None))
     if kind == "lay on hands":
         words = (rest or "").split()
         amount = next((int(w) for w in words if w.isdigit()), None)

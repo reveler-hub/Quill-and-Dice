@@ -4471,6 +4471,39 @@ def _hills_tumble(state: GameState, t: Combatant) -> list[Event]:
     return [Event("combat", f"   ⛰ Hill's Tumble: [#e0af68]{t.name} is knocked prone.[/]", f"{t.name} is prone")]
 
 
+def large_form(state: GameState, end: bool = False) -> list[Event]:
+    """Goliath (level 5): a bonus action to grow Large for 10 minutes, once per long rest: Advantage on Strength
+    checks and +10 feet speed. Ending it early takes no action."""
+    ch = state.character
+    if end:
+        if "large form" not in ch.effects:
+            return [error("You aren't in your Large Form.")]
+        ch.effects.remove("large form")
+        ch.effect_until.pop("large form", None)
+        return [info("You shrink back to your usual size.", "PC ends Large Form (back to Medium)")]
+    if not ch.species_data.get("giant_ancestry"):
+        return [error("Large Form is a goliath's power.")]
+    if ch.resource_max("large form") == 0:
+        return [error("Large Form comes at level 5.")]
+    if "large form" in ch.effects:
+        return [error("You're already in your Large Form.")]
+    if ch.form:
+        return [error("You can't use Large Form while in another shape.")]
+    if not ch.uses_left("large form"):
+        return [error("You've used your Large Form. It comes back after a long rest.")]
+    if state.encounter:
+        err = _spend(state, "bonus")
+        if err:
+            return [error(err)]
+    ch.spend_use("large form")
+    ch.effects.append("large form")
+    ch.effect_until["large form"] = state.clock + 10
+    return [info(f"⛰ [b]Large Form![/b] You grow to the size of a giant's child, towering over everyone. For 10 "
+                 f"minutes: Advantage on Strength checks, speed {ch.speed} feet, and grabs or shoves meant for "
+                 "smaller creatures don't work on you. (/features large form end changes you back.)",
+                 f"PC grows Large (Large Form, 10 minutes): Advantage on STR checks, speed {ch.speed} ft")]
+
+
 def cloud_jaunt(state: GameState, dice: Dice, where: str | None = None) -> list[Event]:
     """Goliath (Cloud Giant): a bonus action to teleport up to 30 feet. Teleporting doesn't provoke
     opportunity attacks. 'away' takes you out of everyone's reach; an enemy's name puts you next to it."""
@@ -5422,6 +5455,8 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
             bonus.append("/features adrenaline rush")
         if ch.species == "goliath" and ch.lineage == "cloud" and ch.uses_left("giant ancestry") and foes:
             bonus.append("/features jaunt away" if close else f"/features jaunt {far[0].name.lower()}")
+        if ch.uses_left("large form") and "large form" not in ch.effects and not ch.form:
+            bonus.append("/features large form")
 
     move: list[str] = []
     if enc.moves_left > 0 and not enc.still:

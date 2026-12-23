@@ -313,8 +313,10 @@ NOTES = {
     "Gnomish Lineage": "Magic from your gnome lineage: a cantrip or two, and a spell you can cast free now and then.",
     "Giant Ancestry": "A gift from your giant ancestors, a few times per long rest. Cloud's Jaunt teleports you 30 "
                       "feet as a bonus action (/features jaunt).",
-    "Large Form (level 5)": "From level 5, once per long rest, a bonus action to grow Large for 10 minutes: "
-                            "Advantage on STR checks and +10 feet speed.",
+    "Large Form (level 5)": "From level 5, once per long rest, a bonus action to grow Large for 10 minutes "
+                            "(/features large form; /features large form end changes you back): Advantage on "
+                            "Strength checks and +10 feet speed, and grabs or shoves meant for smaller creatures "
+                            "don't work on you.",
     "Powerful Build": "Advantage on checks to break free of a grapple, and you carry like someone a size bigger.",
     "Brave": "Advantage on saves against being Frightened.",
     "Halfling Nimbleness": "You can move through the space of any creature bigger than you.",

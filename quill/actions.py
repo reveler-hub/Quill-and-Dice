@@ -194,6 +194,7 @@ def ability_check(state: GameState, dice: Dice, stat: str, dc: int | None = None
         sources.append(1 if "enlarge/reduce" in ch.effects or "enlarge" in ch.potions else 0)  # (Enlarge:
         # Advantage on Strength checks)
         sources.append(-1 if "reduce" in ch.potions else 0)  # (a Potion of Diminution: Disadvantage)
+        sources.append(1 if "large form" in ch.effects else 0)  # (a goliath's Large Form: checks, not saves)
     label = rules.stat_label(kind, key)
     guided = kind == "skill" and ch.guidance == key and ch.concentration == "guidance"
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), dc, bless=False,
@@ -1383,7 +1384,7 @@ def _refresh(ch, short: bool) -> list[str]:
             ch.used[name] = 0
             back.append(name)
     if not short:
-        for name in ["relentless endurance", "breath weapon", "giant ancestry", "magic initiate"] + \
+        for name in ["relentless endurance", "breath weapon", "giant ancestry", "large form", "magic initiate"] + \
                 [n for n in ch.used if n.endswith(" (free)")]:
             if ch.used.get(name):
                 ch.used[name] = 0

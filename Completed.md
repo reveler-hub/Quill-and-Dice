@@ -2,6 +2,13 @@
 
 Everything finished from the fix list (`TODO.md`), newest first.
 
+## 23rd December 2026
+- ✅ The Goliath's Large Form works (level 5, `/features large form`, or the GM's `player_action large_form`).
+  - A bonus action in a fight, once per long rest: Large for 10 minutes, with Advantage on Strength checks and
+    +10 feet speed, as the SRD 5.2.1 says (no extra damage, and no Advantage on Strength saves). Grabs and
+    knockdowns meant for Medium or smaller creatures, like a wolf's, stop working. `/features large form end`
+    changes back early, for free. The game offers it among the bonus actions in a fight.
+
 ## 17th December 2026
 - ✅ More monsters, the last two: a shrieker fungus and a seahorse (330 in all: every monster in the SRD).
   - Neither attacks. A shrieker fungus shrieks when the fight starts (anything within 300 feet can hear it), and

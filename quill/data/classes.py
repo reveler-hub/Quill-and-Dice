@@ -329,7 +329,7 @@ METAMAGIC_COUNT = {2: 2, 10: 4, 17: 6}
 SLOT_COST = {1: (2, 2), 2: (3, 3), 3: (5, 5), 4: (6, 7), 5: (7, 9)}
 
 # Class features that last a while, like a spell without one (minutes), so a save keeps them while they run
-TIMED_FEATURES = {"sacred weapon": 10, "innate sorcery": 1, "wild shape": 10 * 60}
+TIMED_FEATURES = {"sacred weapon": 10, "innate sorcery": 1, "wild shape": 10 * 60, "large form": 10}
 RAGE_DAMAGE = {1: 2, 9: 3, 16: 4}  # Barbarian: extra damage on Strength attacks while raging
 PRIMAL_KNOWLEDGE = ("acrobatics", "intimidation", "perception", "stealth", "survival")  # STR while raging (level 3)
 
