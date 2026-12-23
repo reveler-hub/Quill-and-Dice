@@ -437,15 +437,18 @@ def _deck(state, dice, name, key, data, what, target):
     ch = state.character
     entry = f"{name}: draws"
     words = what.split()
+    declared: list[Event] = []
     if words[:1] == ["draw"] and len(words) > 1 and words[1].isdigit():
         n = int(words[1])
         if not 1 <= n <= 22:
             return [error("Say how many cards you'll draw: 1 or more.")]
+        if ch.choices.get(entry, 0) > 0:
+            return [error(f"You've already said how many: {ch.choices[entry]} more to draw (/use {name}).")]
         ch.choices[entry] = n
-        return [info(f"🂠 You declare you'll draw {n} card{'s' if n > 1 else ''}. There's no taking it back. "
-                     f"(/use {name} to draw each.)",
-                     f"PC declares {n} draws from the mysterious deck: each must come within an hour of the last, or "
-                     "the rest fly out on their own and take effect at once")]
+        declared = [info(f"🂠 You declare you'll draw {n} card{'s' if n > 1 else ''}. There's no taking it back."
+                         + (f" (/use {name} for each of the rest.)" if n > 1 else ""),
+                         f"PC declares {n} draws from the mysterious deck: each must come within an hour of the "
+                         "last, or the rest fly out on their own and take effect at once")]  # (and draws the first)
     left = ch.choices.get(entry, 0)
     if left <= 0:
         return [error(f"First say how many cards you'll draw (/use {name} draw <N>): you must draw them all.")]
@@ -472,7 +475,7 @@ def _deck(state, dice, name, key, data, what, target):
     left = ch.choices.get(entry, 0)
     if left:
         events.append(info(f"   [dim]{left} more to draw.[/dim]"))
-    return events
+    return declared + events
 
 
 def _raise(state: GameState, title: str, most: int) -> str | None:

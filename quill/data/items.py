@@ -1174,10 +1174,10 @@ ITEMS = {
                                   "Intelligence (Investigation) check spots it. A found deck is missing 1d20 - 1 "
                                   "of its 34 cards."},
     "mysterious deck": {"type": "wondrous item", "rarity": "legendary", "switch": "deck",
-                        "desc": "Say how many cards you'll draw, then draw them (/use it draw <N>, then /use it for "
-                                "each). Each card's magic happens at once, good or terrible: riches, wishes, a "
-                                "knight to serve you... or a curse, a devil's hatred, losing everything, your soul "
-                                "taken. Most decks have 13 cards, some 22."},
+                        "desc": "Say how many cards you'll draw, then draw them (/use it draw <N> draws the first, "
+                                "then /use it for each of the rest). Each card's magic happens at once, good or "
+                                "terrible: riches, wishes, a knight to serve you... or a curse, a devil's hatred, "
+                                "losing everything, your soul taken. Most decks have 13 cards, some 22."},
 }
 
 _ALIASES = {"luckstone": "stone of good luck", "stone of good luck (luckstone)": "stone of good luck",

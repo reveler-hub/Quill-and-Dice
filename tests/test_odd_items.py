@@ -136,9 +136,9 @@ def test_a_mysterious_deck_must_be_declared_then_drawn(monkeypatch):
     s, d = has("mysterious deck", 1, 1, 1, 77)
     ch = s.character
     assert "First say how many" in use(s, d, "mysterious deck")
-    assert "declare" in use(s, d, "mysterious deck draw 2")
-    out = use(s, d, "mysterious deck")
-    assert "Euryale" in out and ch.choices["euryale"]
+    out = use(s, d, "mysterious deck draw 2")  # (declaring draws the first card)
+    assert "declare" in out and "Euryale" in out and ch.choices["euryale"]
+    assert "already said how many" in use(s, d, "mysterious deck draw 3")
     out = texts(actions.saving_throw(s, d, "CON", 10)[0])
     assert "Euryale's curse" in out
     monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: 0)
