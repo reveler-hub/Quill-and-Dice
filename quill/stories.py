@@ -499,4 +499,5 @@ def story_text(state: GameState) -> str:
         lines.append("When the main story is over, " + ("the adventure ends with a closing scene."
                                                          if s.get("end") == "stop" else
                                                          "your adventure carries on, with new ones from the GM."))
+    lines.append(f"[dim]Write your own stories in {escape(str(make_folder()))} (the how-to there explains how).[/dim]")
     return "\n".join(lines)

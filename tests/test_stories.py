@@ -100,6 +100,7 @@ def test_the_gm_gets_the_guide_and_the_answer_and_the_player_never_does():
     assert "write a closing scene" in text and "never force them" in text
     shown = Text.from_markup(commands.handle(s, Dice(), "/story").events[0].text).plain
     assert "The Drowned Bell" in shown and "closing scene" in shown and "Aldric" not in shown
+    assert str(stories.FOLDER) in shown  # (where to write your own)
     assert "free adventure" in Text.from_markup(commands.handle(GameState(premade()), Dice(),
                                                                 "/story").events[0].text).plain
 
