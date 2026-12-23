@@ -130,3 +130,10 @@ def test_giving_an_order_takes_no_action():
     assert s.encounter.is_player_turn
     say(s, "/order bram hold")
     assert not s.encounter.action_used and not s.encounter.bonus_used and s.encounter.is_player_turn
+
+
+def test_an_order_to_a_downed_companion_says_it_waits_for_them():
+    s, _, bram = bram_fight("goblin")
+    bram.hp = 0
+    out = texts(combat.companion_order(s, "bram", "back"))
+    assert "they're back on their feet" in out and s.companions[0].order == "back"

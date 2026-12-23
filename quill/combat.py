@@ -3689,8 +3689,12 @@ def companion_order(state: GameState, name: str, order: str, target: str | None 
         for a in enc.allies() if enc else []:
             if a.name == comp.name and order != "hold" and a.id in enc.readied:
                 enc.readied.remove(a.id)
-        events.append(info(f"🛡 [#9ece6a]{comp.name}[/] {order_text(comp)}.",
-                           f"{comp.name}'s standing order: {order_text(comp)}"))
+        live = next((a for a in enc.allies() if a.name == comp.name), None) if enc else None
+        down = (live.hp if live else comp.hp) <= 0
+        note = " [dim](They're down, so it holds for when they're back on their feet.)[/dim]" if down else ""
+        events.append(info(f"🛡 [#9ece6a]{comp.name}[/] {order_text(comp)}.{note}",
+                           f"{comp.name}'s standing order: {order_text(comp)}"
+                           + (f" ({comp.name} is down at 0 HP: it holds for when they're healed)" if down else "")))
     return events
 
 
