@@ -25,6 +25,8 @@ def test_the_rod_of_rulership_charm_stops_attacks_until_hurt():
     use(s, d, "rod of rulership")
     assert "ruled" in a.flags and "ruled" not in b.flags and s.encounter
     assert "waits for your command" in texts(C.monster_turn(s, d, a))
+    texts(commands.handle(s, d, "/end").events)  # (its flag is a pair, like every flag: end_turn reads them)
+    assert "ruled" in a.flags
     C.damage_monster(s, d, a, 1)
     assert "ruled" not in a.flags and "charmed" not in a.conditions
 

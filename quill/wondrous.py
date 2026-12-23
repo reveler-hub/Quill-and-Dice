@@ -710,7 +710,7 @@ def _rule(state, dice, name, key, data, what, target):
         state, dice, enc.active_enemies(), "WIS", 15, "charmed", None, key, again=False)
     for m in enc.active_enemies():
         if "charmed" in m.conditions:
-            m.flags["ruled"] = True  # (it treats you as its trusted leader, until you or your allies hurt it)
+            m.flags["ruled"] = ["item", key]  # (it treats you as its trusted leader, until you or your allies hurt it)
     if state.encounter and all("ruled" in m.flags for m in enc.active_enemies()):
         events.append(Event("combat", "[#9ece6a]Your foes lower their weapons and bow to you.[/]",
                             "every enemy is charmed by the rod: the fight is over"))
