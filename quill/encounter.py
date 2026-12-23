@@ -151,6 +151,9 @@ class Encounter:
     thrown: list[str] = field(default_factory=list)  # thrown weapons to pick up after the fight
     ammo_used: dict[str, int] = field(default_factory=dict)  # arrows, bolts... shot this fight
     readied: list[str] = field(default_factory=list)  # allies standing their ground with an attack readied (ids)
+    playing: str = ""  # a companion whose turn the player is playing now (their id), waiting for their commands
+    ally_attacks: int = 0  # ...and the attacks they have left this turn (their Multiattack)
+    ally_acted: bool = False  # ...and whether they've done anything yet (Ready takes the whole action)
     hit_hero: str = ""  # the monster that last attacked the hero (a companion told to guard them goes for it)
     quest: str = ""  # the quest this fight is part of (the GM's call): its diary gets how the fight ended
 

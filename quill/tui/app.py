@@ -241,6 +241,24 @@ class SidePanel(VerticalScroll):
                                              f"{_bar(cb.hp / cb.hp_max)} {where}"), classes="combatant enemy")
                     if cb.conditions:
                         yield Static(f"[dim]    {escape(', '.join(cb.conditions))}[/dim]", classes="combatant")
+            if enc.playing and enc.get(enc.playing):  # (a companion's turn that the player plays)
+                mate = enc.get(enc.playing)
+                yield Static(f"{escape(mate.name.split()[0].upper())}'S TURN", classes="section-title turn-title")
+                yield Static(f"[dim]You play {escape(mate.name)}. Say what they do:[/dim]", classes="row")
+                for part, cmds in combat.turn_options(s):
+                    yield Static(f"[#9ece6a]●[/] [b]{escape(part)}[/b]", classes="row")
+                    said = []
+                    for cmd in cmds:
+                        if cmd.startswith("/attack "):
+                            foe, _, how = cmd[8:].partition(" with ")
+                            said.append(f"  {escape(mate.name.split()[0])} attacks {escape(foe)} [dim]({escape(how)})"
+                                        "[/dim]")
+                        elif cmd == "/ready":
+                            said.append(f"  {escape(mate.name.split()[0])} waits for an enemy to come close "
+                                        "[dim](/ready)[/dim]")
+                        else:
+                            said.append("  [dim]/end (F2) when they're done[/dim]")
+                    yield Static("\n".join(said), classes="turn-cmds")
             if enc.is_player_turn:
                 yield Static("YOUR TURN", classes="section-title turn-title")
                 yield Static("[dim]Say what you do, in your own words:[/dim]", classes="row")

@@ -348,7 +348,8 @@ GLOSSARY = {
                   "for that enemy until it's down), /order bram guard (go for whoever attacks you), /order bram hold "
                   "(stand their ground: they ready an attack and strike the first enemy to come within reach, like "
                   "guarding a door), /order bram back (stay out of the fight) or /order bram free (fight as they "
-                  "like). Or just say it: \"Bram, guard the door!\"",
+                  "like). Or just say it: \"Bram, guard the door!\" To play a companion's turns yourself, "
+                  "/control bram: on their turn, /attack an enemy, /ready or /end. /party shows their stats.",
     "ready": "Waiting for something to happen, then acting the moment it does, using your reaction: a companion told "
              "to hold their ground readies an attack for the first enemy to come within reach.",
     "bonus action": "A small extra thing you can do on your turn if something gives you one, like hunter's mark, healing word, or an off-hand attack. One per turn, alongside your action.",

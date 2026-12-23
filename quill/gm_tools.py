@@ -373,15 +373,22 @@ TOOLS: list[dict] = [
                        "(goes for whoever attacks the player: 'guard me', 'cover me'), hold (stands their ground, "
                        "striking anything that comes within reach: 'guard the door', 'hold the line'), back (stays "
                        "out of the fight: 'stay back', 'hold the horses'); name 'all' for every companion. "
+                       "play: the player wants to play this companion's turns in fights themselves (release: the "
+                       "app plays them again). On a played companion's turn the app waits for the player: what they "
+                       "say the companion does is attack (target, and attack: one of the companion's attacks by "
+                       "name, or none for the one that fits), ready (they strike the first enemy to come within "
+                       "reach) or end_turn (when they're done). "
                        "Companions fight beside the player in every fight: the app runs their turns, monsters may "
                        "attack them, and at 0 HP they're down, not dead. Their HP carries between fights, and rests "
                        "heal them. For join, give a stat block from the monster list (tough for a guard or soldier, "
                        "bandit for a scrappy fighter...) or custom stats.",
         "input_schema": {"type": "object", "properties": {
-            "action": {"type": "string", "enum": ["join", "leave", "heal", "order"]},
+            "action": {"type": "string", "enum": ["join", "leave", "heal", "order", "play", "release", "attack",
+                                                  "ready", "end_turn"]},
             "name": {"type": "string"},
             "order": {"type": "string", "enum": ["free", "focus", "guard", "hold", "back"]},
-            "target": {"type": "string", "description": "For order focus: the enemy to go for."},
+            "target": {"type": "string", "description": "For order focus, or attack: the enemy."},
+            "attack": {"type": "string", "description": "For attack: which of the companion's attacks (by name)."},
             "kind": {"type": "string", "description": "For join: a known monster (the list in start_combat), or "
                                                       "a made-up kind together with custom stats."},
             "custom": CUSTOM_STATS,
@@ -1333,6 +1340,17 @@ def _companion(state, dice, a):
         return combat.companion_leave(state, a["name"])
     if act == "order":
         return combat.companion_order(state, a["name"], a.get("order") or "free", a.get("target"))
+    if act in ("play", "release"):
+        return combat.companion_play(state, a["name"], on=act == "play")
+    if act in ("attack", "ready", "end_turn"):
+        enc = state.encounter
+        playing = enc.get(enc.playing) if enc and enc.playing else None
+        if not playing or state.companion(a["name"]) is not state.companion(playing.name):
+            return [error(f"It isn't {a['name']}'s turn, played by the player. Companions the app plays act on "
+                          "their own (give them an order instead).")]
+        if act == "attack":
+            return combat.played_attack(state, dice, a.get("target"), a.get("attack"))
+        return combat.played_ready(state) if act == "ready" else combat.played_end(state, dice)
     ally = combat.find_ally(state, a["name"])
     if not ally:
         return [error(f"No companion called '{a['name']}'.")]

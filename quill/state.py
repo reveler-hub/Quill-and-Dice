@@ -95,6 +95,7 @@ class Companion:
     inspired: int = 0  # a Bardic Inspiration die from the hero (its size), until used or the next rest
     order: str = ""  # the hero's standing order in a fight: "" (as they like), focus, guard, hold or back
     target: str = ""  # for focus: the enemy they go for (its name), until it falls
+    played: bool = False  # the player plays their turns in a fight (/control), instead of the game
 
     @property
     def down(self) -> bool:
@@ -336,6 +337,9 @@ class GameState:
                 turn = (f"player's turn (action {act}, bonus {'used' if enc.bonus_used else 'free'}, "
                         f"move {'free' if enc.moves_left > 0 else 'used'}"
                         + (", disengaged" if enc.disengaged else "") + ")")
+            elif enc.playing:
+                turn = (f"{enc.current().name}'s turn, played by the player (companion attack, ready or end_turn "
+                        f"for what they say; {enc.ally_attacks} attack{'s' if enc.ally_attacks != 1 else ''} left)")
             else:
                 turn = f"{enc.current().name}'s turn"
             if enc.player_cover:
@@ -348,6 +352,7 @@ class GameState:
                 a = allies.get(c.name)
                 hp, mx = (a.hp, a.hp_max) if a else (c.hp, c.hp_max)
                 order = f", order: {order_text(c)}" if c.order else ""
+                order += ", the player plays their turns" if c.played else ""
                 return f"{c.name} ({c.kind}, {hp}/{mx} HP" + (", down" if hp <= 0 else "") + order + ")"
             lines.append("Companions: " + "; ".join(mate(c) for c in self.companions))
         if self.character.summons:  # (Giant Insect, Animate Dead...: they obey the hero)

@@ -547,6 +547,10 @@ def _run_until_player(state: GameState, dice: Dice) -> list[Event]:
             for m in enc.enemies() if c.ally else []:
                 if "reactive" in m.traits:  # (a marilith: a reaction on every turn)
                     m.reaction_used = False
+            if c.ally and not rules.cannot_act(c.conditions) and getattr(_companion_of(state, c), "played", False):
+                if enc.playing != c.id:  # (the player plays this companion's turn: wait for their commands)
+                    events += _begin_played_turn(state, c)
+                return events + [_played_prompt(c)]
             events += ally_turn(state, dice, c) if c.ally else monster_turn(state, dice, c)
             events += _regrow_heads(c)
             _its_turn_over(enc, c)
@@ -3467,6 +3471,136 @@ def _readied(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     return events
 
 
+def _begin_played_turn(state: GameState, a: Combatant) -> list[Event]:
+    """A companion the player plays starts their turn: their reaction comes back, a readied attack lapses, and
+    they get up if they're prone."""
+    enc = state.encounter
+    a.reaction_used = False
+    if a.id in enc.readied:
+        enc.readied.remove(a.id)
+    enc.playing, enc.ally_attacks, enc.ally_acted = a.id, max(1, a.multiattack), False
+    if "prone" in a.conditions and not rules.cannot_move(a.conditions):
+        _clear_condition(a, "prone")
+        return [Event("combat", f"[dim]{a.name} gets back on their feet.[/dim]", f"{a.name} stands up")]
+    return []
+
+
+def _played_prompt(a: Combatant) -> Event:
+    attacks = ", ".join(f"{x['name']}{' (ranged)' if x.get('ranged') else ''}" for x in a.attacks)
+    many = f" {a.multiattack} attacks." if a.multiattack > 1 else ""
+    return Event("combat", f"[b #9ece6a]▶ {a.name}'s turn![/] [dim](you play them:{many} /attack <enemy>, or "
+                           f"/attack <enemy> with <attack> ({attacks}); /ready to strike the first enemy to come "
+                           "within reach; /end (F2) when they're done)[/dim]",
+                 f"{a.name}'s turn: the player plays them. Wait for the player to say what {a.name} does, then "
+                 "use companion attack, ready or end_turn")
+
+
+def _played(state: GameState) -> Combatant | Event:
+    """The companion whose turn the player is playing now, or an error."""
+    enc = state.encounter
+    a = enc.get(enc.playing) if enc and enc.playing else None
+    if not a or enc.current() is not a:
+        return error("It isn't a companion's turn that you're playing.")
+    return a
+
+
+def played_attack(state: GameState, dice: Dice, target: str | None = None, attack: str | None = None) -> list[Event]:
+    """The player's companion attacks on their turn: with the attack named, or the one that fits the distance."""
+    a = _played(state)
+    if isinstance(a, Event):
+        return [a]
+    enc = state.encounter
+    if enc.ally_attacks <= 0:
+        return [error(f"{a.name} has no attacks left this turn. /end (F2) ends their turn.")]
+    foes = [e for e in enc.active_enemies() if "ruled" not in e.flags]
+    close = [e for e in foes if e.range == "close"]
+    t = _named_foe(enc, target or "") if target else (enc.get(enc.last_target) if enc.last_target else None)
+    if target and not t:
+        return [error(f"No enemy called '{target}' is fighting. Enemies: {', '.join(e.name for e in foes)}.")]
+    t = t if t in foes else (close or foes or [None])[0]
+    if not t:
+        return [error("There's no enemy left to attack.")]
+    q = (attack or "").lower().strip()
+    atk = next((x for x in a.attacks if x["name"].lower() == q), None) or next(
+        (x for x in a.attacks if q and q in x["name"].lower()), None)
+    if q and not atk:
+        return [error(f"{a.name} has no attack called '{attack}'. Theirs: {', '.join(x['name'] for x in a.attacks)}.")]
+    if atk and not atk.get("ready", True):
+        return [error(f"{a.name}'s {atk['name']} isn't ready again yet.")]
+    if not atk:
+        atk = a.melee_attack if t.range == "close" and a.melee_attack else a.ranged_attack or a.melee_attack
+    ranged = bool(atk.get("ranged"))
+    if t.range == "far" and not ranged and not atk.get("thrown") and atk.get("reach", 0) < FAR_GAP:
+        return [error(f"{t.name} is out of reach for {a.name}'s {atk['name']}: from your side only ranged attacks "
+                      "reach far enemies.")]
+    adv = -1 if ranged and any(not rules.cannot_act(e.conditions) for e in close) else 0  # (shooting in reach)
+    if atk.get("recharge"):
+        atk["ready"] = False
+    enc.ally_attacks -= 1
+    enc.ally_acted = True
+    events = _ally_attack(state, dice, a, t, atk, adv)
+    if not enc.active_enemies() and state.encounter:
+        return events + end_combat(state, "victory")
+    if enc.ally_attacks <= 0:
+        events.append(Event("combat", f"[dim]That's {a.name}'s attacks for this turn. /end (F2) ends their turn."
+                                      "[/dim]"))
+    return events
+
+
+def played_ready(state: GameState) -> list[Event]:
+    """The player's companion takes the Ready action: they strike the first enemy to come within reach."""
+    a = _played(state)
+    if isinstance(a, Event):
+        return [a]
+    enc = state.encounter
+    if enc.ally_acted:
+        return [error(f"{a.name} has already acted this turn: readying an attack takes their whole action.")]
+    if not a.melee_attack:
+        return [error(f"{a.name} has no attack to make up close, so there's nothing to ready.")]
+    enc.readied.append(a.id)
+    enc.ally_attacks, enc.ally_acted = 0, True
+    return [Event("combat", f"🛡 [#9ece6a]{a.name}[/] readies their {a.melee_attack['name']} for the first enemy to "
+                            "come within reach. [dim]/end (F2) ends their turn.[/dim]",
+                  f"{a.name} readies an attack (Ready action)")]
+
+
+def played_end(state: GameState, dice: Dice) -> list[Event]:
+    """The player ends the turn of the companion they're playing: the fight goes on to whoever's next."""
+    a = _played(state)
+    if isinstance(a, Event):
+        return [a]
+    enc = state.encounter
+    enc.playing = ""
+    events = _tick(a) + _regrow_heads(a)
+    _its_turn_over(enc, a)
+    events += _loathsome(state)
+    if enc.active_enemies() and state.encounter:
+        events += _legendary(state, dice, a)
+    if not state.encounter:
+        return events
+    if not enc.active_enemies():
+        return events + end_combat(state, "victory")
+    return events + _advance(enc) + _run_until_player(state, dice)
+
+
+def companion_play(state: GameState, name: str, on: bool = True) -> list[Event]:
+    """The player plays a companion's turns in fights themselves (on), or leaves them to the game again."""
+    if not state.companions:
+        return [error("You have no companions.")]
+    comp = state.companion(name)
+    if not comp:
+        return [error(f"No companion called '{name}'. Yours: {', '.join(c.name for c in state.companions)}.")]
+    comp.played = on
+    if on:
+        return [info(f"🎭 You'll play [#9ece6a]{comp.name}[/]'s turns in fights: on their turn, /attack <enemy>, "
+                     "/ready or /end. (/control " + comp.name.split()[0].lower() + " off gives them back to the "
+                     "game.)", f"The player now plays {comp.name}'s turns in fights")]
+    enc = state.encounter
+    note = " (from their next turn)" if enc and enc.playing and enc.get(enc.playing).name == comp.name else ""
+    return [info(f"🛡 The game plays [#9ece6a]{comp.name}[/]'s turns again{note}, following their order.",
+                 f"The game plays {comp.name}'s turns again")]
+
+
 def companion_roll(state: GameState, dice: Dice, name: str, kind: str, stat: str, dc: int, adv: int = 0,
                    reason: str = "", on_fail: dict | None = None) -> list[Event]:
     """A companion's ability check or saving throw, rolled at once: their stat block's skill bonus (the SRD's
@@ -5526,6 +5660,19 @@ def turn_options(state: GameState) -> list[tuple[str, list[str]]]:
     It follows the same rules as the commands themselves, so everything listed will work.
     """
     enc, ch = state.encounter, state.character
+    if enc and enc.playing and enc.get(enc.playing):  # (a companion's turn, played by the player)
+        a = enc.get(enc.playing)
+        foes = [e for e in enc.active_enemies() if "ruled" not in e.flags]
+        close = [e for e in foes if e.range == "close"]
+        moves = []
+        for x in a.attacks if enc.ally_attacks > 0 else []:
+            pool = foes if x.get("ranged") or x.get("thrown") else close
+            if pool and x.get("ready", True):
+                moves.append(f"/attack {pool[0].name.lower()} with {x['name'].lower()}")
+        if not enc.ally_acted and a.melee_attack:
+            moves.append("/ready")
+        return [(f"{a.name}'s turn" + (f" ({enc.ally_attacks} attacks left)" if enc.ally_attacks > 1 else ""),
+                 moves + ["/end"])]
     if not enc or not enc.is_player_turn:
         return []
     if rules.cannot_act(ch.conditions):

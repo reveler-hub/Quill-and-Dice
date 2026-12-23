@@ -50,6 +50,7 @@ HELP = _JUST_SAY + """: "I sneak up and shoot the goblin", "I ask the innkeeper 
   [b #7aa2f7]/features[/]              What each of your powers does, and the uses left   [dim](/features second wind uses one)[/dim]
 {spell_lines}  [b #7aa2f7]/people[/]                How the people you've met feel about you, and why
   [b #7aa2f7]/party[/]                 Your companions: their stats, skills and orders   [dim](/order gives one)[/dim]
+  [b #7aa2f7]/control bram[/]          Play a companion's turns in fights yourself   [dim](…bram off undoes it)[/dim]
   [b #7aa2f7]/pronouns she/her[/]      Your hero's pronouns (or your own, like xe/xem)
   [b #7aa2f7]/backstory[/]             Your hero's past, for the GM to weave in   [dim](/backstory <a few sentences> changes it)[/dim]
   [b #7aa2f7]/inspiration[/]           Have Heroic Inspiration reroll your next failed roll without asking first
@@ -252,6 +253,11 @@ def handle(state: GameState, dice: Dice, line: str) -> Outcome:
         how = "/check" if p["kind"] == "check" else "/save"
         return Outcome([error(f"First make the {titled(p['stat'])} {p['kind']} the GM asked for ({how}, or "
                               "Ctrl+R). You can still look things up, or tell the GM what you'd rather do.")])
+    enc = state.encounter
+    if enc and enc.playing and name not in PLAYING and name not in WHILE_ROLLING:  # (a companion's turn)
+        who = enc.get(enc.playing).name if enc.get(enc.playing) else "your companion"
+        return Outcome([error(f"It's {who}'s turn, and you're playing them: /attack <enemy>, /ready, or /end (F2) "
+                              "when they're done.")])
     noted = journal.start(state, dice, "command", line)
     try:
         return fn(state, dice, arg)
@@ -332,6 +338,9 @@ def _same_stat(a: str, b: str) -> bool:
 
 
 def c_attack(state, dice, arg, offhand=False):
+    if state.encounter and state.encounter.playing:  # (a companion's turn, played by the player)
+        target, _, how = arg.partition(" with ")
+        return _combat_outcome(state, combat.played_attack(state, dice, target.strip() or None, how.strip() or None))
     m = re.search(r"\s*\b(?:offhand|off-hand|off hand)\b\s*", arg)
     if m:
         offhand = True
@@ -505,6 +514,26 @@ def c_party(state, dice, arg):
         return Outcome([Event("system", "You travel alone for now. People you meet in the story can join you, "
                                         "if the GM agrees.")])
     return Outcome([Event("system", party_text(state))])
+
+
+def c_ready(state, dice, arg):
+    if not (state.encounter and state.encounter.playing):
+        return Outcome([error("/ready is for a companion whose turns you play (/control bram). For your own "
+                              "hero, tell the GM what you wait for and do.")])
+    return _combat_outcome(state, combat.played_ready(state))
+
+
+def c_control(state, dice, arg):
+    """/control bram: you play Bram's turns in fights; /control bram off gives them back to the game."""
+    words = arg.lower().split()
+    if not words:
+        rows = [f"{'🎭 you play' if c.played else '🛡 the game plays'} [#9ece6a]{c.name}[/]" for c in state.companions]
+        return Outcome([Event("system", ("\n".join(rows) + "\n" if rows else "You have no companions.\n")
+                              + "[dim]/control bram: you play their turns in fights. /control bram off: the game "
+                                "does again.[/dim]")])
+    off = words[-1] in ("off", "stop", "no", "game")
+    name = " ".join(words[:-1] if off or words[-1] == "on" else words)
+    return Outcome(combat.companion_play(state, name, on=not off))
 
 
 def c_order(state, dice, arg):
@@ -858,6 +887,9 @@ def c_unattune(state, dice, arg):
 
 
 def c_end(state, dice, arg):
+    if state.encounter and state.encounter.playing:  # (the companion's turn the player is playing)
+        events = combat.played_end(state, dice)
+        return Outcome(events, narrate=not _failed(events))
     events = combat.end_turn(state, dice)
     return Outcome(events, narrate=not _failed(events))
 
@@ -1249,8 +1281,10 @@ COMMANDS = {
     "learn": c_learn, "swap": c_swap, "pronouns": c_pronouns, "backstory": c_backstory,
     "ideas": c_ideas, "inventory": c_inventory, "skills": c_skills, "copy": c_copy, "settings": c_settings,
     "abilities": c_abilities, "quests": c_quests, "attune": c_attune, "unattune": c_unattune, "order": c_order,
-    "party": c_party,
+    "party": c_party, "ready": c_ready, "control": c_control,
 }
+# Commands that work on a companion's turn that the player is playing (with the look-ups while rolling).
+PLAYING = {"attack", "end", "ready", "order", "party", "control", "people", "help"}
 # Commands that are fine while a roll the GM asked for is waiting: the roll itself and looking things up.
 WHILE_ROLLING = {"help", "party", "order", "roll", "check", "save", "spells", "people", "pronouns", "backstory",
                  "inventory",
