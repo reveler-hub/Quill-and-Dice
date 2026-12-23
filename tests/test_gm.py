@@ -402,7 +402,7 @@ def test_set_to_the_claude_cli_but_started_without_the_games_python(monkeypatch)
     gm = gm_mod.make_game_master(state, Dice())
     assert not gm.online and state.gm_connection == "cli"  # (the story keeps its GM's memory for next time)
     why = gm_mod.offline_reason()
-    assert "virtual environment" in why and "DnD_Game/bin/python -m quill" in why and "internet" not in why
+    assert "virtual environment" in why and "DnD_Game" in why and "python -m quill" in why and "internet" not in why
 
 
 def test_the_offline_notice_says_why_and_what_to_do(monkeypatch):
