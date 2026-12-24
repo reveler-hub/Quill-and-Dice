@@ -2,6 +2,7 @@
 
 import asyncio
 import signal
+from pathlib import Path
 
 import pytest
 from rich.text import Text
@@ -431,3 +432,29 @@ def test_an_enemy_still_standing_never_shows_an_empty_hp_bar():
     from quill.tui.app import _bar
     assert _bar(1 / 10) == "■□□□□"  # (a goblin on 1 HP of 10)
     assert _bar(0) == "□" * 5 and _bar(1) == "■" * 5
+
+
+def test_every_popup_is_centred(saves):
+    """Each popup screen is in a rule that centres it (the backstory one was once left in the top corner)."""
+    import inspect
+    import re as regex
+
+    from textual.screen import ModalScreen
+    css = (Path(appmod.__file__).parent / "theme.tcss").read_text()
+    centred = set()
+    for names, body in regex.findall(r"([A-Za-z, \n]+)\{([^}]*)\}", css):
+        if "align: center middle" in body:
+            centred |= {n.strip() for n in names.split(",")}
+    popups = {name for name, cls in inspect.getmembers(appmod, inspect.isclass)
+              if issubclass(cls, ModalScreen) and cls.__module__ == appmod.__name__}
+    assert popups and popups <= centred, popups - centred
+    app, where = DungeonApp(), []
+
+    async def open_backstory(app, pilot):
+        app.push_screen(appmod.BackstoryPrompt("Rook"))
+        await pilot.pause(0.2)
+        box = app.screen.query_one("#choice").region
+        where.append((box.x, app.screen.size.width - box.right))
+    run(app, [open_backstory])
+    left, right = where[0]
+    assert left > 10 and abs(left - right) <= 2  # (in the middle, not the top corner)
