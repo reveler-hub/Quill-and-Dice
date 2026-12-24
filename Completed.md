@@ -5,8 +5,9 @@ Everything finished from the fix list (`TODO.md`), newest first.
 ## 24th December 2026
 - ✅ Story files (Stage 1 of "New settings and stories"): an adventure written as plain text with headings, no
   code, for a new hero to play. `/newgame` asks first: a free adventure, or a story.
-  - The game comes with **The Drowned Bell**; players' own go in the stories folder beside the saves, which the
-    game makes with a how-to inside. A file that can't be played is listed with what to fix.
+  - Stories are files in the player's stories folder beside the saves, which the game makes with a how-to and
+    an example to play, read and copy: **The Drowned Bell**. A file that can't be played is listed with what to
+    fix.
   - The game checks a story (a title, a starting place, real SRD monsters in its fights, magic treasure that
     suits its levels) and sets it up for real: the starting place and time, the main quest, and its people, who
     join `/people` with the attitude written for them when they first appear.

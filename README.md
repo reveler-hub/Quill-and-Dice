@@ -89,8 +89,10 @@ turn, `/attack` an enemy, `/ready` or `/end`. `/control mira off` hands them bac
 
 ## Stories
 
-When you start a new hero, you can pick a written story instead of a free adventure. The game comes with **The
-Drowned Bell**: a bell rings at night from the bottom of a lake, and a fishing village wants it to stop.
+When you start a new hero, you can pick a written story instead of a free adventure. The game comes with an
+example, **The Drowned Bell**: a bell rings at night from the bottom of a lake, and a fishing village wants it
+to stop. It's a file in your `stories` folder, so you can play it, open it to see how a story is written, or copy
+it to start your own.
 
 You can write your own, too. A story is a plain text file with a few headings: where it starts, the people in it
 (and how they feel about you at first), a quest, some fights and treasure, and mysteries with a few possible
