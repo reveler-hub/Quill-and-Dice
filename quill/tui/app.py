@@ -1004,8 +1004,7 @@ class DungeonApp(App):
             body += f"\n\n✗ {f.path.name} can't be played yet: {' '.join(f.problems[:2])}"
         if len(broken) > 3:
             body += f"\n\n✗ {len(broken) - 3} more story files have problems too."
-        body += (f"\n\nWrite your own stories in {folder} (the how-to there explains how). Stories are for new "
-                 "heroes: each hero plays one.")
+        body += f"\n\nWrite your own stories in {folder} (the how-to there explains how)."
         labels = (["A free adventure"] + [f.story.title for f in playable]
                   + [f"Cancel (start as {self.state.character.name})" if first else "Cancel"])
 
