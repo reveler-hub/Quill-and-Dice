@@ -484,3 +484,26 @@ def test_the_backstory_box_shows_several_lines_and_enter_is_done(saves):
     run(app, [write, too_long])
     assert got == ["Born on a faraway island"]
     assert seen["height"] >= 4 and "599/400" in seen["count"] and seen["still open"]
+
+
+def test_a_popup_is_wide_enough_for_its_options_or_wraps_them(saves):
+    """Long options (an OpenRouter model's name, words and price) are never cut off: the popup widens to fit them
+    as far as the screen allows, and past that an option wraps onto a second line."""
+    long = "anthropic/claude-haiku-5.5: cheap and quick, OK at storytelling, about 1.2¢ a turn"
+    sizes = {}
+    for width in (160, 80):
+        app = DungeonApp()
+
+        async def look(app, pilot, width=width):
+            app.push_screen(ChoicePrompt("Pick an OpenRouter model", "Which one?", [long, "Cancel"]))
+            await pilot.pause(0.3)
+            b = app.screen.query_one("#opt0", Button)
+            sizes[width] = (b.size.width, b.size.height)
+
+        async def go(app=app, width=width):
+            async with app.run_test(size=(width, 45)) as pilot:
+                await pilot.pause(0.2)
+                await look(app, pilot)
+        asyncio.run(go())
+    assert sizes[160][0] >= len(long) + 5 and sizes[160][1] == 1  # (one line, all of it)
+    assert sizes[80][0] < len(long) and sizes[80][1] == 2  # (a narrow screen: two lines)

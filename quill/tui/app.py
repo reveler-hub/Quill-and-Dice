@@ -496,7 +496,17 @@ class ChoicePrompt(ModalScreen[int]):
                     yield Button(f"{label}{hint}", id=f"opt{i}", variant="warning" if i == 0 else "default")
 
     def on_mount(self) -> None:
+        self._fit()
         self.query_one("#opt0", Button).focus()
+
+    def on_resize(self, event) -> None:
+        self._fit()
+
+    def _fit(self) -> None:
+        """Wide enough for the longest option (a model's name and price), as far as the screen allows: past that,
+        an option wraps onto a second line rather than being cut off."""
+        longest = max((len(str(b.label)) for b in self.query(Button)), default=0)
+        self.query_one("#choice").styles.width = max(72, min(longest + 8, self.size.width - 4))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(int(event.button.id[3:]))
