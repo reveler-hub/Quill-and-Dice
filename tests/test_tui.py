@@ -127,7 +127,7 @@ def test_build_your_own_hero_in_the_app(saves):
                 "2"]:                         # 50 GP
         steps += [check(note), keys(key)]
     async def write_backstory(app, pilot):
-        app.screen.query_one("#backstory").value = "Ran with a river gang; still owes them."
+        app.screen.query_one("#backstory").text = "Ran with a river gang; still owes them."
         await pilot.press("enter")
 
     steps += [check(note), name_hero("Wren Ashdown"), check(note), keys("1"),  # name, She/her
@@ -458,3 +458,29 @@ def test_every_popup_is_centred(saves):
     run(app, [open_backstory])
     left, right = where[0]
     assert left > 10 and abs(left - right) <= 2  # (in the middle, not the top corner)
+
+
+def test_the_backstory_box_shows_several_lines_and_enter_is_done(saves):
+    """The backstory is typed in a box several lines tall that wraps the words, so all of it shows; Enter finishes
+    it (no new line), the count turns red past the limit, and too long a backstory is refused, not cut short."""
+    app, got, seen = DungeonApp(), [], {}
+
+    async def write(app, pilot):
+        app.push_screen(appmod.BackstoryPrompt("Rook"), got.append)
+        await pilot.pause(0.2)
+        await pilot.press(*"Born on a faraway island")
+        await pilot.press("enter")  # (done: not a new line in the box)
+        await pilot.pause(0.2)
+
+    async def too_long(app, pilot):
+        app.push_screen(appmod.BackstoryPrompt("Rook", "x " * 300), got.append)
+        await pilot.pause(0.2)
+        box = app.screen.query_one("#backstory")
+        seen["height"], seen["count"] = box.size.height, str(app.screen.query_one("#backstory-count").render())
+        await pilot.press("enter")
+        await pilot.pause(0.2)
+        seen["still open"] = isinstance(app.screen, appmod.BackstoryPrompt)
+
+    run(app, [write, too_long])
+    assert got == ["Born on a faraway island"]
+    assert seen["height"] >= 4 and "599/400" in seen["count"] and seen["still open"]

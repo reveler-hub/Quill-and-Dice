@@ -59,6 +59,8 @@ ProgressBar Bar { width: 30; }
 
 #quick { height: 1; padding: 0 1; color: #565f89; }
 Input { background: #13141f; border: round #7aa2f7; }
+#backstory { height: 7; background: #13141f; border: round #7aa2f7; }
+#backstory-count { text-align: right; }
 Input:focus { border: round #bb9af7; }
 Footer { background: #1a1b26; }
 

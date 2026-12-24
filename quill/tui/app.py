@@ -23,8 +23,9 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.markup import MarkupError as TextualMarkupError
 from textual.markup import to_content
+from textual.message import Message
 from textual.screen import ModalScreen
-from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static
+from textual.widgets import Button, Footer, Input, Label, ProgressBar, Static, TextArea
 
 from .. import (
     __version__,
@@ -539,8 +540,24 @@ class NamePrompt(ModalScreen[str | None]):
             self.dismiss(None)
 
 
+class ParagraphBox(TextArea):
+    """A box for a few sentences that wraps onto new lines as you type: Enter is done, not a new line."""
+
+    class Done(Message):
+        pass
+
+    async def _on_key(self, event) -> None:
+        if event.key == "enter":
+            event.stop()
+            event.prevent_default()
+            self.post_message(self.Done())
+            return
+        await super()._on_key(event)
+
+
 class BackstoryPrompt(ModalScreen[str | None]):
-    """Type a few sentences about the hero's past. Enter goes on, Esc goes back to the choices."""
+    """Type a few sentences about the hero's past, in a box that shows them all. Enter goes on, Esc goes back to
+    the choices."""
 
     def __init__(self, name: str, text: str = ""):
         super().__init__()
@@ -549,18 +566,32 @@ class BackstoryPrompt(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         with Vertical(id="choice"):
             yield Static(f"[b #e0af68]{escape(self.hero)}'s backstory[/]")
-            yield Input(value=self.text, placeholder="e.g. Grew up on a river barge; left after the flood took "
-                        "my sister, and still dream of the drowned village.", id="backstory", max_length=BACKSTORY_MAX)
+            yield ParagraphBox(self.text, id="backstory", soft_wrap=True, show_line_numbers=False,
+                               placeholder="e.g. Grew up on a river barge; left after the flood took my sister, and "
+                                           "still dream of the drowned village.")
+            yield Static("", id="backstory-count")
             yield Static(f"[dim]A few sentences, up to {BACKSTORY_MAX} characters · Enter to go on · Esc to go "
                          "back[/dim]")
 
     def on_mount(self) -> None:
-        self.query_one("#backstory", Input).focus()
+        self._count()
+        self.query_one("#backstory", ParagraphBox).focus()
 
-    def on_input_submitted(self, event: Input.Submitted) -> None:
+    def on_text_area_changed(self, event: TextArea.Changed) -> None:
+        self._count()
+
+    def _count(self) -> None:
+        n = len(" ".join(self.query_one("#backstory", ParagraphBox).text.split()))
+        style = "#f7768e" if n > BACKSTORY_MAX else "dim"
+        self.query_one("#backstory-count", Static).update(f"[{style}]{n}/{BACKSTORY_MAX} characters[/]")
+
+    def on_paragraph_box_done(self, event: ParagraphBox.Done) -> None:
         event.stop()
-        if clean_backstory(event.value):
-            self.dismiss(clean_backstory(event.value))
+        text = " ".join(self.query_one("#backstory", ParagraphBox).text.split())
+        if len(text) > BACKSTORY_MAX:
+            self.app.notify(f"That's {len(text)} characters: cut it down to {BACKSTORY_MAX}.", severity="warning")
+        elif clean_backstory(text):
+            self.dismiss(clean_backstory(text))
         else:
             self.app.notify("Write a sentence or two, or press Esc and pick \"No backstory for now\".",
                             severity="warning")
