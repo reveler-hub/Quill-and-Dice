@@ -94,7 +94,8 @@ example, **The Drowned Bell**: a bell rings at night from the bottom of a lake, 
 to stop. It's a file in your `stories` folder, so you can play it, open it to see how a story is written, or copy
 it to start your own.
 
-You can write your own, too. A story is a plain text file with a few headings: where it starts, the people in it
+You can write your own, too. A story is a text file whose name ends in `.md` (like `the-drowned-bell.md`), which
+you can write in any text editor. Inside, it's plain text under a few headings: where it starts, the people in it
 (and how they feel about you at first), a quest, some fights and treasure, and mysteries with a few possible
 answers. When the story starts, the game picks one of the answers in secret, so even the person who wrote it
 can be surprised. The GM follows the story as a guide, but you can still do anything, and the game's rules
