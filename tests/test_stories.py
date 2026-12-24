@@ -179,8 +179,8 @@ def test_a_hand_edited_story_in_a_save_is_checked():
 
 
 def test_a_new_hero_picks_a_story_first(saves, monkeypatch):
-    monkeypatch.setattr(stories, "BUILT_IN", stories.Path(stories.__file__).parent / "data" / "stories")
-    stories.FOLDER.mkdir(parents=True)
+    monkeypatch.setattr(stories, "EXAMPLES", stories.Path(stories.__file__).parent / "data" / "stories")
+    stories.make_folder()  # (the first time: with the example)
     (stories.FOLDER / "broken.md").write_text(small(END.format("false", "false")))
     seen = []
     app = DungeonApp()
@@ -208,3 +208,15 @@ def test_after_the_closing_scene_the_story_takes_no_more_turns(saves):
     shown = [Text.from_markup(e["text"]).plain for e in app.state.log]
     assert not any("I go fishing" in t for t in shown)  # (never sent to the GM)
     assert any("is over, so the story takes no more turns" in t for t in seen)
+
+
+def test_a_new_stories_folder_gets_the_example_once(monkeypatch):
+    """The Drowned Bell is an example in the player's own stories folder, to play, read and copy: put there when the
+    folder is made, and never again, so one the player deletes stays deleted."""
+    monkeypatch.setattr(stories, "EXAMPLES", stories.Path(stories.__file__).parent / "data" / "stories")
+    assert not stories.FOLDER.exists()
+    assert [f.path.name for f in stories.found()] == ["the-drowned-bell.md"]  # (found() makes the folder)
+    example = stories.FOLDER / "the-drowned-bell.md"
+    assert example.read_text() == BELL and (stories.FOLDER / stories.HOW_TO).exists()
+    example.unlink()
+    assert stories.found() == [] and not example.exists()  # (deleted: not put back)

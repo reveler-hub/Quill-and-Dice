@@ -10,8 +10,9 @@ decides one, for a question written without answers), so even the author can be 
 whether the GM makes up new adventures once the main story is over (Keep Going) or writes a closing scene
 (Stop Adventure): exactly one must be true.
 
-The stories that come with the game are in quill/data/stories; the player's own go in the stories folder beside the
-saves, and anything there shows in the list."""
+Stories live in the player's stories folder beside the saves, and anything there shows in the list. The game makes
+the folder with a how-to and an example story (quill/data/stories: The Drowned Bell) for people to play, read and
+copy; one the player deletes isn't put back."""
 
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from .dice import Dice
 from .events import Event, error, escape, info, untagged
 from .state import GameState, Quest, _data_dir
 
-BUILT_IN = Path(__file__).resolve().parent / "data" / "stories"
+EXAMPLES = Path(__file__).resolve().parent / "data" / "stories"  # copied into a new stories folder, to look at
 FOLDER = _data_dir() / "stories"  # the player's own (tests point it elsewhere)
 HOW_TO = "how-to-write-a-story.txt"
 FILE_MAX = 40_000  # characters: a story is a guide, not a novel (and it's sent to the GM)
@@ -285,34 +286,35 @@ class Found:
     path: Path
     story: Story | None
     problems: list[str]
-    own: bool  # in the player's stories folder (not one that came with the game)
 
 
 def found() -> list[Found]:
-    """Every story there is: the game's own first, then the player's (by title)."""
+    """Every story in the player's stories folder (made first, with its example, if it isn't there), by title."""
     out = []
-    for folder, own in ((BUILT_IN, False), (FOLDER, True)):
+    try:
+        paths = sorted(p for p in make_folder().glob("*.md") if p.is_file())
+    except OSError:
+        return []
+    for path in paths:
         try:
-            paths = sorted(p for p in folder.glob("*.md") if p.is_file())
-        except OSError:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            out.append(Found(path, None, ["The file can't be read (save it as plain UTF-8 text)."]))
             continue
-        group = []
-        for path in paths:
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                group.append(Found(path, None, ["The file can't be read (save it as plain UTF-8 text)."], own))
-                continue
-            story, problems = parse(text, path.name)
-            group.append(Found(path, story, problems, own))
-        out += sorted(group, key=lambda f: (f.story.title if f.story else f.path.name).lower())
-    return out
+        story, problems = parse(text, path.name)
+        out.append(Found(path, story, problems))
+    return sorted(out, key=lambda f: (f.story.title if f.story else f.path.name).lower())
 
 
 def make_folder() -> Path:
-    """The player's stories folder, with the how-to inside, made if it isn't there yet."""
+    """The player's stories folder, with the how-to inside. Made the first time with a copy of each example story
+    too (only then: one the player deletes stays deleted)."""
     try:
+        new = not FOLDER.exists()
         FOLDER.mkdir(parents=True, exist_ok=True)
+        if new:
+            for example in sorted(EXAMPLES.glob("*.md")):
+                (FOLDER / example.name).write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
         how = FOLDER / HOW_TO
         if not how.exists():
             how.write_text(HOW_TO_TEXT, encoding="utf-8")
@@ -326,7 +328,8 @@ How to write a story for Quill & Dice
 =====================================
 
 A story is a plain text file ending in .md, in this folder. Anything here shows in the game's "Choose a story"
-list when you start a new hero. Copy one of the game's own stories to start from, or write your own like this:
+list when you start a new hero. The Drowned Bell here is an example: play it, read it, or copy it to start your
+own. Or write one from scratch like this:
 
 # The title of your story
 One or two sentences for the list: what the story is about.

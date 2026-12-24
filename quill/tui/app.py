@@ -989,13 +989,13 @@ class DungeonApp(App):
             self.notify("Wait for the GM to finish first.")
             return
         every = stories.found()
-        if not every:  # (no story files anywhere: straight to the heroes)
+        if not every:  # (no story files: straight to the heroes)
             self._story = None
             self._pick_hero(first)
             return
         playable = [f for f in every if f.story and not f.problems][:self.STORIES_SHOWN]
         broken = [f for f in every if f.problems]
-        folder = stories.make_folder()
+        folder = stories.FOLDER
         body = "A free adventure: the GM makes one up as you go, from your hero and their backstory."
         for f in playable:
             levels = f" ({f.story.levels_text})" if f.story.levels_text else ""
