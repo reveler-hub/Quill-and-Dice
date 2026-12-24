@@ -88,7 +88,7 @@ def test_a_story_sets_up_the_place_time_quest_and_a_secret_answer():
     assert bell_game(1).story["mysteries"][0]["answer"].startswith("The drowned bell-ringer")
     loaded = GameState.from_dict(s.to_dict())
     assert loaded.story == s.story and opening_prompt(loaded) == STORY_OPENING
-    assert opening_prompt(GameState(premade())) != STORY_OPENING  # (a free adventure starts as before)
+    assert opening_prompt(GameState(premade())) != STORY_OPENING  # (a random adventure starts as before)
 
 
 def test_the_gm_gets_the_guide_and_the_answer_and_the_player_never_does():
@@ -101,7 +101,7 @@ def test_the_gm_gets_the_guide_and_the_answer_and_the_player_never_does():
     shown = Text.from_markup(commands.handle(s, Dice(), "/story").events[0].text).plain
     assert "The Drowned Bell" in shown and "closing scene" in shown and "Aldric" not in shown
     assert str(stories.FOLDER) in shown  # (where to write your own)
-    assert "free adventure" in Text.from_markup(commands.handle(GameState(premade()), Dice(),
+    assert "random adventure" in Text.from_markup(commands.handle(GameState(premade()), Dice(),
                                                                 "/story").events[0].text).plain
 
 
@@ -189,7 +189,7 @@ def test_a_new_hero_picks_a_story_first(saves, monkeypatch):
               check(lambda a: seen.append(a.screen.title_text)),
               keys("1"), name_hero("Ada Reed"), keys("2")])  # (a ready-made hero; she/her)
     title, body, options = seen[0]
-    assert title == "📖 Choose a story" and options[:2] == ["A free adventure", "The Drowned Bell"]
+    assert title == "📖 Choose a story" and options[:2] == ["A random adventure", "The Drowned Bell"]
     assert "The Drowned Bell (levels 1–3): A bell rings at night" in body
     assert "✗ broken.md can't be played yet: End: Keep Going and Stop Adventure are both false" in body
     assert str(stories.FOLDER) in body and (stories.FOLDER / stories.HOW_TO).exists()

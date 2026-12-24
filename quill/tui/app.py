@@ -991,10 +991,10 @@ class DungeonApp(App):
         self.query_one(Input).focus()
 
     # ── Choosing and switching games ────────────────────────────────────────
-    STORIES_SHOWN = 8  # (with a free adventure and Cancel, the popup's number keys still reach them all)
+    STORIES_SHOWN = 8  # (with a random adventure and Cancel, the popup's number keys still reach them all)
 
     def new_game(self, first: bool = False) -> None:
-        """A new hero: pick a story (or a free adventure), then a hero for it."""
+        """A new hero: pick a story (or a random adventure), then a hero for it."""
         if self.busy:
             self.notify("Wait for the GM to finish first.")
             return
@@ -1006,7 +1006,7 @@ class DungeonApp(App):
         playable = [f for f in every if f.story and not f.problems][:self.STORIES_SHOWN]
         broken = [f for f in every if f.problems]
         folder = stories.FOLDER
-        body = "A free adventure: the GM makes one up as you go, from your hero and their backstory."
+        body = "A random adventure: the GM makes one up as you go, from your hero and their backstory."
         for f in playable:
             levels = f" ({f.story.levels_text})" if f.story.levels_text else ""
             body += f"\n\n{f.story.title}{levels}: {f.story.blurb or 'a written story.'}"
@@ -1015,7 +1015,7 @@ class DungeonApp(App):
         if len(broken) > 3:
             body += f"\n\n✗ {len(broken) - 3} more story files have problems too."
         body += f"\n\nWrite your own stories in {folder} (the how-to there explains how)."
-        labels = (["A free adventure"] + [f.story.title for f in playable]
+        labels = (["A random adventure"] + [f.story.title for f in playable]
                   + [f"Cancel (start as {self.state.character.name})" if first else "Cancel"])
 
         def picked(i: int | None) -> None:

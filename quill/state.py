@@ -162,7 +162,7 @@ class NPC:
 
 
 def _story(saved) -> dict:
-    """A saved story, if it has what the game needs (a hand-edited one that doesn't is left out: a free adventure)."""
+    """A saved story, if it has what the game needs (a hand-edited one that doesn't is left out: a random adventure)."""
     if not (isinstance(saved, dict) and isinstance(saved.get("title"), str) and isinstance(saved.get("guide"), str)):
         return {}
     s = {k: saved.get(k, "") for k in ("title", "file", "levels", "blurb", "guide", "quest")}
@@ -218,7 +218,7 @@ class GameState:
     replies: int = 0  # how many replies the GM has started, for limits over several replies
     xp_awards: list = field(default_factory=list)  # recent award_xp, as [reply, amount] (see gm_tools.REPLY_WINDOW)
     treasure: list = field(default_factory=list)  # recent gold and magic found, as [reply, gp, magic items]
-    # The written story this hero is playing (stories.begin), or {} for a free adventure: its title, the GM's
+    # The written story this hero is playing (stories.begin), or {} for a random adventure: its title, the GM's
     # guide, its people, the mysteries' answers (picked in secret), how it ends, and whether it's over.
     story: dict = field(default_factory=dict)
 

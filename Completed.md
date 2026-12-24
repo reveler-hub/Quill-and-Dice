@@ -4,7 +4,7 @@ Everything finished from the fix list (`TODO.md`), newest first.
 
 ## 24th December 2026
 - ✅ Story files (Stage 1 of "New settings and stories"): an adventure written as plain text with headings, no
-  code, for a new hero to play. `/newgame` asks first: a free adventure, or a story.
+  code, for a new hero to play. `/newgame` asks first: a random adventure, or a story.
   - Stories are files in the player's stories folder beside the saves, which the game makes with a how-to and
     an example to play, read and copy: **The Drowned Bell**. A file that can't be played is listed with what to
     fix.

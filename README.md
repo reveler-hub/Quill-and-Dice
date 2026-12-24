@@ -89,7 +89,7 @@ turn, `/attack` an enemy, `/ready` or `/end`. `/control mira off` hands them bac
 
 ## Stories
 
-When you start a new hero, you can pick a written story instead of a free adventure. The game comes with an
+When you start a new hero, you can pick a written story instead of a random adventure. The game comes with an
 example, **The Drowned Bell**: a bell rings at night from the bottom of a lake, and a fishing village wants it
 to stop. It's a file in your `stories` folder, so you can play it, open it to see how a story is written, or copy
 it to start your own.

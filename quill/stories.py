@@ -490,7 +490,7 @@ def story_text(state: GameState) -> str:
     """/story: which story this is and how it ends, with nothing the player hasn't found."""
     s = state.story
     if not s:
-        return ("This is a free adventure: the GM makes it up as you go. Stories are picked when you start a new "
+        return ("This is a random adventure: the GM makes it up as you go. Stories are picked when you start a new "
                 f"hero (/newgame). Write your own in {make_folder()}.")
     lines = [f"[b]📖 {escape(s['title'])}[/b]" + (f"  [dim]({s['levels']})[/dim]" if s.get("levels") else "")]
     if s.get("blurb"):
