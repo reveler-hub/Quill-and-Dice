@@ -407,9 +407,9 @@ IN_A_WORLD = {
     "range": "In this app, each enemy is either close (within reach, so you can hit it hand to hand) or far (you need "
              "a ranged weapon, a thrown weapon or a spell). /move goblin steps up to one; /move away backs off.",
     "cover": "Something solid between you and an attacker. Half cover (crates, a low wall, a table) gives +2 AC "
-             "and DEX saves; three-quarters cover (a narrow window, a thick pillar) gives +5. It only counts against enemies "
-             "out of reach: one who walks up to you gets round it. Ducking behind cover is part of your move, not an "
-             "action; say what you duck behind and the GM gives it. Enemies can have cover too.",
+             "and DEX saves; three-quarters cover (a narrow window, a thick pillar) gives +5. It only counts "
+             "against enemies out of reach: one who walks up to you gets round it. Ducking behind cover is part of "
+             "your move, not an action; say what you duck behind and the GM gives it. Enemies can have cover too.",
 }
 
 
