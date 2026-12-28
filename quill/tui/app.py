@@ -2415,7 +2415,8 @@ class DungeonApp(App):
                 self.show(e.kind, e.text)
 
     def show(self, kind: str, text: str) -> None:
-        text = naming.in_text(text)  # (in a setting, its names: "20 gp" shows as "20 Crowns")
+        if kind != "player":  # (the player's own words stay as they wrote them: "drink" isn't made "take")
+            text = naming.in_text(text)  # (in a setting, its names: "20 gp" shows as "20 Crowns")
         if kind == "die" and self._gm_turn:  # (the GM often asks before it's done talking: the die goes after)
             self._die_later = text
             return

@@ -433,3 +433,25 @@ def test_the_tips_say_a_settings_things_and_fantasy_keeps_its_own():
     assert "every hero is human" in said["species"] and "DigiDaemons come in models instead" in said["species"]
     assert "Burst model" in said["species"] and not any(x in said["species"] for x in ("elf", "dwarf", "orc"))
     assert said["disengage"] == naming.in_text(rules.GLOSSARY["disengage"])  # (goblins can be viruses here)
+
+
+def test_the_players_own_words_arent_put_in_the_worlds_words(tmp_path, monkeypatch):
+    """Found in a playtest: "I drink my repair file" showed as "I take my repair file" in the story."""
+    from quill import state as st
+    from quill.tui import app as appmod
+    from quill.tui.app import DungeonApp
+    from tests.test_tui import check, run
+    monkeypatch.setattr(st, "SAVE_DIR", tmp_path / "saves")
+    monkeypatch.setattr(appmod, "SAVE_DIR", tmp_path / "saves")
+    s = GameState(premade(), location="Test")
+    worlds.begin(s, worlds.read(SOLACE)[0])
+    s.save()
+    app, seen = DungeonApp(), []
+
+    def look(a):
+        a.show("player", "I drink my repair file and cast a spell.")
+        a.show("info", "You drink the repair file.")
+        seen.extend(e["text"] for e in a.state.log[-2:])
+    run(app, [check(look)])
+    worlds.begin(s, None)
+    assert seen == ["I drink my repair file and cast a spell.", "You take the repair file."]
