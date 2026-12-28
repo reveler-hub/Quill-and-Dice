@@ -33,7 +33,7 @@ Reward: 50 credits now, and 50 more when it's solved.
 
 ## Treasure
 - Owen's study: a skill module (investigation).
-- The docks lab: a toughness module and 2 potions of healing (repair files).
+- The docks lab: a toughness module and 2 potions of healing (med patches).
 - The old network: a hacking module.
 
 ## Mysteries

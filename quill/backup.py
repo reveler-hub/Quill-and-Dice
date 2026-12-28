@@ -235,7 +235,7 @@ def assist(state: GameState) -> list[Event]:
 
 
 def send(state: GameState, dice: Dice, name: str) -> list[Event]:
-    """A healing potion (a repair file, in some worlds) from one of the pair to the other: their action (the
+    """A healing potion (a med patch, in some worlds) from one of the pair to the other: their action (the
     Utilize action, as giving anyone a potion is), and the other one heals."""
     from . import actions
     from .data import equipment as E

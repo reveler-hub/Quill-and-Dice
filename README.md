@@ -134,7 +134,7 @@ A bright, clean, near-future city where everything works, crime keeps going down
 **DigiDaemon**: a cheerful AI partner on their handheld, made by one big company. Shiny on top, rotten
 underneath. You play a human hero and their DigiDaemon together. Humans fight, sneak and talk; DigiDaemons run
 programs (spells), hack, and heal you through your health band. Money is credits, monsters are viruses, and
-potions are repair files. Its first story is **The Wexley Case**: a private investigator with nothing to do
+healing potions are med patches. Its first story is **The Wexley Case**: a private investigator with nothing to do
 gets a visitor, because a neighbour's husband never came home and his wife seems a bit off.
 
 ## Partners

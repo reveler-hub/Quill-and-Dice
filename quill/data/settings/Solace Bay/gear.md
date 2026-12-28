@@ -47,7 +47,7 @@
 - Shield = Riot shield
 
 ## Items
-- Potion of Healing = Repair file: a healing program, for a partner's code or a human's med-band.
+- Potion of Healing = Med patch: a healing patch, for a partner's code or through a human's med-band.
 - Holy Water = Antivirus flask: thrown, it burns.
 - Thieves' Tools = Lockpicks
 - Hooded Lantern = Flashlight
@@ -280,7 +280,7 @@ New heroes and DigiDaemons start with these in place of D&D's starting gear.
 
 ## Descriptions
 What the player reads for each, in place of the D&D wording. Only the words change: the rules stay the same.
-- Repair file: Run it for 2d4+2 HP (a bonus action, /use it): it patches a DigiDaemon's code, or a human's wounds through their med-band
+- Med patch: Use it for 2d4+2 HP (a bonus action, /use it): it patches a DigiDaemon's code, or a human's wounds through their med-band
 - Antivirus flask: Throw it at a corrupted program (a fiend or undead): 2d8 radiant (/throw it)
 - Code key: A key fob a Hacker, Glitch or Jailbroken runs programs through
 - Medic's key: A medical access key a Medic or Sentinel runs programs through
@@ -317,7 +317,7 @@ What the player reads for each, in place of the D&D wording. Only the words chan
 - Protection chip: +1 AC and Advantage on saves against programs. It can turn 12 failed saves against draining code or the undead into successes (tell the GM), then burns out. Needs attuning (/attune).
 - Program beads: 1d4 + 2 beads of code, each holding a program you run as a bonus action (/use it <program>), once a day each: Overwatch, Patch Up (level 2), Greater Restoration, Flashbang Strike, Guardian of Faith or Wind Walk. /use it to see its beads. Needs attuning by a Medic, Wildcode or Sentinel (/attune).
 - Camera coat: Cameras all round: Advantage on Perception by sight, and darkvision and truesight 120 feet. A Light or Daylight program on it blinds you for a while. Needs attuning (/attune).
-- Coat of useful items: Covered in patches. Wearing it, pull one off (/use it <patch>, your action) and it becomes real: two each of a lit lantern, knife, mirror, pole, rope and sack, plus 4d4 random ones (credits, gems, a ladder, a horse, repair files, a door, a pit...). /use it to see what's left.
+- Coat of useful items: Covered in patches. Wearing it, pull one off (/use it <patch>, your action) and it becomes real: two each of a lit lantern, knife, mirror, pole, rope and sack, plus 4d4 random ones (credits, gems, a ladder, a horse, med patches, a door, a pit...). /use it to see what's left.
 - Reality paint: 1d4 pots of paint. Paint things inside a 20-foot cube for 10 minutes (concentrating) and they become real: a door, a pit, a tree... No object worth over 25 credits, 500 credits in all per pot; painted fire or lightning does no harm.
 - Instant bunker: Set the cube down and say the word: it grows into a 20-foot armoured tower, 30 feet high, with gun slits, two floors and a door that opens only for you (a bonus action). Its walls have AC 20 and 100 HP, and shrug off all but siege weapons. Say the word again (empty) and it shrinks back. Needs attuning (/attune).
 - Force grenade: Throw it (/use it, your action): each creature in a 10-foot sphere makes a DC 15 Dexterity save or takes 5d4 force damage and is trapped in a ball of force for a minute, where nothing gets in or out. One use (they're found 1d4 + 4 together).

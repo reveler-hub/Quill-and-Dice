@@ -344,7 +344,7 @@ def test_a_setting_describes_things_its_own_way_and_renames_features():
     assert E.describe("potion of healing").startswith("Drink")  # (plain Fantasy: the game's own words)
     s = GameState(premade(), location="Test")
     worlds.begin(s, w)
-    assert E.describe("potion of healing").startswith("Run it for 2d4+2 HP")
+    assert E.describe("potion of healing").startswith("Use it for 2d4+2 HP")
     assert S.desc("conjure animals").startswith("A pack of animal-shaped viruses")
     assert S.desc("fire bolt") != S.SPELLS["fire bolt"]["desc"]
     assert S.desc("aid") == S.SPELLS["aid"]["desc"]  # (not described: the game's)
@@ -436,7 +436,7 @@ def test_the_tips_say_a_settings_things_and_fantasy_keeps_its_own():
 
 
 def test_the_players_own_words_arent_put_in_the_worlds_words(tmp_path, monkeypatch):
-    """Found in a playtest: "I drink my repair file" showed as "I take my repair file" in the story."""
+    """Found in a playtest: "I drink my med patch" showed as "I take my med patch" in the story."""
     from quill import state as st
     from quill.tui import app as appmod
     from quill.tui.app import DungeonApp
@@ -449,9 +449,9 @@ def test_the_players_own_words_arent_put_in_the_worlds_words(tmp_path, monkeypat
     app, seen = DungeonApp(), []
 
     def look(a):
-        a.show("player", "I drink my repair file and cast a spell.")
-        a.show("info", "You drink the repair file.")
+        a.show("player", "I drink my med patch and cast a spell.")
+        a.show("info", "You drink the med patch.")
         seen.extend(e["text"] for e in a.state.log[-2:])
     run(app, [check(look)])
     worlds.begin(s, None)
-    assert seen == ["I drink my repair file and cast a spell.", "You take the repair file."]
+    assert seen == ["I drink my med patch and cast a spell.", "You take the med patch."]

@@ -600,7 +600,7 @@ def _swaps(world: World, problems: list[str]) -> None:
 
 
 def _descriptions(world: World, problems: list[str]) -> None:
-    """Each "## Descriptions" line ("- Repair file: Run it for 2d4+2 HP..."): what the player reads for it, by its
+    """Each "## Descriptions" line ("- Med patch: Use it for 2d4+2 HP..."): what the player reads for it, by its
     D&D name or this world's."""
     renamed = {(r.kind, naming.clean(r.new)): r.old for r in world.renames}
     count = 0
