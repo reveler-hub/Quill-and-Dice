@@ -85,6 +85,7 @@ from ..state import (
     move_old_saves,
     save_path_for,
 )
+from . import dice_art
 
 PEOPLE_SHOWN = 6  # people listed in the side panel (/people lists them all, with why)
 ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🏺", "scroll": "📜",
@@ -561,17 +562,19 @@ class DieView(Horizontal):
         label = str(d.get("label") or Text.from_markup(str(self.entry.get("text", ""))).plain.lstrip("🎲 "))
         why = str(d.get("why") or "")
         face = d.get("face") if isinstance(d.get("face"), int) else None
+        squash, turn = 1.0, 0.0
         if d.get("landed"):
             colour = {True: "#9ece6a", False: "#f7768e"}.get(d.get("ok"), "#c0caf5")
             hint = f"[b {colour}]{ {True: 'SUCCESS', False: 'FAIL'}.get(d.get('ok'), '') }[/]"
-            shown = f"{face:>2}" if face else " –"
+            shown = face or "-"
         elif live:
-            colour, face = "#e0af68", live.get("face")
+            colour, shown = "#e0af68", live.get("face")
             hint = "[dim]rolling…[/dim]" if live.get("phase") == "rolling" else "[#e0af68]press Ctrl+R to roll[/]"
-            shown = f"{face:>2}" if face else " ?"
+            squash, turn = live.get("squash", 1.0), live.get("turn", 0.0)
         else:  # (cancelled, or the GM asked for something else first)
-            colour, hint, shown = "#565f89", "[dim]not rolled[/dim]", " –"
-        self.face.update(f"[{colour}]╭──────╮\n│  [b]{shown}[/b]  │\n╰──────╯[/]")
+            colour, hint, shown = "#565f89", "[dim]not rolled[/dim]", "-"
+        self.number = f"{shown:>2}" if isinstance(shown, int) else (" ?" if shown is None else " –")  # (for tests)
+        self.face.update(Text("\n".join(dice_art.ring(shown, turn=turn, squash=squash)), style=colour))
         self.words.update(f"[b]{escape(label)}[/b]\n{hint}" + (f"\n[dim]{escape(why)}[/dim]" if why else ""))
 
 
@@ -1111,7 +1114,7 @@ class DungeonApp(App):
         actions.ask_choice = self.ask_choice
         actions.on_d20 = self._d20_rolled
         actions.ask_roll = self.ask_roll
-        self._die_timer = self.set_interval(0.05, self._die_tick, pause=True)
+        self._die_timer = self.set_interval(1 / 30, self._die_tick, pause=True)
         # Closing the terminal window (SIGHUP) or being told to stop (SIGTERM) quits like pressing quit: a popup
         # takes its "no" answer and the command finishes and saves, so it can't undo a bad roll.
         loop = asyncio.get_running_loop()
@@ -2424,7 +2427,7 @@ class DungeonApp(App):
         self._show_die()
 
     # ── The die on screen ───────────────────────────────────────────────────
-    ROLL_TIME = 0.9  # seconds the die spins before the roll is made and shown
+    ROLL_TIME = 1.4  # seconds the die flips before the roll is made and shown
 
     def _new_die(self, text: str, label: str | None = None, why: str = "") -> None:
         """A roll to make: a die in the story, where it was asked for, waiting for Ctrl+R. Without a label, it's
@@ -2452,7 +2455,9 @@ class DungeonApp(App):
         if view is None:
             return
         if d.get("phase") in ("waiting", "rolling"):
-            view.draw({"phase": d["phase"], "face": d.get("face") if spinning else None})
+            view.draw({"phase": d["phase"], "face": d.get("face") if spinning else None,
+                       "squash": d.get("squash", 1.0) if d["phase"] == "rolling" else 1.0,
+                       "turn": d.get("turn", 0.0) if d["phase"] == "rolling" else 0.0})
         else:
             view.draw()  # (landed: its line in the log has the roll)
 
@@ -2471,9 +2476,11 @@ class DungeonApp(App):
                 d["phase"] = "waiting"  # (until the roll lands: _d20_rolled)
                 (self._release_roll if self._go is not None else self._make_roll)()
                 return
-            if now < d.get("next", 0):
+            d["squash"], d["turn"], half = dice_art.flip(gone / self.ROLL_TIME)
+            if half == d.get("half"):  # (a new number each time it turns face-on again)
+                self._show_die()
                 return
-            d["next"] = now + 0.04 + 0.25 * (gone / self.ROLL_TIME) ** 2
+            d["half"] = half
         elif now < d.get("next", 0):
             return
         else:

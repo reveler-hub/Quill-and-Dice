@@ -29,7 +29,7 @@ def saves(tmp_path, monkeypatch):
 def shown_die(app, n=-1):
     """What a die in the story shows (n: which one; the newest by default)."""
     view = list(app.query(DieView))[n]
-    return f"{view.face.render()}\n{view.words.render()}"
+    return f"{view.number}\n{view.face.render()}\n{view.words.render()}"
 
 
 def waiting():
