@@ -2575,7 +2575,8 @@ class DungeonApp(App):
             if (settings.get("dice") or "on roll") == "still":
                 self._release_roll()
                 return
-            self.die = {"phase": "rolling", "start": time.monotonic(), "face": self.die.get("face")}
+            self.die = {"phase": "rolling", "start": time.monotonic(), "face": self.die.get("face"),
+                        **({"sides": self.die["sides"]} if self.die.get("sides") else {})}  # (2d4: two d4s spin)
             self._show_die()
             return
         p = self.state.pending_roll

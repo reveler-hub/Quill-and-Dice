@@ -1,6 +1,7 @@
 """The die on screen for a roll the GM asks for: only a show, landing on the game's own roll."""
 
 import random
+import re
 
 import pytest
 
@@ -275,9 +276,10 @@ def test_the_players_other_dice_wait_too_and_land_side_by_side(saves):
                          daemon=True).start()
         await pilot.pause(0.5)
     run(app, [gm_gives, check(lambda a: seen.append((shown_die(a), bool(done), a.die.get("sides")))),
-              keys("ctrl+r"), lambda app, pilot: pilot.pause(1.8),
-              check(lambda a: seen.append((shown_die(a), a.state.log[-6:])))])
-    (waiting, drunk_yet, sides), (landed, log) = seen
+              keys("ctrl+r"), lambda app, pilot: pilot.pause(0.7), check(lambda a: seen.append(a._die_view.number)),
+              lambda app, pilot: pilot.pause(1.1), check(lambda a: seen.append((shown_die(a), a.state.log[-6:])))])
+    (waiting, drunk_yet, sides), spinning, (landed, log) = seen
+    assert re.fullmatch(r"[1-4] \+ [1-4]", spinning)  # (as they flip, each shows numbers, not "?")
     assert sides == [4, 4] and not drunk_yet and "Potion of Healing · 2d4+2" in waiting and "press Ctrl+R" in waiting
     rolled = next(e["die"]["faces"] for e in log if e["kind"] == "die")
     said = done[0][1][0].text
