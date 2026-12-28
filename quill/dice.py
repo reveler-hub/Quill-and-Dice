@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 MAX_DICE = 100
@@ -110,6 +111,12 @@ class Roll:
         return f"{' '.join(parts)}{tag} = {self.total}"
 
 
+# Called before every roll with the dice it's about to roll and the expression ([sides of each die], "2d6+3"):
+# the player's own rolls wait there for them to roll (Ctrl+R; quill.actions sets it). It returns what to call with
+# the Roll once it's rolled (for the die on screen to land on it), or None.
+WATCH: list[Callable[[list[int], str], Callable[[Roll], None] | None] | None] = [None]
+
+
 class Dice:
     """Roller with an injectable RNG so tests can be deterministic."""
 
@@ -129,6 +136,9 @@ class Dice:
         floor: treat damage dice below this as this (Great Weapon Fighting counts 1s and 2s as 3s).
         """
         groups, mod = parse(expr)
+        watch = WATCH[0]
+        landed = watch([sides for _, count, sides in groups for _ in range(count * 2 if crit else count)], expr) \
+            if watch and groups else None
         out: list[DieGroup] = []
         used_adv = False
         for sign, count, sides in groups:
@@ -144,4 +154,7 @@ class Dice:
                 if floor and sides != 20:
                     faces = [max(f, floor) for f in faces]
                 out.append(DieGroup(sign, sides, faces))
-        return Roll(expr, out, mod, advantage if used_adv else 0)
+        rolled = Roll(expr, out, mod, advantage if used_adv else 0)
+        if landed:
+            landed(rolled)
+        return rolled

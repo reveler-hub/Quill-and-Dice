@@ -59,7 +59,7 @@ ProgressBar Bar { width: 30; }
 
 #quick { height: 1; padding: 0 1; color: #565f89; }
 .die        { height: auto; margin: 1 0 0 0; padding: 0 1; }
-.die-face   { width: 19; height: 5; }
+.die-face   { width: auto; height: auto; }
 .die-words  { width: 1fr; height: auto; padding: 1 0 0 1; }
 Input { background: #13141f; border: round #7aa2f7; }
 #backstory { height: 7; background: #13141f; border: round #7aa2f7; }

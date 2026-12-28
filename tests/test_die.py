@@ -256,3 +256,58 @@ def test_the_die_shows_the_real_roll_before_a_reroll_is_offered_then_rolls_again
     assert any(phase == "rolling" and then for phase, _, then in drawn[at:])  # (the reroll spins the die again)
     die = [e for e in app.state.log if e["kind"] == "die"][-1]["die"]
     assert "18" in after and "SUCCESS" in after and (die["face"], die["ok"]) == (18, True)  # (and kept so)
+
+
+def test_the_players_other_dice_wait_too_and_land_side_by_side(saves):
+    """A potion the GM has the hero drink: its 2d4 wait in the story as two d4s, and land on the real roll."""
+    import threading
+
+    from quill import gm_tools
+    s = GameState(premade("rogue"), location="Mill")
+    s.character.hp = 3
+    s.character.add_item("potion of healing")
+    s.save()
+    app, seen, done = DungeonApp(dice=Dice(random.Random(7))), [], []
+
+    async def gm_gives(app, pilot):
+        threading.Thread(target=lambda: done.append(gm_tools.dispatch(app.state, app.dice, "use_item",
+                                                                      {"item": "potion of healing"})),
+                         daemon=True).start()
+        await pilot.pause(0.5)
+    run(app, [gm_gives, check(lambda a: seen.append((shown_die(a), bool(done), a.die.get("sides")))),
+              keys("ctrl+r"), lambda app, pilot: pilot.pause(1.8),
+              check(lambda a: seen.append((shown_die(a), a.state.log[-6:])))])
+    (waiting, drunk_yet, sides), (landed, log) = seen
+    assert sides == [4, 4] and not drunk_yet and "Potion of Healing · 2d4+2" in waiting and "press Ctrl+R" in waiting
+    rolled = next(e["die"]["faces"] for e in log if e["kind"] == "die")
+    said = done[0][1][0].text
+    assert f"[{rolled[0][1]}, {rolled[1][1]}]" in said or f"{rolled[0][1]} + {rolled[1][1]}" in landed
+    assert f"rolled {rolled[0][1]} + {rolled[1][1]}" in landed and all(n == 4 for n, _ in rolled)
+
+
+def test_a_hits_damage_is_one_roll_of_all_its_dice():
+    from quill import actions
+    asked, landed = [], []
+    was = actions.ask_roll, actions.on_dice
+    actions.ask_roll = lambda label, stakes, sides=None: asked.append((label, stakes, sides)) or True
+    actions.on_dice = landed.append
+    try:
+        d = Dice(random.Random(3))
+        with actions.players(""), actions.together(["1d4+3", "3d6"], "Damage", "piercing · Sneak Attack"):
+            a, b = d.roll("1d4+3"), d.roll("3d6")
+        with actions.players(None):  # (a monster's turn: nothing waits)
+            d.roll("2d6")
+        with actions.players(""):
+            actions.not_players(lambda: d.roll("1d8"))()  # (a monster's blow in the middle of the hero's move)
+            d.roll("1d20+5")  # (a d20: d20_test waits for those itself)
+            actions.TYPED[0] = True
+            d.roll("1d6")  # (a command the player typed: its dice roll at once)
+            actions.TYPED[0] = False
+            with actions.players("Vector: "), actions.rolled_for("Repair File"):
+                d.roll("2d4+2")
+    finally:
+        actions.ask_roll, actions.on_dice = was
+        actions.TYPED[0] = False
+    assert asked == [("Damage · 1d4+3 + 3d6", "piercing · Sneak Attack", [4, 6, 6, 6]),
+                     ("Vector: Repair File · 2d4+2", "", [4, 4])]
+    assert landed[0] == [(4, a.groups[0].kept[0])] + [(6, f) for f in b.groups[0].kept] and len(landed) == 2

@@ -562,6 +562,10 @@ class DieView(Horizontal):
         label = str(d.get("label") or Text.from_markup(str(self.entry.get("text", ""))).plain.lstrip("🎲 "))
         why = str(d.get("why") or "")
         face = d.get("face") if isinstance(d.get("face"), int) else None
+        sides = [int(n) for n in d.get("sides") or [] if str(n).isdigit()]
+        if sides:  # (the player's other dice: 2d6 is two d6s, landing on how they rolled)
+            self._draw_dice(d, label, why, sides, live)
+            return
         squash, turn = 1.0, 0.0
         if d.get("landed"):
             colour = {True: "#9ece6a", False: "#f7768e"}.get(d.get("ok"), "#c0caf5")
@@ -575,6 +579,24 @@ class DieView(Horizontal):
             colour, hint, shown = "#565f89", "[dim]not rolled[/dim]", "-"
         self.number = f"{shown:>2}" if isinstance(shown, int) else (" ?" if shown is None else " –")  # (for tests)
         self.face.update(Text("\n".join(dice_art.ring(shown, turn=turn, squash=squash)), style=colour))
+        self.words.update(f"[b]{escape(label)}[/b]\n{hint}" + (f"\n[dim]{escape(why)}[/dim]" if why else ""))
+
+    def _draw_dice(self, d: dict, label: str, why: str, sides: list[int], live: dict | None) -> None:
+        squash, turn = 1.0, 0.0
+        if d.get("landed"):
+            rolled = [(int(a), int(b)) for a, b in d.get("faces") or []] or [(n, None) for n in sides]
+            colour = "#c0caf5"
+            hint = "[b]rolled " + " + ".join(str(f) for _, f in rolled) + "[/b]"
+        elif live:
+            shown = list(live.get("faces") or [])
+            rolled = [(n, shown[i] if i < len(shown) else None) for i, n in enumerate(sides)]
+            colour = "#e0af68"
+            hint = "[dim]rolling…[/dim]" if live.get("phase") == "rolling" else "[#e0af68]press Ctrl+R to roll[/]"
+            squash, turn = live.get("squash", 1.0), live.get("turn", 0.0)
+        else:
+            rolled, colour, hint = [(n, "-") for n in sides], "#565f89", "[dim]not rolled[/dim]"
+        self.number = " + ".join(str(f) for _, f in rolled)  # (for tests)
+        self.face.update(Text("\n".join(dice_art.dice(rolled, turn=turn, squash=squash)), style=colour))
         self.words.update(f"[b]{escape(label)}[/b]\n{hint}" + (f"\n[dim]{escape(why)}[/dim]" if why else ""))
 
 
@@ -1113,6 +1135,7 @@ class DungeonApp(App):
         actions.ask_reroll = self.ask_reroll
         actions.ask_choice = self.ask_choice
         actions.on_d20 = self._d20_rolled
+        actions.on_dice = self._dice_rolled
         actions.ask_roll = self.ask_roll
         self._die_timer = self.set_interval(1 / 30, self._die_tick, pause=True)
         # Closing the terminal window (SIGHUP) or being told to stop (SIGTERM) quits like pressing quit: a popup
@@ -1576,6 +1599,8 @@ class DungeonApp(App):
             actions.ask_choice = None
         if actions.ask_roll == self.ask_roll:
             actions.ask_roll = None
+        if actions.on_dice == self._dice_rolled:
+            actions.on_dice = None
         self.gm.close()
 
     def ask_reroll(self, what: str) -> bool:
@@ -1586,27 +1611,28 @@ class DungeonApp(App):
         """Ask the player to pick an option (spend a feature, push an enemy...)."""
         return self._ask(ChoicePrompt(title, body, options), None)
 
-    def ask_roll(self, label: str, stakes: str) -> bool:
+    def ask_roll(self, label: str, stakes: str, sides: list[int] | None = None) -> bool:
         """actions.ask_roll, from a worker: one of the hero's rolls waits for the player to make it (Ctrl+R), as a
-        die in the story. If the app closes first, the roll is made anyway, as quitting at a popup answers it."""
+        die in the story (sides: the dice, if not one d20). If the app closes first, the roll is made anyway, as
+        quitting at a popup answers it."""
         if threading.current_thread() is threading.main_thread():
             return False
         go = threading.Event()
-        self.call_from_thread(self._roll_waits, label, stakes, go)
+        self.call_from_thread(self._roll_waits, label, stakes, go, sides)
         while not go.wait(0.25):
             if not self.is_running:
                 return False
         return True
 
-    def _roll_waits(self, label: str, stakes: str, go: threading.Event) -> None:
+    def _roll_waits(self, label: str, stakes: str, go: threading.Event, sides: list[int] | None = None) -> None:
         self._gm_finish_block()  # (the GM's words after it go below the die)
         self._landing = False
         if self._die_view is not None and self.die.get("phase") == "waiting" and self.state.pending_roll:
             old, self._die_view, self.die = self._die_view, None, {}  # (the GM's check waits: it comes back after
             self.state.log[:] = [e for e in self.state.log if e is not old.entry]  # this one, below it)
             old.remove()
-        self._new_die(f"🎲 {escape(label)}", label, stakes)
-        self.die = {"phase": "waiting", "face": None}
+        self._new_die(f"🎲 {escape(label)}", label, stakes, sides)
+        self.die = {"phase": "waiting", "face": None, **({"sides": list(sides)} if sides else {})}
         self._go = go
         quick = self.query_one("#quick", Static)
         self._quick_was = quick.render()  # (what it said: the GM thinking, say; it says that again after)
@@ -2429,7 +2455,7 @@ class DungeonApp(App):
     # ── The die on screen ───────────────────────────────────────────────────
     ROLL_TIME = 1.4  # seconds the die flips before the roll is made and shown
 
-    def _new_die(self, text: str, label: str | None = None, why: str = "") -> None:
+    def _new_die(self, text: str, label: str | None = None, why: str = "", sides: list[int] | None = None) -> None:
         """A roll to make: a die in the story, where it was asked for, waiting for Ctrl+R. Without a label, it's
         the roll the GM asked for (pending_roll)."""
         if self._die_view is not None and self.die.get("phase") != "landed":  # (asked again, or something else)
@@ -2440,6 +2466,8 @@ class DungeonApp(App):
         entry = self.state.log[-1]
         if label:
             entry["die"] = {"label": naming.in_text(label), "why": naming.in_text(why)}
+            if sides:
+                entry["die"]["sides"] = list(sides)
         elif p:
             why = " · ".join(naming.in_text(str(t)) for t in (p.get("reason"), p.get("swayed")) if t)
             entry["die"] = {"label": naming.in_text(die_label(p)), "why": why}
@@ -2456,6 +2484,7 @@ class DungeonApp(App):
             return
         if d.get("phase") in ("waiting", "rolling"):
             view.draw({"phase": d["phase"], "face": d.get("face") if spinning else None,
+                       "faces": d.get("faces") if spinning else None,
                        "squash": d.get("squash", 1.0) if d["phase"] == "rolling" else 1.0,
                        "turn": d.get("turn", 0.0) if d["phase"] == "rolling" else 0.0})
         else:
@@ -2486,6 +2515,8 @@ class DungeonApp(App):
         else:
             d["next"] = now + 0.12
         d["face"] = _SPIN.choice([n for n in range(1, 21) if n != d.get("face")])
+        if d.get("sides"):  # (several dice: each shows a face of its own kind)
+            d["faces"] = [_SPIN.randint(1, n) for n in d["sides"]]
         self._show_die()
 
     def _make_roll(self) -> None:
@@ -2499,6 +2530,17 @@ class DungeonApp(App):
         again on a reroll, like Heroic Inspiration's)."""
         if self._landing:
             self._to_screen(self._land, natural, ok)
+
+    def _dice_rolled(self, rolled: list[tuple[int, int]]) -> None:
+        """actions.on_dice, from the command's thread: the player's dice (not a d20) are rolled; they land on it."""
+        if self._landing:
+            self._to_screen(self._land_dice, rolled)
+
+    def _land_dice(self, rolled: list[tuple[int, int]]) -> None:
+        self.die = {"phase": "landed", "faces": [list(r) for r in rolled]}
+        if self._die_view is not None:
+            self._die_view.entry.setdefault("die", {}).update(faces=[list(r) for r in rolled], landed=True)
+        self._show_die()
 
     def _land(self, natural: int | None, ok: bool | None) -> None:
         d = self.die

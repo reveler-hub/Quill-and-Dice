@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
+from . import dice as dice_rolls
 from . import journal, naming, rules
 from .data import classes as C
 from .data import origins as O
@@ -33,10 +35,92 @@ ask_choice: Callable[[str, str, list[str]], int | None] | None = None
 # Waits for the player to make one of their hero's d20 rolls themselves (Ctrl+R): called with which roll it is
 # and what failing means, before it's rolled. Returns True once they have (False: it wasn't waited for). The TUI
 # sets this; without it, rolls are made at once.
-ask_roll: Callable[[str, str], bool] | None = None
+ask_roll: Callable[..., bool] | None = None
 # A command the player typed is running: the rolls it makes are made at once (typing it was making them). A
 # turn that ends and the monsters' turns that follow aren't the player's typing (combat sets this back).
 TYPED = [False]
+# The player's own action is happening (one of the GM's tools for the hero or the partner): every die it rolls is
+# theirs to roll, so it waits for Ctrl+R too, not only the d20s. Whose: "" for the hero, "Vector: " for the
+# partner; None outside it. Monsters' and companions' rolls in the middle of it aren't the player's: combat sets it
+# back to None for them.
+PLAYERS: list[str | None] = [None]
+# Told when the player's own dice (not a d20) are rolled: the face of each, [(sides, face), ...], for the dice on
+# screen to land on them. The TUI sets it.
+on_dice: Callable[[list[tuple[int, int]]], None] | None = None
+SHOWN_MOST = 12  # more dice than this at once roll by themselves (there's no room to show them)
+_TOGETHER: list[list[Roll]] = []  # the rolls of dice rolled as one roll (together()), as they're rolled
+_FOR: list[str] = []  # what the player's dice are rolled for ("Potion of Healing"), innermost last
+
+
+@contextlib.contextmanager
+def rolled_for(what: str) -> Iterator[None]:
+    """The player's dice rolled in here are for this (their die in the story says so)."""
+    _FOR.append(what)
+    try:
+        yield
+    finally:
+        _FOR.pop()
+
+
+@contextlib.contextmanager
+def players(whose: str | None) -> Iterator[None]:
+    """The dice rolled in here are the player's own (whose: as PLAYERS), or nobody's (None: a monster's turn)."""
+    was, PLAYERS[0] = PLAYERS[0], whose
+    try:
+        yield
+    finally:
+        PLAYERS[0] = was
+
+
+def not_players(fn):
+    """A monster's or a companion's doing: its rolls are never the player's, even in the player's action."""
+    def run(*a, **k):
+        with players(None):
+            return fn(*a, **k)
+    run.__name__, run.__doc__, run.__wrapped__ = fn.__name__, fn.__doc__, fn
+    return run
+
+
+def _theirs(sides: list[int]) -> bool:
+    """Whether these dice (not d20s: d20_test has the player roll those) are for the player to roll now."""
+    return (PLAYERS[0] is not None and not TYPED[0] and ask_roll is not None and bool(sides) and 20 not in sides
+            and len(sides) <= SHOWN_MOST and max(sides) <= 20 and not journal.replaying())
+
+
+def faces(rolls: list[Roll]) -> list[tuple[int, int]]:
+    return [(g.sides, v) for r in rolls for g in r.groups for v in g.kept]
+
+
+@contextlib.contextmanager
+def together(exprs: list[str], label: str = "Damage", why: str = "", crit: bool = False) -> Iterator[None]:
+    """Dice rolled as one roll (a hit's damage: the weapon's dice and Sneak Attack's): the player rolls them all
+    with one Ctrl+R, and they land together."""
+    from .dice import parse
+    sides = [n for e in exprs if not str(e).lstrip("+-").isdigit() for _, count, n in parse(str(e))[0]
+             for _ in range(count * 2 if crit else count)]
+    waited = _theirs(sides) and _wait_for_roll(f"{PLAYERS[0]}{label} · {' + '.join(map(str, exprs))}", why,
+                                               sides)
+    rolls: list[Roll] = []
+    _TOGETHER.append(rolls)
+    try:
+        yield
+    finally:
+        _TOGETHER.pop()
+        if waited and on_dice:
+            on_dice(faces(rolls))
+
+
+def _watch(sides: list[int], expr: str) -> Callable[[Roll], None] | None:
+    """dice.WATCH: the player's own dice wait for them to roll them (Ctrl+R), then land on screen."""
+    if _TOGETHER:
+        return _TOGETHER[-1].append  # (one of several rolled together: they land at the end)
+    if not _theirs(sides) or not _wait_for_roll(f"{PLAYERS[0]}{_FOR[-1] if _FOR else 'Roll'} · {expr}", "",
+                                                sides):
+        return None
+    return lambda r: on_dice(faces([r])) if on_dice else None
+
+
+dice_rolls.WATCH[0] = _watch
 
 
 def choose(title: str, body: str, options: list[str], default: int = 0) -> int:
@@ -52,13 +136,14 @@ def choose(title: str, body: str, options: list[str], default: int = 0) -> int:
     return pick if isinstance(pick, int) and 0 <= pick < len(options) else default
 
 
-def _wait_for_roll(label: str, stakes: str) -> bool:
-    """The player makes this roll themselves: wait for them (ask_roll). True if it waited."""
+def _wait_for_roll(label: str, stakes: str, sides: list[int] | None = None) -> bool:
+    """The player makes this roll themselves: wait for them (ask_roll). True if it waited. sides: the dice, if
+    they aren't one d20 ([6, 6] for 2d6)."""
     if ask_roll is None or TYPED[0] or journal.replaying():
         return False
     journal.before_popup()  # (as at a popup: killing the app here keeps the dice already rolled)
     try:
-        return bool(ask_roll(label, stakes))
+        return bool(ask_roll(label, stakes, sides) if sides else ask_roll(label, stakes))
     except Exception:  # noqa: BLE001 - a die that can't be shown must never break the game
         return False
 
@@ -1582,7 +1667,8 @@ def _long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
                         f"PC takes a long rest but is cursed ({curse}): nothing restored for them"
                         + ("; companions rested" if rested else ""))]
         if "rotting" in ch.conditions:  # (and the rot eats on)
-            r = (dice or Dice()).roll("3d6")
+            with players(None):  # (the curse's or the sickness's roll, not the player's)
+                r = (dice or Dice()).roll("3d6")
             events += drain_max_hp(state, r.total, "The mummy's rot", "until the curse is lifted and you rest")
         return events + expire_conditions(state)
     for c, t in list(ch.condition_timers.items()):  # (Contact Other Plane's madness lasts until a long rest)
@@ -1599,7 +1685,8 @@ def _long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
             sick_events += set_condition(state, "poisoned", False)
             sick = None
         elif sick.get("drain"):  # (an otyugh's bite: worse each day)
-            r = (dice or Dice()).roll(sick["drain"])
+            with players(None):  # (the curse's or the sickness's roll, not the player's)
+                r = (dice or Dice()).roll(sick["drain"])
             sick_events += drain_max_hp(state, r.total, "The sickness", "for as long as you're sick")
             sick["lost"] = sick.get("lost", 0) + r.total
     rot = "rotting" in ch.conditions  # (a mummy's curse: no healing, no max HP back, and less each day)
@@ -1608,7 +1695,8 @@ def _long_rest(state: GameState, dice: Dice | None = None) -> list[Event]:
         ch.hp_max += back
         ch.drained -= back
     if rot:
-        r = (dice or Dice()).roll("3d6")
+        with players(None):  # (the curse's or the sickness's roll, not the player's)
+            r = (dice or Dice()).roll("3d6")
         sick_events += drain_max_hp(state, r.total, "The mummy's rot", "until the curse is lifted and you rest")
     elif dry_slime(state):  # (an aboleth's curse: the rest does nothing for your HP out of water)
         sick_events.append(info("[#f7768e]The aboleth's curse: you regain no HP from the rest, out of water.[/]",

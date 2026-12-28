@@ -788,7 +788,8 @@ def end_turn(state: GameState, dice: Dice) -> list[Event]:
     (a save against a monster, a death save) wait for the player, even when they typed /end."""
     was, actions.TYPED[0] = actions.TYPED[0], False
     try:
-        return _end_turn(state, dice)
+        with actions.players(None):  # (no other dice in it are the player's to roll)
+            return _end_turn(state, dice)
     finally:
         actions.TYPED[0] = was
 
@@ -865,7 +866,8 @@ def monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     it waits for the player.)"""
     was, actions.TYPED[0] = actions.TYPED[0], False
     try:
-        return _monster_turn(state, dice, m)
+        with actions.players(None):  # (no other dice in it are the player's to roll)
+            return _monster_turn(state, dice, m)
     finally:
         actions.TYPED[0] = was
 
@@ -3494,6 +3496,7 @@ def _pick_victim(state: GameState, dice: Dice, m: Combatant) -> Combatant | None
     return pool[dice.roll(f"1d{len(pool)}").total - 1]
 
 
+@actions.not_players  # (a monster's or a companion's dice: never the player's to roll)
 def _monster_attack_ally(state: GameState, dice: Dice, m: Combatant, atk: dict, adv: int, a: Combatant) -> list[Event]:
     near = m.range == "close"
     ch = state.character
@@ -3859,6 +3862,7 @@ def companion_play(state: GameState, name: str, on: bool = True) -> list[Event]:
                  f"The game plays {comp.name}'s turns again")]
 
 
+@actions.not_players  # (a monster's or a companion's dice: never the player's to roll)
 def companion_roll(state: GameState, dice: Dice, name: str, kind: str, stat: str, dc: int, adv: int = 0,
                    reason: str = "", on_fail: dict | None = None) -> list[Event]:
     """A companion's ability check or saving throw, rolled at once: their stat block's skill bonus (the SRD's
@@ -3956,6 +3960,7 @@ def companion_order(state: GameState, name: str, order: str, target: str | None 
     return events
 
 
+@actions.not_players  # (a monster's or a companion's dice: never the player's to roll)
 def _ally_attack(state: GameState, dice: Dice, a: Combatant, t: Combatant, atk: dict, adv: int) -> list[Event]:
     near = t.range == "close"
     sources = [rules.condition_effect(a.conditions, "attack"), rules.attacked_effect(t.conditions, near), _outlined(t),
@@ -4304,6 +4309,7 @@ def _monster_attack(state: GameState, dice: Dice, m: Combatant, atk: dict, extra
         actions.SAVE_SOURCE[0] = ""
 
 
+@actions.not_players  # (a monster's or a companion's dice: never the player's to roll)
 def _monster_attack_roll(state: GameState, dice: Dice, m: Combatant, atk: dict, extra_adv: int = 0,
                          charged: bool = False) -> list[Event]:
     ch, enc = state.character, state.encounter
@@ -4529,6 +4535,7 @@ def _monster_attack_roll(state: GameState, dice: Dice, m: Combatant, atk: dict, 
     return events + _on_hit_effects(state, dice, m, atk, charge, r.advantage == 1)
 
 
+@actions.not_players  # (a monster's or a companion's dice: never the player's to roll)
 def _strike_back(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
     """Hit in melee: a Fire Shield erupts (2d8 fire from a warm one, cold from a chill one), and Holy Aura may blind
     a fiend or undead (a CON save, until the end of its next turn)."""
@@ -5711,7 +5718,14 @@ def _weaken_roll(state: GameState, dice: Dice, roll) -> str:
 
 
 def _roll_parts(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, int], str]:
-    """Roll damage parts [{expr, type, floor?, twice?}] into totals by type and a readable breakdown."""
+    """Roll damage parts [{expr, type, floor?, twice?}] into totals by type and a readable breakdown. The player's
+    own damage is one roll for them to make (a dagger's and Sneak Attack's dice, together)."""
+    why = " · ".join(dict.fromkeys(str(p.get("label") or p["type"]) for p in parts if p.get("expr")))
+    with actions.together([p["expr"] for p in parts], "Damage", why, crit):
+        return _roll_each(dice, parts, crit)
+
+
+def _roll_each(dice: Dice, parts: list[dict], crit: bool) -> tuple[dict[str, int], str]:
     totals: dict[str, int] = {}
     shown = []
     for p in parts:

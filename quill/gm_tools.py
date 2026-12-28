@@ -35,6 +35,7 @@ from .data import spells as S
 from .dice import Dice, DiceError
 from .dice import parse as parse_dice
 from .events import Event, error, info, unbracketed
+from .rules import titled
 from .state import NPC, GameState, Quest
 
 # Stats for a creature not in the monster list (enemies and companions alike).
@@ -745,8 +746,13 @@ def _dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str,
     state.act_as(who)  # (the GM's tools are the hero's, or the partner's on their turn or when it says for_partner)
     other = state.character if who != playing and state.the_partner else None
     noted = journal.start(state, dice, "tool", [name, args])
+    mine = name in _PLAYER_MOVES and name != "end_player_turn"  # (the hero's doing: their dice, theirs to roll;
+    whose = (f"{state.character.name}: " if state.acting == "partner" else "") if mine else None  # not a turn's end)
     try:
-        events = fn(state, dice, args)
+        what = {"player_cast": args.get("spell"), "use_item": args.get("item"), "rest": "Hit Dice",
+                "player_action": args.get("action"), "hack": "Hack", "affect_enemy": args.get("reason")}.get(name)
+        with actions.players(whose), actions.rolled_for(titled(str(what)) if what else "Roll"):
+            events = fn(state, dice, args)
         if other:  # (it happened to the one the player isn't playing: told about them, not "you")
             voice.about(events, other.name, other.pronouns)
     except KeyError as e:
