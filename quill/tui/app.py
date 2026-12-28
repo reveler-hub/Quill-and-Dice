@@ -569,7 +569,8 @@ class DieView(Horizontal):
         squash, turn = 1.0, 0.0
         if d.get("landed"):
             colour = {True: "#9ece6a", False: "#f7768e"}.get(d.get("ok"), "#c0caf5")
-            hint = f"[b {colour}]{ {True: 'SUCCESS', False: 'FAIL'}.get(d.get('ok'), '') }[/]"
+            said = ("HIT", "MISS") if re.search(r"\battack on\b", label) else ("SUCCESS", "FAIL")  # (as its line)
+            hint = f"[b {colour}]{ {True: said[0], False: said[1]}.get(d.get('ok'), '') }[/]"
             shown = face or "-"
         elif live:
             colour, shown = "#e0af68", live.get("face")

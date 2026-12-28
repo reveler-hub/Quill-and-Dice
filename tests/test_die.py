@@ -311,3 +311,35 @@ def test_a_hits_damage_is_one_roll_of_all_its_dice():
     assert asked == [("Damage · 1d4+3 + 3d6", "piercing · Sneak Attack", [4, 6, 6, 6]),
                      ("Vector: Repair File · 2d4+2", "", [4, 4])]
     assert landed[0] == [(4, a.groups[0].kept[0])] + [(6, f) for f in b.groups[0].kept] and len(landed) == 2
+
+
+def test_an_attacks_die_says_hit_or_miss(saves):
+    from quill.tui.app import StoryLog
+    GameState(premade("rogue"), location="Mill").save()
+    app, seen = DungeonApp(), []
+
+    def look(a):
+        for ok in (True, False):
+            view = a.query_one(StoryLog).add_die({"kind": "die", "text": "", "die": {
+                "label": "Your knife attack on Grey Hoodie", "face": 12, "ok": ok, "landed": True}})
+            seen.append(str(view.words.content))
+    run(app, [check(look)])
+    assert "HIT" in seen[0] and "MISS" in seen[1] and not any("SUCCESS" in w or "FAIL" in w for w in seen)
+
+
+def test_a_partners_roll_says_whose_it_is_once():
+    from quill import actions
+    from quill.character import premade
+    asked = []
+    was = actions.ask_roll
+    actions.ask_roll = lambda label, stakes, sides=None: asked.append(label) or True
+    try:
+        s = GameState(premade("rogue"), location="Test")
+        s.partner = premade("wizard")
+        s.act_as("partner")
+        actions.d20_test(s, Dice(random.Random(1)), [("DEX", 2)], 0, label=f"{s.character.name}'s initiative")
+        actions.d20_test(s, Dice(random.Random(1)), [("DEX", 2)], 0, target=12, label="Dexterity save")
+    finally:
+        actions.ask_roll = was
+    name = s.character.name
+    assert asked == [f"{name}'s initiative", f"{name}: Dexterity save · DC 12"]

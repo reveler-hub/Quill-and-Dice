@@ -6329,7 +6329,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
         ac -= rules.COVER[enemy_cover(t)]  # (an Oathbow's sworn enemy)
         covered = covered.replace(f" ({rules.cover_label(enemy_cover(t))})", " (cover ignored: sworn enemy)")
     r, notes = d20_test(state, dice, bonus, rules.combine(*sources), target=ac, attack=True,
-                        label=f"Your {wname} attack on {t.name}" + (f" ({tag})" if tag else ""))
+                        label=f"Your {naming.shown(wname).lower()} attack on {t.name}" + (f" ({tag})" if tag else ""))
     crit = r.natural is not None and r.natural >= ch.crit_on
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)
@@ -9214,7 +9214,7 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
             sources.append(1)
     ac, covered = _ac_against(t)
     r, notes = d20_test(state, dice, attack_parts, rules.combine(*sources), target=ac, attack=True,
-                        label=f"Your {titled(key)} spell attack on {t.name}")
+                        label=f"Your {naming.shown(titled(key))} spell attack on {t.name}")
     crit = r.natural == 20
     hit = crit or (r.natural != 1 and r.total >= ac)
     hit, ac, shielded = _shield_up(t, r, ac, hit, crit)

@@ -196,7 +196,8 @@ def d20_test(state: GameState, dice: Dice, bonus: int | list[tuple[str, int]], a
     if "foresight" in ch.effects or (save and ch.concentration == "holy aura"):
         adv = rules.combine(adv, 1)
         notes.append("Foresight" if "foresight" in ch.effects else "Holy Aura")
-    whose = f"{ch.name}: " if state.acting == "partner" else ""  # (the partner's roll: the player makes it too)
+    whose = f"{ch.name}: " if state.acting == "partner" and not label.startswith(ch.name) else ""  # (the
+    # partner's roll: the player makes it too; "Vector's initiative" says whose already)
     waited = _wait_for_roll(whose + label + (f" · DC {target}" if target is not None and not attack else ""), stakes)
     r = dice.roll(expr, adv)
 
