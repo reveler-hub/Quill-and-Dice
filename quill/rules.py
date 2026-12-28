@@ -402,6 +402,40 @@ GLOSSARY = {
     "turn": "On your turn you can move, take one action (attack, cast a spell, dash, dodge, hide…) and possibly a bonus action.",
 }
 
+# A setting's wording for the entries that name Fantasy's things: a world may have no bows, arrow slits or elves.
+IN_A_WORLD = {
+    "range": "In this app, each enemy is either close (within reach, so you can hit it hand to hand) or far (you need "
+             "a ranged weapon, a thrown weapon or a spell). /move goblin steps up to one; /move away backs off.",
+    "cover": "Something solid between you and an attacker. Half cover (crates, a low wall, a table) gives +2 AC "
+             "and DEX saves; three-quarters cover (a narrow window, a thick pillar) gives +5. It only counts against enemies "
+             "out of reach: one who walks up to you gets round it. Ducking behind cover is part of your move, not an "
+             "action; say what you duck behind and the GM gives it. Enemies can have cover too.",
+}
+
+
+def glossary(key: str) -> str:
+    """A rules entry, as it fits the world in use. Fantasy keeps its own words; a setting gets them without
+    Fantasy's bows and arrow slits, and its own list of species (and of its partners' models)."""
+    if not naming.current():
+        return GLOSSARY[key]
+    if key == "species":
+        return _species_here()
+    return IN_A_WORLD.get(key, GLOSSARY[key])
+
+
+def _species_here() -> str:
+    """The species entry with this world's own species: "here, every hero is human", and its partners' models."""
+    from .data.origins import SPECIES
+    heroes = [naming.shown(s) for s in SPECIES if naming.allowed("species", s)]
+    said = (f"Your character's people (here, every hero is {heroes[0]})" if len(heroes) == 1 else
+            "Your character's people: " + ", ".join(heroes[:-1]) + f" or {heroes[-1]}") + "."
+    models = [m for s in SPECIES if naming.allowed("species", s, "partner") and (m := naming.model(s))]
+    if (naming.current() or {}).get("partner") and models:
+        word = naming.partner_word(True)
+        said += f" {word[:1].upper() + word[1:]} come in models instead: " + ", ".join(models) + "."
+    return (said + " In the 2024 rules it gives special traits but not ability score bonuses; those come from your "
+            "background.")
+
 
 def titled(text: str) -> str:
     """Title-case that leaves apostrophes alone: "hunter's mark" -> "Hunter's Mark", "sleight_of_hand" -> "Sleight of Hand"."""

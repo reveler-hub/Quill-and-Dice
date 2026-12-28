@@ -390,7 +390,7 @@ class SidePanel(VerticalScroll):
             return "NEW SPELLS", f"{note}. A popup lists the spells you can pick, with what each one does."
         keys = sorted(rules.GLOSSARY)
         key = keys[len(s.log) % len(keys)]
-        return key.upper(), rules.GLOSSARY[key]
+        return key.upper(), rules.glossary(key)
 
 
 # How each command is shown under YOUR TURN: as something to say, in the player's own words, with what to fill in

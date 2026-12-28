@@ -419,3 +419,17 @@ def test_a_game_going_gets_an_updated_example_setting_without_a_new_game(monkeyp
     assert "A new line from an update." in s.world["guide"]
     assert "A new line from an update." in (worlds.FOLDER / "Solace Bay" / "world.md").read_text()
     naming.use(None)
+
+
+def test_the_tips_say_a_settings_things_and_fantasy_keeps_its_own():
+    from quill import rules
+    naming.use(None)  # (Fantasy: word for word as before)
+    assert all(rules.glossary(k) == rules.GLOSSARY[k] for k in ("range", "cover", "species", "disengage"))
+    w, _ = worlds.read(SOLACE)
+    worlds.begin(GameState(premade(), location="Test"), w)
+    said = {k: naming.in_text(rules.glossary(k)) for k in ("range", "cover", "species", "disengage")}
+    assert "bow" not in said["range"] and "ranged weapon" in said["range"] and "program" in said["range"]
+    assert "arrow slit" not in said["cover"] and "+5" in said["cover"]
+    assert "every hero is human" in said["species"] and "DigiDaemons come in models instead" in said["species"]
+    assert "Burst model" in said["species"] and not any(x in said["species"] for x in ("elf", "dwarf", "orc"))
+    assert said["disengage"] == naming.in_text(rules.GLOSSARY["disengage"])  # (goblins can be viruses here)

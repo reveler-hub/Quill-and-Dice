@@ -1388,7 +1388,7 @@ def c_rules(state, dice, arg):
         return Outcome([Event("system", explained)])
     hits = sorted((k for k in rules.GLOSSARY if q in k), key=lambda k: (k != q, not k.startswith(q)))
     if hits:
-        return Outcome([Event("system", f"💡 [b]{titled(hits[0])}[/b]: {rules.GLOSSARY[hits[0]]}")])
+        return Outcome([Event("system", f"💡 [b]{titled(hits[0])}[/b]: {rules.glossary(hits[0])}")])
     return Outcome([error(f"No rules entry for '{arg}'. Ask the GM: they know everything else.")])
 
 
