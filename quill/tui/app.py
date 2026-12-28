@@ -432,7 +432,15 @@ def _say(cmd: str) -> str:
     said = next((say for prefix, say in _SAY if bare.startswith(prefix) or bare == prefix.strip()), cmd)
     if said == "I move away" and note:
         said += f" ({note}"
+    if said == "I drink a potion" and _healing_named():  # (a setting's own: Solace Bay's "I use a med patch")
+        said = f"I use a {_healing_named().lower()}"
     return said
+
+
+def _healing_named() -> str:
+    """This world's name for a Potion of Healing, if it has one of its own ("Med patch"), or ""."""
+    named = naming.shown("potion of healing")
+    return "" if named.lower() == "potion of healing" else named
 
 
 def fmt_say(text: str) -> str:
@@ -458,7 +466,8 @@ def low_hp_tip(c) -> str:
     ways = []
     potion = next((i for i in c.inventory if E.potion(i.name) and "potion" in i.name), None)
     if potion:
-        ways.append(f"drink your {potion.name} (/use potion)")
+        named = naming.shown(potion.name).lower()  # (in a setting, "use your med patch")
+        ways.append(f"{'drink' if named == potion.name.lower() else 'use'} your {named} (/use potion)")
     if any(c.slots_left(lvl) for lvl in range(1, 10)):
         ways += [f"cast {titled(sp)} (/cast {sp})" for sp in c.spells if S.SPELLS.get(sp, {}).get("kind") == "heal"]
     rest = ("tell the GM you want to rest somewhere safe, e.g. \"I find a quiet spot and rest for an hour.\" "

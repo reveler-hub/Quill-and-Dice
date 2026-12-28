@@ -455,3 +455,17 @@ def test_the_players_own_words_arent_put_in_the_worlds_words(tmp_path, monkeypat
     run(app, [check(look)])
     worlds.begin(s, None)
     assert seen == ["I drink my med patch and cast a spell.", "You take the med patch."]
+
+
+def test_the_turn_panel_says_a_settings_own_healing_potion():
+    from quill.tui import app as appmod
+    s = GameState(premade("rogue"), location="Test")
+    s.character.add_item("potion of healing")
+    assert appmod._say("/use potion") == "I drink a potion" and "drink your potion of healing" in \
+        appmod.low_hp_tip(s.character)
+    worlds.begin(s, worlds.read(SOLACE)[0])
+    try:
+        assert appmod._say("/use potion") == "I use a med patch"
+        assert "use your med patch (/use potion)" in appmod.low_hp_tip(s.character)
+    finally:
+        worlds.begin(s, None)
