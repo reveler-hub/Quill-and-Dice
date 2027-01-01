@@ -70,10 +70,10 @@ SETTINGS = {s.name: s for s in (
             "it, e.g. qwen3:8b for Ollama. /switchgm sets it.", "qwen3:8b"),
     Setting("saves", str, "The folder games are saved in. Default: the saves folder in the game's data folder "
             "(/settings shows where).", "~/Games/quill-and-dice"),
-    Setting("dice", str, 'The die in the story for each of your rolls, which waits for you to press Ctrl+R: '
-            '"on roll" (the default: it spins when you press Ctrl+R, then lands on your roll), "always" (its '
-            'numbers change all the time it waits, too) or "still" (no spinning). It only shows the roll: the game '
-            'picks the number either way.',
+    Setting("dice", str, 'The dice in the story for each of your rolls, which wait for you to press Ctrl+R: '
+            '"on roll" (the default: they flip when you press Ctrl+R, then land on your roll), "always" (their '
+            'numbers change all the time they wait, too) or "still" (no flipping). They only show the roll: the '
+            'game picks the numbers either way.',
             "always", ("on roll", "always", "still")),
     Setting("update_check", bool, "Look for a newer version on GitHub when the game starts and every hour: true "
             "(the default) or false.", False),

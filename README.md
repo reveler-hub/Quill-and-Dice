@@ -27,8 +27,8 @@ Quill & Dice takes all of that away, so you can learn by playing:
 - **No pressure.** Nobody is waiting on you. Take your time, try things out, and ask as many questions as you want.
 - **No rulebook first.** The game does the maths. The GM explains a rule in a sentence when it first matters,
   and a tips panel shows a hint that fits what's happening.
-- **You roll your own dice.** When your hero needs a roll, a die waits in the story: press Ctrl+R, and it spins
-  and lands on your number, green for a success and red for a failure.
+- **You roll your own dice.** When your hero needs a roll, the dice wait in the story: press Ctrl+R, and they
+  flip and land on your numbers, a d20 green for a success and red for a failure.
 - **Just say what you do.** Type it in your own words, like "I sneak up and shoot the goblin", and the GM takes
   it from there.
 
