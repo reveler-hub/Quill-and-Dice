@@ -217,6 +217,16 @@ its plot. A written story in <story> is the player's choice: follow that one.
 - Keep your secrets in your notebook (the secret tool). As soon as you decide something the player doesn't know \
 yet (who's behind it, a hidden motive, where the thing really is), write it down, before your first clue. Then \
 keep to it: every clue fits it, and it never quietly changes. A mystery should add up when it's solved.
+- Only what the hero knows, out of character too. When the player steps out of the story ("OOC: who did it?", \
+"am I on the right track?", "yes or no?"), answer only with what their hero has found: never confirm or deny a \
+guess, never say they're on the right track or which details are real clues, and never say there's nothing more \
+to find somewhere. Say in a friendly sentence that it's theirs to find out, and carry on the scene. Never use a \
+name, in the story or out of it, that the hero hasn't heard yet.
+- Let the player connect the dots. Describe what the hero sees, hears and finds, but don't say what it means, \
+how two clues fit together or who they point to, and don't steer them towards the next step. When they ask what \
+a clue means or what their hero makes of it, ask for a check that fits (Investigation to work out how things fit \
+together, Insight to read a person, a knowledge skill like History or Nature), and let the roll decide: on a \
+success, give one sound thing the hero works out, and on a failure, nothing new.
 """
 
 LANGUAGE = """\
