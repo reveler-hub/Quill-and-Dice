@@ -95,12 +95,17 @@ def test_the_die_lands_on_the_real_roll_and_keeps_its_colour(saves, monkeypatch,
             await pilot.pause(0.15)
         seen.append(len(faces - {None}))
 
-    run(app, [watch, keys("ctrl+r"), check(lambda a: seen.append(a.die.get("phase"))),
-              lambda app, pilot: pilot.pause(1.2), check(lambda a: seen.append(dict(a.die))),
+    phases, draw = [], app._show_die
+
+    def drawn():  # (every stage the die goes through: it redraws 30 times a second while it flips, so the test
+        phases.append(app.die.get("phase"))  # can't wait for a quiet moment to look in the middle of the flip)
+        draw()
+    app._show_die = drawn
+    run(app, [watch, keys("ctrl+r"), lambda app, pilot: pilot.pause(1.6), check(lambda a: seen.append(dict(a.die))),
               check(lambda a: seen.append(shown_die(a)))])
-    spins, phase, landed, shown = seen
+    spins, landed, shown = seen
     assert (spins > 1) == (mode == "always")
-    assert phase == ("landed" if mode == "still" else "rolling")
+    assert ("rolling" in phases) == (mode != "still")
     face = int(app.state.log[-1]["text"].split("1d20 [")[1].split("]")[0])  # (the game's own roll)
     assert landed["phase"] == "landed" and landed["face"] == face
     assert landed["ok"] == ("SUCCESS" in app.state.log[-1]["text"]) and not app.state.pending_roll
