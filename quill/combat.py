@@ -7,6 +7,7 @@ in and attacks; one slowed below 30 feet has to Dash, so it arrives without atta
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import re
 
@@ -8964,38 +8965,41 @@ def cast_spell(state: GameState, dice: Dice, spell: str, targets: list[str] | No
     elif kind == "auto":
         darts = sp["darts"] + extra_levels
         bounced: dict[str, bool] = {}  # (a tarrasque's carapace: one d6 for the spell)
-        for i in range(darts):
-            t = chosen[i % len(chosen)]
-            if not t.active:
-                alive = [c for c in chosen if c.active] or enc.active_enemies()
-                if not alive:
-                    break
-                t = alive[0]
-            if "reflective carapace" in t.traits:
-                if t.id not in bounced:
-                    bounced[t.id], ev = _carapace(dice, t)
-                    events += ev
-                if bounced[t.id]:  # (a 6: the dart turns on you)
-                    r = dice.roll(_hurt(state, sp["damage"]))
-                    events.append(Event("roll", f"   ✦ Dart {i + 1} → you · {r.detail()} {sp['type']}",
-                                        f"Reflected dart: {r.total} {sp['type']} to the PC"))
-                    events += actions.damage_player(state, dice, [(r.total, sp["type"])])
-                continue
-            guard = _reaction_magic(t, "shield") if "shield" not in t.flags else None
-            if guard:  # (a mage's Shield stops Magic Missile's darts)
-                t.used.append(guard["name"])
-                t.reaction_used = True
-                t.flags["shield"] = ["its_turn", 0]
-                _seen(t)
-                events.append(Event("combat", f"   🛡 [#f7768e]{t.name} casts Shield![/]", f"{t.name} casts Shield"))
-            if "shield" in t.flags:
-                events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} bursts harmlessly on its Shield."))
-                continue
-            r = dice.roll(_hurt(state, sp["damage"]))
-            n, note = _empower(dice, r, sp.get("empower", 0), sp.get("pay"))
-            sp["empower"] = sp.get("empower", 0) - n
-            events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}{note}"))
-            events += damage_monster(state, dice, t, {sp["type"]: r.total})
+        carapace = any("reflective carapace" in t.traits for t in chosen)  # (its d6 can't land among the darts)
+        with (contextlib.nullcontext() if carapace else  # (the darts strike together: one roll of their dice,
+              actions.together([_hurt(state, sp["damage"])] * darts, titled(key))):  # side by side)
+            for i in range(darts):
+                t = chosen[i % len(chosen)]
+                if not t.active:
+                    alive = [c for c in chosen if c.active] or enc.active_enemies()
+                    if not alive:
+                        break
+                    t = alive[0]
+                if "reflective carapace" in t.traits:
+                    if t.id not in bounced:
+                        bounced[t.id], ev = _carapace(dice, t)
+                        events += ev
+                    if bounced[t.id]:  # (a 6: the dart turns on you)
+                        r = dice.roll(_hurt(state, sp["damage"]))
+                        events.append(Event("roll", f"   ✦ Dart {i + 1} → you · {r.detail()} {sp['type']}",
+                                            f"Reflected dart: {r.total} {sp['type']} to the PC"))
+                        events += actions.damage_player(state, dice, [(r.total, sp["type"])])
+                    continue
+                guard = _reaction_magic(t, "shield") if "shield" not in t.flags else None
+                if guard:  # (a mage's Shield stops Magic Missile's darts)
+                    t.used.append(guard["name"])
+                    t.reaction_used = True
+                    t.flags["shield"] = ["its_turn", 0]
+                    _seen(t)
+                    events.append(Event("combat", f"   🛡 [#f7768e]{t.name} casts Shield![/]", f"{t.name} casts Shield"))
+                if "shield" in t.flags:
+                    events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} bursts harmlessly on its Shield."))
+                    continue
+                r = dice.roll(_hurt(state, sp["damage"]))
+                n, note = _empower(dice, r, sp.get("empower", 0), sp.get("pay"))
+                sp["empower"] = sp.get("empower", 0) - n
+                events.append(Event("roll", f"   ✦ Dart {i + 1} → {t.name} · {r.detail()}{note}"))
+                events += damage_monster(state, dice, t, {sp["type"]: r.total})
     elif kind == "heal":
         if sp["heal"] == "all" or sp["heal"].isdigit():  # Heal: 70 HP; Power Word Heal and Mass Heal: all of it
             amount = 10 ** 6 if sp["heal"] == "all" else int(sp["heal"]) + sp.get("upcast_flat", 0) * extra_levels

@@ -592,9 +592,7 @@ class DieView(Horizontal):
         squash, turn = 1.0, 0.0
         if d.get("landed"):
             colour = {True: "#9ece6a", False: "#f7768e"}.get(d.get("ok"), "#c0caf5")
-            said = ("HIT", "MISS") if re.search(r"\battack on\b", label) else ("SUCCESS", "FAIL")  # (as its line)
-            hint = f"[b {colour}]{ {True: said[0], False: said[1]}.get(d.get('ok'), '') }[/]"
-            shown = face or "-"
+            hint, shown = "", face or "-"  # (no words beside it: its line under it says how it went)
         elif live:
             colour, shown = "#e0af68", live.get("face")
             hint = "[dim]rolling…[/dim]" if live.get("phase") == "rolling" else "[#e0af68]press Ctrl+R to roll[/]"
@@ -612,8 +610,7 @@ class DieView(Horizontal):
         squash, turn = 1.0, 0.0
         if d.get("landed"):
             rolled = [(int(a), int(b)) for a, b in d.get("faces") or []] or [(n, None) for n in sides]
-            colour = "#c0caf5"
-            hint = "[b]rolled " + " + ".join(str(f) for _, f in rolled) + "[/b]"
+            colour, hint = "#c0caf5", ""
         elif live:
             shown = list(live.get("faces") or [])
             rolled = [(n, shown[i] if i < len(shown) else None) for i, n in enumerate(sides)]
@@ -642,7 +639,12 @@ class DieView(Horizontal):
         self.draw(self._live)
 
     def _words(self, label: str, hint: str, why: str) -> None:
-        self.words.update(f"[b]{escape(label)}[/b]\n{hint}" + (f"\n[dim]{escape(why)}[/dim]" if why else ""))
+        """What the roll is, beside the dice while they wait. Once they've landed, nothing: the roll's own lines
+        under them say what it was and how it went."""
+        d = self.entry.get("die") if isinstance(self.entry.get("die"), dict) else {}
+        self.words.display = not d.get("landed")
+        self.words.update("" if d.get("landed") else f"[b]{escape(label)}[/b]\n{hint}" +
+                          (f"\n[dim]{escape(why)}[/dim]" if why else ""))
 
 
 class ChoicePrompt(ModalScreen[int]):

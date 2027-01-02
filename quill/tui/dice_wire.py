@@ -16,7 +16,7 @@ from .dice_art import big
 HEIGHT = 9  # rows
 ROW_MOST = 48  # cells: dice side by side up to this wide, then the rest on the next row
 FAR = "#2a2e45"  # the colour of the furthest edges
-SIZE = {4: 0.74, 6: 0.72, 8: 0.78, 10: 0.86, 12: 0.9, 20: 1.0}  # (smaller dice, smaller)
+SIZE = {4: 0.9, 6: 0.72, 8: 0.78, 10: 0.86, 12: 0.9, 20: 1.0}  # (smaller dice, smaller)
 PHI = (1 + 5 ** 0.5) / 2
 
 
@@ -171,7 +171,7 @@ def width(sides: int) -> int:
 def die(face: int | str | None, sides: int = 20, colour: str = "#c0caf5", which: int = 0,
         progress: float | None = None, seed: float = 0.0, number: bool = True) -> list[Text]:
     """One die as HEIGHT lines: its shape turned as the roll has got to, and its number (None is a big "?") in
-    the middle, with the edges behind it cleared so it reads. number False: just the shape, while it tumbles."""
+    the middle, with the cells under it cleared so it reads. number False: just the shape, while it tumbles."""
     kind = shape(sides)
     w = width(sides)
     pw, ph = w * 2, HEIGHT * 4
@@ -196,12 +196,9 @@ def die(face: int | str | None, sides: int = 20, colour: str = "#c0caf5", which:
         lines = big(face)
         nw = max(len(s) for s in lines)
         left, top = (w - nw) // 2, (HEIGHT - 3) // 2
-        for r, s in enumerate(lines):
-            for k, ch in enumerate(s.ljust(nw)):
+        for r, s in enumerate(lines):  # (just the number's own cells cleared: the die's edges show right up
+            for k, ch in enumerate(s.ljust(nw)):  # to it, so even a small d4 keeps its shape)
                 text[(left + k, top + r)] = ch
-        for row in range(top, top + 3):  # (the edges behind the number, and a cell either side, cleared)
-            for col in range(left - 1, left + nw + 1):
-                text.setdefault((col, row), " ")
     out = []
     for row in range(HEIGHT):
         line = Text()

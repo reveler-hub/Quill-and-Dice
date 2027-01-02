@@ -28,9 +28,10 @@ def saves(tmp_path, monkeypatch):
 
 
 def shown_die(app, n=-1):
-    """What a die in the story shows (n: which one; the newest by default)."""
+    """What a die in the story shows (n: which one; the newest by default). Once it's landed, no words beside it:
+    its line under it says what the roll was and how it went."""
     view = list(app.query(DieView))[n]
-    return f"{view.number}\n{view.face.render()}\n{view.words.render()}"
+    return f"{view.number}\n{view.face.render()}\n" + (str(view.words.render()) if view.words.display else "")
 
 
 def waiting():
@@ -109,7 +110,7 @@ def test_the_die_lands_on_the_real_roll_and_keeps_its_colour(saves, monkeypatch,
     face = int(app.state.log[-1]["text"].split("1d20 [")[1].split("]")[0])  # (the game's own roll)
     assert landed["phase"] == "landed" and landed["face"] == face
     assert landed["ok"] == ("SUCCESS" in app.state.log[-1]["text"]) and not app.state.pending_roll
-    assert ("SUCCESS" if landed["ok"] else "FAIL") in shown and f"{face:>2}" in shown
+    assert f"{face:>2}" in shown and "SUCCESS" not in shown and "FAIL" not in shown  # (its line says it)
     again, later = DungeonApp(), []  # (the landed die stays in the story, and in the save)
     run(again, [check(lambda a: later.append(shown_die(a)))])
     assert later[0] == shown
@@ -168,9 +169,9 @@ def test_a_roll_in_the_middle_of_the_gms_turn_waits_in_the_story_for_ctrl_r(save
     (waiting, rolled_yet), bar, (landed, rolled), bar_after = seen
     assert "Dexterity save · DC 12" in waiting and "press Ctrl+R to roll" in waiting and not rolled_yet
     assert "Waiting for your roll" in bar and "Waiting" not in bar_after
-    events, ok = done[0]
+    events, _ = done[0]
     face = int(events[0].text.split("1d20 [")[1].split("]")[0])
-    assert rolled and ("SUCCESS" if ok else "FAIL") in landed and f"{face:>2}" in landed
+    assert rolled and f"{face:>2}" in landed and "Dexterity save" not in landed  # (landed: no words beside it)
 
 
 def test_the_gms_check_waits_below_a_roll_that_came_in_between(saves):
@@ -190,7 +191,7 @@ def test_the_gms_check_waits_below_a_roll_that_came_in_between(saves):
         seen.append((shown_die(a, -2), shown_die(a), [e for e in a.state.log if e["kind"] == "die"]))
     run(app, [gm_rolls, keys("ctrl+r"), lambda app, pilot: pilot.pause(1.3), check(look)])
     save, check_die, dice_lines = seen[0]
-    assert done and "Dexterity save" in save and ("SUCCESS" in save or "FAIL" in save)
+    assert done and dice_lines[0]["die"].get("landed") and "press Ctrl+R" not in save
     assert "Insight" in check_die and "press Ctrl+R to roll" in check_die and app.state.pending_roll
     assert [e["die"]["label"][:9] for e in dice_lines] == ["Dexterity", "Wisdom (I"]  # (moved, not doubled)
 
@@ -258,10 +259,10 @@ def test_the_die_shows_the_real_roll_before_a_reroll_is_offered_then_rolls_again
               check(lambda a: seen.append((isinstance(a.screen, RerollPrompt), shown_die(a), len(drawn)))),
               keys("y"), lambda app, pilot: pilot.pause(1.4), check(lambda a: seen.append(shown_die(a)))])
     (asked, before, at), after = seen
-    assert asked and " 2" in before and "FAIL" in before  # (the real roll, under the question)
+    assert asked and before.startswith(" 2")  # (the real roll, under the question)
     assert any(phase == "rolling" and then for phase, _, then in drawn[at:])  # (the reroll spins the die again)
     die = [e for e in app.state.log if e["kind"] == "die"][-1]["die"]
-    assert "18" in after and "SUCCESS" in after and (die["face"], die["ok"]) == (18, True)  # (and kept so)
+    assert after.startswith("18") and (die["face"], die["ok"]) == (18, True)  # (and kept so)
 
 
 def test_the_players_other_dice_wait_too_and_land_side_by_side(saves):
@@ -289,7 +290,8 @@ def test_the_players_other_dice_wait_too_and_land_side_by_side(saves):
     rolled = next(e["die"]["faces"] for e in log if e["kind"] == "die")
     said = done[0][1][0].text
     assert f"[{rolled[0][1]}, {rolled[1][1]}]" in said or f"{rolled[0][1]} + {rolled[1][1]}" in landed
-    assert f"rolled {rolled[0][1]} + {rolled[1][1]}" in landed and all(n == 4 for n, _ in rolled)
+    assert landed.startswith(f"{rolled[0][1]} + {rolled[1][1]}") and all(n == 4 for n, _ in rolled)
+    assert "rolled" not in landed and "Potion" not in landed  # (no words beside landed dice)
 
 
 def test_a_hits_damage_is_one_roll_of_all_its_dice():
@@ -320,7 +322,7 @@ def test_a_hits_damage_is_one_roll_of_all_its_dice():
     assert landed[0] == [(4, a.groups[0].kept[0])] + [(6, f) for f in b.groups[0].kept] and len(landed) == 2
 
 
-def test_an_attacks_die_says_hit_or_miss(saves):
+def test_a_landed_die_has_no_words_beside_it(saves):
     from quill.tui.app import StoryLog
     GameState(premade("rogue"), location="Mill").save()
     app, seen = DungeonApp(), []
@@ -329,9 +331,9 @@ def test_an_attacks_die_says_hit_or_miss(saves):
         for ok in (True, False):
             view = a.query_one(StoryLog).add_die({"kind": "die", "text": "", "die": {
                 "label": "Your knife attack on Grey Hoodie", "face": 12, "ok": ok, "landed": True}})
-            seen.append(str(view.words.content))
+            seen.append((view.words.display, str(view.words.content)))
     run(app, [check(look)])
-    assert "HIT" in seen[0] and "MISS" in seen[1] and not any("SUCCESS" in w or "FAIL" in w for w in seen)
+    assert seen == [(False, ""), (False, "")]  # (its line under it says HIT or MISS, and the roll's name)
 
 
 def test_a_partners_roll_says_whose_it_is_once():
@@ -350,3 +352,21 @@ def test_a_partners_roll_says_whose_it_is_once():
         actions.ask_roll = was
     name = s.character.name
     assert asked == [f"{name}'s initiative", f"{name}: Dexterity save · DC 12"]
+
+
+def test_magic_missiles_darts_are_one_roll_side_by_side(saves):
+    from quill import actions, combat
+    s = GameState(premade("wizard"), location="Mill")
+    d = Dice(random.Random(4))
+    combat.start_combat(s, d, [{"kind": "ogre"}])
+    asked, landed = [], []
+    was = actions.ask_roll, actions.on_dice
+    actions.ask_roll = lambda label, stakes, sides=None: asked.append((label, sides)) or True
+    actions.on_dice = landed.append
+    try:
+        _, events = gm_tools.dispatch(s, d, "player_cast", {"spell": "magic missile", "targets": ["Ogre"]})
+    finally:
+        actions.ask_roll, actions.on_dice = was
+    darts = [e.text for e in events if "Dart" in e.text]
+    assert asked == [("Magic Missile · 1d4+1 + 1d4+1 + 1d4+1", [4, 4, 4])]  # (one Ctrl+R for all three)
+    assert len(landed) == 1 and [n for n, _ in landed[0]] == [4, 4, 4] and len(darts) == 3  # (each still its own)
