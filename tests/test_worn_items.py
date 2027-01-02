@@ -45,6 +45,16 @@ def test_a_cloak_of_displacement_works_until_you_are_hurt():
     assert "cloak of displacement" not in out
 
 
+def test_a_cloak_of_displacement_stops_only_while_your_speed_is_0():
+    for cond, works in (("stunned", True), ("incapacitated", True), ("restrained", False), ("paralyzed", False)):
+        s, d = hero("fighter", 1, *([20] * 5 + [1] * 40))  # (a 1 misses: no damage, so only the speed matters)
+        wear(s, "cloak of displacement")
+        gob, = fight(s, d, {"kind": "goblin warrior"})
+        s.character.conditions.append(cond)
+        out = texts(combat._monster_attack(s, d, gob, gob.attacks[0]))
+        assert ("cloak of displacement" in out) == works, cond
+
+
 def test_shields_that_work_while_held():
     s, d = hero("fighter", 1, *([20] * 5 + [10] * 20))
     ch = s.character

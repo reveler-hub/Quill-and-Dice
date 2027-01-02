@@ -4416,8 +4416,8 @@ def _monster_attack_roll(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         sources.append(-1)
         why.append("your dazzling robe")
     cloak = ch.item_flag("displacement")
-    if cloak and not enc.hurt_since_turn and ch.speed > 0 and not rules.cannot_act(ch.conditions) \
-            and not ({"grappled", "restrained"} & set(ch.conditions)):  # (a Cloak of Displacement, until you're hurt)
+    if cloak and not enc.hurt_since_turn and hero_speed(ch) > 0 and not rules.cannot_move(ch.conditions) \
+            and not ch.grappled_by:  # (a Cloak of Displacement, until you're hurt; off only while your Speed is 0)
         sources.append(-1)
         why.append(cloak[0].lower())
     r = dice.roll(f"1d20{signed(atk['bonus'] - _limbless(m) - _tired(m))}" + ("-1d4" if "baned" in m.flags else ""),
