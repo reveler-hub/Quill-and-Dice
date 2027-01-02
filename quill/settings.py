@@ -75,6 +75,9 @@ SETTINGS = {s.name: s for s in (
             'numbers change all the time they wait, too) or "still" (no flipping). They only show the roll: the '
             'game picks the numbers either way.',
             "always", ("on roll", "always", "still")),
+    Setting("dice_look", str, 'How the dice in the story look: "ring" (the default: a ring of dots round the '
+            'number, a dot for each side) or "wireframe" (the die\'s real shape drawn in fine dots, a d20 with '
+            'twenty faces and a d6 a cube, tumbling as it rolls).', "wireframe", ("ring", "wireframe")),
     Setting("update_check", bool, "Look for a newer version on GitHub when the game starts and every hour: true "
             "(the default) or false.", False),
     Setting("dev", bool, "The developer command /gm, which calls the GM's actions by hand and can hand out "

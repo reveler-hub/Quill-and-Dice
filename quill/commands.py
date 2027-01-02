@@ -1435,7 +1435,8 @@ def c_settings(state, dice, arg):
                      "effort": "low",
                      "backend": "a Claude API key if there is one, otherwise the Claude CLI, otherwise Gemini",
                      "local_url": "http://localhost:11434/v1", "local_model": "none (/switchgm sets one)",
-                     "openrouter_model": "deepseek/deepseek-v4-flash", "dice": "on roll"}[s.name]
+                     "openrouter_model": "deepseek/deepseek-v4-flash", "dice": "on roll",
+                     "dice_look": "ring"}[s.name]
         note = {"env": f"QUILL_{s.name.upper()}, this run only", "file": "set in the file",
                 "default": "the default"}[where]
         lines.append(f"  [b]{s.name:<16}[/b] {escape(str(shown))}  [dim]({note})[/dim]")

@@ -74,13 +74,15 @@ def flip(progress: float, half_turns: int = 7) -> tuple[float, float, int]:
     return abs(math.cos(angle)), 2 * e, int(angle / math.pi + 0.5)
 
 
-def dice(rolled: list[tuple[int, int | None]], turn: float = 0.0, squash: float = 1.0) -> list[str]:
-    """Several dice side by side ([(sides, face or None), ...]: 2d6 is two d6s), as many to a row as fit."""
+def dice(rolled: list[tuple[int, int | None]], turn: float = 0.0, squash: float = 1.0,
+         most: int = ROW_MOST) -> list[str]:
+    """Several dice side by side ([(sides, face or None), ...]: 2d6 is two d6s), as many to a row as fit in most
+    cells."""
     rings = [ring(face, sides, turn, squash) for sides, face in rolled] or [ring(None)]
     lines: list[str] = []
     row: list[list[str]] = []
     for r in rings:
-        if row and sum(len(x[0]) + 1 for x in row) + len(r[0]) > ROW_MOST:
+        if row and sum(len(x[0]) + 1 for x in row) + len(r[0]) > most:
             lines += [" ".join(x[i] for x in row) for i in range(HEIGHT)]
             row = []
         row.append(r)
