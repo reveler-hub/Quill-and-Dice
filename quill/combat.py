@@ -8113,6 +8113,7 @@ def throw_item(state: GameState, dice: Dice, name: str, target: str | None) -> l
 def use_item(state: GameState, dice: Dice, name: str, target: str | None = None) -> list[Event]:
     """Use any item: throwables go at a target, potions and the rest go through actions.use_item."""
     ch = state.character
+    named = target  # (all of them, for a Javelin of Lightning's line)
     if target and "," in target and state.encounter:  # ("Goblin 1, Goblin 2": aim at the first one named)
         target = target.split(",")[0].strip()
     item = ch.find_item(name)
@@ -8137,7 +8138,8 @@ def use_item(state: GameState, dice: Dice, name: str, target: str | None = None)
         if used is not None:
             return used
     if item and I.magic_weapon(item.name):  # (a Flame Tongue, a Dancing Sword, a Rod of Lordly Might's buttons)
-        used = W.weapon_power(state, dice, item.name, spell or "", target)
+        line = (I.find(item.name) or ("",))[0] == "javelin of lightning"
+        used = W.weapon_power(state, dice, item.name, spell or "", named if line else target)
         if used is not None:
             return used
     spells = I.casts(*I.find(item.name)) if item and I.find(item.name) else {}

@@ -488,8 +488,10 @@ ITEMS = {
     "javelin of lightning": {"type": "weapon", "rarity": "uncommon", "bases": ["javelin"], "lightning": True,
                              "power": "bolt",
                              "desc": "Its hits can do lightning damage instead. Once a day, throw it as a bolt of "
-                                     "lightning (/use it): a DC 13 Dexterity save or 4d6 lightning damage (half on a "
-                                     "success), and it's back in your hand."},
+                                     "lightning (/use it at <target>): a 5-foot line to it. The target and anyone else "
+                                     "in the line (name them after it, with commas: /use it at Orc, Goblin) make a "
+                                     "DC 13 Dexterity save or take 4d6 lightning damage (half on a success), and "
+                                     "it's back in your hand."},
     "luck blade": {"type": "weapon", "rarity": "legendary", "attune": True, "bonus": 1, "saves": 1, "luck": True,
                    "bases": ["glaive", "greatsword", "longsword", "rapier", "scimitar", "sickle", "shortsword"],
                    "charges": 3, "charges_roll": "1d3", "casts": {"wish": {"cost": 1, "daily": True}},

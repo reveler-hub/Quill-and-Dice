@@ -439,18 +439,24 @@ def weapon_power(state: GameState, dice: Dice, name: str, what: str = "", target
         if not ch.charges_left(item.name):
             return [error("The mace has no charges left (1d3 come back at dawn).")]
         return _terrify(state, dice, key, "WIS", 15, charge=item.name)
-    if power == "bolt":
-        t = C._target(state, target)
-        if isinstance(t, Event):
-            return [t]
+    if power == "bolt":  # (a 5-foot line to the target: the target first, then anyone else in it, with commas)
+        line: list[Combatant] = []
+        for query in [q.strip() for q in (target or "").split(",") if q.strip()][:LINE_MOST] or [None]:
+            t = C._target(state, query)
+            if isinstance(t, Event):
+                return [t]
+            if t not in line:
+                line.append(t)
         if not ch.charges_left(key, "bolt"):
             return [error("The javelin's lightning is spent until dawn (a long rest).")]
         err = spend("attack")
         if err:
             return [error(err)]
         daily(ch, key, "bolt")
-        return _blast(state, dice, [t], "DEX", 13, "4d6", "lightning",
-                      "⚡ The javelin becomes a bolt of lightning, then is back in your hand.")
+        caught = f" It crackles through {', '.join(t.name for t in line[1:])} on the way." if line[1:] else ""
+        return _blast(state, dice, line, "DEX", 13, "4d6", "lightning",
+                      f"⚡ The javelin becomes a bolt of lightning at {line[0].name}!{caught} Then it's back in "
+                      "your hand.")
     if power == "thunder":
         quake = what == "earthquake"
         if quake and not ch.charges_left(key, "earthquake"):
@@ -530,6 +536,9 @@ def _terrify(state: GameState, dice: Dice, key: str, ability: str, dc: int, char
             events.append(Event("combat", f"   [#e0af68]{m.name} is frightened and flees from you.[/]",
                                 f"{m.name} frightened ({ability} {dc} at the end of its turns)"))
     return events + C._check_end(state)
+
+
+LINE_MOST = 4  # (a Javelin of Lightning's bolt: its target and up to three others in the line)
 
 
 def _blast(state: GameState, dice: Dice, targets: list[Combatant], ability: str, dc: int, expr: str, kind: str,

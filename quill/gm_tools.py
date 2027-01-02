@@ -343,7 +343,9 @@ TOOLS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "item": {"type": "string", "description": "The item's name, then any power word or number."},
             "target": {"type": "string", "description": "The creature it's aimed at (a throwable, a wand's ray, "
-                                                        "a flare...)."},
+                                                        "a flare...). A Javelin of Lightning's bolt is a 5-foot "
+                                                        "line: its target first, then anyone else the scene puts "
+                                                        "in that line, allies too, with commas."},
         }, "required": ["item"]},
     },
     {

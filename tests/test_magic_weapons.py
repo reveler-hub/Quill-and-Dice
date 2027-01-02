@@ -227,6 +227,21 @@ def test_items_that_change_you_while_held():
         "props"]
 
 
+def test_a_javelin_of_lightnings_bolt_hits_everyone_named_in_its_line():
+    s, d = armed("javelin of lightning", *START, *[10] * 40)
+    foes = fight(s, d, {"kind": "goblin warrior", "count": 3, "range": "far"})
+    for g in foes:
+        g.hp = g.hp_max = 200
+    a, b, c = foes
+    out = texts(commands.handle(s, d, f"/use javelin of lightning at {a.name}, {b.name}").events)
+    assert f"crackles through {b.name}" in out and out.count("DC 13") == 2
+    assert a.hp < 200 and b.hp < 200 and c.hp == 200  # (the third wasn't in the line)
+    s, d = armed("javelin of lightning", *START, *[10] * 40)
+    foe, = fight(s, d, {"kind": "goblin warrior", "range": "far"})
+    gm, _ = gm_tools.dispatch(s, d, "use_item", {"item": "javelin of lightning", "target": f"{foe.name}, Nobody"})
+    assert "Nobody" in gm and s.character.charges_left("javelin of lightning", "bolt")  # (a wrong name: not spent)
+
+
 def test_powers_used_in_a_fight():
     s, d = armed("javelin of lightning", *START, 1, 6, 6, 6, 6, *[10] * 30)
     gob, = fight(s, d, {"kind": "goblin warrior", "range": "far"})
