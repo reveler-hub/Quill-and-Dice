@@ -143,9 +143,26 @@ def test_gloves_of_missile_snaring_cut_ranged_damage():
     from quill import wondrous
     s, d = wearing("gloves of missile snaring", *START, 10, 10)
     fight(s, d, {"kind": "goblin warrior"})
-    dealt, ev = wondrous.snare(s, d, [(8, "piercing")])
+    dealt, ev = wondrous.snare(s, d, [(8, "piercing")])  # (a greatsword needs both hands only to attack)
     assert dealt[0][0] < 8
     assert s.encounter.reaction_used and "less damage" in texts(ev)
+
+
+def test_gloves_of_missile_snaring_need_a_free_hand():
+    from quill import wondrous
+    s, d = wearing("gloves of missile snaring", *START, 10, 10)
+    ch = s.character
+    ch.add_item("longsword")
+    ch.add_item("shield")
+    actions.equip(s, "longsword")
+    actions.equip(s, "shield")
+    fight(s, d, {"kind": "goblin warrior"})
+    assert ch.shield_in_hand and not wondrous.free_hand(s)
+    dealt, ev = wondrous.snare(s, d, [(8, "piercing")])
+    assert dealt == [(8, "piercing")] and not ev and not s.encounter.reaction_used
+    s.encounter.extra_attack_used = True  # (a sword and a second Light weapon: no hand free either)
+    ch.shield = None
+    assert not wondrous.free_hand(s)
 
 
 def test_a_periapt_of_health_heals_once_a_day():

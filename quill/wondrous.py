@@ -861,11 +861,20 @@ def evasion(state: GameState) -> str | None:
     return ring
 
 
+def free_hand(state: GameState) -> bool:
+    """Has the hero a hand free, off their own turn? A weapon takes one (a two-handed one needs both only to attack
+    with it, SRD 5.2.1), a shield one, and a second Light weapon drawn for its extra attack one more."""
+    ch, enc = state.character, state.encounter
+    held = bool(ch.weapon and ch.find_item(ch.weapon))
+    return held + ch.shield_in_hand + bool(enc and enc.extra_attack_used) < 2
+
+
 def snare(state: GameState, dice: Dice, dealt: list[tuple[int, str]]) -> tuple[list[tuple[int, str]], list[Event]]:
     """Gloves of Missile Snaring: hit by a ranged or thrown weapon, your reaction cuts the damage by 1d10 + DEX."""
     ch, enc = state.character, state.encounter
     from . import rules
-    if not ch.item_flag("snare") or enc.reaction_used or rules.cannot_act(ch.conditions) or not dealt:
+    if not ch.item_flag("snare") or enc.reaction_used or rules.cannot_act(ch.conditions) or not dealt \
+            or not free_hand(state):
         return dealt, []
     enc.reaction_used = True
     r = dice.roll(f"1d10{ch.mod('DEX'):+d}")

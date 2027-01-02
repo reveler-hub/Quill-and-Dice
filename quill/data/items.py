@@ -791,7 +791,8 @@ ITEMS = {
                                           "13 Strength save or 1d4 bludgeoning damage and knocked prone."},
     "gloves of missile snaring": {"type": "wondrous item", "rarity": "uncommon", "attune": True, "snare": True,
                                   "desc": "When a ranged or thrown weapon hits you, your reaction cuts the damage by "
-                                          "1d10 + your Dexterity modifier (used for you when it can help). Cut to 0, "
+                                          "1d10 + your Dexterity modifier, if you have a hand free (not with a weapon "
+                                          "and a shield, or two weapons; used for you when it can help). Cut to 0, "
                                           "you catch it."},
     "ring of evasion": {"type": "ring", "rarity": "rare", "attune": True, "charges": 3, "regain": "1d3",
                         "evasion": True,
