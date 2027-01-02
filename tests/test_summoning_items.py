@@ -47,9 +47,10 @@ def test_figurines_become_creatures_then_rest():
     s, d = has("figurine of wondrous power (golden lions)", 5)
     out = use(s, d, "figurine of wondrous power")
     assert "Lion, Lion 2" in out and len(s.character.summons) == 2
-    assert "need to rest" in use(s, d, "figurine of wondrous power")
-    s.advance(60 + 7 * 24 * 60)
+    s.advance(60)
     actions.expire_spells(s)
+    assert "need to rest" in use(s, d, "figurine of wondrous power")
+    s.advance(7 * 24 * 60)
     assert "Lion" in use(s, d, "figurine of wondrous power")
     s, d = has("figurine of wondrous power (ebony fly)", 5)
     use(s, d, "figurine of wondrous power")
@@ -141,3 +142,38 @@ def test_golden_lions_can_be_used_one_at_a_time():
     s.advance(60)
     actions.expire_spells(s)
     assert "need to rest" in use(s, d, "figurine of wondrous power")
+
+
+def test_a_figurine_rests_from_when_it_reverts_not_from_its_full_time():
+    s, d = has("figurine of wondrous power (bronze griffon)", 5)  # (a griffon for 6 hours, then 5 days' rest)
+    ch = s.character
+    use(s, d, "figurine of wondrous power")
+    s.advance(60)
+    out = use(s, d, "figurine of wondrous power")  # (used again while it's out: a Magic action turns it back)
+    assert "shrinks back into the figurine" in out and "again in 5 days" in out and not ch.summons
+    s.advance(5 * 24 * 60 - 1)
+    assert "needs to rest" in use(s, d, "figurine of wondrous power")
+    s.advance(1)
+    assert "Griffon" in use(s, d, "figurine of wondrous power")
+
+
+def test_a_figurines_creature_at_0_hp_turns_back_and_rests_from_then():
+    s, d = has("figurine of wondrous power (onyx dog)", *START, *[10] * 20)
+    ch = s.character
+    fight(s, d, {"kind": "goblin warrior"})
+    use(s, d, "figurine of wondrous power")
+    dog = next(a for a in s.encounter.allies() if "summoned" in a.flags)
+    from quill import combat
+    out = texts(combat.damage_ally(s, d, dog, dog.hp, "slashing"))
+    assert "shrinks back into a figurine" in out and "again in 7 days" in out and not ch.summons
+    assert ch.choices["rest: figurine of wondrous power (onyx dog)"] == s.clock + 7 * 24 * 60
+
+
+def test_a_goat_of_traveling_turned_back_early_keeps_its_unused_hours():
+    s, d = has("figurine of wondrous power (goat of traveling)", 5)
+    ch = s.character
+    use(s, d, "figurine of wondrous power 24")
+    s.advance(90)  # (1½ hours: 2 charges)
+    out = use(s, d, "figurine of wondrous power")
+    assert "22 hours of travel left" in out
+    assert "rest: figurine of wondrous power (goat of traveling)" not in ch.choices

@@ -3587,8 +3587,16 @@ def _ally_hurt(state: GameState, dice: Dice, a: Combatant, total: int, bonded: b
     elif a.hp == 0 and "summoned" in a.flags:  # (a summoned creature vanishes, or falls back to bones or a chair)
         a.status = "dead"
         ch = _summoner(state, a) or state.character
+        entry = next((e for e in ch.summons if e["name"] == a.name), {})
         ch.summons = [e for e in ch.summons if e["name"] != a.name]
-        events.append(Event("combat", f"[b #f7768e]{a.name} is destroyed![/]", f"{a.name} (summoned) destroyed"))
+        if entry.get("figurine"):  # (a figurine's creature: back to a figurine, resting from now)
+            from . import summoning
+            events.append(Event("combat", f"[b #f7768e]{a.name} falls, and shrinks back into a figurine![/]",
+                                f"{a.name} (summoned) at 0 HP: reverts to the {entry['figurine']}"))
+            events += summoning.reverted(state, ch, entry)
+        else:
+            events.append(Event("combat", f"[b #f7768e]{a.name} is destroyed![/]",
+                                f"{a.name} (summoned) destroyed"))
         events += WI.staffs.fallen(state, a.flags["summoned"][1])  # (a Staff of the Python shatters)
     elif a.hp == 0:
         a.status = "down"

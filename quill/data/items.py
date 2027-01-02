@@ -855,7 +855,9 @@ ITEMS = {
                                                    "silver raven": ["raven", 1, 720, 2]},
                                    "summon": ["", 1, 60],
                                    "kind_desc": "Throw it (/use it, your action) and it becomes a living {summon} "
-                                                "that obeys you, then turns back. It rests some days after. (A goat of "
+                                                "that obeys you, then turns back. /use it again while it's out to "
+                                                "turn it back early (your action); it also turns back at 0 HP. It "
+                                                "rests some days from when it turns back. (A goat of "
                                                 "traveling holds 24 hours of riding: /use it with the hours you "
                                                 "want, and it rests a week only once they're all used. Golden lions "
                                                 "come as a pair: /use it 1 for one lion, 2 for both.)",

@@ -57,6 +57,10 @@ def use(state, dice, name, key, data, what, target):
     if key in ("elemental gem", "figurine of wondrous power", "horn of valhalla", "bag of tricks") and not choice:
         return [error(f"Which kind of {name} is it? The GM names it when it's found (for example \"{key} "
                       f"({I.kinds_of(key)[0]})\").")]
+    out = [e for e in ch.summons if e.get("figurine") == name]
+    free = choice == "golden lions" and any(state.clock >= int(ch.choices.get(f"rest: {name} {i}", 0)) for i in (1, 2))
+    if out and not (free and not _back(what)):
+        return _turn_back(state, name, out)  # (one figurine, one creature: /use it again to make it revert)
     err = _resting(state, name)
     if err:
         return [error(err)]
@@ -89,9 +93,11 @@ def use(state, dice, name, key, data, what, target):
             if left == want:
                 ch.choices.pop(f"goat hours: {name}")
                 ch.choices[f"rest: {name}"] = state.clock + minutes + days * DAY
-            return _arrive(state, key, kind, count, minutes, "🗿 You throw the figurine and it swells into life:") + [
-                info(f"   [dim]{left - want} hour{'s' if left - want != 1 else ''} of travel left in it" + (
-                    "." if left > want else ": then it rests for 7 days.") + "[/dim]")]
+            events = _arrive(state, key, kind, count, minutes, "🗿 You throw the figurine and it swells into life:")
+            _tag(ch, key, [{"figurine": name, "goat": want, "from": state.clock, "days": days}])
+            rest = left - want
+            return events + [info(f"   [dim]{rest} hour{'s' if rest != 1 else ''} of travel left in it" + (
+                    "." if rest else ": then it rests for 7 days.") + "[/dim]")]
         if choice == "golden lions":  # (a pair: use one or both; each rests a week after)
             ready = [i for i in (1, 2) if state.clock >= int(ch.choices.get(f"rest: {name} {i}", 0))]
             want = next((int(w) for w in what.split() if w.isdigit()), len(ready))
@@ -102,9 +108,12 @@ def use(state, dice, name, key, data, what, target):
                               else "There are two lions: /use it 1 for one, or 2 for both.")]
             for i in ready[:want]:
                 ch.choices[f"rest: {name} {i}"] = state.clock + minutes + days * DAY
-            return _arrive(state, key, kind, want, minutes, "🗿 You throw the figurine and it swells into life:")
+            events = _arrive(state, key, kind, want, minutes, "🗿 You throw the figurine and it swells into life:")
+            _tag(ch, key, [{"figurine": name, "rest": f"rest: {name} {i}", "days": days} for i in ready[:want]])
+            return events
         ch.choices[f"rest: {name}"] = state.clock + minutes + days * DAY
         events = _arrive(state, key, kind, count, minutes, "🗿 You throw the figurine and it swells into life:")
+        _tag(ch, key, [{"figurine": name, "rest": f"rest: {name}", "days": days}] * count)
         if choice == "obsidian steed" and dice.roll("1d10").total == 1:
             events.append(info("", "Obsidian Steed: this time it ignores the PC's orders (10%). It fights only to "
                                    "defend itself; if the PC mounts it, both are carried off to Hades"))
@@ -134,6 +143,58 @@ def use(state, dice, name, key, data, what, target):
         return [Event("roll", f"🎲 {r.detail()}")] + _arrive(
             state, key, beast, 1, minutes, "👜 You pull out a fuzzy ball and throw it: it becomes a beast!")
     return None
+
+
+def _tag(ch, key: str, tags: list[dict]) -> None:
+    """Mark a figurine's new creatures (the last ones called from it) with how it rests once they revert."""
+    for e, tag in zip([e for e in ch.summons if e["spell"] == key][-len(tags):], tags):
+        e.update(tag)
+
+
+def _back(what: str) -> bool:
+    return any(w in what.lower().split() for w in ("back", "revert", "dismiss"))
+
+
+def _turn_back(state: GameState, name: str, out: list[dict]) -> list[Event]:
+    """A Magic action touching a figurine's creature: it reverts to figurine form early (SRD 5.2.1)."""
+    err = _spend(state)
+    if err:
+        return [error(err)]
+    ch, enc = state.character, state.encounter
+    names = [e["name"] for e in out]
+    ch.summons = [e for e in ch.summons if e not in out]
+    for a in enc.allies() if enc else []:
+        if a.name in names and "summoned" in a.flags and a.active:
+            a.status = "gone"
+    return [info(f"🗿 You touch {', '.join(names)}, and {'it shrinks' if len(out) == 1 else 'they shrink'} back "
+                 "into the figurine.", f"{', '.join(names)} revert to the {name} (the PC's Magic action)")] + \
+        [ev for e in out for ev in reverted(state, ch, e)]
+
+
+def reverted(state: GameState, ch, entry: dict) -> list[Event]:
+    """A figurine's creature reverts early (at 0 HP, or the owner's Magic action): its rest counts from now, as the
+    SRD says, not from the end of its full time. A Goat of Traveling gets back the hours it didn't use (each hour or
+    part of one costs a charge)."""
+    name = entry.get("figurine")
+    if not name:
+        return []
+    if "goat" in entry:
+        spent = max(1, -(-(state.clock - entry["from"]) // 60))
+        back = entry["goat"] - spent
+        if back <= 0:
+            return []
+        if ch.choices.pop(f"rest: {name}", None) is not None:
+            ch.choices[f"goat hours: {name}"] = back
+        else:
+            ch.choices[f"goat hours: {name}"] = int(ch.choices.get(f"goat hours: {name}", 24)) + back
+        left = ch.choices[f"goat hours: {name}"]
+        return [info(f"   [dim]The goat used {spent} hour{'s' if spent != 1 else ''}: {left} hour"
+                     f"{'s' if left != 1 else ''} of travel left in it.[/dim]",
+                     f"the {name} has {left} hours of travel left")]
+    ch.choices[entry["rest"]] = state.clock + entry["days"] * DAY
+    days = entry["days"]
+    return [info(f"   [dim]It can be used again in {days} day{'s' if days != 1 else ''}.[/dim]",
+                 f"the {name} rests {days} days from now")]
 
 
 def _meets(ch, skill: str) -> bool:
