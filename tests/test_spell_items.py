@@ -62,6 +62,22 @@ def test_a_rod_of_absorption_drinks_a_spell_and_pays_for_one(monkeypatch):
     assert ch.choices["energy: rod of absorption"] == energy - 1
 
 
+def test_a_rod_of_absorption_needs_attuning_and_a_hand_to_hold_it(monkeypatch):
+    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: 0)
+    sp = {"name": "Hold Person", "spell": True, "save": "WIS", "dc": 14, "condition": "paralyzed"}
+    s, d = has("rod of absorption", 4, *START, *[10] * 40)
+    ch = s.character
+    for item in ("longsword", "shield"):  # (a sword and a shield: no hand to hold the rod)
+        ch.add_item(item)
+        actions.equip(s, item)
+    mage, = fight(s, d, {"kind": "mage"})
+    assert "drinks it in" not in texts(combat._use_special(s, d, mage, dict(sp)))
+    s, d = has("rod of absorption", 4, *START, *[10] * 40)
+    s.character.attuned.clear()  # (carried and in hand, but not attuned)
+    mage, = fight(s, d, {"kind": "mage"})
+    assert "drinks it in" not in texts(combat._use_special(s, d, mage, dict(sp)))
+
+
 def test_a_wand_of_wonder_does_something_random():
     s, d = has("wand of wonder", 33, 4)  # (31-35: the magic bites you instead, 1d6 psychic)
     hp = s.character.hp

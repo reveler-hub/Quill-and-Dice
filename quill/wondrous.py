@@ -1022,7 +1022,8 @@ def absorb(state: GameState, dice: Dice, m: Combatant, sp: dict) -> list[Event] 
     from . import rules
     from .data import spells as S
     ch, enc = state.character, state.encounter
-    rod = next((n for n in ch.attuned if _key(n) == "rod of absorption"), None)
+    rod = next((n for n in ch.attuned if _key(n) == "rod of absorption"), None) if free_hand(state) else None
+    # (SRD 5.2.1: while holding it, attuned; off your turn it's in hand only with a hand free for it)
     if not sp.get("spell") or sp.get("area") or enc.reaction_used or rules.cannot_act(ch.conditions):
         return None
     if not any(sp.get(k) for k in ("save", "auto", "spell_attack", "condition")) or sp.get("half"):

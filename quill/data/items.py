@@ -913,7 +913,8 @@ ITEMS = {
                                       "against does nothing to you. (Turning a spell aimed only at you back on its "
                                       "caster is the GM's to play.)"},
     "rod of absorption": {"type": "rod", "rarity": "very rare", "attune": True, "switch": "rod",
-                          "desc": "When a spell is aimed only at you, your reaction can soak it up (you're asked): "
+                          "desc": "While you hold it (a hand free for it: not with a weapon and a shield), when a "
+                                  "spell is aimed only at you, your reaction can soak it up (you're asked): "
                                   "it does nothing, and its levels are stored (50 in its life; a found rod holds "
                                   "1d10). A spellcaster can spend them as a spell slot up to level 5 (/use it <spell> "
                                   "level <N>)."},
