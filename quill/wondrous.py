@@ -833,11 +833,64 @@ def _pour(state, dice, name, key, data, what, target):
     return events + C._check_end(state)
 
 
+def _watery(m: Combatant) -> bool:
+    """An elemental made mostly of water (a water elemental, or the GM's water weird)."""
+    return m.kind == "water elemental" or (m.ctype == "elemental" and "water" in m.name.lower())
+
+
+def _dry(state, dice, name, key, data, what, target):
+    """Dust of Dryness (1d6 + 4 pinches): a pinch turns water into a pellet, or parches a water elemental within 5
+    feet (DC 13 Constitution, 10d6 necrotic, half on a success). Each is an action (Utilize)."""
+    from . import combat as C
+    ch, enc = state.character, state.encounter
+    k = f"pinches: {name}"
+    if k not in ch.choices:
+        ch.choices[k] = dice.roll("1d6+4").total  # (the packet's pinches, counted the first time it's opened)
+    t = None
+    if enc and target:
+        t = _foe(state, target)
+        if isinstance(t, Event):
+            return [t]
+        if not _watery(t):
+            return [error(f"The dust only harms an elemental made mostly of water, like a water elemental, and "
+                          f"{t.name} isn't one. (To dry up water, /use it with no target.)")]
+    elif enc:  # (no target named: a water elemental beside you, if there is one)
+        t = next((m for m in enc.active_enemies() if _watery(m) and m.range == "close"), None)
+    if t is not None and t.range != "close":
+        return [error(f"{t.name} is out of reach: the dust needs it within 5 feet. Move in first.")]
+    err = _spend(state, "action")
+    if err:
+        return [error(err)]
+    left = int(ch.choices[k]) - 1
+    if t is None:
+        events = [info("✨ You sprinkle a pinch of dust over the water, and up to a 15-foot cube of it shrinks into "
+                       "a marble-sized pellet. (Smash the pellet to let the water out.)",
+                       "PC uses Dust of Dryness: up to a 15-ft cube of water becomes a tiny pellet, which lets the "
+                       "water out when smashed")]
+    else:
+        events = [Event("combat", f"✨ You sprinkle a pinch of dust on {t.name}!", f"PC's dust of dryness on {t.name}")]
+        ev, ok = C._monster_save(dice, t, "CON", 13, magic=True)
+        events.append(ev)
+        r = dice.roll("10d6")
+        hurt = r.total // 2 if ok else r.total
+        events.append(Event("roll", f"   🎲 Necrotic · {r.detail()}" + (" (halved: it saved)" if ok else ""),
+                            f"{t.name} parched by the dust: {hurt} necrotic"))
+        events += C.damage_monster(state, dice, t, {"necrotic": hurt})
+    if left <= 0:
+        ch.remove_item(name)
+        ch.choices.pop(k, None)
+        events.append(info("   [dim]That was the last pinch: the packet is empty.[/dim]"))
+    else:
+        ch.choices[k] = left
+        events.append(info(f"   [dim]{left} pinch{'es' if left != 1 else ''} left.[/dim]"))
+    return events + (C._check_end(state) if enc else [])
+
+
 _POWERS = {"speed": _speed, "hood": _hood, "vanish": _ring_vanish, "bat": _bat, "wings": _wings, "ride": _ride,
            "see": _see, "secrets": _secrets, "heal": _heal, "pearl": _pearl, "dazzle": _dazzle,
            "vanish dust": _vanish_dust, "animate": _animate, "blast": _blast, "bead": _bead, "ram": _ram,
            "stars": _stars, "ray": _ray, "gleam": _gleam, "haunt": _haunt, "entangle": _entangle, "bands": _bands,
-           "rule": _rule, "shell": _shell, "sneeze": _sneeze, "pour": _pour,
+           "rule": _rule, "shell": _shell, "sneeze": _sneeze, "pour": _pour, "dry": _dry,
            "summon": lambda *a: summoning.use(*a), "flask": lambda *a: summoning.flask(*a)}
 
 

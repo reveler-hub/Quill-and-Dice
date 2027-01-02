@@ -271,3 +271,27 @@ def test_an_animated_shield_frees_your_hands():
     assert not ch.shield_in_hand
     actions.equip(s, "greatsword")
     assert ch.weapon == "greatsword" and ch.shield
+
+
+def test_dust_of_dryness_parches_a_water_elemental_a_pinch_at_a_time():
+    s, d = hero("fighter", 5, *START)
+    ch = s.character
+    ch.add_item("dust of dryness")
+    el, = fight(s, d, {"kind": "water elemental"})
+    el.range = "close"
+    d.rng.faces[:] = [1, 1, *[6] * 10]  # (5 pinches; it fails its save; 60 necrotic)
+    out = use(s, d, f"dust of dryness at {el.name}")
+    assert "DC 13" in out and "60" in out and "4 pinches left" in out
+    assert el.hp == max(0, el.hp_max - 60)
+
+
+def test_dust_of_dryness_harms_only_water_elementals_and_dries_up_water():
+    s, d = hero("fighter", 5, *START)
+    ch = s.character
+    ch.add_item("dust of dryness")
+    gob, = fight(s, d, {"kind": "goblin warrior"})
+    assert "isn't one" in use(s, d, f"dust of dryness at {gob.name}")
+    s.encounter = None
+    ch.choices["pinches: dust of dryness"] = 1
+    out = use(s, d, "dust of dryness")
+    assert "pellet" in out and "last pinch" in out and not ch.find_item("dust of dryness")

@@ -944,10 +944,10 @@ ITEMS = {
                                  "things like bows, staffs or spears."},
     "bead of nourishment": {"type": "wondrous item", "rarity": "common",
                             "desc": "Dissolves on your tongue: as filling as a day of rations."},
-    "dust of dryness": {"type": "wondrous item", "rarity": "uncommon",
-                        "desc": "1d6 + 4 pinches. One turns up to a 15-foot cube of water into a pellet (smash it to "
-                                "let the water out), or makes a water elemental within 5 feet save (DC 13 "
-                                "Constitution) or take 10d6 necrotic damage, half on a success."},
+    "dust of dryness": {"type": "wondrous item", "rarity": "uncommon", "switch": "dry",
+                        "desc": "1d6 + 4 pinches, each your action. /use it: up to a 15-foot cube of water becomes a "
+                                "pellet (smash it to let the water out). /use it at a water elemental within 5 feet: "
+                                "a DC 13 Constitution save, 10d6 necrotic damage, half on a success."},
     "horseshoes of speed": {"type": "wondrous item", "rarity": "rare",
                             "desc": "A set of four. On a horse or similar mount, all four add 30 feet to its "
                                     "Speed."},
