@@ -668,6 +668,18 @@ TOOLS: list[dict] = [
         }, "required": ["system"]},
     },
     {
+        "name": "bug_log",
+        "description": "Only when the game refused an action and it looks like a fault in the game, not the "
+                       "player's mistake, and only after the player has said yes to it: write a small log file "
+                       "for them to attach to an issue on the game's GitHub page. The game shows them all of it "
+                       "first. It holds only the game's version, the refused calls and why, and the game facts "
+                       "they turned on: never the story.",
+        "input_schema": {"type": "object", "properties": {
+            "what_happened": {"type": "string", "description": "One or two plain sentences: what was tried and "
+                                                                "what went wrong. No story text."},
+        }, "required": ["what_happened"]},
+    },
+    {
         "name": "install_upgrade",
         "description": "Only in a game with a partner: the partner installs an upgrade file they carry (see the "
                        "setting's list) for good. It's used up. If their slots are full, remove names the one that "
@@ -685,6 +697,18 @@ PRIVATE_NOTE = {"type": "string", "description": "Optional and private: your pla
                                                  "The player never sees it."}
 for _tool in TOOLS:
     _tool["input_schema"].setdefault("properties", {})["private_note"] = PRIVATE_NOTE
+
+
+def gm_call(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, list[Event]]:
+    """A call from the GM's turn: as dispatch, but a refusal's ✗ lines are held back, so when the GM puts it right
+    (moves an item first, say) the player only sees it work. bug_log.still_refused has the ones it didn't."""
+    from . import bug_log
+    summary, events = dispatch(state, dice, name, args)
+    if summary.startswith("error:") and name not in UNSEEN and name != "bug_log":
+        bug_log.refused(state, name, args, summary, events)
+        return summary + " (The player hasn't seen this refusal.)", [e for e in events if e.kind != "error"]
+    bug_log.worked(state, name)
+    return summary, events
 
 
 def dispatch(state: GameState, dice: Dice, name: str, args: dict) -> tuple[str, list[Event]]:
@@ -1065,6 +1089,11 @@ def _found_lately(state) -> tuple[float, int]:
     recent = [e for e in state.treasure if e[0] > state.replies - REPLY_WINDOW]
     state.treasure = recent
     return sum(e[1] for e in recent), sum(int(e[2]) for e in recent)
+
+
+def _bug_log(state: GameState, what: str) -> list[Event]:
+    from . import bug_log
+    return bug_log.write(state, what)
 
 
 def new_reply(state: GameState) -> None:
@@ -1672,4 +1701,5 @@ _HANDLERS = {
     "hack": lambda state, dice, a: hacking.hack(state, dice, a.get("system", ""), a.get("security", ""),
                                                 a.get("effect", ""), a.get("target", ""), a.get("sees_in_dark")),
     "install_upgrade": lambda state, dice, a: upgrades.install(state, a.get("item", ""), a.get("remove", "")),
+    "bug_log": lambda state, dice, a: _bug_log(state, a.get("what_happened", "")),
 }

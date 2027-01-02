@@ -34,6 +34,7 @@ from .. import (
     actions,
     backup,
     browser,
+    bug_log,
     chatgpt_login,
     combat,
     commands,
@@ -2370,6 +2371,9 @@ class DungeonApp(App):
     def _gm_done(self, result: TurnResult, mechanics: list[str], text: str | None = None,
                  opening: bool = False) -> None:
         self._gm_finish_block()
+        unfixed = bug_log.still_refused(self.state)  # (a refusal the GM didn't put right: it says why, in words;
+        if unfixed and not (result.text or "").strip() and not result.error:  # only if it said nothing, the ✗)
+            self.show_events(unfixed)
         self.quiet_turn = False
         self._landing = False
         later, self._die_later, self._gm_turn = self._die_later, None, False

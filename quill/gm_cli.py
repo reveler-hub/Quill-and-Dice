@@ -223,7 +223,7 @@ class CLIGameMaster:
 
         @tool(name, spec["description"], spec["input_schema"])
         async def handler(args):
-            summary, events = gm_tools.dispatch(self.state, self.dice, name, dict(args or {}))
+            summary, events = gm_tools.gm_call(self.state, self.dice, name, dict(args or {}))
             self._events += events
             if self._callbacks.get("on_events"):
                 self._callbacks["on_events"](events)

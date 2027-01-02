@@ -246,7 +246,7 @@ class GeminiGameMaster:
                     break
                 for call in calls:
                     args = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
-                    summary, events = gm_tools.dispatch(self.state, self.dice, str(call.get("name")), args)
+                    summary, events = gm_tools.gm_call(self.state, self.dice, str(call.get("name")), args)
                     result.events += events
                     if on_events:
                         on_events(events)

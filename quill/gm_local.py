@@ -340,7 +340,7 @@ class LocalGameMaster:
                     except (ValueError, TypeError):
                         summary, events = "error: the arguments weren't valid JSON; call it again with valid JSON", []
                     else:
-                        summary, events = gm_tools.dispatch(self.state, self.dice, name, args)
+                        summary, events = gm_tools.gm_call(self.state, self.dice, name, args)
                     result.events += events
                     if on_events and events:
                         on_events(events)
