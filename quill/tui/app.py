@@ -615,9 +615,10 @@ class ChoicePrompt(ModalScreen[int]):
     """Asks the player to pick one of several options. Number keys pick, y/n work for two options,
     and Esc picks the last option (always the "no thanks" one), unless there is none (escape=False)."""
 
-    def __init__(self, title: str, body: str, options: list[str], escape: bool = True):
+    def __init__(self, title: str, body: str, options: list[str], escape: bool = True, verbatim: bool = False):
         super().__init__()
-        title, body = naming.in_text(title), naming.in_text(body)  # (in a setting, its names, its word for partners)
+        title = naming.in_text(title)  # (in a setting, its names, its word for partners)
+        body = body if verbatim else naming.in_text(body)  # (a bug log's preview: just as the file will be)
         options = [naming.in_text(o) for o in options]
         self.title_text, self.body, self.options, self.escape = title, body, options, escape
 
@@ -1618,9 +1619,9 @@ class DungeonApp(App):
         """Ask the player about Heroic Inspiration."""
         return bool(self._ask(RerollPrompt(what), False))
 
-    def ask_choice(self, title: str, body: str, options: list[str]) -> int | None:
+    def ask_choice(self, title: str, body: str, options: list[str], verbatim: bool = False) -> int | None:
         """Ask the player to pick an option (spend a feature, push an enemy...)."""
-        return self._ask(ChoicePrompt(title, body, options), None)
+        return self._ask(ChoicePrompt(title, body, options, verbatim=verbatim), None)
 
     def ask_roll(self, label: str, stakes: str, sides: list[int] | None = None) -> bool:
         """actions.ask_roll, from a worker: one of the hero's rolls waits for the player to make it (Ctrl+R), as a

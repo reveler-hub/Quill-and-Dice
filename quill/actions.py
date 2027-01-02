@@ -123,13 +123,14 @@ def _watch(sides: list[int], expr: str) -> Callable[[Roll], None] | None:
 dice_rolls.WATCH[0] = _watch
 
 
-def choose(title: str, body: str, options: list[str], default: int = 0) -> int:
-    """Let the player decide a one-off choice (spend a feature, push an enemy...). Returns an option index."""
+def choose(title: str, body: str, options: list[str], default: int = 0, verbatim: bool = False) -> int:
+    """Let the player decide a one-off choice (spend a feature, push an enemy...). Returns an option index.
+    verbatim: the body is shown exactly as it is, not in a setting's own words (a bug log's preview)."""
     if ask_choice is None:
         return default
     journal.before_popup()  # killing the app at the popup can't undo the dice already rolled
     try:
-        pick = ask_choice(title, body, options)
+        pick = ask_choice(title, body, options, verbatim=True) if verbatim else ask_choice(title, body, options)
     except Exception:  # noqa: BLE001 - a prompt that can't be shown must never break the game
         return default
     journal.answered(pick)

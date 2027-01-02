@@ -12,7 +12,9 @@ import platform
 import time
 from pathlib import Path
 
-from .events import Event, error, info, unbracketed
+from rich.text import Text
+
+from .events import Event, error, info
 from .state import GameState, _data_dir
 
 ISSUES = "https://github.com/reveler-hub/Quill-and-Dice/issues/new"
@@ -32,7 +34,8 @@ def folder() -> Path:
 
 def refused(state: GameState, name: str, args: dict, summary: str, events: list[Event]) -> None:
     """The game turned down a GM call: hold its ✗ lines back (the GM may put it right), and remember it for a log."""
-    why = next((unbracketed(e.text) for e in events if e.kind == "error"), summary.removeprefix("error:").strip())
+    why = next((Text.from_markup(e.text).plain.lstrip("✗ ").strip() for e in events if e.kind == "error"),
+               summary.removeprefix("error:").strip())
     state.gm_reply.setdefault("refused", []).append({"tool": name, "events": events})
     REFUSED.append({"tool": name, "args": {k: v for k, v in args.items() if k != "private_note"}, "why": why,
                     "facts": facts(state, name)})
@@ -104,8 +107,8 @@ def write(state: GameState, what: str) -> list[Event]:
         return [error("There's nothing to put in a bug log: the game hasn't turned anything down.")]
     body = text(state, what)
     pick = choose("📝 A bug log for GitHub", "The GM would like to write this small file for you to attach to an "
-                  "issue on the game's GitHub page. This is everything that would go in it:\n\n" + escape(body),
-                  ["Write it", "Don't"], default=1)
+                  "issue on the game's GitHub page. This is everything that would go in it:\n\n" + body,
+                  ["Write it", "Don't"], default=1, verbatim=True)  # (the prompt escapes it itself)
     if pick != 0:
         return [info("[dim]No bug log written.[/dim]", "The player chose not to write the log: carry on")]
     where = folder()

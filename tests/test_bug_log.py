@@ -35,16 +35,18 @@ def test_a_bug_log_holds_only_the_fault_and_needs_a_yes(monkeypatch, tmp_path):
     s.add_log("gm", "THE STORY TEXT of the moonlit door")
     gm_tools.gm_call(s, d, "use_item", {"item": "moon key"})
     shown = []
-    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: shown.append(body) or 1)
+    monkeypatch.setattr(actions, "ask_choice",
+                        lambda title, body, options, verbatim=False: shown.append((body, verbatim)) and 1)
     gm_tools.gm_call(s, d, "bug_log", {"what_happened": "The key wouldn't turn."})
-    assert not (tmp_path / "bug-logs").exists() and "use_item" in shown[0] and "moon key" in shown[0]
-    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options: 0)
+    assert not (tmp_path / "bug-logs").exists() and "use_item" in shown[0][0] and shown[0][1]
+    monkeypatch.setattr(actions, "ask_choice", lambda title, body, options, verbatim=False: 0)
     _, events = gm_tools.gm_call(s, d, "bug_log", {"what_happened": "The key wouldn't turn."})
     logs = list((tmp_path / "bug-logs").glob("quill-bug-*.txt"))
     assert len(logs) == 1 and "bug-logs" in " ".join(e.text for e in events)
     body = logs[0].read_text()
     assert "Quill and Dice" in body and "use_item" in body and "The key wouldn't turn." in body
     assert "'s bag:" in body  # (an item refusal: whose bag holds what)
+    assert "why: " in body and "✗" not in body and "[" not in body.split("why: ")[1].split("\n")[0]
     assert "THE STORY TEXT" not in body and "THE PLAYER'S WORDS" not in body and s.character.name in body
     assert "error" in gm_tools.gm_call(s, d, "bug_log", {"what_happened": "again"})[0]  # (logged: nothing left)
 
