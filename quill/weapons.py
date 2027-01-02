@@ -42,7 +42,7 @@ def before_roll(state: GameState, t: Combatant, wname: str, w: dict, ranged: boo
     ch, enc = state.character, state.encounter
     found, magic = powers(ch, wname), I.magic_weapon(wname)
     if magic and not found:  # (not attuned: just a weapon)
-        w["magic"] -= magic[1].get("bonus", (magic[1].get("weapon") or [0, 0])[1])
+        w["magic"] -= (I.weapon_of(wname) or ("", 0))[1]
     axe = next((n for n in ch.attuned if (I.find(n) or ("",))[0] == "berserker axe"), None)
     if axe and axe != wname:
         sources.append(-1)
@@ -404,8 +404,11 @@ def weapon_power(state: GameState, dice: Dice, name: str, what: str = "", target
         if err:
             return [error(err)]
         _rename(ch, item.name, new)
-        shape = ("flaming " if form in ("longsword", "shortsword") else "") + (form or "mace")
-        return [info(f"👑 Click: the rod becomes a {shape} (+3).", f"PC's rod of lordly might is now a {shape}")]
+        blade = form in ("longsword", "shortsword")
+        shape = ("flaming " if blade else "") + (form or "mace")
+        gets = "2d6 fire on a hit" if blade else "+3"
+        return [info(f"👑 Click: the rod becomes a {shape} ({gets}).", f"PC's rod of lordly might is now a {shape} "
+                                                                       f"({gets})")]
     if not enc and power not in ("venom", "thunder"):
         return [error(f"The {titled(item.name)}'s power is for a fight.")]
     if power == "venom":

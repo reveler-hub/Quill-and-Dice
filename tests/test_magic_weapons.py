@@ -247,7 +247,11 @@ def test_a_rod_of_lordly_might_changes_shape():
     assert ch.weapon == "rod of lordly might (longsword)" and ch.attuned == ["rod of lordly might (longsword)"]
     gob, = fight(s, d, {"kind": "goblin warrior"})
     gob.hp = gob.hp_max = 200
-    assert "fire [dim](fiery blade)" in attack(s, d, gob)
+    out = attack(s, d, gob)
+    assert "fire [dim](fiery blade)" in out and "+3 weapon" not in out  # (the blade has no +3: SRD 5.2.1)
+    assert E.weapon(ch.weapon)["magic"] == 0 and E.weapon("rod of lordly might")["magic"] == 3
+    assert E.weapon("rod of lordly might (spear)")["magic"] == 3 and E.weapon("rod of lordly might (battleaxe)")[
+        "magic"] == 3
 
 
 def test_a_quarterstaff_of_the_acrobat_twirls_once_a_short_rest():

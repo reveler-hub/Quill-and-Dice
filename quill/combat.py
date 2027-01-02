@@ -2128,7 +2128,8 @@ def _rustable(state: GameState, metal: bool) -> str | None:
         return ch.armor
     for wname in [_default_weapon(ch, melee_only=True)] + ch.weapons():
         w = _weapon_stats(wname)
-        if wname != "unarmed strike" and not w["magic"] and (not metal or w["base"] not in E.NOT_METAL):
+        if wname != "unarmed strike" and not w["magic"] and not I.magic_weapon(wname) \
+                and (not metal or w["base"] not in E.NOT_METAL):  # (a Flame Tongue is magic, with no +1 either)
             return wname
     return None
 
@@ -6356,8 +6357,8 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     if hit and not ranged:
         shielded += _acid_body(state, dice, t)
     if (hit and "ranged" not in props and "corrosive form" in t.traits and wname != "unarmed strike"
-            and not w["magic"] and w["type"] not in t.immune):  # (a thrown dagger touches it too; ammunition is
-        # the GM's; a blade that does it no harm isn't eaten)
+            and not w["magic"] and not I.magic_weapon(wname) and w["type"] not in t.immune):
+        # (a thrown dagger touches it too; ammunition is the GM's; a blade that does it no harm isn't eaten)
         shielded += corrode(state, wname, t.name)  # (a gray ooze eats the blade that strikes it)
     crit = crit or (hit and rules.auto_crit(t.conditions, near))
     verdict = CRIT if crit else (HIT if hit else MISS)
