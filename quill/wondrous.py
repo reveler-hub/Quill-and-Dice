@@ -667,8 +667,7 @@ def _hold(state, dice, name, key, data, what, target, flag, cond_text, attack):
             return events + [info("   The bands snap shut on nothing and fall back into a sphere.")]
         if not C._add_condition(t, "restrained"):
             return events + [info(f"   {t.name} can't be held.")]
-        t.save_ends["restrained"] = ["STR", 20, key]
-        t.flags[flag] = ["held", 0]
+        t.flags[flag] = ["held", 0, name]  # (it can spend its action to break them: break_free)
         return events + [Event("combat", f"   [#e0af68]Iron bands wrap {t.name}: restrained.[/]",
                                f"{t.name} restrained by iron bands (DC 20 STR to break)")]
     events = [Event("combat", f"➰ The rope darts at {t.name}!", f"PC's rope of entanglement at {t.name}")]
@@ -676,10 +675,49 @@ def _hold(state, dice, name, key, data, what, target, flag, cond_text, attack):
     events.append(ev)
     if ok or not C._add_condition(t, "restrained"):
         return events + [info("   It slips free of the coils.")]
-    t.save_ends["restrained"] = ["STR", 15, key]
-    t.flags[flag] = ["held", 0]
+    t.flags[flag] = ["held", 0, name]  # (it can spend its action to wriggle free: break_free)
     return events + [Event("combat", f"   [#e0af68]{cond_text.format(t.name)}[/]", f"{t.name} restrained (DC 15 to "
                                                                                     "break free)")]
+
+
+def break_free(state: GameState, dice: Dice, m: Combatant) -> list[Event] | None:
+    """A creature held by a Rope of Entanglement or Iron Bands spends its action trying to get out (SRD 5.2.1): a DC
+    15 Strength (Athletics) or Dexterity (Acrobatics) check, its choice, for the rope; a DC 20 Strength (Athletics)
+    check for the bands, which breaks them, where one failure means it can't for 24 hours. None if it doesn't try."""
+    from . import combat as C
+    from .dice import signed
+    flag = next((f for f in ("entangled", "banded") if f in m.flags), None)
+    if not flag or "restrained" not in m.conditions or m.flags[flag][1] == "failed":
+        return None
+    skills = C.MONSTER_SKILLS.get(m.kind, {})
+    athletics = skills.get("athletics", m.mods.get("STR", 0))
+    acrobatics = skills.get("acrobatics", m.mods.get("DEX", 0))
+    rope = flag == "entangled"
+    name = m.flags[flag][2] if len(m.flags[flag]) > 2 else ("rope of entanglement" if rope else "iron bands")
+    check, bonus = ("Dexterity (Acrobatics)", acrobatics) if rope and acrobatics > athletics else \
+        ("Strength (Athletics)", athletics)
+    dc = 15 if rope else 20
+    r = dice.roll(f"1d20{signed(bonus)}")
+    ok = r.total >= dc
+    what = "the rope" if rope else "the iron bands"
+    events = [Event("roll", f"   {m.name} strains against {what} · {check} {r.detail()} vs DC {dc} · "
+                            f"{'[b #f7768e]breaks free[/]' if ok else '[b #9ece6a]still held[/]'}",
+                    f"{m.name} uses its action to escape the {name}: {'free' if ok else 'still restrained'}")]
+    if not ok:
+        if not rope:
+            m.flags[flag][1] = "failed"  # (any more tries fail for 24 hours)
+        return events
+    del m.flags[flag]
+    C._clear_condition(m, "restrained")
+    ch = state.character
+    if rope:
+        events.append(info(f"   {m.name} wriggles out, and the rope coils back into your hand.",
+                           f"{m.name} escapes the rope (it coils back to the PC)"))
+    else:
+        ch.remove_item(name)
+        events.append(Event("combat", f"   [#f7768e]{m.name} bursts the iron bands apart: they're destroyed.[/]",
+                            f"{m.name} breaks the iron bands (the item is destroyed)"))
+    return events
 
 
 def _entangle(state, dice, name, key, data, what, target):

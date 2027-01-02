@@ -1,7 +1,7 @@
 """Magic items switched on with /use (SRD 5.2.1): Boots of Speed, cloaks and rings of invisibility, wings, wands,
 horns, gems, ropes and dusts, and the Ring of Evasion and Gloves of Missile Snaring."""
 
-from quill import actions, commands, gm_tools
+from quill import actions, combat, commands, gm_tools
 from tests.test_items import hero
 from tests.test_spells import caster, fight
 from tests.test_tactics import texts
@@ -199,13 +199,49 @@ def test_iron_bands_and_a_rope_hold_a_foe_until_let_go():
     s.character.add_item("iron bands")
     gob, = fight(s, d, {"kind": "goblin warrior"})
     use(s, d, f"iron bands at {gob.name}")
-    assert "restrained" in gob.conditions and gob.save_ends["restrained"][:2] == ["STR", 20]
+    assert "restrained" in gob.conditions and "restrained" not in gob.save_ends  # (no free save each turn)
     assert "let" in use(s, d, "iron bands") and "restrained" not in gob.conditions
     s, d = hero("fighter", 5, *START, *[1] * 20)
     s.character.add_item("rope of entanglement")
     gob, = fight(s, d, {"kind": "goblin warrior"})
     use(s, d, f"rope of entanglement at {gob.name}")
     assert "restrained" in gob.conditions
+
+
+def test_a_roped_foe_spends_its_action_on_a_check_to_get_free():
+    s, d = hero("fighter", 5, *START, 1)  # (it fails its DEX save)
+    s.character.add_item("rope of entanglement")
+    gob, = fight(s, d, {"kind": "goblin warrior"})
+    use(s, d, f"rope of entanglement at {gob.name}")
+    assert "restrained" in gob.conditions
+    d.rng.faces[:] = (2,)  # (its check: 2 + its Acrobatics, short of 15)
+    out = texts(combat.monster_turn(s, d, gob))
+    assert "strains against the rope" in out and "Acrobatics" in out and "still held" in out
+    assert "attacks" not in out.lower() and "restrained" in gob.conditions
+    d.rng.faces[:] = (19,)
+    out = texts(combat.monster_turn(s, d, gob))
+    assert "breaks free" in out and "restrained" not in gob.conditions and s.character.find_item("rope of entanglement")
+
+
+def test_iron_bands_break_on_a_dc_20_check_and_one_failure_stops_it_trying():
+    s, d = hero("fighter", 5, *START)
+    s.character.add_item("iron bands")
+    gob, = fight(s, d, {"kind": "goblin warrior"})
+    d.rng.faces[:] = [19, 19]  # (the bands hit)
+    use(s, d, f"iron bands at {gob.name}")
+    d.rng.faces[:] = (5,)
+    out = texts(combat.monster_turn(s, d, gob))
+    assert "Strength (Athletics)" in out and "DC 20" in out and "still held" in out
+    out = texts(combat.monster_turn(s, d, gob))
+    assert "strains" not in out and "restrained" in gob.conditions  # (no more tries: it fights, held)
+    s, d = hero("fighter", 5, *START)
+    s.character.add_item("iron bands")
+    ogre, = fight(s, d, {"kind": "ogre"})  # (Strength +4: a goblin's -1 can't reach 20)
+    d.rng.faces[:] = [19, 19]
+    use(s, d, f"iron bands at {ogre.name}")
+    d.rng.faces[:] = (16,)
+    out = texts(combat.monster_turn(s, d, ogre))
+    assert "bursts the iron bands" in out and not s.character.find_item("iron bands")
 
 
 def test_an_animated_shield_frees_your_hands():

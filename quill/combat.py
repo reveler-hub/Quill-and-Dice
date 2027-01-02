@@ -978,6 +978,9 @@ def _monster_turn(state: GameState, dice: Dice, m: Combatant) -> list[Event]:
         return events + _harmless(state, m) + _tick(m, state, dice)
     if player_down and not state.encounter.active_allies():
         return events + _feeds(state, dice, m) + _tick(m, state, dice)  # (a will-o'-wisp feeds on the fallen)
+    freed = WI.break_free(state, dice, m)  # (held by a Rope of Entanglement or Iron Bands: its action, to get out)
+    if freed is not None:
+        return events + freed + _tick(m, state, dice)
     if "burning" in m.flags:  # it spends its action rolling on the ground to put the fire out
         del m.flags["burning"]
         _add_condition(m, "prone")

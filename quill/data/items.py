@@ -768,13 +768,13 @@ ITEMS = {
                                   "turns). 3 charges, 1d3 back each dawn."},
     "rope of entanglement": {"type": "wondrous item", "rarity": "rare", "switch": "entangle",
                              "desc": "It darts out (/use it at <target>, your action): DC 15 Dexterity save or "
-                                     "restrained until it breaks free (DC 15) or you let go (/use it again, a bonus "
-                                     "action)."},
+                                     "restrained until you let go (/use it again, a bonus action) or it breaks free "
+                                     "(its action: a DC 15 Athletics or Acrobatics check)."},
     "iron bands": {"type": "wondrous item", "rarity": "rare", "switch": "bands",
                    "desc": "Throw it (/use it at <target>, your action, once a day): a ranged attack (your "
                            "Dexterity and proficiency); on a hit, iron bands hold a Huge or smaller creature "
-                           "restrained until you release it (/use it again, a bonus action) or it breaks them (DC 20 "
-                           "Strength)."},
+                           "restrained until you release it (/use it again, a bonus action) or it breaks them (its "
+                           "action: a DC 20 Athletics check, which destroys them; fail once and it can't again)."},
     "rod of rulership": {"type": "rod", "rarity": "rare", "attune": True, "switch": "rule",
                          "desc": "Once a day, command obedience (/use it, your action): each enemy you choose within "
                                  "120 feet makes a DC 15 Wisdom save or is charmed for 8 hours, taking you as its "
