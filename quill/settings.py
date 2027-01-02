@@ -71,13 +71,10 @@ SETTINGS = {s.name: s for s in (
     Setting("saves", str, "The folder games are saved in. Default: the saves folder in the game's data folder "
             "(/settings shows where).", "~/Games/quill-and-dice"),
     Setting("dice", str, 'The dice in the story for each of your rolls, which wait for you to press Ctrl+R: '
-            '"on roll" (the default: they flip when you press Ctrl+R, then land on your roll), "always" (their '
-            'numbers change all the time they wait, too) or "still" (no flipping). They only show the roll: the '
+            '"on roll" (the default: they tumble when you press Ctrl+R, then land on your roll), "always" (their '
+            'numbers change all the time they wait, too) or "still" (no tumbling). They only show the roll: the '
             'game picks the numbers either way.',
             "always", ("on roll", "always", "still")),
-    Setting("dice_look", str, 'How the dice in the story look: "ring" (the default: a ring of dots round the '
-            'number, a dot for each side) or "wireframe" (the die\'s real shape drawn in fine dots, a d20 with '
-            'twenty faces and a d6 a cube, tumbling as it rolls).', "wireframe", ("ring", "wireframe")),
     Setting("update_check", bool, "Look for a newer version on GitHub when the game starts and every hour: true "
             "(the default) or false.", False),
     Setting("dev", bool, "The developer command /gm, which calls the GM's actions by hand and can hand out "

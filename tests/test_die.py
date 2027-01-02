@@ -98,8 +98,8 @@ def test_the_die_lands_on_the_real_roll_and_keeps_its_colour(saves, monkeypatch,
 
     phases, draw = [], app._show_die
 
-    def drawn():  # (every stage the die goes through: it redraws 30 times a second while it flips, so the test
-        phases.append(app.die.get("phase"))  # can't wait for a quiet moment to look in the middle of the flip)
+    def drawn():  # (every stage the die goes through: it redraws 30 times a second while it tumbles, so the test
+        phases.append(app.die.get("phase"))  # can't wait for a quiet moment to look in the middle of the tumble)
         draw()
     app._show_die = drawn
     run(app, [watch, keys("ctrl+r"), lambda app, pilot: pilot.pause(1.6), check(lambda a: seen.append(dict(a.die))),
@@ -285,7 +285,7 @@ def test_the_players_other_dice_wait_too_and_land_side_by_side(saves):
               keys("ctrl+r"), lambda app, pilot: pilot.pause(0.7), check(lambda a: seen.append(a._die_view.number)),
               lambda app, pilot: pilot.pause(1.1), check(lambda a: seen.append((shown_die(a), a.state.log[-6:])))])
     (waiting, drunk_yet, sides), spinning, (landed, log) = seen
-    assert re.fullmatch(r"[1-4] \+ [1-4]", spinning)  # (as they flip, each shows numbers, not "?")
+    assert re.fullmatch(r"[1-4] \+ [1-4]", spinning)  # (as they tumble, each shows numbers, not "?")
     assert sides == [4, 4] and not drunk_yet and "Potion of Healing · 2d4+2" in waiting and "press Ctrl+R" in waiting
     rolled = next(e["die"]["faces"] for e in log if e["kind"] == "die")
     said = done[0][1][0].text

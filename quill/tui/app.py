@@ -86,7 +86,7 @@ from ..state import (
     move_old_saves,
     save_path_for,
 )
-from . import dice_art, dice_wire
+from . import dice_art
 
 PEOPLE_SHOWN = 6  # people listed in the side panel (/people lists them all, with why)
 ICONS = {"weapon": "⚔", "armor": "🛡", "shield": "🛡", "consumable": "🧪", "throwable": "🏺", "scroll": "📜",
@@ -551,13 +551,8 @@ class StoryLog(VerticalScroll):
         return w
 
 
-def wireframe() -> bool:
-    """settings: dice_look "wireframe" (each die its real shape, tumbling in 3D) rather than the ring of dots."""
-    return (settings.get("dice_look") or "ring") == "wireframe"
-
-
 def _tumble(live: dict | None) -> tuple[float | None, float]:
-    """How far a rolling die's tumble has got (None: still) and which roll it is, for dice_wire."""
+    """How far a rolling die's tumble has got (None: still) and which roll it is, for dice_art."""
     if live and live.get("phase") == "rolling":
         return live.get("progress", 0.0), live.get("seed", 0.0)
     return None, 0.0
@@ -589,25 +584,19 @@ class DieView(Horizontal):
         if sides:  # (the player's other dice: 2d6 is two d6s, landing on how they rolled)
             self._draw_dice(d, label, why, sides, live)
             return
-        squash, turn = 1.0, 0.0
         if d.get("landed"):
             colour = {True: "#9ece6a", False: "#f7768e"}.get(d.get("ok"), "#c0caf5")
             hint, shown = "", face or "-"  # (no words beside it: its line under it says how it went)
         elif live:
             colour, shown = "#e0af68", live.get("face")
             hint = "[dim]rolling…[/dim]" if live.get("phase") == "rolling" else "[#e0af68]press Ctrl+R to roll[/]"
-            squash, turn = live.get("squash", 1.0), live.get("turn", 0.0)
         else:  # (cancelled, or the GM asked for something else first)
             colour, hint, shown = "#565f89", "[dim]not rolled[/dim]", "-"
         self.number = f"{shown:>2}" if isinstance(shown, int) else (" ?" if shown is None else " –")  # (for tests)
-        if wireframe():
-            self.face.update(dice_wire.dice([(20, shown)], colour, *_tumble(live)))
-            return self._words(label, hint, why)
-        self.face.update(Text("\n".join(dice_art.ring(shown, turn=turn, squash=squash)), style=colour))
+        self.face.update(dice_art.dice([(20, shown)], colour, *_tumble(live)))
         self._words(label, hint, why)
 
     def _draw_dice(self, d: dict, label: str, why: str, sides: list[int], live: dict | None) -> None:
-        squash, turn = 1.0, 0.0
         if d.get("landed"):
             rolled = [(int(a), int(b)) for a, b in d.get("faces") or []] or [(n, None) for n in sides]
             colour, hint = "#c0caf5", ""
@@ -616,15 +605,10 @@ class DieView(Horizontal):
             rolled = [(n, shown[i] if i < len(shown) else None) for i, n in enumerate(sides)]
             colour = "#e0af68"
             hint = "[dim]rolling…[/dim]" if live.get("phase") == "rolling" else "[#e0af68]press Ctrl+R to roll[/]"
-            squash, turn = live.get("squash", 1.0), live.get("turn", 0.0)
         else:
             rolled, colour, hint = [(n, "-") for n in sides], "#565f89", "[dim]not rolled[/dim]"
         self.number = " + ".join(str(f) for _, f in rolled)  # (for tests)
-        if wireframe():
-            self.face.update(dice_wire.dice(rolled, colour, *_tumble(live), most=self._room()))
-        else:
-            self.face.update(Text("\n".join(dice_art.dice(rolled, turn=turn, squash=squash, most=self._room())),
-                                  style=colour))
+        self.face.update(dice_art.dice(rolled, colour, *_tumble(live), most=self._room()))
         self._words(label, hint, why)
 
     WORDS_MOST = 22  # cells kept for the words beside the dice
@@ -633,7 +617,7 @@ class DieView(Horizontal):
         """How wide the dice may go, side by side, before the rest go on the next row: the story's width less room
         for the words (before it's laid out, the usual width)."""
         inner = self.size.width - 2  # (its padding)
-        return max(dice_art.WIDTH, inner - self.WORDS_MOST) if inner > 0 else dice_art.ROW_MOST
+        return max(dice_art.width(20), inner - self.WORDS_MOST) if inner > 0 else dice_art.ROW_MOST
 
     def on_resize(self, event) -> None:
         self.draw(self._live)
@@ -2505,7 +2489,7 @@ class DungeonApp(App):
         self._show_die()
 
     # ── The die on screen ───────────────────────────────────────────────────
-    ROLL_TIME = 1.4  # seconds the die flips before the roll is made and shown
+    ROLL_TIME = 1.4  # seconds the die tumbles before the roll is made and shown
 
     def _new_die(self, text: str, label: str | None = None, why: str = "", sides: list[int] | None = None) -> None:
         """A roll to make: a die in the story, where it was asked for, waiting for Ctrl+R. Without a label, it's
@@ -2537,8 +2521,6 @@ class DungeonApp(App):
         if d.get("phase") in ("waiting", "rolling"):
             view.draw({"phase": d["phase"], "face": d.get("face") if spinning else None,
                        "faces": d.get("faces") if spinning else None,
-                       "squash": d.get("squash", 1.0) if d["phase"] == "rolling" else 1.0,
-                       "turn": d.get("turn", 0.0) if d["phase"] == "rolling" else 0.0,
                        "progress": d.get("progress", 0.0), "seed": d.get("start", 0.0)})
         else:
             view.draw()  # (landed: its line in the log has the roll)
@@ -2558,7 +2540,7 @@ class DungeonApp(App):
                 d["phase"] = "waiting"  # (until the roll lands: _d20_rolled)
                 (self._release_roll if self._go is not None else self._make_roll)()
                 return
-            d["squash"], d["turn"], half = dice_art.flip(gone / self.ROLL_TIME)
+            half = dice_art.half_turn(gone / self.ROLL_TIME)
             d["progress"] = gone / self.ROLL_TIME
             if half == d.get("half"):  # (a new number each time it turns face-on again)
                 self._show_die()
