@@ -1597,6 +1597,19 @@ def hero_speed(ch) -> int:
     return max(0, speed - (10 if "chilled" in ch.conditions or "numbed" in ch.conditions else 0))
 
 
+def sees_invisible(ch) -> bool:
+    """The hero sees invisible creatures: Truesight (a Robe of Eyes, a Gem of Seeing looked through), or a See
+    Invisibility or True Seeing spell."""
+    return "truesight" in ch.potions or bool({"see invisibility", "true seeing"} & set(ch.effects)) \
+        or any(k == "robe of eyes" for k, _, _ in ch.magic_items())
+
+
+def seen(ch, conditions: list[str]) -> list[str]:
+    """A creature's conditions as the hero sees it: not invisible, if the hero sees invisible things."""
+    return [c for c in conditions if c != "invisible"] if "invisible" in conditions and sees_invisible(ch) \
+        else conditions
+
+
 def hero_breathes_water(ch) -> bool:
     return ch.concentration == "alter self" or "slimy" in ch.conditions  # (an aboleth's curse: gills of slime)
 
@@ -4331,7 +4344,8 @@ def _monster_attack_roll(state: GameState, dice: Dice, m: Combatant, atk: dict, 
         wind = titled(ch.concentration)
         return [Event("roll", f"💨 {m.name}'s {_an(atk).lower()} is caught by your {wind} and torn away: a "
                               "miss.", f"{m.name}'s {_an(atk)} deflected by {wind} (miss)")]
-    sources = [rules.condition_effect(m.conditions, "attack"), rules.attacked_effect(ch.conditions, near), extra_adv]
+    sources = [rules.condition_effect(seen(ch, m.conditions), "attack"), rules.attacked_effect(ch.conditions, near),
+               extra_adv]  # (an invisible one has no Advantage if you see it: Truesight)
     if m.ctype == "elemental" and ch.item_flag("elemental_bane"):  # (a Ring of Elemental Command)
         sources.append(-1)
     why = []
@@ -6295,7 +6309,7 @@ def _resolve_player_attack(state: GameState, dice: Dice, t: Combatant, wname: st
     W.before_roll(state, t, wname, w, ranged, sources, why)
     bonus = _weapon_parts(ch, wname, w, ab)
     sources += [rules.condition_effect(ch.conditions, "attack"), _off_balance(state),
-                rules.attacked_effect(t.conditions, near), _outlined(t)]
+                rules.attacked_effect(seen(ch, t.conditions), near), _outlined(t)]
     if ab == "STR":
         sources.append(rules.condition_effect(ch.conditions, "str_test"))  # (weakened)
     if "reeling" in t.flags:  # (a Stunning Strike it shrugged off: the next attack has Advantage)
@@ -7037,7 +7051,8 @@ def _beast_attack(state: GameState, dice: Dice, t: Combatant) -> list[Event]:
     atk = attacks[min(len(attacks) - 1, max(0, ch.attacks_per_action - 1 - enc.attacks_left))]
     t, events = _redirect(state, t)
     enc.last_target = t.id
-    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, True), _outlined(t)]
+    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state),
+               rules.attacked_effect(seen(ch, t.conditions), True), _outlined(t)]
     sources.append(_str_test(ch, "STR"))  # (a beast's bite or claws are Strength attacks)
     why = []
     drag = _water_drag(enc, hero_swims(ch), False, atk["type"])
@@ -8225,9 +8240,9 @@ def _affect_enemy(state: GameState, dice: Dice, targets: list[str] | str | None,
         if resolve == "attack":
             near = t.range == "close"
             ab = (ability or ("STR" if near else "DEX")).upper()[:3]
-            adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), _off_balance(state), ch.armor_penalty(ab),
-                                rules.attacked_effect(t.conditions, near), _outlined(t), -1 if not near and _threatened(state) else 0,
-                                _str_test(ch, ab))
+            adv = rules.combine(rules.condition_effect(ch.conditions, "attack"), _off_balance(state),
+                                ch.armor_penalty(ab), rules.attacked_effect(seen(ch, t.conditions), near), _outlined(t),
+                                -1 if not near and _threatened(state) else 0, _str_test(ch, ab))
             ac, covered = _ac_against(t)
             r, notes = d20_test(state, dice, [(ab, ch.mod(ab))], adv, target=ac, attack=True,
                                 label=f"Improvised attack on {t.name}")
@@ -9217,7 +9232,8 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
         if t.id not in bounced:
             bounced[t.id], events = _carapace(dice, t)
         return events + (_reflected(state, dice, key, sp, attack_parts, extra_levels) if bounced[t.id] else [])
-    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state), rules.attacked_effect(t.conditions, near), _outlined(t),
+    sources = [rules.condition_effect(ch.conditions, "attack"), _off_balance(state),
+               rules.attacked_effect(seen(ch, t.conditions), near), _outlined(t),
                -1 if ranged is True and _threatened(state) else 0,
                1 if "innate sorcery" in ch.effects and key in S.CLASS_SPELLS.get(ch.cls, []) else 0]
     for flag in ("vexed", "guided"):

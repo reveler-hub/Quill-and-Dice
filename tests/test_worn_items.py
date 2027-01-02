@@ -166,3 +166,24 @@ def test_other_everyday_items():
     assert ("Gloves of Thievery", 5) in ch.skill_parts("sleight of hand")
     wear(s, "belt of dwarvenkind")
     assert "poison" in ch.resist and ch.item_adv("poison saves")
+
+
+def test_truesight_takes_away_an_invisible_foes_edge_both_ways():
+    for sight in (None, "robe of eyes", "gem", "see invisibility"):
+        s, d = hero("fighter", 5, *([20] * 5 + [10] * 40))
+        ch = s.character
+        if sight == "robe of eyes":
+            wear(s, "robe of eyes")
+        elif sight == "gem":
+            ch.potions["truesight"] = s.clock + 10  # (looking through a Gem of Seeing)
+        elif sight:
+            ch.effects.append(sight)
+        imp, = fight(s, d, {"kind": "goblin warrior"})
+        imp.hp = imp.hp_max = 200
+        imp.conditions.append("invisible")
+        mine = texts(combat.player_attack(s, d, imp.name)).lower()
+        if "invisible" not in imp.conditions:
+            imp.conditions.append("invisible")
+        theirs = texts(combat._monster_attack(s, d, imp, imp.attacks[0])).lower()  # (attacking, it shows itself)
+        assert ("advantage" in theirs) == (sight is None), sight
+        assert ("disadvantage" in mine) == (sight is None), sight
