@@ -163,7 +163,8 @@ ITEMS = {
                     "crumble": True, "casts": {"web": {"cost": 1, "dc": 13}},
                     "desc": "7 charges: Web, DC 13. Regains 1d6 + 1 a day."},
     "wand of the war mage": {"type": "wand", "rarity": "uncommon", "attune": "spellcaster", "spell_attack": "bonus",
-                             "desc": "While you hold it, its bonus (+1 to +3) is added to your spell attack rolls."},
+                             "desc": "While you hold it, its bonus (+1 to +3) is added to your spell attack rolls, "
+                                     "and your spell attacks ignore half cover."},
     "staff of charming": {"type": "staff", "rarity": "rare", "attune": ["bard", "cleric", "druid", "sorcerer",
                                                                         "warlock", "wizard"],
                           "charges": 10, "regain": "1d8+2", "crumble": True,

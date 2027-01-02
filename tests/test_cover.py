@@ -107,3 +107,22 @@ def test_the_heros_panel_shows_their_cover():
             return [str(w.render()) for w in app.query(Static)]
 
     assert any("Three-quarters cover" in r and "+5 AC" in r for r in asyncio.run(rows()))
+
+
+def test_a_wand_of_the_war_mage_ignores_half_cover_for_spell_attacks():
+    s, d = fight([{"kind": "bandit", "name": "Archer", "range": "far", "cover": "half"}], cls="wizard")
+    archer = s.encounter.find("Archer")
+    d.rng.faces = [10, 1, 1, 1]
+    events = combat.cast_spell(s, d, "fire bolt", ["Archer"])
+    assert f"vs AC {archer.ac + 2} (half cover +2)" in " ".join(plain(events))
+    s.character.add_item("wand of the war mage (+1)")
+    s.character.attuned.append("wand of the war mage (+1)")
+    d.rng.faces = [10, 1, 1, 1]
+    s.encounter.action_used = False
+    events = combat.cast_spell(s, d, "fire bolt", ["Archer"])
+    assert f"vs AC {archer.ac} (half cover ignored: Wand of the War Mage)" in " ".join(plain(events))
+    archer.cover = "three-quarters"  # (it ignores only half cover)
+    s.encounter.action_used = False
+    d.rng.faces = [10, 1, 1, 1]
+    assert f"vs AC {archer.ac + 5} (three-quarters cover +5)" in " ".join(plain(combat.cast_spell(s, d, "fire bolt",
+                                                                                                   ["Archer"])))

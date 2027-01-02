@@ -9225,6 +9225,9 @@ def _spell_attack(state: GameState, dice: Dice, key: str, sp: dict, t: Combatant
             del t.flags[flag]
             sources.append(1)
     ac, covered = _ac_against(t)
+    if enemy_cover(t) == "half" and any(k == "wand of the war mage" for k, _, _ in ch.magic_items()):
+        ac -= rules.COVER["half"]  # (SRD 5.2.1: you ignore Half Cover with your spell attacks)
+        covered = covered.replace(f" ({rules.cover_label('half')})", " (half cover ignored: Wand of the War Mage)")
     r, notes = d20_test(state, dice, attack_parts, rules.combine(*sources), target=ac, attack=True,
                         label=f"Your {naming.shown(titled(key))} spell attack on {t.name}")
     crit = r.natural == 20
